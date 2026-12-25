@@ -29,7 +29,8 @@ class DevicesController extends PagedNotifier<Device> {
     } else {
       state = AsyncData(
         Paged(
-          items: [device, ...current.items],
+          // Sending a code again answers the toy already added.
+          items: [device, ...current.items.where((d) => d.id != device.id)],
           nextCursor: current.nextCursor,
         ),
       );

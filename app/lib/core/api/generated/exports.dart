@@ -53,6 +53,7 @@ export 'devices/models/firmware_upgrade_status.dart';
 export 'devices/models/invoke_service_request.dart';
 export 'devices/models/invoke_service_result.dart';
 export 'devices/models/product_summary.dart';
+export 'devices/models/property_failure.dart';
 export 'devices/models/property_values.dart';
 export 'devices/models/thing_property.dart';
 export 'devices/models/thing_property_access.dart';

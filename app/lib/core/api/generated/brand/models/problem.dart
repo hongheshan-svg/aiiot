@@ -75,6 +75,7 @@ class const Problem({
   /// | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
   /// | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
   /// | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
+  /// | `firmware.unavailable` | This server cannot report or upgrade firmware yet. |
   /// | `agent.not_found` | No such agent visible to the caller. |
   /// | `agent.template_read_only` | Templates cannot be changed or deleted. |
   /// | `agent.limit_reached` | The caller has the maximum number of own agents. |

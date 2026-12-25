@@ -11,7 +11,7 @@ import 'member_role.dart';
 part 'member_create.freezed.dart';
 part 'member_create.g.dart';
 
-abstract final class _Scalar259 {
+abstract final class _Scalar264 {
   static mapped1.String read(Object? value) {
     if (!_matches34(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -67,8 +67,8 @@ class const MemberCreate({
   factory MemberCreate.fromJson(Map<String, Object?> json) =>
       _$MemberCreateFromJson(json);
 
-  static mapped1.String _read_name(Object? value) => _Scalar259.read(value);
-  static Object? _write_name(mapped1.String value) => _Scalar259.write(value);
+  static mapped1.String _read_name(Object? value) => _Scalar264.read(value);
+  static Object? _write_name(mapped1.String value) => _Scalar264.write(value);
   static MemberRole _read_role(Object? value) => MemberRole.fromJson(value);
   static Object? _write_role(MemberRole value) => value.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {

@@ -167,6 +167,7 @@ class SubPageBar extends StatelessWidget {
               (onMore == null
                   ? const SizedBox(width: AppSizes.touch)
                   : RoundIconButton(
+                      key: const Key('more'),
                       icon: AppIcons.more,
                       label: strings.more,
                       onPressed: onMore,
@@ -184,6 +185,7 @@ class BackCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RoundIconButton(
+    key: const Key('back'),
     icon: AppIcons.back,
     label: CoreStrings.of(context).back,
     onPressed:

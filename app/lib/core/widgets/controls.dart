@@ -60,6 +60,9 @@ class SegmentedControl<T extends Object> extends StatelessWidget {
                     button: true,
                     selected: key == selected,
                     child: GestureDetector(
+                      key: ValueKey(
+                        'segment.${key is Enum ? (key as Enum).name : key}',
+                      ),
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onChanged(key),
                       child: Center(
@@ -161,7 +164,7 @@ class AppSwitch extends StatelessWidget {
 }
 
 /// A slider that reports its value only when released. While [value] is null,
-/// meaning unknown, there is no knob.
+/// meaning unknown, there is no knob; one can still be chosen.
 class AppSlider extends StatefulWidget {
   const AppSlider({
     required this.value,
@@ -195,7 +198,7 @@ class _AppSliderState extends State<AppSlider> {
     final value = _dragged ?? widget.value;
     final onChangeEnd = widget.onChangeEnd;
     final step = widget.step;
-    final enabled = onChangeEnd != null && widget.value != null;
+    final enabled = onChangeEnd != null;
     final slider = SliderTheme(
       data: SliderThemeData(
         trackHeight: 5,

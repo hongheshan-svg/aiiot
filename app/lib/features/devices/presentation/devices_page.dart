@@ -63,6 +63,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
           title: strings.greeting(now.hour, name),
           shrinkTitle: name.isEmpty,
           trailing: RoundIconButton(
+            key: const Key('devices.add'),
             icon: AppIcons.plus,
             label: strings.addDevice,
             size: AppSizes.addButton,
@@ -139,6 +140,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                         Expanded(
                           child: i < items.length
                               ? DeviceCard(
+                                  key: ValueKey('device.${items[i].id}'),
                                   device: items[i],
                                   onTap: () =>
                                       context.go(AppPaths.device(items[i].id)),

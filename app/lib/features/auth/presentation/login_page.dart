@@ -52,6 +52,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           children: [
             if (method == BrandFeature.emailLogin)
               TextLink(
+                key: const Key('login.register'),
                 label: strings.goRegister,
                 onPressed: () => unawaited(context.push(AppPaths.register)),
               ),

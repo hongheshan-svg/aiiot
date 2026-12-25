@@ -34,7 +34,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _again = TextEditingController();
   bool _agreed = false;
   bool _busy = false;
-  String? _error;
+  FormError? _error;
 
   @override
   void dispose() {
@@ -46,20 +46,30 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   /// The first thing wrong. The limits are those of the API contract.
-  String? _problem(AuthStrings strings) {
-    if (!_agreed) return strings.agreeRequired;
-    if (!isEmail(_email.text)) return strings.emailInvalid;
-    if (_nickname.text.trim().isEmpty) return strings.nicknameRequired;
+  FormError? _problem() {
+    if (!_agreed) {
+      return (c) => AuthStrings.of(c).agreeRequired;
+    }
+    if (!isEmail(_email.text)) {
+      return (c) => AuthStrings.of(c).emailInvalid;
+    }
+    if (_nickname.text.trim().isEmpty) {
+      return (c) => AuthStrings.of(c).nicknameRequired;
+    }
     final length = _password.text.runes.length;
-    if (length < 8 || length > 64) return strings.passwordLength;
-    if (_again.text != _password.text) return strings.passwordMismatch;
+    if (length < 8 || length > 64) {
+      return (c) => AuthStrings.of(c).passwordLength;
+    }
+    if (_again.text != _password.text) {
+      return (c) => AuthStrings.of(c).passwordMismatch;
+    }
     return null;
   }
 
   Future<void> _register() async {
     if (_busy) return;
     final strings = AuthStrings.of(context);
-    final problem = _problem(strings);
+    final problem = _problem();
     setState(() {
       _error = problem;
       _busy = problem == null;
@@ -79,9 +89,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       showMessageOn(overlay, strings.registered);
     } on ApiException catch (error) {
       if (mounted) {
-        _error = error.code == ApiException.timeout
-            ? CoreStrings.of(context).resultUncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -101,6 +111,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             child: FormCard(
               children: [
                 FormInputRow(
+                  key: const Key('register.email'),
                   controller: _email,
                   hint: strings.email,
                   keyboardType: TextInputType.emailAddress,
@@ -109,6 +120,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   inputFormatters: emailFormatters,
                 ),
                 FormInputRow(
+                  key: const Key('register.nickname'),
                   controller: _nickname,
                   hint: strings.nickname,
                   textInputAction: TextInputAction.next,
@@ -116,12 +128,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   inputFormatters: [LengthLimitingTextInputFormatter(32)],
                 ),
                 PasswordInputRow(
+                  key: const Key('register.password'),
                   controller: _password,
                   hint: strings.password,
                   isNew: true,
                   textInputAction: TextInputAction.next,
                 ),
                 PasswordInputRow(
+                  key: const Key('register.confirm'),
                   controller: _again,
                   hint: strings.confirmPassword,
                   isNew: true,
@@ -130,10 +144,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               ],
             ),
           ),
-          FormErrorText(_error),
+          FormErrorText(_error?.call(context)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(
+              key: const Key('register.submit'),
               label: strings.register,
               busy: _busy,
               onPressed: _register,

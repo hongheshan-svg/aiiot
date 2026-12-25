@@ -22,6 +22,17 @@ class FakeDevice {
   List<ThingService> services;
   DeviceFirmware firmware;
 
+  /// Control over this toy fails: what is written is withdrawn again, with
+  /// [refusalCode] as the reason.
+  bool refusesControl = false;
+  String refusalCode = 'refused';
+
+  /// As a server that cannot report or upgrade firmware yet.
+  bool firmwareUnavailable = false;
+
+  /// The code its owner added it with, which may be sent again.
+  String? activationCode;
+
   /// When the app started an upgrade, which the fake then carries out.
   DateTime? upgradeStarted;
 

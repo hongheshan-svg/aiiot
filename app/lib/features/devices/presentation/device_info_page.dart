@@ -158,6 +158,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
       children: [
         if (owner) ...[
           LabeledField(
+            key: const Key('info.name'),
             label: strings.nameField,
             controller: _name,
             maxLength: 32,
@@ -177,6 +178,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
               builder: (context, _) {
                 final name = _name.text.trim();
                 return AppButton(
+                  key: const Key('info.save'),
                   label: CoreStrings.of(context).save,
                   busy: _saving,
                   onPressed: name.isEmpty || name == _loaded || _removing
@@ -217,6 +219,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
         ),
         const SizedBox(height: AppSpacing.xxl),
         AppButton(
+          key: const Key('info.unbind'),
           label: strings.unbind,
           kind: AppButtonKind.dangerText,
           busy: _removing,

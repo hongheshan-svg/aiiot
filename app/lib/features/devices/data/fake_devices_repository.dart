@@ -48,6 +48,11 @@ class FakeDevicesRepository implements DevicesRepository {
         if (activationCode == FakeBackend.boundActivationCode) {
           throw ApiException.known(ErrorCode.deviceAlreadyBound, 409);
         }
+        // The same owner sending the code again gets the same toy.
+        final again = account.devices
+            .where((d) => d.activationCode == activationCode)
+            .firstOrNull;
+        if (again != null) return again.summary;
         final device = backend.waitingDevices.remove(activationCode);
         if (device == null) {
           throw ApiException.known(ErrorCode.deviceActivationCodeInvalid, 404);
@@ -59,6 +64,7 @@ class FakeDevicesRepository implements DevicesRepository {
           lastSeenAt: now,
           activatedAt: now,
         );
+        device.activationCode = activationCode;
         account.devices.insert(0, device);
         return device.summary;
       });
@@ -136,7 +142,24 @@ class FakeDevicesRepository implements DevicesRepository {
         final shadow = device.shadow;
         // An online toy confirms at once; an offline one leaves it pending.
         final online = device.detail.online;
+        // Writing a property again forgets why it failed before.
+        final failed = {...?shadow.failed}
+          ..removeWhere((key, _) => values.containsKey(key));
+        if (online && device.refusesControl) {
+          for (final key in values.keys) {
+            failed[key] = PropertyFailure(
+              code: device.refusalCode,
+              at: backend.now().toUtc(),
+            );
+          }
+          return device.shadow = shadow.copyWith(
+            failed: failed,
+            version: shadow.version + 1,
+            updatedAt: backend.now().toUtc(),
+          );
+        }
         return device.shadow = shadow.copyWith(
+          failed: failed.isEmpty ? null : failed,
           reported: online ? {...shadow.reported, ...values} : shadow.reported,
           desired: online ? const {} : {...shadow.desired, ...values},
           version: shadow.version + 1,
@@ -174,7 +197,13 @@ class FakeDevicesRepository implements DevicesRepository {
 
   @override
   Future<DeviceFirmware> firmware(String id) =>
-      _client.call((backend, account) => backend.firmware(account.device(id)));
+      _client.call((backend, account) {
+        final device = account.device(id);
+        if (device.firmwareUnavailable) {
+          throw ApiException.known(ErrorCode.firmwareUnavailable, 409);
+        }
+        return backend.firmware(device);
+      });
 
   @override
   Future<DeviceFirmware> upgradeFirmware(String id) =>
@@ -182,6 +211,9 @@ class FakeDevicesRepository implements DevicesRepository {
         final device = account.device(id);
         _requireOwner(device);
         _requireEnabled(device);
+        if (device.firmwareUnavailable) {
+          throw ApiException.known(ErrorCode.firmwareUnavailable, 409);
+        }
         final firmware = backend.firmware(device);
         if (firmware.available == null) {
           throw ApiException.known(ErrorCode.firmwareNothingToUpgrade, 409);

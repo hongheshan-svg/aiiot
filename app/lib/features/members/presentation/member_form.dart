@@ -39,7 +39,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   late final _name = TextEditingController(text: widget.member?.name ?? '');
   late MemberRole _role = widget.member?.role ?? MemberRole.child;
   bool _busy = false;
-  String? _error;
+  FormError? _error;
 
   @override
   void dispose() {
@@ -52,7 +52,6 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
     if (name.isEmpty || _busy) return;
     final member = widget.member;
     final strings = MembersStrings.of(context);
-    final uncertain = CoreStrings.of(context).resultUncertain;
     // A new role removes the voiceprint: consent was given for the other one.
     if (member != null &&
         member.role != _role &&
@@ -90,9 +89,9 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
       }
       setState(() {
         _busy = false;
-        _error = error.code == ApiException.timeout
-            ? uncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       });
     }
   }
@@ -131,7 +130,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
             onChanged: (role) => setState(() => _role = role),
           ),
         ),
-        FormErrorText(_error),
+        FormErrorText(_error?.call(context)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
           child: AppButton(

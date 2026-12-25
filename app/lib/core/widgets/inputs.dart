@@ -10,6 +10,10 @@ import 'app_icons.dart';
 import 'buttons.dart';
 import 'cards.dart';
 
+/// Off in the on-device suite (tool/phone.sh): the phone's offer to save a
+/// password covers the app, and nobody is there to answer it.
+const _autofill = bool.fromEnvironment('AIIOT_AUTOFILL', defaultValue: true);
+
 /// Turns full-width letters, digits, punctuation and spaces into half-width.
 String toHalfWidth(String text) => String.fromCharCodes([
   for (final unit in text.codeUnits)
@@ -129,7 +133,7 @@ class FormInputRow extends StatelessWidget {
             enabled: enabled,
             keyboardType: keyboardType,
             textInputAction: textInputAction,
-            autofillHints: autofillHints,
+            autofillHints: _autofill ? autofillHints : null,
             inputFormatters: inputFormatters,
             autocorrect: false,
             enableSuggestions: false,
@@ -312,6 +316,10 @@ class LabeledField extends StatelessWidget {
     ),
   );
 }
+
+/// What is wrong with a form, worded when it is drawn, so that it follows a
+/// change of language.
+typedef FormError = String Function(BuildContext context);
 
 /// A form's error line, announced by screen readers when it appears. Takes no
 /// room while there is none.

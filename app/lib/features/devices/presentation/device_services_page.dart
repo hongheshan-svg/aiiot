@@ -236,6 +236,7 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
     final running = service.id == _running;
     final enabled = usable && supported;
     return ListRow(
+      key: ValueKey('service.${service.id}'),
       title: service.name,
       subtitle: supported
           ? service.description

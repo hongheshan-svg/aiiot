@@ -27,6 +27,7 @@ class AppShell extends StatelessWidget {
               for (final (index, section) in tabs.indexed)
                 Expanded(
                   child: _Tab(
+                    key: ValueKey('tab.${section.path}'),
                     section: section,
                     label: section.label(strings),
                     selected: index == shell.currentIndex,
@@ -51,6 +52,7 @@ class _Tab extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    super.key,
   });
 
   final AppSection section;
