@@ -1,6 +1,6 @@
 const zh = {
   name: '工业采集', device: '设备', devices: '站点与设备', tagline: '网关和它身后的仪表：站点、告警和点表',
-  category: { industrial_gateway: '网关', field_meter: '仪表' },
+  category: { industrial_gateway: '网关', field_meter: '仪表', modbus_meter: '仪表' },
   menu: { screens: '组态画面', dashboard: '看板', devices: '站点与设备', alarms: '告警与规则', products: '产品与点表', firmware: '固件与升级' },
   placeholder: { firmware: '这里将管理网关固件库和分批升级任务。' },
   figures: { gateways: '网关在线', instruments: '仪表应答', alarms: '未结束告警' },
@@ -30,14 +30,10 @@ const zh = {
     switch: '开关状态', closed: '已合闸', open: '已分闸', trip: '分闸', close: '合闸', alarm: '告警状态', noAlarm: '无告警',
     confirmSwitch: '确定对“{device}”执行“{action}”？这会改变现场设备的实际状态。', behind: '经 {gateway}，地址 {address}', noReadings: '还没有读数。',
   },
-  alarms: {
-    subtitle: '这条产品线未结束的告警', level: '级别', title: '告警', device: '设备', since: '开始时间', ack: '确认', acked: '已确认',
-    none: '目前没有告警。', all: '全部级别', rulesTitle: '告警规则', rulesNote: '阈值、持续时间和通知方式的配置还没有做，随工业切片一起做。',
-  },
 }
 const en: typeof zh = {
   name: 'Industrial data', device: 'Device', devices: 'Sites and devices', tagline: 'Gateways and the instruments behind them: sites, alarms and point tables',
-  category: { industrial_gateway: 'Gateway', field_meter: 'Instrument' },
+  category: { industrial_gateway: 'Gateway', field_meter: 'Instrument', modbus_meter: 'Instrument' },
   menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Sites and devices', alarms: 'Alarms and rules', products: 'Products and point tables', firmware: 'Firmware' },
   placeholder: { firmware: 'The gateway firmware library and staged rollouts will be managed here.' },
   figures: { gateways: 'Gateways online', instruments: 'Instruments answering', alarms: 'Active alarms' },
@@ -66,10 +62,6 @@ const en: typeof zh = {
   instrument: {
     switch: 'Switch', closed: 'Closed', open: 'Open', trip: 'Open the switch', close: 'Close the switch', alarm: 'Alarm state', noAlarm: 'No alarm',
     confirmSwitch: '{action} on “{device}”? This changes the real state of equipment on site.', behind: 'Through {gateway}, address {address}', noReadings: 'No readings yet.',
-  },
-  alarms: {
-    subtitle: 'Active alarms of this product line', level: 'Severity', title: 'Alarm', device: 'Device', since: 'Since', ack: 'Acknowledge', acked: 'Acknowledged',
-    none: 'No alarms right now.', all: 'All severities', rulesTitle: 'Alarm rules', rulesNote: 'Thresholds, durations and notifications are not built yet; they come with the industrial slice.',
   },
 }
 export default { 'zh-CN': zh, en }

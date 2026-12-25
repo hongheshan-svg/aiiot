@@ -1,6 +1,6 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { i18n } from '@/i18n'
-import { errorText } from './errors'
+import { errorDetails } from './errors'
 
 /** Runs a write; says what happened either way. */
 export async function act(run: () => Promise<unknown>, success?: string): Promise<boolean> {
@@ -9,7 +9,7 @@ export async function act(run: () => Promise<unknown>, success?: string): Promis
     if (success) ElMessage.success(success)
     return true
   } catch (e) {
-    ElMessage.error(errorText(e))
+    ElMessage.error({ message: errorDetails(e), customClass: 'multiline' })
     return false
   }
 }

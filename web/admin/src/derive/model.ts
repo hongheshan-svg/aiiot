@@ -85,7 +85,7 @@ function hash(text: string): number {
 export function sampleValue(spec: ThingProperty, seed: string): number | boolean | string {
   const share = (hash(seed) % 1000) / 1000
   if (spec.type === 'bool') return share > 0.3
-  if (spec.type === 'enum') return spec.options?.[Math.floor(share * spec.options.length)] ?? 'auto'
+  if (spec.type === 'enum') return spec.options?.[Math.floor(share * spec.options.length)]?.value ?? 'auto'
   if (spec.type === 'string') return 'OK'
   if (spec.type === 'json') return '{}'
   const min = spec.min ?? 0

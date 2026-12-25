@@ -12,6 +12,8 @@ import type {
   NewProduct,
   PendingCommand,
   Product,
+  AlarmRule,
+  AlarmRuleInput,
   UpgradeStatus,
 } from '../types'
 import { catalog } from './catalog'
@@ -26,6 +28,14 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
   const tenants = seed()
   const delay = options.delay ?? 180
   let nextId = 1
+  const rules = new Map<Id, AlarmRule[]>()
+  const rulesOfTenant = (): AlarmRule[] => {
+    let found = rules.get(data().tenant.id)
+    if (!found) rules.set(data().tenant.id, (found = []))
+    return found
+  }
+  const SESSION_KEY = 'aiiot.admin.demo-user'
+  const storage = typeof sessionStorage === 'undefined' ? undefined : sessionStorage
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`
 
   function data(): TenantData {
@@ -71,14 +81,14 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     return d.online
   }
 
-  function command(d: Device, kind: PendingCommand['kind'], target: string, argument: string): PendingCommand {
+  function command(d: Device, kind: PendingCommand['kind'], args: PendingCommand['args'], service?: string): PendingCommand {
     const entry: PendingCommand = {
       id: newId('cmd'),
       device_id: d.id,
       kind,
-      target,
-      argument,
-      state: reachable(d) ? 'succeeded' : 'queued',
+      service,
+      args,
+      outcome: reachable(d) ? 'applied' : 'queued',
       created_at: ago(0),
       expires_at: ago(-60 * 24),
     }
@@ -129,7 +139,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     const id = newId('prd')
     const product: Product = {
       id, key: id, name, category: input.category, protocol: input.protocol, capabilities: input.capabilities,
-      provisioning: input.provisioning, require_proof: false, thing_model: input.thing_model, presentation: input.presentation,
+      provisioning: input.provisioning, require_proof: false, allow_plaintext_control: false, thing_model: input.thing_model, presentation: input.presentation,
       protocol_config: null, default_agent_id: null, board_types: [], status: 'active',
       check_in_url: `https://iot.example.com/d/${id}/${input.protocol}/check-in`, device_count: 0, created_at: ago(0),
     }
@@ -139,7 +149,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
       const serial = `DEMO-${id}-${n}`
       const d: Device = {
         id: `${id}-d${n}`, product_id: id, device_key: serial.toLowerCase(), serial_number: serial,
-        name: `${name} ${n}`, status: 'active', online: n === 1, answering: null, last_seen_at: ago(n === 1 ? 0.2 : 190),
+        name: `${name} ${n}`, status: 'active', online: n === 1, link_encrypted: n === 1 ? true : null, answering: null, last_seen_at: ago(n === 1 ? 0.2 : 190),
         firmware_version: '1.0.0', board_type: '', ip: n === 1 ? '198.51.100.200' : '', activated_at: ago(5), agent_id: null, language: '',
         parent_id: null, address: '', group_id: null, owner_label: '', child_count: 0,
       }
@@ -170,7 +180,21 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     default_for: data().products.filter((p) => p.default_agent_id === a.id).map((p) => p.name),
   })
 
+  function saveRule(input: AlarmRuleInput, id?: Id): AlarmRule {
+    const rule = { ...input, id: id ?? newId('rule'), clear_threshold: input.clear_threshold ?? input.threshold }
+    const all = rulesOfTenant()
+    const at = all.findIndex((r) => r.id === id)
+    if (at >= 0) all[at] = rule
+    else all.push(rule)
+    return rule
+  }
+
   return {
+    features: {
+      lineFigures: true, agents: true, conversations: true, collection: true, firmware: true, events: true,
+      removeDevices: true, importDevices: true, ownership: true, newKind: true, extendedFilters: true,
+      deviceSorts: ['name', 'last_seen', 'last_conversation', 'learning_time'], sampleScreens: false,
+    },
     // Loaded when a screen page first asks, to keep the rest of the console small.
     scada: lazyScada(async () => (await import('./scada')).createFakeScada(tenants)),
     auth: {
@@ -178,9 +202,16 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const user = users.find((u) => u.username === username.trim() || u.email === username.trim())
         if (!user || !password) throw new ApiError(422, 'auth.invalid_credentials')
+        storage?.setItem(SESSION_KEY, user.username)
         return { user: { ...user } }
       },
-      logout: async () => {},
+      logout: async () => storage?.removeItem(SESSION_KEY),
+      async restore() {
+        const user = users.find((u) => u.username === storage?.getItem(SESSION_KEY))
+        return user ? { user: { ...user } } : null
+      },
+      setLocale: async () => {},
+      onExpired: () => {},
     },
     tenants: {
       // Neither of these fails or lags on purpose: without them there is no
@@ -194,6 +225,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
               {
                 tenant: t.tenant,
                 brand: t.brand,
+                permissions: ['*'],
                 capabilities: [...new Set<Capability>(t.products.flatMap((p) => p.capabilities))],
                 provisioning: [...new Set(t.products.map((p) => p.provisioning))],
                 categories: t.categories.flatMap((c) => {
@@ -210,7 +242,21 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     },
     lines: { metrics: (categories) => read('lines.metrics', () => metrics(data(), categories, scenario.empty, requestContext.locale)) },
     alarms: {
-      list: (categories) => read('alarms.list', () => listOf(data().alarms).filter((a) => !categories || categories.includes(a.category))),
+      list: (categories, options) =>
+        read('alarms.list', () =>
+          listOf(data().alarms).filter((a) => (options?.all || a.active) && (!categories || categories.includes(a.category))),
+        ),
+      rules: (categories) =>
+        read('alarms.rules', () => {
+          const mine = new Set(data().products.filter((p) => categories.includes(p.category)).map((p) => p.id))
+          return listOf(rulesOfTenant()).filter((r) => mine.has(r.product_id))
+        }),
+      createRule: (input) => write('alarms.createRule', () => saveRule(input)),
+      updateRule: (id, input) => write('alarms.updateRule', () => saveRule(input, id)),
+      removeRule: (id) =>
+        write('alarms.removeRule', () => {
+          rules.set(data().tenant.id, rulesOfTenant().filter((r) => r.id !== id))
+        }),
       acknowledge: (id) =>
         write('alarms.acknowledge', () => {
           const alarm = data().alarms.find((a) => a.id === id)
@@ -279,6 +325,27 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           })
         }),
       update: (id, patch) => write('devices.update', () => Object.assign(findDevice(id), patch)),
+      createGroup: (name, parentId) =>
+        write('devices.createGroup', () => {
+          data().groups.push({ id: newId('grp'), parent_id: parentId, name, device_count: 0 })
+        }),
+      renameGroup: (id, name) =>
+        write('devices.renameGroup', () => {
+          Object.assign(data().groups.find((g) => g.id === id) ?? {}, { name })
+        }),
+      removeGroup: (id) =>
+        write('devices.removeGroup', () => {
+          const t = data()
+          if (t.groups.some((g) => g.parent_id === id) || t.devices.some((d) => d.group_id === id)) throw new ApiError(409, 'group.not_empty')
+          t.groups = t.groups.filter((g) => g.id !== id)
+        }),
+      moveToGateway: (id, parentId, address) =>
+        write('devices.moveToGateway', () => {
+          const d = findDevice(id)
+          if (d.parent_id) findDevice(d.parent_id).child_count--
+          if (parentId) findDevice(parentId).child_count++
+          return Object.assign(d, { parent_id: parentId, address, answering: parentId ? true : null })
+        }),
       summaries: (ids) => read('devices.summaries', () => summaryMap(data(), ids)),
       tree: (query) => read('devices.tree', () => (scenario.empty ? [] : siteTree(data(), query, requestContext.locale))),
       remove: (ids) =>
@@ -309,15 +376,15 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         write('devices.create', () => {
           const t = data()
           const p = findProduct(input.product_id)
-          const serial = input.serial_number.trim()
+          const serial = (input.serial_number || input.device_key || '').trim()
           if (!serial) throw new ApiError(422, 'device.serial_required')
           if (!/^[A-Za-z0-9_-]{4,32}$/.test(serial)) throw new ApiError(422, 'device.serial_invalid')
           if (t.devices.some((d) => d.product_id === p.id && d.serial_number === serial)) throw new ApiError(409, 'device.serial_taken')
           const d: Device = {
-            id: newId('dev'), product_id: p.id, device_key: serial.toLowerCase(), serial_number: serial,
+            id: newId('dev'), product_id: p.id, device_key: input.device_key || serial.toLowerCase(), serial_number: serial,
             name: input.name.trim() || serial, status: 'inactive', online: false, answering: null, last_seen_at: null,
-            firmware_version: '', board_type: '', ip: '', activated_at: null, agent_id: null, language: '',
-            parent_id: null, address: '', group_id: input.group_id, owner_label: '', child_count: 0,
+            link_encrypted: null, firmware_version: '', board_type: '', ip: '', activated_at: null, agent_id: null, language: '',
+            parent_id: input.parent_id ?? null, address: input.address ?? '', group_id: input.group_id, owner_label: '', child_count: 0,
           }
           t.devices.unshift(d)
           p.device_count++
@@ -335,7 +402,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             if (t.devices.some((d) => d.product_id === productId && d.serial_number === serial)) throw new ApiError(409, 'device.serial_taken')
             t.devices.unshift({
               id: newId('dev'), product_id: productId, device_key: serial.toLowerCase(), serial_number: serial,
-              name: row.name.trim() || serial, status: 'inactive', online: false, answering: null, last_seen_at: null,
+              name: row.name.trim() || serial, status: 'inactive', online: false, answering: null, last_seen_at: null, link_encrypted: null,
               firmware_version: '', board_type: '', ip: '', activated_at: null, agent_id: null, language: '',
               parent_id: null, address: '', group_id: groupId, owner_label: '', child_count: 0,
             })
@@ -367,27 +434,29 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             return { time, value, quality: missing ? ('bad' as const) : quality }
           })
         }),
-      commands: (id) => read('devices.commands', () => data().commands.filter((c) => c.device_id === id)),
+      commands: (id) => read('devices.commands', () => ({ items: data().commands.filter((c) => c.device_id === id), next_cursor: '' })),
       setProperty: (id, propertyId, value) =>
         write('devices.setProperty', () => {
           const d = findDevice(id)
           const spec = findProduct(d.product_id).thing_model.properties.find((p) => p.id === propertyId)
           if (!spec || spec.access !== 'rw') throw new ApiError(422, 'device.property_read_only')
           const number = Number(value)
-          if ((spec.type === 'int' || spec.type === 'float') && (!value.trim() || Number.isNaN(number) || (spec.type === 'int' && !Number.isInteger(number)) || (spec.min !== undefined && number < spec.min) || (spec.max !== undefined && number > spec.max))) {
+          if ((spec.type === 'int' || spec.type === 'float') && (value === '' || Number.isNaN(number) || (spec.type === 'int' && !Number.isInteger(number)) || (spec.min !== undefined && number < spec.min) || (spec.max !== undefined && number > spec.max))) {
             throw new ApiError(422, 'device.value_out_of_range')
           }
-          const entry = command(d, 'set_property', propertyId, value)
+          const entry = command(d, 'set_property', [{ name: propertyId, value: String(value) }])
           const report = data().reports.get(id)?.find((r) => r.property_id === propertyId)
-          if (report && entry.state === 'succeeded') {
-            report.value = spec.type === 'bool' ? value === 'true' : spec.type === 'int' || spec.type === 'float' ? number : value
+          if (report && entry.outcome === 'applied') {
+            report.value = value
             report.device_time = report.received_at = ago(0)
           }
           return entry
         }),
-      invoke: (id, serviceId, argument) =>
-        write('devices.invoke', () => command(findDevice(id), 'invoke_service', serviceId, argument)),
-      cancelCommand: (commandId) =>
+      invoke: (id, serviceId, args) =>
+        write('devices.invoke', () =>
+          command(findDevice(id), 'invoke_service', Object.entries(args).map(([name, v]) => ({ name, value: JSON.stringify(v) })), serviceId),
+        ),
+      cancelCommand: (_deviceId, commandId) =>
         write('devices.cancelCommand', () => {
           const t = data()
           t.commands = t.commands.filter((c) => c.id !== commandId)
@@ -399,7 +468,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           const t = data()
           const latest = t.firmware.find((f) => f.product_id === d.product_id)
           const available = latest && latest.version !== d.firmware_version ? latest : null
-          const pending = t.commands.some((c) => c.device_id === id && c.target === 'upgrade' && c.state === 'queued')
+          const pending = t.commands.some((c) => c.device_id === id && c.service === 'upgrade' && c.outcome === 'queued')
           return {
             current_version: d.firmware_version,
             available,
@@ -418,8 +487,8 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             const d = findDevice(id)
             const latest = data().firmware.find((f) => f.product_id === d.product_id)
             if (!latest || latest.version === d.firmware_version) continue
-            const entry = command(d, 'invoke_service', 'upgrade', latest.version)
-            entry.state = 'queued'
+            const entry = command(d, 'invoke_service', [{ name: 'version', value: latest.version }], 'upgrade')
+            entry.outcome = 'queued'
           }
         }),
       sessions: (id) => read('devices.sessions', () => listOf(data().sessions.get(id) ?? [])),
@@ -434,15 +503,18 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
       list: () => read('products.list', () => listOf(data().products)),
       get: (id) => read('products.get', () => findProduct(id)),
       create: (input) => write('products.create', () => createProduct(input)),
-      updateThingModel: (id, model) =>
+      updateThingModel: (id, model, presentation) =>
         write('products.updateThingModel', () => {
-          const product = Object.assign(findProduct(id), { thing_model: model })
+          const product = Object.assign(findProduct(id), { thing_model: model }, presentation && { presentation })
           fillReports(product)
           return product
         }),
       updatePresentation: (id, presentation) =>
         write('products.updatePresentation', () => Object.assign(findProduct(id), { presentation })),
-      update: (id, patch) => write('products.update', () => Object.assign(findProduct(id), patch)),
+      update: (id, { protocol_config, ...patch }) =>
+        write('products.update', () =>
+          Object.assign(findProduct(id), patch, protocol_config && { protocol_config: { kind: 'raw', value: protocol_config } }),
+        ),
     },
     agents: {
       list: () => read('agents.list', () => listOf(data().agents).map(withDefaults)),

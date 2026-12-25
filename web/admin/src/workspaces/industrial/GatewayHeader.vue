@@ -46,17 +46,23 @@ const live = (row: ListRow) => readings(row.product!, row.summary, locale.value,
           <OnlineMark :device="device" />
         </div>
         <dl>
-          <dt>{{ t('ws.industrial.gateway.signal') }}</dt>
-          <dd><SignalBars :value="values.rsrp?.value" /></dd>
-          <dt>{{ t('ws.industrial.gateway.traffic') }}</dt>
-          <dd class="num">{{ number('sim_traffic') }} MB</dd>
-          <dt>{{ t('ws.industrial.gateway.temperature') }}</dt>
-          <dd class="num">{{ number('cpu_temp') }} ℃</dd>
+          <template v-if="values.rsrp">
+            <dt>{{ t('ws.industrial.gateway.signal') }}</dt>
+            <dd><SignalBars :value="values.rsrp.value" /></dd>
+          </template>
+          <template v-if="values.sim_traffic">
+            <dt>{{ t('ws.industrial.gateway.traffic') }}</dt>
+            <dd class="num">{{ number('sim_traffic') }} MB</dd>
+          </template>
+          <template v-if="values.cpu_temp">
+            <dt>{{ t('ws.industrial.gateway.temperature') }}</dt>
+            <dd class="num">{{ number('cpu_temp') }} ℃</dd>
+          </template>
         </dl>
       </div>
       <div class="stem" aria-hidden="true" />
       <div class="bus">
-        <span class="tiny muted bus-name">{{ t('ws.industrial.gateway.bus', { baud: link ? `${link.baud_rate} ${link.data_format}` : '—' }) }}</span>
+        <span class="tiny muted bus-name">{{ link ? t('ws.industrial.gateway.bus', { baud: `${link.baud_rate} ${link.data_format}` }) : t('panels.subdevices') }}</span>
         <p v-if="!children.length" class="muted">{{ t('ws.industrial.gateway.none') }}</p>
         <ul>
           <li v-for="row in children" :key="row.id">

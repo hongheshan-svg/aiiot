@@ -1,6 +1,7 @@
+import { buildSites } from '@/derive/sites'
 // Invented figures: what a real server would add up from its records.
 import { ApiError } from '../services'
-import type { Device, DeviceSummary, Id, LineMetrics, Product, PropertyReport, Series, SiteNode, SiteReason, Slice, TreeQuery } from '../types'
+import type { Device, DeviceSummary, Id, LineMetrics, Product, PropertyReport, Series, SiteNode, Slice, TreeQuery } from '../types'
 import { ago, random, type TenantData } from './seed'
 import { localize, tx } from './text'
 
@@ -70,56 +71,16 @@ export function summarise(data: TenantData, device: Device): DeviceSummary {
 
 export function siteTree(data: TenantData, query: TreeQuery, locale: string): SiteNode[] {
   const lineOf = new Map(data.products.map((p) => [p.id, p.category]))
-  const mine = data.devices.filter((d) => query.categories.includes(lineOf.get(d.product_id)!))
-  const needle = query.search?.trim().toLowerCase()
-  const alarmed = (d: Device, level: TreeQuery['alarm']) => {
-    const found = data.alarms.filter((a) => a.device_id === d.id)
-    if (level === 'none') return !found.length
-    return found.some((a) => level === 'any' || a.level === 'critical')
-  }
-  const matches = (d: Device) =>
-    (!needle || [localize(d.name, locale), d.serial_number, d.device_key].some((v) => v.toLowerCase().includes(needle))) &&
-    (!query.alarm || alarmed(d, query.alarm)) &&
-    (!query.silent || d.answering === false || (!d.parent_id && !d.online))
-  const filtering = !!(needle || query.alarm || query.silent)
-
-  // A site is a group that holds devices; its name carries the path above it.
-  const nameOf = (id: string) => {
-    const names: string[] = []
-    for (let g = data.groups.find((x) => x.id === id); g; g = data.groups.find((x) => x.id === g!.parent_id)) names.unshift(localize(g.name, locale))
-    return names.join(' · ')
-  }
-  const wanted = query.group_id ? new Set([query.group_id]) : null
-  if (wanted) for (const g of data.groups) if (g.parent_id && wanted.has(g.parent_id)) wanted.add(g.id)
-
-  const gateways = mine.filter((d) => !d.parent_id)
-  const siteIds = [...data.groups.map((g) => g.id), '']
-  return siteIds.flatMap((siteId) => {
-    if (wanted && !wanted.has(siteId)) return []
-    const here = gateways.filter((d) => (d.group_id ?? '') === siteId)
-    if (!here.length) return []
-    const reasons: SiteReason[] = []
-    let critical = false
-    const rows = here.map((device) => {
-      const instruments = mine.filter((d) => d.parent_id === device.id)
-      for (const d of [device, ...instruments]) {
-        if (d === device && !d.online && d.status === 'active') {
-          critical = true
-          reasons.push({ code: 'gateway_offline', device_name: d.name })
-        } else if (d.answering === false) reasons.push({ code: 'instrument_silent', device_name: d.name })
-        for (const a of data.alarms.filter((x) => x.device_id === d.id)) {
-          if (a.title && d.online) reasons.push({ code: 'alarm', device_name: d.name })
-          if (a.level === 'critical') critical = true
-        }
-      }
-      const shown = filtering && !matches(device) ? instruments.filter(matches) : instruments
-      return { device, instruments: shown, keep: !filtering || matches(device) || shown.length > 0 }
-    })
-    const state: SiteNode['state'] = critical ? 'critical' : reasons.length ? 'warning' : 'ok'
-    const kept = rows.filter((r) => r.keep).map(({ device, instruments }) => ({ device, instruments }))
-    if (!kept.length) return []
-    return [{ id: siteId || 'none', name: siteId ? nameOf(siteId) : tx('未分组', 'No site'), state, reasons, gateways: kept }]
-  })
+  return buildSites(
+    {
+      devices: data.devices.filter((d) => query.categories.includes(lineOf.get(d.product_id)!)),
+      groups: data.groups,
+      alarms: data.alarms,
+      text: (name) => localize(name, locale),
+      noSite: tx('未分组', 'No site'),
+    },
+    query,
+  )
 }
 
 const hours = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`)

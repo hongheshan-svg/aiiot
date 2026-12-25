@@ -1,6 +1,6 @@
 # aiiot 管理后台
 
-Vue 3 + TypeScript + Vite + Element Plus。当前是可点击的原型：数据来自内置的假后端，管理接口（`/api/admin/v1`）还没有。设计说明见 [`docs/admin-design.md`](../../docs/admin-design.md)。
+Vue 3 + TypeScript + Vite + Element Plus。默认用内置的假后端作演示；设 `VITE_BACKEND=http` 接真实的管理接口（`/api/admin/v1`）。设计说明见 [`docs/admin-design.md`](../../docs/admin-design.md)。
 
 需要 Node 22.12 以上和 pnpm。下面的命令都在 `web/admin/` 下执行。
 
@@ -30,7 +30,8 @@ pnpm install && pnpm dev
 ## 构建与检查
 
 ```sh
-pnpm check      # 按锁文件安装、类型检查、lint、单元测试、生产构建
+pnpm check      # 按锁文件安装、接口类型是否过期、类型检查、lint、单元测试、生产构建
+pnpm gen:api    # 契约改了之后重新生成 src/api/http/contract.ts
 pnpm build      # 产物在 dist/
 pnpm preview    # 本地预览产物
 ```
@@ -42,8 +43,14 @@ pnpm preview    # 本地预览产物
 `VITE_BACKEND=fake`（默认）或 `http`。所有数据访问都经过 `src/api/services.ts` 里的接口：
 
 - `src/api/fake/`：内存实现与种子数据。
-- `src/api/http/`：占位实现，能编译，调用即报“还没有实现”。接口就绪后在这里实现，页面不用改。
-- `src/api/types.ts`：类型按 `docs/domain-model.md` 写；注释里标了 gap 的字段领域模型还没有。
+- `src/api/http/`：管理接口的实现。`contract.ts` 由契约生成，不手改。令牌、权限、指令的处理见 `docs/admin-design.md` 的“接真实后端”。
+- `src/api/types.ts`：控制台自己的类型；注释里标了 gap 的字段接口还没有。
+
+接本地服务端：
+
+```sh
+AIIOT_API_PROXY=http://127.0.0.1:8080 VITE_BACKEND=http pnpm dev
+```
 
 ## 视觉变量
 

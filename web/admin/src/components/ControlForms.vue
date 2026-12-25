@@ -6,8 +6,16 @@ import type { PropertyReport, ThingModel, ThingProperty, ThingService } from '@/
 import { confirmDanger } from '@/lib/actions'
 import { formatValue } from '@/lib/values'
 
-const props = defineProps<{ model: ThingModel; reports: PropertyReport[]; device: string; disabled?: boolean; busy?: boolean }>()
-const emit = defineEmits<{ write: [property: string, value: string]; invoke: [service: string, argument: string] }>()
+const props = defineProps<{
+  model: ThingModel
+  reports: PropertyReport[]
+  device: string
+  disabled?: boolean
+  busy?: boolean
+  /** What the server refused, by property or service id. */
+  refused?: Record<string, string>
+}>()
+const emit = defineEmits<{ write: [property: string, value: number | string | boolean]; invoke: [service: string, args: Record<string, unknown>] }>()
 const { t, locale } = useI18n()
 
 const writable = computed(() => props.model.properties.filter((p) => p.access === 'rw'))
@@ -35,25 +43,33 @@ async function send(p: ThingProperty) {
       return
     }
   }
-  // Switching a relay moves real electricity.
-  if (p.type === 'bool' && !(await confirmDanger(t('control.confirmSwitch', { name: p.name, device: props.device, value: value ? t('common.on') : t('common.off') }), t('control.send')))) return
-  emit('write', p.id, String(value))
+  const typedValue = p.type === 'bool' ? value === true : p.type === 'int' || p.type === 'float' ? Number(value) : String(value)
+  const label =
+    p.type === 'bool' ? t(value ? 'common.on' : 'common.off') : (p.options?.find((o) => o.value === value)?.name ?? `${value}${p.unit ? ` ${p.unit}` : ''}`)
+  // Every write changes the real device; a relay moves real electricity.
+  if (!(await confirmDanger(t('control.confirmSwitch', { name: p.name, device: props.device, value: label }), t('control.send')))) return
+  emit('write', p.id, typedValue)
   draft[p.id] = undefined
 }
 
 async function invoke(s: ThingService) {
   problem[s.id] = ''
   const text = argument[s.id]?.trim() ?? ''
+  let args: unknown = {}
   if (text) {
     try {
-      JSON.parse(text)
+      args = JSON.parse(text)
     } catch {
+      args = null
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
       problem[s.id] = t('control.badJson')
       return
     }
   }
-  if (s.id === 'reboot' && !(await confirmDanger(t('control.confirmReboot', { device: props.device }), s.name))) return
-  emit('invoke', s.id, text)
+  const message = s.id === 'reboot' ? t('control.confirmReboot', { device: props.device }) : t('control.confirmInvoke', { name: s.name, device: props.device })
+  if (!(await confirmDanger(message, t('control.invoke')))) return
+  emit('invoke', s.id, args as Record<string, unknown>)
 }
 </script>
 
@@ -72,12 +88,12 @@ async function invoke(s: ThingService) {
             <el-option :value="false" :label="t('common.off')" />
           </el-select>
           <el-select v-else-if="p.type === 'enum'" v-model="draft[p.id]" :placeholder="t('control.newValue')" :aria-label="p.name">
-            <el-option v-for="o in p.options ?? []" :key="o" :value="o" :label="o" />
+            <el-option v-for="o in p.options ?? []" :key="o.value" :value="o.value" :label="o.name || o.value" />
           </el-select>
           <el-input v-else :model-value="typed(p)" @update:model-value="draft[p.id] = $event" :placeholder="range(p) || t('control.newValue')" :aria-label="p.name" @keyup.enter="send(p)">
             <template v-if="p.unit" #append>{{ p.unit }}</template>
           </el-input>
-          <p v-if="problem[p.id]" class="problem small">{{ problem[p.id] }}</p>
+          <p v-if="problem[p.id] || refused?.[p.id]" class="problem small">{{ problem[p.id] || refused?.[p.id] }}</p>
         </div>
         <el-button :disabled="disabled" @click="send(p)">{{ t('control.send') }}</el-button>
       </div>
@@ -92,7 +108,7 @@ async function invoke(s: ThingService) {
         </div>
         <div class="field">
           <el-input v-if="s.input_schema" v-model="argument[s.id]" class="mono" :placeholder="t('control.arguments')" :aria-label="t('control.arguments')" />
-          <p v-if="problem[s.id]" class="problem small">{{ problem[s.id] }}</p>
+          <p v-if="problem[s.id] || refused?.[s.id]" class="problem small">{{ problem[s.id] || refused?.[s.id] }}</p>
         </div>
         <el-button :disabled="disabled" @click="invoke(s)">{{ t('control.invoke') }}</el-button>
       </div>

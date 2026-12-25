@@ -6,7 +6,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
-import type { Capability, CapabilityPlugin, CategoryInfo, Presentation, Product, ProtocolAdapter, ProvisioningMode, ThingModel, Tone } from '@/api/types'
+import type { Capability, CapabilityPlugin, CatalogKind, CategoryInfo, Presentation, Product, ProtocolAdapter, ProvisioningMode, ThingModel, Tone } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ConsolePreview from '@/components/ConsolePreview.vue'
@@ -21,7 +21,7 @@ import { useSession } from '@/stores/session'
 import { resolveLines, workspaces } from '@/workspaces/registry'
 import ProtocolCard from './ProtocolCard.vue'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
@@ -50,12 +50,29 @@ const { data, loading, error, reload } = useAsync(async () => {
   return { catalog, products }
 })
 
+/** With the API a product is of a kind the server knows. */
+const kinds = computed(() => data.value?.catalog.kinds)
+const info = (k: CatalogKind): CategoryInfo => ({
+  key: k.key, name: k.name, icon: 'chip', tone: 'slate', capabilities: k.capabilities, provisioning: [k.provisioning],
+})
+
 // Step 1: the line. Every written console is on offer, used here or not.
-const lineOptions = computed(() => [
+const lineOptions = computed(() => {
+  if (kinds.value) {
+    return resolveLines(kinds.value.map(info)).map((l) => ({
+      id: l.id, name: words.name(l), note: t(l.generic ? 'ws.generic.badge' : 'platform.tailored'), icon: l.icon, tone: l.tone, categories: l.categories,
+    }))
+  }
+  return [
   ...workspaces.map((w) => ({ id: w.id, name: t(`ws.${w.id}.name`), note: t('platform.tailored'), icon: w.icon, tone: w.tone, categories: w.categories })),
   ...session.lines.filter((l) => l.generic).map((l) => ({ id: l.id, name: words.name(l), note: t('ws.generic.badge'), icon: l.icon, tone: l.tone, categories: l.categories })),
   { id: NEW, name: t('wizard.newKind'), note: t('wizard.newKindNote'), icon: 'plus', tone: 'slate' as Tone, categories: [] as string[] },
-])
+  ]
+})
+function categoryLabel(line: string, key: string): string {
+  const own = `ws.${line}.category.${key}`
+  return te(own) ? t(own) : (kinds.value?.find((k) => k.key === key)?.name ?? key)
+}
 const chosen = computed(() => lineOptions.value.find((o) => o.id === form.line))
 const module = computed(() => workspaces.find((w) => w.id === form.line))
 const freshKey = `kind_${Date.now().toString(36)}`
@@ -65,32 +82,47 @@ function chooseLine(id: string) {
   form.category = lineOptions.value.find((o) => o.id === id)?.categories[0] ?? ''
 }
 if (typeof route.query.line === 'string') chooseLine(route.query.line)
+// A line named in the address is chosen again once the server's kinds are known.
+watch(data, () => {
+  if (form.line && kinds.value && !kinds.value.some((k) => k.key === form.category)) chooseLine(form.line)
+})
+// A known kind says what it starts with.
+watch([() => form.category, kinds], () => {
+  const kind = kinds.value?.find((k) => k.key === form.category)
+  if (!kind) return
+  form.protocol = kind.protocol ?? ''
+  form.capabilities = [...kind.capabilities]
+  form.provisioning = kind.provisioning
+})
 
 // Step 2 and 3: what the adapter allows.
 const adapter = computed(() => data.value?.catalog.protocols.find((p) => p.id === form.protocol))
 function reason(c: CapabilityPlugin): string {
-  const a = adapter.value
-  if (!a) return ''
-  if (c.requires_sub_devices && !a.sub_devices) return t('wizard.why.subDevices', { protocol: t(`adapter.${a.id}.name`) })
-  const missing = c.requires_media.find((m) => !a.media.includes(m))
-  if (missing) return t('wizard.why.media', { protocol: t(`adapter.${a.id}.name`), media: t(`media.${missing}`) })
-  if (!a.capabilities.includes(c.id)) return t('wizard.why.adapter', { protocol: t(`adapter.${a.id}.name`) })
-  const need = c.requires.find((r) => !form.capabilities.includes(r))
+  const a = adapter.value?.details
+  const needs = c.details
+  if (!a || !needs) return ''
+  const protocol = t(`adapter.${form.protocol}.name`)
+  if (needs.requires_sub_devices && !a.sub_devices) return t('wizard.why.subDevices', { protocol })
+  const missing = needs.requires_media.find((m) => !a.media.includes(m))
+  if (missing) return t('wizard.why.media', { protocol, media: t(`media.${missing}`) })
+  if (!a.capabilities.includes(c.id)) return t('wizard.why.adapter', { protocol })
+  const need = needs.requires.find((r) => !form.capabilities.includes(r))
   return need ? t('wizard.why.requires', { capability: t(`capability.${need}`) }) : ''
 }
 function toggle(c: CapabilityPlugin) {
   if (form.capabilities.includes(c.id)) {
     // What depends on it goes with it.
     const gone = new Set<Capability>([c.id])
-    for (const other of data.value?.catalog.capabilities ?? []) if (other.requires.some((r) => gone.has(r))) gone.add(other.id)
+    for (const other of data.value?.catalog.capabilities ?? []) if (other.details?.requires.some((r) => gone.has(r))) gone.add(other.id)
     form.capabilities = form.capabilities.filter((x) => !gone.has(x))
   } else if (!reason(c)) form.capabilities = [...form.capabilities, c.id]
 }
 function chooseProtocol(a: ProtocolAdapter) {
   if (form.protocol === a.id) return
   form.protocol = a.id
+  if (!a.details) return
   form.capabilities = []
-  form.provisioning = a.provisioning.length === 1 ? a.provisioning[0]! : ''
+  form.provisioning = a.details.provisioning.length === 1 ? a.details.provisioning[0]! : ''
 }
 
 // Step 4: a model from a template, from another product, or empty.
@@ -144,7 +176,7 @@ const categoryInfo = computed<CategoryInfo>(() => {
   const w = module.value
   return {
     key: category.value,
-    name: form.line === NEW ? form.kind.name.trim() : (own?.name ?? (w ? t(`ws.${w.id}.category.${category.value}`) : '')),
+    name: form.line === NEW ? form.kind.name.trim() : (own?.name ?? (w ? categoryLabel(w.id, category.value) : (chosen.value?.name ?? ''))),
     icon: form.line === NEW ? form.kind.icon : (own?.icon ?? w?.icon ?? 'chip'),
     tone: form.line === NEW ? form.kind.tone : (own?.tone ?? w?.tone ?? 'slate'),
     capabilities: form.capabilities,
@@ -154,7 +186,7 @@ const categoryInfo = computed<CategoryInfo>(() => {
 const draftLine = computed(() => resolveLines([categoryInfo.value])[0]!)
 const draft = computed<Product>(() => ({
   id: 'draft', key: 'draft', name: form.name.trim(), category: category.value, protocol: form.protocol, capabilities: form.capabilities,
-  provisioning: form.provisioning || 'pre_registered', require_proof: false, thing_model: model.value, presentation: presentation.value,
+  provisioning: form.provisioning || 'pre_registered', require_proof: false, allow_plaintext_control: false, thing_model: model.value, presentation: presentation.value,
   protocol_config: null, default_agent_id: null, board_types: [], status: 'active', check_in_url: '', device_count: 0, created_at: '',
 }))
 
@@ -167,15 +199,18 @@ const missing = computed(() => {
       if (form.line === NEW && !form.kind.name.trim()) return t('wizard.need.kind')
       return ''
     case 'protocol':
-      return form.protocol ? '' : t('wizard.need.protocol')
+      return form.protocol || kinds.value?.find((k) => k.key === form.category)?.protocol === null ? '' : t('wizard.need.protocol')
     case 'capabilities':
-      return form.capabilities.length ? '' : t('wizard.need.capability')
+      return form.capabilities.length || kinds.value ? '' : t('wizard.need.capability')
     case 'provisioning':
       return form.provisioning ? '' : t('wizard.need.provisioning')
     default:
       return ''
   }
 })
+
+/** The adapter decides where it says; otherwise the server does, on saving. */
+const offers = (mode: ProvisioningMode) => adapter.value?.details?.provisioning.includes(mode) ?? true
 
 const busy = ref(false)
 async function finish() {
@@ -185,7 +220,7 @@ async function finish() {
     const created = await api.products.create({
       name: form.name,
       category: info.key,
-      new_category: session.context?.categories.some((c) => c.key === info.key) ? null : { name: info.name, icon: info.icon, tone: info.tone },
+      new_category: kinds.value || session.context?.categories.some((c) => c.key === info.key) ? null : { name: info.name, icon: info.icon, tone: info.tone },
       protocol: form.protocol,
       capabilities: form.capabilities,
       provisioning: form.provisioning as ProvisioningMode,
@@ -194,7 +229,7 @@ async function finish() {
     })
     await session.refresh()
     const line = session.lines.find((l) => l.categories.includes(created.category))!
-    ElMessage.success(t('wizard.done', { name: created.name, line: words.name(line) }))
+    ElMessage.success(t(kinds.value ? 'wizard.created' : 'wizard.done', { name: created.name, line: words.name(line) }))
     await router.push(productPath(line.id, created.id))
   })
   busy.value = false
@@ -206,6 +241,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
 
 <template>
   <PageHeader :title="t('nav.onboarding')" :subtitle="t('wizard.subtitle')" />
+  <el-alert v-if="!session.can('product.manage')" class="denied" type="info" show-icon :closable="false" :title="t('errors.admin.permission_denied')" />
   <AsyncState :loading="loading" :error="error" :rows="10" @retry="reload">
     <template v-if="data">
       <el-steps :active="step" finish-status="success" align-center class="steps">
@@ -227,7 +263,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
           </el-form-item>
           <el-form-item v-if="chosen && chosen.categories.length > 1" :label="t('product.category')">
             <el-radio-group v-model="form.category">
-              <el-radio-button v-for="c in chosen.categories" :key="c" :value="c">{{ t(`ws.${chosen.id}.category.${c}`) }}</el-radio-button>
+              <el-radio-button v-for="c in chosen.categories" :key="c" :value="c">{{ categoryLabel(chosen.id, c) }}</el-radio-button>
             </el-radio-group>
           </el-form-item>
           <template v-if="form.line === NEW">
@@ -250,7 +286,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
 
       <div v-else-if="current === 'protocol'" class="choices wide" role="radiogroup" :aria-label="t('wizard.steps.protocol')">
         <ProtocolCard v-for="a in data.catalog.protocols" :key="a.id" :adapter="a" class="pick" :class="{ on: form.protocol === a.id }">
-          <el-button class="pick-button" :type="form.protocol === a.id ? 'primary' : 'default'" role="radio" :aria-checked="form.protocol === a.id" :aria-label="t(`adapter.${a.id}.name`)" @click="chooseProtocol(a)">
+          <el-button class="pick-button" :type="form.protocol === a.id ? 'primary' : 'default'" role="radio" :aria-checked="form.protocol === a.id" :aria-label="a.id" @click="chooseProtocol(a)">
             {{ t(form.protocol === a.id ? 'wizard.chosen' : 'wizard.choose') }}
           </el-button>
         </ProtocolCard>
@@ -285,7 +321,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
             <el-radio-button v-for="p in copies" :key="p.id" :value="p.id">{{ t('wizard.templates.copy', { name: p.name }) }}</el-radio-button>
           </el-radio-group>
         </section>
-        <ThingModelEditor :model="model" :presentation="presentation" @save="(m: ThingModel) => (model = m)" @present="(p: Presentation) => (presentation = p)" />
+        <ThingModelEditor :model="model" :presentation="presentation" @save="(m: ThingModel, p?: Presentation) => ((model = m), p && (presentation = p))" @present="(p: Presentation) => (presentation = p)" />
       </div>
 
       <div v-else-if="current === 'provisioning'" class="choices wide" role="radiogroup" :aria-label="t('wizard.steps.provisioning')">
@@ -295,15 +331,15 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
           type="button"
           role="radio"
           class="card choice"
-          :class="{ on: form.provisioning === mode, off: !adapter?.provisioning.includes(mode) }"
+          :class="{ on: form.provisioning === mode, off: !offers(mode) }"
           :aria-checked="form.provisioning === mode"
-          :aria-disabled="!adapter?.provisioning.includes(mode)"
-          @click="adapter?.provisioning.includes(mode) && (form.provisioning = mode)"
+          :aria-disabled="!offers(mode)"
+          @click="offers(mode) && (form.provisioning = mode)"
         >
           <span class="head"><strong>{{ t(`provisioning.${mode}`) }}</strong><span class="mark">{{ form.provisioning === mode ? '✓' : '' }}</span></span>
           <span class="small">{{ t(`provisioning.help.${mode}`) }}</span>
-          <span v-if="adapter && !adapter.provisioning.includes(mode)" class="why small">
-            <AppIcon name="info" :size="14" />{{ t('wizard.why.adapter', { protocol: t(`adapter.${adapter.id}.name`) }) }}
+          <span v-if="!offers(mode)" class="why small">
+            <AppIcon name="info" :size="14" />{{ t('wizard.why.adapter', { protocol: t(`adapter.${form.protocol}.name`) }) }}
           </span>
         </button>
       </div>
@@ -314,7 +350,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
           <div>
             <h2>{{ form.name }}</h2>
             <p class="small muted">
-              {{ words.name(draftLine) }} · {{ t(draftLine.generic ? 'ws.generic.badge' : 'platform.tailored') }} · {{ t(`adapter.${form.protocol}.name`) }} ·
+              {{ words.name(draftLine) }} · {{ t(draftLine.generic ? 'ws.generic.badge' : 'platform.tailored') }}<template v-if="form.protocol"> · {{ t(`adapter.${form.protocol}.name`) }}</template> ·
               {{ form.capabilities.map((c) => t(`capability.${c}`)).join(t('common.listSeparator')) }}
             </p>
             <p class="small">{{ t('wizard.noCode') }}</p>
@@ -328,13 +364,16 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
         <span class="spacer" />
         <span v-if="missing" class="small muted">{{ missing }}</span>
         <el-button v-if="step < steps.length - 1" type="primary" :disabled="!!missing" @click="step++">{{ t('wizard.next') }}</el-button>
-        <el-button v-else type="primary" :loading="busy" @click="finish">{{ t('wizard.create') }}</el-button>
+        <el-button v-else type="primary" :loading="busy" :disabled="!session.can('product.manage')" @click="finish">{{ t('wizard.create') }}</el-button>
       </div>
     </template>
   </AsyncState>
 </template>
 
 <style scoped>
+.denied {
+  margin-bottom: var(--s-m);
+}
 .steps {
   margin-bottom: var(--s-l);
 }

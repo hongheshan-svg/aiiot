@@ -56,9 +56,10 @@ function useDemo(username: string) {
   <div class="login">
     <div class="tools"><HeaderTools language-only /></div>
     <div class="card box">
-      <BrandMark name="小伴" :size="64" />
+      <BrandMark :name="backend === 'fake' ? t('app.demoBrand') : 'aiiot'" :size="64" />
       <h1>{{ t('login.title') }}</h1>
       <p class="muted">{{ t('login.subtitle') }}</p>
+      <el-alert v-if="session.expired && !failure" type="warning" :title="t('errors.auth.token_expired')" :closable="false" show-icon />
       <el-alert v-if="failure" type="error" :title="errorText(failure)" :closable="false" show-icon />
       <el-form ref="form" :model="model" :rules="rules" label-position="top" @submit.prevent="submit">
         <el-form-item :label="t('login.username')" prop="username">

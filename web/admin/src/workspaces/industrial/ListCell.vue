@@ -16,7 +16,10 @@ import SiteState from './SiteState.vue'
 const props = defineProps<{ column: string; row: ListRow }>()
 const { t, locale } = useI18n()
 const fmt = useFormat()
-const isGateway = computed(() => !!props.row.device && !props.row.device.parent_id)
+// A device standing on its own is not thereby a gateway.
+const isGateway = computed(
+  () => !!props.row.device && !props.row.device.parent_id && (props.row.product?.category === 'industrial_gateway' || props.row.device.child_count > 0),
+)
 const values = computed(() =>
   props.row.product && !isGateway.value ? readings(props.row.product, props.row.summary, locale.value, [t('common.on'), t('common.off')]) : [],
 )

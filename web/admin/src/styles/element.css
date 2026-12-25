@@ -94,3 +94,8 @@ html.dark {
 .el-tag.el-tag--primary {
   --el-tag-text-color: var(--c-primary-text);
 }
+
+/* Messages that list what was refused, one field per line. */
+.multiline {
+  white-space: pre-line;
+}

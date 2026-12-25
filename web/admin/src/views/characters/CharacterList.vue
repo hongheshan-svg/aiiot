@@ -5,6 +5,7 @@ import { api } from '@/api'
 import type { Agent } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import NotAvailable from '@/components/NotAvailable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { act, confirmDanger } from '@/lib/actions'
 import { useAsync } from '@/lib/useAsync'
@@ -13,6 +14,7 @@ import CharacterForm from './CharacterForm.vue'
 defineOptions({ inheritAttrs: false })
 const { t } = useI18n()
 const { data, loading, error, reload } = useAsync(async () => {
+  if (!api.features.agents) return { agents: [], voices: [], llms: [], products: [] }
   const [agents, voices, llms, products] = await Promise.all([
     api.agents.list(),
     api.agents.voices(),
@@ -42,12 +44,13 @@ async function remove(agent: Agent) {
 
 <template>
   <PageHeader :title="t('nav.characters')" :subtitle="t('character.subtitle')">
-    <el-button type="primary" :disabled="!canCreate" @click="editing = null">
+    <el-button v-if="api.features.agents" type="primary" :disabled="!canCreate" @click="editing = null">
       <AppIcon name="plus" :size="14" class="lead" />{{ t('character.new') }}
     </el-button>
   </PageHeader>
 
-  <AsyncState :loading="loading && !data" :error="error" :empty="!data?.agents.length" :empty-text="t('character.none')" :rows="8" class="card" @retry="reload">
+  <NotAvailable v-if="!api.features.agents" />
+  <AsyncState v-else :loading="loading && !data" :error="error" :empty="!data?.agents.length" :empty-text="t('character.none')" :rows="8" class="card" @retry="reload">
     <div class="cards">
       <article v-for="agent in data?.agents" :key="agent.id" class="card agent">
         <header>

@@ -1,4 +1,4 @@
-import { dashboardEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
+import { alarmsEntry, dashboardEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
 import type { Workspace } from '../types'
 import ListCell from './ListCell.vue'
 
@@ -8,13 +8,15 @@ const instrument = () => import('./InstrumentHeader.vue')
 const industrial: Workspace = {
   id: 'industrial',
   order: 20,
-  categories: ['industrial_gateway', 'field_meter'],
+  categories: ['industrial_gateway', 'field_meter', 'modbus_meter'],
+  fromApi: true,
+  traits: (category) => (category === 'industrial_gateway' ? ['gateway'] : []),
   icon: 'gauge',
   tone: 'orange',
   menu: [
     dashboardEntry,
     { id: 'devices', icon: 'share' },
-    { id: 'alarms', icon: 'bell', page: () => import('./Alarms.vue') },
+    alarmsEntry,
     screensEntry,
     productsEntry,
     firmwareEntry,
@@ -43,7 +45,7 @@ const industrial: Workspace = {
     sorts: [],
     cell: ListCell,
   },
-  header: (category) => (category === 'field_meter' ? instrument : gateway),
+  header: (category) => (category === 'industrial_gateway' ? gateway : instrument),
   headline: (m) => [
     { label: 'ws.industrial.figures.gateways', value: m.values.gateways_online ?? 0, of: m.values.gateways ?? 0 },
     { label: 'ws.industrial.figures.instruments', value: m.values.instruments_answering ?? 0, of: m.values.instruments ?? 0 },

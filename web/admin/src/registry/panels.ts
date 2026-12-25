@@ -2,6 +2,7 @@
 // panel here (or reuses these); it does not add a page.
 import type { Component } from 'vue'
 import type { Capability, Device, Product } from '@/api/types'
+import { moduleFor } from '@/workspaces/registry'
 
 /**
  * What a panel can ask for: a capability declared by the product, or something
@@ -26,6 +27,9 @@ export function traitsOf({ product, device }: PanelContext): Set<Trait> {
   const traits = new Set<Trait>(['*', ...product.capabilities])
   const model = product.thing_model
   if (model.services.length || model.properties.some((p) => p.access === 'rw')) traits.add('control')
+  // Whatever has devices behind it shows them, and so does a kind made for it.
+  if (device.child_count) traits.add('gateway')
+  for (const trait of moduleFor(product.category).traits?.(product.category) ?? []) traits.add(trait)
   // A sub-device has no connection of its own: its traffic is its gateway's.
   if (!device.parent_id) traits.add('connected')
   return traits

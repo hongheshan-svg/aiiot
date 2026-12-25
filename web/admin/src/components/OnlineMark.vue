@@ -16,17 +16,24 @@ const state = computed(() => {
 </script>
 
 <template>
-  <span class="mark" :class="state.kind"><i />{{ t(`device.presence.${state.key}`) }}</span>
+  <span class="mark" :class="state.kind">
+    <i />{{ t(`device.presence.${state.key}`) }}
+    <el-tag v-if="device.online && device.link_encrypted === false" type="warning" size="small" disable-transitions :title="t('device.unencryptedNote')">
+      {{ t('device.unencrypted') }}
+    </el-tag>
+  </span>
 </template>
 
 <style scoped>
 .mark {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 i {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;

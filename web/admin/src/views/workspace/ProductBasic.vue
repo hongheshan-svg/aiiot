@@ -1,17 +1,28 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { ProductPatch } from '@/api/services'
 import type { Product } from '@/api/types'
+import { useSession } from '@/stores/session'
 import { act, confirmDanger } from '@/lib/actions'
 
 const props = defineProps<{ product: Product }>()
-const emit = defineEmits<{ requireProof: [value: boolean] }>()
+const emit = defineEmits<{ update: [patch: ProductPatch] }>()
 const { t } = useI18n()
+const session = useSession()
+const manage = computed(() => session.can('product.manage'))
+
+async function plaintext(value: string | number | boolean) {
+  const on = value === true
+  if (on && !(await confirmDanger(t('product.plaintextConfirm'), t('product.allow')))) return
+  emit('update', { allow_plaintext_control: on })
+}
 
 async function proof(value: string | number | boolean) {
   const on = value === true
   // Turning it on voids activation codes already handed out.
   if (on && !(await confirmDanger(t('product.confirmProof'), t('common.confirm')))) return
-  emit('requireProof', on)
+  emit('update', { require_proof: on })
 }
 
 const copy = () => act(() => navigator.clipboard.writeText(props.product.check_in_url), t('common.copied'))
@@ -25,7 +36,7 @@ const copy = () => act(() => navigator.clipboard.writeText(props.product.check_i
         <dt>{{ t('product.key') }}</dt>
         <dd class="mono">{{ product.key }}</dd>
         <dt>{{ t('product.protocol') }}</dt>
-        <dd class="mono">{{ product.protocol }}</dd>
+        <dd class="mono">{{ product.protocol || '—' }}</dd>
         <dt>{{ t('product.capabilities') }}</dt>
         <dd class="row">
           <el-tag v-for="c in product.capabilities" :key="c" type="info" disable-transitions>{{ t(`capability.${c}`) }}</el-tag>
@@ -49,13 +60,27 @@ const copy = () => act(() => navigator.clipboard.writeText(props.product.check_i
         </dd>
         <dt>{{ t('product.requireProof') }}</dt>
         <dd>
-          <el-switch :model-value="product.require_proof" :aria-label="t('product.requireProof')" @change="proof" />
+          <el-switch :model-value="product.require_proof" :disabled="!manage" :aria-label="t('product.requireProof')" @change="proof" />
           <p class="small muted">{{ t('product.requireProofHelp') }}</p>
         </dd>
-        <dt>{{ t('product.checkIn') }}</dt>
+        <template v-if="product.check_in_url">
+          <dt>{{ t('product.checkIn') }}</dt>
+          <dd>
+            <code class="mono wrap-any">{{ product.check_in_url }}</code>
+            <el-button link type="primary" @click="copy">{{ t('common.copy') }}</el-button>
+          </dd>
+        </template>
+        <template v-if="product.connection?.length">
+          <dt>{{ t('product.connection') }}</dt>
+          <dd>
+            <div v-for="c in product.connection" :key="c.name"><span class="muted">{{ c.name }}</span> <code class="mono wrap-any">{{ c.value }}</code></div>
+          </dd>
+        </template>
+        <dt>{{ t('product.plaintext') }}</dt>
         <dd>
-          <code class="mono wrap-any">{{ product.check_in_url }}</code>
-          <el-button link type="primary" @click="copy">{{ t('common.copy') }}</el-button>
+          <el-switch :model-value="product.allow_plaintext_control" :disabled="!manage" :aria-label="t('product.plaintext')" @change="plaintext" />
+          <p class="small muted">{{ t('product.plaintextHelp') }}</p>
+          <el-alert v-if="product.allow_plaintext_control" type="error" show-icon :closable="false" :title="t('product.plaintextWarning')" />
         </dd>
       </dl>
     </section>

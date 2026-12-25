@@ -188,6 +188,7 @@ function product({ model, ...spec }: ProductSpec): Product {
   const path = spec.protocol === 'xiaozhi' ? 'xiaozhi/ota/' : `${spec.protocol}/check-in`
   return {
     require_proof: false,
+    allow_plaintext_control: false,
     protocol_config: null,
     default_agent_id: null,
     board_types: [],
@@ -271,6 +272,7 @@ function device(spec: Partial<Device> & Pick<Device, 'id' | 'product_id' | 'name
     status: 'active',
     online: false,
     answering: spec.parent_id ? true : null,
+    link_encrypted: null,
     last_seen_at: ago(3),
     firmware_version: '',
     board_type: '',
@@ -406,7 +408,7 @@ function alarmsFor(data: TenantData): Alarm[] {
   const category = new Map(data.products.map((p) => [p.id, p.category]))
   const alarms: Alarm[] = []
   const add = (d: Device | undefined, title: string, level: Alarm['level'], minutes: number, acknowledged = false) => {
-    if (d) alarms.push({ id: `al-${data.tenant.id}-${alarms.length + 1}`, device_id: d.id, device_name: d.name, category: category.get(d.product_id)!, title, level, started_at: ago(minutes), acknowledged })
+    if (d) alarms.push({ id: `al-${data.tenant.id}-${alarms.length + 1}`, device_id: d.id, device_name: d.name, category: category.get(d.product_id)!, title, level, active: true, started_at: ago(minutes), acknowledged })
   }
   const gateways = data.devices.filter((d) => d.child_count > 0)
   for (const d of gateways) if (!d.online) add(d, tx('网关离线超过 3 小时', 'Gateway offline for over 3 hours'), 'critical', 190)
@@ -516,12 +518,12 @@ function mainTenant(): TenantData {
   ]
 
   data.commands = [
-    { id: 'cmd-1', device_id: 'gw-2', kind: 'set_property', target: 'report_interval', argument: '30', state: 'queued', created_at: ago(40), expires_at: ago(-60 * 23) },
-    { id: 'cmd-2', device_id: 'gw-2-m1', kind: 'set_property', target: 'relay', argument: 'false', state: 'queued', created_at: ago(35), expires_at: ago(-60 * 23) },
-    { id: 'cmd-3', device_id: 'gw-2', kind: 'invoke_service', target: 'sync_time', argument: '', state: 'expired', created_at: ago(60 * 50), expires_at: ago(60 * 26) },
-    { id: 'cmd-4', device_id: 'gw-1', kind: 'invoke_service', target: 'sync_time', argument: '', state: 'succeeded', created_at: ago(60 * 5), expires_at: ago(-60) },
-    { id: 'cmd-5', device_id: 'gw-1-m1', kind: 'set_property', target: 'ct_ratio', argument: '40', state: 'failed', created_at: ago(60 * 8), expires_at: ago(-60), error: 'device.readback_mismatch' },
-    { id: 'cmd-6', device_id: 'toy-2', kind: 'set_property', target: 'volume', argument: '35', state: 'queued', created_at: ago(90), expires_at: ago(-60 * 22) },
+    { id: 'cmd-1', device_id: 'gw-2', kind: 'set_property', args: [{ name: 'report_interval', value: '30' }], outcome: 'queued', created_at: ago(40), expires_at: ago(-60 * 23) },
+    { id: 'cmd-2', device_id: 'gw-2-m1', kind: 'set_property', args: [{ name: 'relay', value: 'false' }], outcome: 'queued', created_at: ago(35), expires_at: ago(-60 * 23) },
+    { id: 'cmd-3', device_id: 'gw-2', kind: 'invoke_service', service: 'sync_time', args: [], outcome: 'expired', created_at: ago(60 * 50), expires_at: ago(60 * 26) },
+    { id: 'cmd-4', device_id: 'gw-1', kind: 'invoke_service', service: 'sync_time', args: [], outcome: 'applied', created_at: ago(60 * 5), expires_at: ago(-60) },
+    { id: 'cmd-5', device_id: 'gw-1-m1', kind: 'set_property', args: [{ name: 'ct_ratio', value: '40' }], outcome: 'mismatch', created_at: ago(60 * 8), expires_at: ago(-60), },
+    { id: 'cmd-6', device_id: 'toy-2', kind: 'set_property', args: [{ name: 'volume', value: '35' }], outcome: 'queued', created_at: ago(90), expires_at: ago(-60 * 22) },
   ]
 
   data.sessions.set('toy-1', [
