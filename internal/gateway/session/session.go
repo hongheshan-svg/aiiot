@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -184,7 +185,13 @@ func (s *session) Close(reason core.CloseReason) {
 }
 
 func (s *session) Report(m core.Message) error {
-	if p, ok := m.(core.Presence); !ok || p.Sub == "" {
+	switch m := m.(type) {
+	case core.PropertyReport:
+	case core.Presence:
+		if m.Sub == "" {
+			return core.ErrUnsupported
+		}
+	default:
 		return core.ErrUnsupported
 	}
 	if err := context.Cause(s.ctx); err != nil {
@@ -250,25 +257,44 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 	} else if err != nil {
 		return core.ServiceReply{}, err
 	}
-	if call, ok := m.(core.ServiceCall); ok {
-		handlers := s.own
-		if call.Sub != "" {
-			handlers = s.forCall(ctx, call.Sub)
-		}
+	handlers := s.own
+	if sub := core.SubOf(m); sub != "" {
+		handlers = s.forCall(ctx, sub)
+	}
+	switch v := m.(type) {
+	case core.ServiceCall:
 		for _, h := range handlers {
 			sh, ok := h.(capability.ServiceHandler)
 			if !ok {
 				continue
 			}
-			if reply, handled, err := sh.CallService(ctx, call); handled || err != nil {
-				if err != nil && ctx.Err() != nil {
-					err = context.Cause(ctx)
-				}
-				return complete(reply), err
+			if reply, handled, err := sh.CallService(ctx, v); handled || err != nil {
+				return complete(reply), because(ctx, err)
 			}
 		}
+	case core.PropertySet:
+		reply, err := s.set(ctx, v, handlers)
+		return complete(reply), because(ctx, err)
 	}
+	reply, err := s.exchange(ctx, request, m)
+	return complete(reply), err
+}
 
+// because replaces the error of a request that ctx has ended by the cause of
+// that, and keeps that nothing was sent.
+func because(ctx context.Context, err error) error {
+	switch {
+	case err == nil || ctx.Err() == nil:
+		return err
+	case errors.Is(err, core.ErrNotReady):
+		return fmt.Errorf("%w: %w", core.ErrNotReady, context.Cause(ctx))
+	}
+	return context.Cause(ctx)
+}
+
+// exchange sends a request to the device and waits for the reply that has its
+// id.
+func (s *session) exchange(ctx context.Context, request string, m core.Message) (core.ServiceReply, error) {
 	answer := make(chan core.ServiceReply, 1)
 	s.mu.Lock()
 	s.pending[request] = answer
@@ -278,7 +304,7 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 		delete(s.pending, request)
 		s.mu.Unlock()
 	}()
-	if err := context.Cause(s.ctx); err != nil {
+	if err := cmp.Or(context.Cause(s.ctx), context.Cause(ctx)); err != nil {
 		return core.ServiceReply{}, err
 	}
 	if err := s.protocol().Send(m); err != nil {
@@ -286,7 +312,7 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 	}
 	select {
 	case reply := <-answer:
-		return complete(reply), nil
+		return reply, nil
 	case <-ctx.Done():
 		return core.ServiceReply{}, context.Cause(ctx)
 	}
@@ -805,20 +831,27 @@ func (s *session) verify(target uuid.UUID, m core.Message) downlink.Code {
 }
 
 // answer asks the device and puts the outcome into a response.
-func (s *session) answer(m core.Message, timeout time.Duration) (r downlink.Response) {
+func (s *session) answer(m core.Message, timeout time.Duration) downlink.Response {
+	r, _ := s.attempt(m, timeout)
+	return r
+}
+
+// attempt is answer, and reports whether nothing was sent because the device is
+// not ready, so that the request may be made again.
+func (s *session) attempt(m core.Message, timeout time.Duration) (r downlink.Response, again bool) {
 	defer func() {
 		if v := recover(); v != nil {
 			s.panicked(v)
-			r = downlink.Response{Code: downlink.CodeFailed}
+			r, again = downlink.Response{Code: downlink.CodeFailed}, false
 		}
 	}()
 	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	defer cancel()
 	reply, err := s.ask(ctx, m)
 	if err != nil {
-		return downlink.Response{Code: s.code(err)}
+		return downlink.Response{Code: s.code(err)}, errors.Is(err, core.ErrNotReady)
 	}
-	return downlink.Response{Reply: &reply}
+	return downlink.Response{Reply: &reply}, false
 }
 
 // code translates an error for the bus and logs those that have no code.

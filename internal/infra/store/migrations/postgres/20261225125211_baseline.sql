@@ -174,6 +174,12 @@ CREATE UNIQUE INDEX "devicebinding_one_owner" ON "device_bindings" ("device_id")
 CREATE UNIQUE INDEX "devicebinding_tenant_id_id" ON "device_bindings" ("tenant_id", "id");
 -- Create index "devicebinding_user_id_device_id" to table: "device_bindings"
 CREATE UNIQUE INDEX "devicebinding_user_id_device_id" ON "device_bindings" ("user_id", "device_id");
+-- Create "device_manifests" table
+CREATE TABLE "device_manifests" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "services" jsonb NOT NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "device_manifests_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "device_manifests_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "devicemanifest_device_id" to table: "device_manifests"
+CREATE UNIQUE INDEX "devicemanifest_device_id" ON "device_manifests" ("device_id");
+-- Create index "devicemanifest_tenant_id_id" to table: "device_manifests"
+CREATE UNIQUE INDEX "devicemanifest_tenant_id_id" ON "device_manifests" ("tenant_id", "id");
 -- Create "device_shadows" table
 CREATE TABLE "device_shadows" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "reported" jsonb NOT NULL, "desired" jsonb NOT NULL, "version" bigint NOT NULL DEFAULT 0, "device_id" uuid NOT NULL, "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "device_shadows_devices_shadow" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "device_shadows_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
 -- Create index "device_shadows_device_id_key" to table: "device_shadows"

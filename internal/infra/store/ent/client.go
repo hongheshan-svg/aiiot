@@ -30,6 +30,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
@@ -84,6 +85,8 @@ type Client struct {
 	DeviceBinding *DeviceBindingClient
 	// DeviceGroup is the client for interacting with the DeviceGroup builders.
 	DeviceGroup *DeviceGroupClient
+	// DeviceManifest is the client for interacting with the DeviceManifest builders.
+	DeviceManifest *DeviceManifestClient
 	// DeviceShadow is the client for interacting with the DeviceShadow builders.
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
@@ -147,6 +150,7 @@ func (c *Client) init() {
 	c.Device = NewDeviceClient(c.config)
 	c.DeviceBinding = NewDeviceBindingClient(c.config)
 	c.DeviceGroup = NewDeviceGroupClient(c.config)
+	c.DeviceManifest = NewDeviceManifestClient(c.config)
 	c.DeviceShadow = NewDeviceShadowClient(c.config)
 	c.EndUser = NewEndUserClient(c.config)
 	c.FamilyMember = NewFamilyMemberClient(c.config)
@@ -272,6 +276,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Device:              NewDeviceClient(cfg),
 		DeviceBinding:       NewDeviceBindingClient(cfg),
 		DeviceGroup:         NewDeviceGroupClient(cfg),
+		DeviceManifest:      NewDeviceManifestClient(cfg),
 		DeviceShadow:        NewDeviceShadowClient(cfg),
 		EndUser:             NewEndUserClient(cfg),
 		FamilyMember:        NewFamilyMemberClient(cfg),
@@ -324,6 +329,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Device:              NewDeviceClient(cfg),
 		DeviceBinding:       NewDeviceBindingClient(cfg),
 		DeviceGroup:         NewDeviceGroupClient(cfg),
+		DeviceManifest:      NewDeviceManifestClient(cfg),
 		DeviceShadow:        NewDeviceShadowClient(cfg),
 		EndUser:             NewEndUserClient(cfg),
 		FamilyMember:        NewFamilyMemberClient(cfg),
@@ -374,9 +380,9 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
 		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser,
-		c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord,
-		c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest, c.DeviceShadow,
+		c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign,
+		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
 		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
 		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
@@ -390,9 +396,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
 		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser,
-		c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord,
-		c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest, c.DeviceShadow,
+		c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign,
+		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
 		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
 		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
@@ -431,6 +437,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.DeviceBinding.mutate(ctx, m)
 	case *DeviceGroupMutation:
 		return c.DeviceGroup.mutate(ctx, m)
+	case *DeviceManifestMutation:
+		return c.DeviceManifest.mutate(ctx, m)
 	case *DeviceShadowMutation:
 		return c.DeviceShadow.mutate(ctx, m)
 	case *EndUserMutation:
@@ -2985,6 +2993,173 @@ func (c *DeviceGroupClient) mutate(ctx context.Context, m *DeviceGroupMutation) 
 		return (&DeviceGroupDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DeviceGroup mutation op: %q", m.Op())
+	}
+}
+
+// DeviceManifestClient is a client for the DeviceManifest schema.
+type DeviceManifestClient struct {
+	config
+}
+
+// NewDeviceManifestClient returns a client for the DeviceManifest from the given config.
+func NewDeviceManifestClient(c config) *DeviceManifestClient {
+	return &DeviceManifestClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `devicemanifest.Hooks(f(g(h())))`.
+func (c *DeviceManifestClient) Use(hooks ...Hook) {
+	c.hooks.DeviceManifest = append(c.hooks.DeviceManifest, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `devicemanifest.Intercept(f(g(h())))`.
+func (c *DeviceManifestClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DeviceManifest = append(c.inters.DeviceManifest, interceptors...)
+}
+
+// Create returns a builder for creating a DeviceManifest entity.
+func (c *DeviceManifestClient) Create() *DeviceManifestCreate {
+	mutation := newDeviceManifestMutation(c.config, OpCreate)
+	return &DeviceManifestCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DeviceManifest entities.
+func (c *DeviceManifestClient) CreateBulk(builders ...*DeviceManifestCreate) *DeviceManifestCreateBulk {
+	return &DeviceManifestCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DeviceManifestClient) MapCreateBulk(slice any, setFunc func(*DeviceManifestCreate, int)) *DeviceManifestCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DeviceManifestCreateBulk{err: fmt.Errorf("calling to DeviceManifestClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DeviceManifestCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DeviceManifestCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DeviceManifest.
+func (c *DeviceManifestClient) Update() *DeviceManifestUpdate {
+	mutation := newDeviceManifestMutation(c.config, OpUpdate)
+	return &DeviceManifestUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DeviceManifestClient) UpdateOne(_m *DeviceManifest) *DeviceManifestUpdateOne {
+	mutation := newDeviceManifestMutation(c.config, OpUpdateOne, withDeviceManifest(_m))
+	return &DeviceManifestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DeviceManifestClient) UpdateOneID(id uuid.UUID) *DeviceManifestUpdateOne {
+	mutation := newDeviceManifestMutation(c.config, OpUpdateOne, withDeviceManifestID(id))
+	return &DeviceManifestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DeviceManifest.
+func (c *DeviceManifestClient) Delete() *DeviceManifestDelete {
+	mutation := newDeviceManifestMutation(c.config, OpDelete)
+	return &DeviceManifestDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DeviceManifestClient) DeleteOne(_m *DeviceManifest) *DeviceManifestDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DeviceManifestClient) DeleteOneID(id uuid.UUID) *DeviceManifestDeleteOne {
+	builder := c.Delete().Where(devicemanifest.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DeviceManifestDeleteOne{builder}
+}
+
+// Query returns a query builder for DeviceManifest.
+func (c *DeviceManifestClient) Query() *DeviceManifestQuery {
+	return &DeviceManifestQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDeviceManifest},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DeviceManifest entity by its id.
+func (c *DeviceManifestClient) Get(ctx context.Context, id uuid.UUID) (*DeviceManifest, error) {
+	return c.Query().Where(devicemanifest.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DeviceManifestClient) GetX(ctx context.Context, id uuid.UUID) *DeviceManifest {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a DeviceManifest.
+func (c *DeviceManifestClient) QueryTenant(_m *DeviceManifest) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(devicemanifest.Table, devicemanifest.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, devicemanifest.TenantTable, devicemanifest.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a DeviceManifest.
+func (c *DeviceManifestClient) QueryDevice(_m *DeviceManifest) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(devicemanifest.Table, devicemanifest.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, devicemanifest.DeviceTable, devicemanifest.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DeviceManifestClient) Hooks() []Hook {
+	hooks := c.hooks.DeviceManifest
+	return append(hooks[:len(hooks):len(hooks)], devicemanifest.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *DeviceManifestClient) Interceptors() []Interceptor {
+	inters := c.inters.DeviceManifest
+	return append(inters[:len(inters):len(inters)], devicemanifest.Interceptors[:]...)
+}
+
+func (c *DeviceManifestClient) mutate(ctx context.Context, m *DeviceManifestMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DeviceManifestCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DeviceManifestUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DeviceManifestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DeviceManifestDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DeviceManifest mutation op: %q", m.Op())
 	}
 }
 
@@ -6166,17 +6341,19 @@ type (
 	hooks struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
 		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
-		DeviceGroup, DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload,
-		OTACampaign, OTARecord, PendingCommand, Product, ProviderCredential,
-		RefreshToken, TelemetrySample, TelemetrySeries, TelemetryState, Tenant,
-		UsageRecord, Voice, VoiceDeviceSetting, VoiceProductSetting []ent.Hook
+		DeviceGroup, DeviceManifest, DeviceShadow, EndUser, FamilyMember, Firmware,
+		ImageUpload, OTACampaign, OTARecord, PendingCommand, Product,
+		ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
+		VoiceProductSetting []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
 		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
-		DeviceGroup, DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload,
-		OTACampaign, OTARecord, PendingCommand, Product, ProviderCredential,
-		RefreshToken, TelemetrySample, TelemetrySeries, TelemetryState, Tenant,
-		UsageRecord, Voice, VoiceDeviceSetting, VoiceProductSetting []ent.Interceptor
+		DeviceGroup, DeviceManifest, DeviceShadow, EndUser, FamilyMember, Firmware,
+		ImageUpload, OTACampaign, OTARecord, PendingCommand, Product,
+		ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
+		VoiceProductSetting []ent.Interceptor
 	}
 )

@@ -134,6 +134,12 @@ CREATE TABLE `device_groups` (`id` uuid NOT NULL, `created_at` datetime NOT NULL
 CREATE UNIQUE INDEX `devicegroup_tenant_id_id` ON `device_groups` (`tenant_id`, `id`);
 -- Create index "devicegroup_parent_id" to table: "device_groups"
 CREATE INDEX `devicegroup_parent_id` ON `device_groups` (`parent_id`);
+-- Create "device_manifests" table
+CREATE TABLE `device_manifests` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `services` json NOT NULL, `tenant_id` uuid NOT NULL, `device_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `device_manifests_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `device_manifests_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
+-- Create index "devicemanifest_tenant_id_id" to table: "device_manifests"
+CREATE UNIQUE INDEX `devicemanifest_tenant_id_id` ON `device_manifests` (`tenant_id`, `id`);
+-- Create index "devicemanifest_device_id" to table: "device_manifests"
+CREATE UNIQUE INDEX `devicemanifest_device_id` ON `device_manifests` (`device_id`);
 -- Create "device_shadows" table
 CREATE TABLE `device_shadows` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `reported` json NOT NULL, `desired` json NOT NULL, `version` integer NOT NULL DEFAULT (0), `device_id` uuid NOT NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `device_shadows_devices_shadow` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `device_shadows_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "device_shadows_device_id_key" to table: "device_shadows"

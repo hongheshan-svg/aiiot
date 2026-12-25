@@ -36,7 +36,7 @@
 ### Product 产品
 `id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）、`allow_plaintext_control`（布尔，默认否：允许在没有加密的连接上控制本产品的设备，见“链路加密与控制”）、`presentation`（控制台怎样显示物模型里的属性，按属性 id：`list` 进设备列表、`key` 设备页的关键指标、`widget` 为 `number` / `gauge`（int、float）、`switch`（bool）、`state`（bool、enum、string、int）。它不描述硬件，所以与物模型分开存；只能引用物模型里有的属性，改物模型时不再适用的设置自动丢弃。产品的规则在 `internal/product`，运维命令与管理接口共用）。
 
-**品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
+**品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、`mcp`、`telemetry`，开通方式 `activation_code`，默认物模型有音量、亮度、电量）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
 
 **协议配置** `protocol_config` 是协议适配器在物模型之外需要的内容（如点表、从站地址），产品和设备各一份，默认 `{}`。必须是 JSON 对象，至多 256 KiB，只能整体替换；平台不解释它，由适配器解释和校验：适配器实现了 `protocol.ConfigValidator` 时，运维命令在保存前让它检查。配置引用物模型的适配器（如 `dtu` 的点表）另实现 `protocol.ModelValidator`：保存协议配置或物模型时（`product set --protocol-config…`、`--model-file`，两者同时给出时按新的一对），两者必须对得上，否则拒绝。设备连上时，两份配置随会话交给适配器，之后的修改到下次连接才生效。
 
@@ -49,7 +49,9 @@
                   "input_schema": {"type": "object", "properties": {"volume": {"type": "integer"}}}}]
 }
 ```
-`type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。运维手写的模型（`--model-file`）按严格方式解析：不认识的字段（如拼错的 `min`）和类型不对的值会被拒绝，错误指明属性和字段（`core.ParseThingModelStrict`）。读库里已存的模型则忽略不认识的字段，旧节点因此能接受新模型。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
+`type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。运维手写的模型（`--model-file`）按严格方式解析：不认识的字段（如拼错的 `min`）和类型不对的值会被拒绝，错误指明属性和字段（`core.ParseThingModelStrict`）。读库里已存的模型则忽略不认识的字段，旧节点因此能接受新模型。
+
+属性可带 `read`（`{"service", "path"}`）和 `write`（`{"service", "argument"}`），表示它由设备的服务读出和写入；没有的由协议适配器负责。服务的 `source` 为 `mcp` 表示它是设备自己的 MCP 工具；`hidden`（布尔）对最终用户隐藏，`user_only`（布尔）不提供给语言模型。设备上报的工具不写进产品，见 `DeviceManifest` 和 [device-tools.md](device-tools.md)。
 
 ### Device 设备
 `id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
@@ -97,7 +99,10 @@
 `code`（6 位数字）、`device_id`、`challenge`、`expires_at`（签发后 10 分钟）、`used_at`、`used_by`。
 
 ### DeviceShadow 设备影子
-`device_id`、`reported`（JSON）、`desired`（JSON）、`version`（每次变更加一）。
+`device_id`、`reported`（JSON）、`desired`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期或被清理时，它带的值随之删除；设备确认后也会清掉。
+
+### DeviceManifest 设备上报的功能
+`device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
 
 ### Agent 角色（智能体）
 `id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
@@ -105,7 +110,7 @@
 ### 链路加密与控制
 
 - 每条设备连接都标记是否加密：WebSocket 在本进程终结 TLS，或受信代理（`xiaozhi.trusted_proxies`）用 `X-Forwarded-Proto` 声明 `https`/`wss` 时算加密，来自其他地址的该请求头忽略；DTU 在 TLS 监听上连入时算加密。标记写在 `Device.link_encrypted`（下挂设备记网关连接的值）。
-- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性是异步的，接口照常返回影子，指令随后记为 `failed`。
+- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性仍返回 200 和影子，指令记为 `failed`，值从 `desired` 里消失。
 - 放开与否看**连接设备**的产品（网关下挂设备看网关的产品）的 `allow_plaintext_control`，每次控制时读库，改动立即生效。管理接口在产品上读写这个开关（需产品管理权限，写审计并记下新值），设备上给出 `link_encrypted`，只在设备在线时有意义，离线为 `null`。
 
 ### VoiceProductSetting / VoiceDeviceSetting 语音能力的设置
@@ -146,7 +151,7 @@
 投递规则：
 
 - 设备在线时立即投递，否则等它（或它的网关）下次连上。同一条连接上按创建先后一条一条地投递，每条最多等 30 秒；投递在单独的协程里进行，不耽误设备自己的消息。
-- **每条指令最多发送一次。** 会话先用条件更新把 `pending` 改成 `delivered` 抢到它，再发送；只有当前连接能抢。抢到之后、收到应答之前断线或节点退出，指令记为 `failed` 并写明原因，**不会重发**：写操作重复执行不安全，设备是否已经执行由发起方判断。
+- **每条指令最多发送一次。** 会话先用条件更新把 `pending` 改成 `delivered` 抢到它，再发送；只有当前连接能抢。发送前就发现设备还没准备好（`core.ErrNotReady`，如还不知道它有哪些工具）时退回 `pending`，之后再投递。抢到之后、收到应答之前断线或节点退出，指令记为 `failed` 并写明原因，**不会重发**：写操作重复执行不安全，设备是否已经执行由发起方判断。
 - 应答成功为 `succeeded`，设备报错、超时、协议不支持为 `failed`。
 - 过期的指令不会下发：投递时遇到就标为 `expired`，另有清理函数（`downlink.SweepCommands`），worker 角色每分钟调用一次，它同时把节点崩溃后停在 `delivered` 的指令记为 `failed`。
 - `failed` 的指令由会话记下 `error_code`，结果只按代码判断，不解析文字。设备或适配器给出的代码原样记录（须是小写字母开头、由小写字母数字 `_` `.` 组成、至多 64 个字符，否则只留在 `error` 里）；平台的代码在 `internal/core`：`link_not_encrypted`、`unsupported`（没有发出）、`no_reply`（超时）、`connection_lost`、`platform_error`。`no_answer` 表示适配器已发出但无法确认。`no_answer`、`no_reply`、`connection_lost`、`platform_error` 意味着可能执行了也可能没有；适配器无法确认时必须用 `no_answer`。
@@ -248,7 +253,7 @@
 **解绑**
 
 - `member` 解绑：只删自己的绑定，会话记录不动。
-- `owner` 解绑（设备重置）：删除全部绑定、影子（含未确认的期望值）、最新值的时间与质量（`TelemetryState`）、语音设置、未使用的激活码，以及这台设备的全部会话、消息和录音（与其余重置在同一事务里删除，录音文件提交后清除）；`pending` 指令改为 `cancelled`；清掉名称和激活时间，状态回到 `inactive`（运维停用的保持 `disabled`），`credential_epoch` 加一，在线状态清除，现有会话随即结束。
+- `owner` 解绑（设备重置）：删除全部绑定、影子（含未确认的期望值）、最新值的时间与质量（`TelemetryState`）、设备上报的功能（`DeviceManifest`）、语音设置、未使用的激活码，以及这台设备的全部会话、消息和录音（与其余重置在同一事务里删除，录音文件提交后清除）；`pending` 指令改为 `cancelled`；清掉名称和激活时间，状态回到 `inactive`（运维停用的保持 `disabled`），`credential_epoch` 加一，在线状态清除，现有会话随即结束。
 - 保留：设备号、客户端标识、序列号、分组；时序数据、告警与告警规则、用量（属于租户的运营数据）。
 - 解绑后，还在排队写库的对话不再保存：写入前在同一事务里核对会话开始时的那条绑定还在、账号未注销。以后会话里保存照片时，解绑要一并删除照片（见 `docs/plan-phase1.md`）。
 
@@ -313,7 +318,7 @@
 | `DELETE /devices/{id}/binding` | 解绑 |
 | `GET /devices/{id}/shadow` | 设备影子（属性当前值） |
 | `PUT /devices/{id}/properties` | 设置可写属性，`{volume: 60}` |
-| `GET /devices/{id}/services` | 设备可调用的服务（来自物模型） |
+| `GET /devices/{id}/services` | 设备可调用的服务（物模型声明的与设备上报的合并，不含 `hidden`） |
 | `POST /devices/{id}/services/{service_id}/invoke` | 调用服务，`{arguments}` → `{result}`；设备离线时返回 `device.offline` |
 | `GET /devices/{id}/firmware` | 当前版本、可升级版本与升级状态 |
 | `POST /devices/{id}/firmware/upgrade` | `owner` 升级这一台设备，返回 202 |
@@ -337,7 +342,7 @@
 App 接口、管理接口和运维命令共用 `internal/device` 里的一套检查（`CheckPropertyWrite`、`CheckServiceArguments`）：
 
 - 写属性：属性存在且可写；类型一致（布尔只接受 `true` / `false`，不接受 `0` / `1`）；不接受 `null` 和含 NUL 的字符串；数值按十进制精确比较范围和步长（步长从下限起算，没有下限从 0 起算），整数按整数形式保存；字符串至多 4 KiB，枚举须是选项之一；`json` 类型至多 16 KiB。
-- 调用服务：参数是 JSON 对象，按服务的 `input_schema` 校验，从不加载外部引用。没有 `input_schema` 的服务只接受空对象；`input_schema` 无法使用（例如引用了外部地址）时该服务不接受任何调用。
+- 调用服务：参数是 JSON 对象，至多 16 KiB，按服务的 `input_schema` 校验，从不加载外部引用。没有 `input_schema` 的服务只接受空对象；`input_schema` 无法使用（例如引用了外部地址）时该服务不接受任何调用。
 
 运维命令 `device write` 对没有声明任何属性的产品不做检查，交给协议适配器。
 
@@ -364,7 +369,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 **设备**
 
 - `PATCH`：字段缺省或为 `null` 表示不改；可选的文本字段传空串表示清空。
-- 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发（排队 30 天，尚未送出的多次修改合并为一条），设备上报的值与期望值一致后从 `desired` 里消失。任一值被物模型拒绝时整个请求不生效。
+- 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发（排队 30 天，尚未送出的多次修改合并为一条），设备上报的值与期望值一致后从 `desired` 里消失；写不进去（被拒绝、失败、过期）时也消失，`reported` 不变。设备在线时接口至多等 2 秒结果再返回。任一值被物模型拒绝时整个请求不生效。
 - 自建角色每个账号至多 20 个。角色的名称、简介、人设、开场白和成员称呼经内容审核（与语音链路相同的关键词表）。
 - 设备拒绝或执行失败时返回 `device.service_failed`，`detail` 末尾括号里带设备给出的错误码。
 - 调用服务最多等 10 秒，超时返回 `device.timeout`，离线返回 `device.offline`。
@@ -437,7 +442,6 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 | 能力 | 去向 |
 |---|---|
 | 邮箱验证与找回密码 | M4 与短信一样做成可插拔的发信接口：注册和重置都凭发到邮箱的验证码。在此之前邮箱注册不校验邮箱归属，只用于联调 |
-| 可写属性落到设备 | M2 的物模型映射：属性声明对应的设备工具（如音量 ↔ 设备的音量工具），`PUT /properties` 由此变成一次工具调用 |
 | 多个账号共享一台设备 | 不在首期；绑定的 `member` 角色保留在模型里，暂无创建入口。注意它和声纹用的“家庭成员档案”是两回事 |
 | 监护人同意记录 | 已决定不做：绑定后即可对话，不保存同意记录 |
 
@@ -445,5 +449,5 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 - 开通方式为 `activation_code` 时，设备首次出现时创建 `Device`（`status: inactive`），同时签发 `ActivationCode`，设备播报 6 位激活码。
 - 用户在 App 里输入激活码 → `POST /devices/bind` → 设备变为 `active`，生成 `owner` 绑定，设备侧的激活轮询随即返回 200。
-- 设备上报的 MCP 工具写入产品物模型的 `services`；App 调用服务时，后端向设备发 `tools/call`。
+- 设备上报的 MCP 工具存在该设备的 `DeviceManifest`，不改产品；App 调用服务时，后端向设备发 `tools/call`。
 - WebSocket 模式下设备只在对话时连接，`online` 在此模式下表示“近期有过对话或签到”；MQTT 模式下才是真正的长连接在线。

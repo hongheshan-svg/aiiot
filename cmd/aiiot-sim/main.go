@@ -54,6 +54,7 @@ type options struct {
 	jsonOut, quiet  bool
 	noAbortReason   bool
 	protocolVersion int
+	extraTools      int
 }
 
 func parse(args []string, getenv func(string) string, stderr io.Writer) (*options, error) {
@@ -88,6 +89,7 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 	fs.BoolVar(&o.noAbortReason, "abort-button", false, "abort as a button press: no reason, no new listen/start")
 	fs.StringVar(&sc.WakeWord, "wake-word", "", "send listen/detect with this text before the first turn")
 	fs.DurationVar(&sc.Linger, "linger", 0, "stay connected afterwards, serving MCP calls")
+	fs.IntVar(&o.extraTools, "extra-tools", 0, "additional MCP tools without effect; about eight fill a page of tools/list")
 	fs.StringVar(&o.expect, "expect", "tts,audio", "what each turn must receive: any of stt,llm,tts,audio")
 
 	fs.DurationVar(&t.Activation, "activation-timeout", 2*time.Minute, "time allowed for binding the device")
@@ -119,10 +121,13 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 		return fail("-turns must not be negative")
 	case o.clientID != "" && o.devices > 1:
 		return fail("-client-id needs -devices 1")
+	case o.extraTools < 0:
+		return fail("-extra-tools must not be negative")
 	case o.protocolVersion < 0 || o.protocolVersion > 3:
 		return fail("-protocol-version must be 0 to 3")
 	}
 	c.ProtocolVersion = o.protocolVersion
+	c.Tools = sim.FillerTools(o.extraTools)
 	sc.Mode = sim.ListenMode(o.mode)
 	sc.NoAbortReason = o.noAbortReason
 	sc.Expect = []string{}

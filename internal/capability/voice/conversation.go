@@ -6,6 +6,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/audio/opus"
@@ -55,6 +56,7 @@ type conversation struct {
 
 	loader   *loader
 	recorder *recorder
+	leftOut  atomic.Bool         // that the model is not offered all tools has been logged
 	speakers *speaker.Recognizer // nil if the feature is off
 	wg       sync.WaitGroup
 

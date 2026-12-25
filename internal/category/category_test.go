@@ -9,14 +9,20 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 )
 
+// The registry lives as long as the process, so with -count the category is
+// registered once.
+var capabilities = []string{"telemetry"}
+
+func init() {
+	category.Register(category.Category{Name: "meter", Protocol: "modbus", Capabilities: capabilities,
+		Provisioning: category.ProvisioningPreregistered})
+}
+
 func TestRegistry(t *testing.T) {
 	generic, ok := category.Lookup(category.Generic)
 	require.True(t, ok)
 	require.Equal(t, category.Category{Name: "generic", Provisioning: category.ProvisioningActivationCode}, generic)
 
-	capabilities := []string{"telemetry"}
-	category.Register(category.Category{Name: "meter", Protocol: "modbus", Capabilities: capabilities,
-		Provisioning: category.ProvisioningPreregistered})
 	capabilities[0] = "changed"
 	got, ok := category.Lookup("meter")
 	require.True(t, ok)

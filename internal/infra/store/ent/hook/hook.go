@@ -177,6 +177,18 @@ func (f DeviceGroupFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DeviceGroupMutation", m)
 }
 
+// The DeviceManifestFunc type is an adapter to allow the use of ordinary
+// function as DeviceManifest mutator.
+type DeviceManifestFunc func(context.Context, *ent.DeviceManifestMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DeviceManifestFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DeviceManifestMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DeviceManifestMutation", m)
+}
+
 // The DeviceShadowFunc type is an adapter to allow the use of ordinary
 // function as DeviceShadow mutator.
 type DeviceShadowFunc func(context.Context, *ent.DeviceShadowMutation) (ent.Value, error)

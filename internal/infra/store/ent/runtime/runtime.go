@@ -22,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
@@ -672,6 +673,33 @@ func init() {
 	devicegroupDescID := devicegroupMixinFields0[0].Descriptor()
 	// devicegroup.DefaultID holds the default value on creation for the id field.
 	devicegroup.DefaultID = devicegroupDescID.Default.(func() uuid.UUID)
+	devicemanifestMixin := schema.DeviceManifest{}.Mixin()
+	devicemanifestMixinHooks1 := devicemanifestMixin[1].Hooks()
+	devicemanifest.Hooks[0] = devicemanifestMixinHooks1[0]
+	devicemanifestMixinInters1 := devicemanifestMixin[1].Interceptors()
+	devicemanifest.Interceptors[0] = devicemanifestMixinInters1[0]
+	devicemanifestMixinFields0 := devicemanifestMixin[0].Fields()
+	_ = devicemanifestMixinFields0
+	devicemanifestFields := schema.DeviceManifest{}.Fields()
+	_ = devicemanifestFields
+	// devicemanifestDescCreatedAt is the schema descriptor for created_at field.
+	devicemanifestDescCreatedAt := devicemanifestMixinFields0[1].Descriptor()
+	// devicemanifest.DefaultCreatedAt holds the default value on creation for the created_at field.
+	devicemanifest.DefaultCreatedAt = devicemanifestDescCreatedAt.Default.(func() time.Time)
+	// devicemanifestDescUpdatedAt is the schema descriptor for updated_at field.
+	devicemanifestDescUpdatedAt := devicemanifestMixinFields0[2].Descriptor()
+	// devicemanifest.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	devicemanifest.DefaultUpdatedAt = devicemanifestDescUpdatedAt.Default.(func() time.Time)
+	// devicemanifest.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	devicemanifest.UpdateDefaultUpdatedAt = devicemanifestDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// devicemanifestDescServices is the schema descriptor for services field.
+	devicemanifestDescServices := devicemanifestFields[1].Descriptor()
+	// devicemanifest.DefaultServices holds the default value on creation for the services field.
+	devicemanifest.DefaultServices = devicemanifestDescServices.Default.([]core.ServiceSpec)
+	// devicemanifestDescID is the schema descriptor for id field.
+	devicemanifestDescID := devicemanifestMixinFields0[0].Descriptor()
+	// devicemanifest.DefaultID holds the default value on creation for the id field.
+	devicemanifest.DefaultID = devicemanifestDescID.Default.(func() uuid.UUID)
 	deviceshadowMixin := schema.DeviceShadow{}.Mixin()
 	deviceshadowMixinHooks1 := deviceshadowMixin[1].Hooks()
 	deviceshadow.Hooks[0] = deviceshadowMixinHooks1[0]

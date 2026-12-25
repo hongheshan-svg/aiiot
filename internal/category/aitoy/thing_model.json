@@ -1,0 +1,18 @@
+{
+  "properties": [
+    {"id": "volume", "type": "int", "min": 0, "max": 100, "step": 1, "unit": "%", "access": "rw",
+     "read": {"service": "self.get_device_status", "path": "/audio_speaker/volume"},
+     "write": {"service": "self.audio_speaker.set_volume", "argument": "volume"}},
+    {"id": "brightness", "type": "int", "min": 0, "max": 100, "step": 1, "unit": "%", "access": "rw",
+     "read": {"service": "self.get_device_status", "path": "/screen/brightness"},
+     "write": {"service": "self.screen.set_brightness", "argument": "brightness"}},
+    {"id": "battery", "type": "int", "min": 0, "max": 100, "unit": "%", "access": "r",
+     "read": {"service": "self.get_device_status", "path": "/battery/level"}}
+  ],
+  "services": [
+    {"id": "self.upgrade_firmware", "source": "mcp", "hidden": true, "user_only": true},
+    {"id": "self.assets.set_download_url", "source": "mcp", "hidden": true, "user_only": true},
+    {"id": "self.screen.snapshot", "source": "mcp", "hidden": true, "user_only": true},
+    {"id": "self.screen.preview_image", "source": "mcp", "hidden": true, "user_only": true}
+  ]
+}

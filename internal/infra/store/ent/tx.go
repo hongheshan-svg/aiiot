@@ -40,6 +40,8 @@ type Tx struct {
 	DeviceBinding *DeviceBindingClient
 	// DeviceGroup is the client for interacting with the DeviceGroup builders.
 	DeviceGroup *DeviceGroupClient
+	// DeviceManifest is the client for interacting with the DeviceManifest builders.
+	DeviceManifest *DeviceManifestClient
 	// DeviceShadow is the client for interacting with the DeviceShadow builders.
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
@@ -223,6 +225,7 @@ func (tx *Tx) init() {
 	tx.Device = NewDeviceClient(tx.config)
 	tx.DeviceBinding = NewDeviceBindingClient(tx.config)
 	tx.DeviceGroup = NewDeviceGroupClient(tx.config)
+	tx.DeviceManifest = NewDeviceManifestClient(tx.config)
 	tx.DeviceShadow = NewDeviceShadowClient(tx.config)
 	tx.EndUser = NewEndUserClient(tx.config)
 	tx.FamilyMember = NewFamilyMemberClient(tx.config)

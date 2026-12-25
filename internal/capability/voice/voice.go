@@ -49,7 +49,8 @@ type Tool struct {
 type Tools interface {
 	// List returns the tools for the device of s. It is called for each turn,
 	// before the model starts, so it must answer from memory. s may be a device
-	// without any.
+	// without any. Earlier ones have precedence if there are more than the
+	// model can be offered.
 	List(ctx context.Context, s capability.Session) ([]Tool, error)
 	// Call runs one of them. The model is told about an error, in the words of
 	// the error, and may explain it to the user. Calls of one turn run at the
@@ -69,6 +70,8 @@ type Deps struct {
 
 	// The rest is optional.
 
+	// Tools is what the model can do. The registered capability offers the
+	// services of the connected device.
 	Tools Tools
 	// Speaker recognition is off unless Embedder and Members are set. Then
 	// Locks says how a device treats strangers; without it, like everyone.
@@ -100,6 +103,7 @@ func open(env capability.Env) (capability.Capability, error) {
 	d := Deps{
 		Config: cfg, Metrics: env.Metrics, Log: env.Log,
 		Settings: NewSettings(env.Infra), Archive: NewArchive(env.Infra.Store),
+		Tools: deviceTools{},
 	}
 	var err error
 	if cfg.WordsDir != "" {
