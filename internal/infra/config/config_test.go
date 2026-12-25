@@ -312,3 +312,48 @@ func TestExampleConfigs(t *testing.T) {
 	}))
 	require.NoError(t, err)
 }
+
+func TestRedisSentinelCredentials(t *testing.T) {
+	c, err := Load("", WithEnviron([]string{
+		"AIIOT_KV__DRIVER=redis",
+		"AIIOT_KV__REDIS__ADDRS=s1:26379",
+		"AIIOT_KV__REDIS__MASTER_NAME=main",
+		"AIIOT_KV__REDIS__SENTINEL_USERNAME=watcher",
+		"AIIOT_KV__REDIS__SENTINEL_PASSWORD=sentinel-marker",
+	}))
+	require.NoError(t, err)
+	require.Equal(t, "watcher", c.KV.Redis.SentinelUsername)
+	require.Equal(t, "sentinel-marker", c.KV.Redis.SentinelPassword.Reveal())
+	out, err := c.RedactedYAML()
+	require.NoError(t, err)
+	require.NotContains(t, string(out), "sentinel-marker")
+
+	for env, want := range map[string]string{
+		"AIIOT_KV__REDIS__SENTINEL_PASSWORD=x": "only used with kv.redis.master_name",
+		"AIIOT_KV__REDIS__SENTINEL_USERNAME=x": "only used with kv.redis.master_name",
+	} {
+		_, err := Load("", WithEnviron([]string{"AIIOT_KV__DRIVER=redis", "AIIOT_KV__REDIS__ADDRS=r:6379", env}))
+		require.ErrorContains(t, err, want)
+	}
+	_, err = Load("", WithEnviron([]string{"AIIOT_KV__DRIVER=redis", "AIIOT_KV__REDIS__ADDRS=s:26379",
+		"AIIOT_KV__REDIS__MASTER_NAME=main", "AIIOT_KV__REDIS__SENTINEL_USERNAME=x"}))
+	require.ErrorContains(t, err, "kv.redis.sentinel_password: required")
+}
+
+func TestStreamReplicas(t *testing.T) {
+	load := func(env ...string) (*Config, error) {
+		return Load("", WithEnviron(append([]string{"AIIOT_BUS__DRIVER=nats", "AIIOT_BUS__URLS=nats://a:4222"}, env...)))
+	}
+	c, err := load()
+	require.NoError(t, err)
+	require.Equal(t, 1, c.Bus.NATS.StreamReplicas)
+	for _, n := range []int{1, 3, 5} {
+		c, err = load(fmt.Sprintf("AIIOT_BUS__NATS__STREAM_REPLICAS=%d", n))
+		require.NoError(t, err)
+		require.Equal(t, n, c.Bus.NATS.StreamReplicas)
+	}
+	for _, n := range []string{"0", "2", "7", "-1"} {
+		_, err = load("AIIOT_BUS__NATS__STREAM_REPLICAS=" + n)
+		require.ErrorContains(t, err, "bus.nats.stream_replicas:", n)
+	}
+}

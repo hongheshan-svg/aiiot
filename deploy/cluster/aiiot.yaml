@@ -43,6 +43,7 @@ bus:
       ca_file: ""
       cert_file: ""           # client certificate: set both or neither
       key_file: ""
+    # stream_replicas: 1      # copies of each stream: 1, 3 or 5; use 3 with 3 or more servers
 
 kv:
   driver: redis
@@ -51,6 +52,10 @@ kv:
     # addresses are the Sentinels.
     addrs: ["redis:6379"]
     master_name: ""
+    # Credentials of the Sentinels themselves, only with master_name; pass the
+    # password as AIIOT_KV__REDIS__SENTINEL_PASSWORD.
+    # sentinel_username: ""
+    # sentinel_password: ""
     db: 0               # must be 0 with Redis Cluster
     tls: false
 

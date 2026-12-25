@@ -108,6 +108,9 @@ type BusNATSCfg struct {
 	// CredentialsFile is a NATS .creds file (user JWT and NKey seed).
 	CredentialsFile string  `yaml:"credentials_file"`
 	TLS             NATSTLS `yaml:"tls"`
+	// StreamReplicas is how many servers of an external cluster keep a copy of
+	// each stream: 1, 3 or 5.
+	StreamReplicas int `yaml:"stream_replicas"`
 }
 
 // NATSTLS names PEM files. Setting any of them requires TLS.
@@ -138,8 +141,12 @@ type Redis struct {
 	MasterName string   `yaml:"master_name"`
 	Username   string   `yaml:"username"`
 	Password   Secret   `yaml:"password"`
-	DB         int      `yaml:"db"`
-	TLS        bool     `yaml:"tls"`
+	// SentinelUsername and SentinelPassword authenticate to the Sentinels,
+	// which have credentials of their own. Only with MasterName.
+	SentinelUsername string `yaml:"sentinel_username"`
+	SentinelPassword Secret `yaml:"sentinel_password"`
+	DB               int    `yaml:"db"`
+	TLS              bool   `yaml:"tls"`
 }
 
 // Blob selects the object store.
@@ -353,6 +360,9 @@ func (c *Config) Validate() error {
 		if t := c.Bus.NATS.TLS; (t.CertFile == "") != (t.KeyFile == "") {
 			fail("bus.nats.tls: cert_file and key_file must be set together")
 		}
+		if n := c.Bus.NATS.StreamReplicas; n != 1 && n != 3 && n != 5 {
+			fail("bus.nats.stream_replicas: %d is not one of 1, 3, 5", n)
+		}
 	}
 	if c.KV.Driver == KVRedis {
 		r := c.KV.Redis
@@ -366,6 +376,12 @@ func (c *Config) Validate() error {
 		}
 		if len(r.Addrs) > 1 && r.MasterName == "" && r.DB != 0 {
 			fail("kv.redis.db: must be 0 with several addrs and no master_name, because Redis Cluster has only database 0")
+		}
+		if r.MasterName == "" && (r.SentinelUsername != "" || r.SentinelPassword != "") {
+			fail("kv.redis.sentinel_username, kv.redis.sentinel_password: only used with kv.redis.master_name")
+		}
+		if r.SentinelUsername != "" && r.SentinelPassword == "" {
+			fail("kv.redis.sentinel_password: required with kv.redis.sentinel_username")
 		}
 		if c.KV.Redis.DB < 0 {
 			fail("kv.redis.db: must not be negative")
