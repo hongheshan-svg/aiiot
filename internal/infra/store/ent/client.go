@@ -20,6 +20,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
@@ -36,6 +38,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
@@ -56,6 +61,10 @@ type Client struct {
 	AdminUser *AdminUserClient
 	// Agent is the client for interacting with the Agent builders.
 	Agent *AgentClient
+	// Alarm is the client for interacting with the Alarm builders.
+	Alarm *AlarmClient
+	// AlarmRule is the client for interacting with the AlarmRule builders.
+	AlarmRule *AlarmRuleClient
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
 	// Brand is the client for interacting with the Brand builders.
@@ -88,6 +97,12 @@ type Client struct {
 	ProviderCredential *ProviderCredentialClient
 	// RefreshToken is the client for interacting with the RefreshToken builders.
 	RefreshToken *RefreshTokenClient
+	// TelemetrySample is the client for interacting with the TelemetrySample builders.
+	TelemetrySample *TelemetrySampleClient
+	// TelemetrySeries is the client for interacting with the TelemetrySeries builders.
+	TelemetrySeries *TelemetrySeriesClient
+	// TelemetryState is the client for interacting with the TelemetryState builders.
+	TelemetryState *TelemetryStateClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
 	// UsageRecord is the client for interacting with the UsageRecord builders.
@@ -113,6 +128,8 @@ func (c *Client) init() {
 	c.AdminRefreshToken = NewAdminRefreshTokenClient(c.config)
 	c.AdminUser = NewAdminUserClient(c.config)
 	c.Agent = NewAgentClient(c.config)
+	c.Alarm = NewAlarmClient(c.config)
+	c.AlarmRule = NewAlarmRuleClient(c.config)
 	c.AuditLog = NewAuditLogClient(c.config)
 	c.Brand = NewBrandClient(c.config)
 	c.ChatMessage = NewChatMessageClient(c.config)
@@ -129,6 +146,9 @@ func (c *Client) init() {
 	c.Product = NewProductClient(c.config)
 	c.ProviderCredential = NewProviderCredentialClient(c.config)
 	c.RefreshToken = NewRefreshTokenClient(c.config)
+	c.TelemetrySample = NewTelemetrySampleClient(c.config)
+	c.TelemetrySeries = NewTelemetrySeriesClient(c.config)
+	c.TelemetryState = NewTelemetryStateClient(c.config)
 	c.Tenant = NewTenantClient(c.config)
 	c.UsageRecord = NewUsageRecordClient(c.config)
 	c.Voice = NewVoiceClient(c.config)
@@ -230,6 +250,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		AdminRefreshToken:   NewAdminRefreshTokenClient(cfg),
 		AdminUser:           NewAdminUserClient(cfg),
 		Agent:               NewAgentClient(cfg),
+		Alarm:               NewAlarmClient(cfg),
+		AlarmRule:           NewAlarmRuleClient(cfg),
 		AuditLog:            NewAuditLogClient(cfg),
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
@@ -246,6 +268,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Product:             NewProductClient(cfg),
 		ProviderCredential:  NewProviderCredentialClient(cfg),
 		RefreshToken:        NewRefreshTokenClient(cfg),
+		TelemetrySample:     NewTelemetrySampleClient(cfg),
+		TelemetrySeries:     NewTelemetrySeriesClient(cfg),
+		TelemetryState:      NewTelemetryStateClient(cfg),
 		Tenant:              NewTenantClient(cfg),
 		UsageRecord:         NewUsageRecordClient(cfg),
 		Voice:               NewVoiceClient(cfg),
@@ -274,6 +299,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		AdminRefreshToken:   NewAdminRefreshTokenClient(cfg),
 		AdminUser:           NewAdminUserClient(cfg),
 		Agent:               NewAgentClient(cfg),
+		Alarm:               NewAlarmClient(cfg),
+		AlarmRule:           NewAlarmRuleClient(cfg),
 		AuditLog:            NewAuditLogClient(cfg),
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
@@ -290,6 +317,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Product:             NewProductClient(cfg),
 		ProviderCredential:  NewProviderCredentialClient(cfg),
 		RefreshToken:        NewRefreshTokenClient(cfg),
+		TelemetrySample:     NewTelemetrySampleClient(cfg),
+		TelemetrySeries:     NewTelemetrySeriesClient(cfg),
+		TelemetryState:      NewTelemetryStateClient(cfg),
 		Tenant:              NewTenantClient(cfg),
 		UsageRecord:         NewUsageRecordClient(cfg),
 		Voice:               NewVoiceClient(cfg),
@@ -324,10 +354,11 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.AuditLog,
-		c.Brand, c.ChatMessage, c.ChatSession, c.Device, c.DeviceBinding,
-		c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign,
-		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
+		c.AlarmRule, c.AuditLog, c.Brand, c.ChatMessage, c.ChatSession, c.Device,
+		c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware,
+		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
+		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
 		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Use(hooks...)
@@ -338,10 +369,11 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.AuditLog,
-		c.Brand, c.ChatMessage, c.ChatSession, c.Device, c.DeviceBinding,
-		c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign,
-		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
+		c.AlarmRule, c.AuditLog, c.Brand, c.ChatMessage, c.ChatSession, c.Device,
+		c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware,
+		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
+		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
 		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Intercept(interceptors...)
@@ -359,6 +391,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.AdminUser.mutate(ctx, m)
 	case *AgentMutation:
 		return c.Agent.mutate(ctx, m)
+	case *AlarmMutation:
+		return c.Alarm.mutate(ctx, m)
+	case *AlarmRuleMutation:
+		return c.AlarmRule.mutate(ctx, m)
 	case *AuditLogMutation:
 		return c.AuditLog.mutate(ctx, m)
 	case *BrandMutation:
@@ -391,6 +427,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ProviderCredential.mutate(ctx, m)
 	case *RefreshTokenMutation:
 		return c.RefreshToken.mutate(ctx, m)
+	case *TelemetrySampleMutation:
+		return c.TelemetrySample.mutate(ctx, m)
+	case *TelemetrySeriesMutation:
+		return c.TelemetrySeries.mutate(ctx, m)
+	case *TelemetryStateMutation:
+		return c.TelemetryState.mutate(ctx, m)
 	case *TenantMutation:
 		return c.Tenant.mutate(ctx, m)
 	case *UsageRecordMutation:
@@ -1103,6 +1145,372 @@ func (c *AgentClient) mutate(ctx context.Context, m *AgentMutation) (Value, erro
 		return (&AgentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Agent mutation op: %q", m.Op())
+	}
+}
+
+// AlarmClient is a client for the Alarm schema.
+type AlarmClient struct {
+	config
+}
+
+// NewAlarmClient returns a client for the Alarm from the given config.
+func NewAlarmClient(c config) *AlarmClient {
+	return &AlarmClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alarm.Hooks(f(g(h())))`.
+func (c *AlarmClient) Use(hooks ...Hook) {
+	c.hooks.Alarm = append(c.hooks.Alarm, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alarm.Intercept(f(g(h())))`.
+func (c *AlarmClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Alarm = append(c.inters.Alarm, interceptors...)
+}
+
+// Create returns a builder for creating a Alarm entity.
+func (c *AlarmClient) Create() *AlarmCreate {
+	mutation := newAlarmMutation(c.config, OpCreate)
+	return &AlarmCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Alarm entities.
+func (c *AlarmClient) CreateBulk(builders ...*AlarmCreate) *AlarmCreateBulk {
+	return &AlarmCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlarmClient) MapCreateBulk(slice any, setFunc func(*AlarmCreate, int)) *AlarmCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlarmCreateBulk{err: fmt.Errorf("calling to AlarmClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlarmCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlarmCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Alarm.
+func (c *AlarmClient) Update() *AlarmUpdate {
+	mutation := newAlarmMutation(c.config, OpUpdate)
+	return &AlarmUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlarmClient) UpdateOne(_m *Alarm) *AlarmUpdateOne {
+	mutation := newAlarmMutation(c.config, OpUpdateOne, withAlarm(_m))
+	return &AlarmUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlarmClient) UpdateOneID(id uuid.UUID) *AlarmUpdateOne {
+	mutation := newAlarmMutation(c.config, OpUpdateOne, withAlarmID(id))
+	return &AlarmUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Alarm.
+func (c *AlarmClient) Delete() *AlarmDelete {
+	mutation := newAlarmMutation(c.config, OpDelete)
+	return &AlarmDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlarmClient) DeleteOne(_m *Alarm) *AlarmDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlarmClient) DeleteOneID(id uuid.UUID) *AlarmDeleteOne {
+	builder := c.Delete().Where(alarm.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlarmDeleteOne{builder}
+}
+
+// Query returns a query builder for Alarm.
+func (c *AlarmClient) Query() *AlarmQuery {
+	return &AlarmQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlarm},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Alarm entity by its id.
+func (c *AlarmClient) Get(ctx context.Context, id uuid.UUID) (*Alarm, error) {
+	return c.Query().Where(alarm.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlarmClient) GetX(ctx context.Context, id uuid.UUID) *Alarm {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a Alarm.
+func (c *AlarmClient) QueryTenant(_m *Alarm) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarm.Table, alarm.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarm.TenantTable, alarm.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRule queries the rule edge of a Alarm.
+func (c *AlarmClient) QueryRule(_m *Alarm) *AlarmRuleQuery {
+	query := (&AlarmRuleClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarm.Table, alarm.FieldID, id),
+			sqlgraph.To(alarmrule.Table, alarmrule.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarm.RuleTable, alarm.RuleColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a Alarm.
+func (c *AlarmClient) QueryDevice(_m *Alarm) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarm.Table, alarm.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarm.DeviceTable, alarm.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlarmClient) Hooks() []Hook {
+	hooks := c.hooks.Alarm
+	return append(hooks[:len(hooks):len(hooks)], alarm.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlarmClient) Interceptors() []Interceptor {
+	inters := c.inters.Alarm
+	return append(inters[:len(inters):len(inters)], alarm.Interceptors[:]...)
+}
+
+func (c *AlarmClient) mutate(ctx context.Context, m *AlarmMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlarmCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlarmUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlarmUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlarmDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Alarm mutation op: %q", m.Op())
+	}
+}
+
+// AlarmRuleClient is a client for the AlarmRule schema.
+type AlarmRuleClient struct {
+	config
+}
+
+// NewAlarmRuleClient returns a client for the AlarmRule from the given config.
+func NewAlarmRuleClient(c config) *AlarmRuleClient {
+	return &AlarmRuleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alarmrule.Hooks(f(g(h())))`.
+func (c *AlarmRuleClient) Use(hooks ...Hook) {
+	c.hooks.AlarmRule = append(c.hooks.AlarmRule, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alarmrule.Intercept(f(g(h())))`.
+func (c *AlarmRuleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AlarmRule = append(c.inters.AlarmRule, interceptors...)
+}
+
+// Create returns a builder for creating a AlarmRule entity.
+func (c *AlarmRuleClient) Create() *AlarmRuleCreate {
+	mutation := newAlarmRuleMutation(c.config, OpCreate)
+	return &AlarmRuleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AlarmRule entities.
+func (c *AlarmRuleClient) CreateBulk(builders ...*AlarmRuleCreate) *AlarmRuleCreateBulk {
+	return &AlarmRuleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlarmRuleClient) MapCreateBulk(slice any, setFunc func(*AlarmRuleCreate, int)) *AlarmRuleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlarmRuleCreateBulk{err: fmt.Errorf("calling to AlarmRuleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlarmRuleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlarmRuleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AlarmRule.
+func (c *AlarmRuleClient) Update() *AlarmRuleUpdate {
+	mutation := newAlarmRuleMutation(c.config, OpUpdate)
+	return &AlarmRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlarmRuleClient) UpdateOne(_m *AlarmRule) *AlarmRuleUpdateOne {
+	mutation := newAlarmRuleMutation(c.config, OpUpdateOne, withAlarmRule(_m))
+	return &AlarmRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlarmRuleClient) UpdateOneID(id uuid.UUID) *AlarmRuleUpdateOne {
+	mutation := newAlarmRuleMutation(c.config, OpUpdateOne, withAlarmRuleID(id))
+	return &AlarmRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AlarmRule.
+func (c *AlarmRuleClient) Delete() *AlarmRuleDelete {
+	mutation := newAlarmRuleMutation(c.config, OpDelete)
+	return &AlarmRuleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlarmRuleClient) DeleteOne(_m *AlarmRule) *AlarmRuleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlarmRuleClient) DeleteOneID(id uuid.UUID) *AlarmRuleDeleteOne {
+	builder := c.Delete().Where(alarmrule.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlarmRuleDeleteOne{builder}
+}
+
+// Query returns a query builder for AlarmRule.
+func (c *AlarmRuleClient) Query() *AlarmRuleQuery {
+	return &AlarmRuleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlarmRule},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AlarmRule entity by its id.
+func (c *AlarmRuleClient) Get(ctx context.Context, id uuid.UUID) (*AlarmRule, error) {
+	return c.Query().Where(alarmrule.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlarmRuleClient) GetX(ctx context.Context, id uuid.UUID) *AlarmRule {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a AlarmRule.
+func (c *AlarmRuleClient) QueryTenant(_m *AlarmRule) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarmrule.Table, alarmrule.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarmrule.TenantTable, alarmrule.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProduct queries the product edge of a AlarmRule.
+func (c *AlarmRuleClient) QueryProduct(_m *AlarmRule) *ProductQuery {
+	query := (&ProductClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarmrule.Table, alarmrule.FieldID, id),
+			sqlgraph.To(product.Table, product.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarmrule.ProductTable, alarmrule.ProductColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a AlarmRule.
+func (c *AlarmRuleClient) QueryDevice(_m *AlarmRule) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alarmrule.Table, alarmrule.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alarmrule.DeviceTable, alarmrule.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlarmRuleClient) Hooks() []Hook {
+	hooks := c.hooks.AlarmRule
+	return append(hooks[:len(hooks):len(hooks)], alarmrule.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlarmRuleClient) Interceptors() []Interceptor {
+	inters := c.inters.AlarmRule
+	return append(inters[:len(inters):len(inters)], alarmrule.Interceptors[:]...)
+}
+
+func (c *AlarmRuleClient) mutate(ctx context.Context, m *AlarmRuleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlarmRuleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlarmRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlarmRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlarmRuleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AlarmRule mutation op: %q", m.Op())
 	}
 }
 
@@ -3938,6 +4346,491 @@ func (c *RefreshTokenClient) mutate(ctx context.Context, m *RefreshTokenMutation
 	}
 }
 
+// TelemetrySampleClient is a client for the TelemetrySample schema.
+type TelemetrySampleClient struct {
+	config
+}
+
+// NewTelemetrySampleClient returns a client for the TelemetrySample from the given config.
+func NewTelemetrySampleClient(c config) *TelemetrySampleClient {
+	return &TelemetrySampleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `telemetrysample.Hooks(f(g(h())))`.
+func (c *TelemetrySampleClient) Use(hooks ...Hook) {
+	c.hooks.TelemetrySample = append(c.hooks.TelemetrySample, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `telemetrysample.Intercept(f(g(h())))`.
+func (c *TelemetrySampleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TelemetrySample = append(c.inters.TelemetrySample, interceptors...)
+}
+
+// Create returns a builder for creating a TelemetrySample entity.
+func (c *TelemetrySampleClient) Create() *TelemetrySampleCreate {
+	mutation := newTelemetrySampleMutation(c.config, OpCreate)
+	return &TelemetrySampleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TelemetrySample entities.
+func (c *TelemetrySampleClient) CreateBulk(builders ...*TelemetrySampleCreate) *TelemetrySampleCreateBulk {
+	return &TelemetrySampleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TelemetrySampleClient) MapCreateBulk(slice any, setFunc func(*TelemetrySampleCreate, int)) *TelemetrySampleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TelemetrySampleCreateBulk{err: fmt.Errorf("calling to TelemetrySampleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TelemetrySampleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TelemetrySampleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TelemetrySample.
+func (c *TelemetrySampleClient) Update() *TelemetrySampleUpdate {
+	mutation := newTelemetrySampleMutation(c.config, OpUpdate)
+	return &TelemetrySampleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TelemetrySampleClient) UpdateOne(_m *TelemetrySample) *TelemetrySampleUpdateOne {
+	mutation := newTelemetrySampleMutation(c.config, OpUpdateOne, withTelemetrySample(_m))
+	return &TelemetrySampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TelemetrySampleClient) UpdateOneID(id int) *TelemetrySampleUpdateOne {
+	mutation := newTelemetrySampleMutation(c.config, OpUpdateOne, withTelemetrySampleID(id))
+	return &TelemetrySampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TelemetrySample.
+func (c *TelemetrySampleClient) Delete() *TelemetrySampleDelete {
+	mutation := newTelemetrySampleMutation(c.config, OpDelete)
+	return &TelemetrySampleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TelemetrySampleClient) DeleteOne(_m *TelemetrySample) *TelemetrySampleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TelemetrySampleClient) DeleteOneID(id int) *TelemetrySampleDeleteOne {
+	builder := c.Delete().Where(telemetrysample.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TelemetrySampleDeleteOne{builder}
+}
+
+// Query returns a query builder for TelemetrySample.
+func (c *TelemetrySampleClient) Query() *TelemetrySampleQuery {
+	return &TelemetrySampleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTelemetrySample},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TelemetrySample entity by its id.
+func (c *TelemetrySampleClient) Get(ctx context.Context, id int) (*TelemetrySample, error) {
+	return c.Query().Where(telemetrysample.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TelemetrySampleClient) GetX(ctx context.Context, id int) *TelemetrySample {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a TelemetrySample.
+func (c *TelemetrySampleClient) QueryTenant(_m *TelemetrySample) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(telemetrysample.Table, telemetrysample.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, telemetrysample.TenantTable, telemetrysample.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySeries queries the series edge of a TelemetrySample.
+func (c *TelemetrySampleClient) QuerySeries(_m *TelemetrySample) *TelemetrySeriesQuery {
+	query := (&TelemetrySeriesClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(telemetrysample.Table, telemetrysample.FieldID, id),
+			sqlgraph.To(telemetryseries.Table, telemetryseries.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, telemetrysample.SeriesTable, telemetrysample.SeriesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *TelemetrySampleClient) Hooks() []Hook {
+	hooks := c.hooks.TelemetrySample
+	return append(hooks[:len(hooks):len(hooks)], telemetrysample.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *TelemetrySampleClient) Interceptors() []Interceptor {
+	inters := c.inters.TelemetrySample
+	return append(inters[:len(inters):len(inters)], telemetrysample.Interceptors[:]...)
+}
+
+func (c *TelemetrySampleClient) mutate(ctx context.Context, m *TelemetrySampleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TelemetrySampleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TelemetrySampleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TelemetrySampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TelemetrySampleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TelemetrySample mutation op: %q", m.Op())
+	}
+}
+
+// TelemetrySeriesClient is a client for the TelemetrySeries schema.
+type TelemetrySeriesClient struct {
+	config
+}
+
+// NewTelemetrySeriesClient returns a client for the TelemetrySeries from the given config.
+func NewTelemetrySeriesClient(c config) *TelemetrySeriesClient {
+	return &TelemetrySeriesClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `telemetryseries.Hooks(f(g(h())))`.
+func (c *TelemetrySeriesClient) Use(hooks ...Hook) {
+	c.hooks.TelemetrySeries = append(c.hooks.TelemetrySeries, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `telemetryseries.Intercept(f(g(h())))`.
+func (c *TelemetrySeriesClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TelemetrySeries = append(c.inters.TelemetrySeries, interceptors...)
+}
+
+// Create returns a builder for creating a TelemetrySeries entity.
+func (c *TelemetrySeriesClient) Create() *TelemetrySeriesCreate {
+	mutation := newTelemetrySeriesMutation(c.config, OpCreate)
+	return &TelemetrySeriesCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TelemetrySeries entities.
+func (c *TelemetrySeriesClient) CreateBulk(builders ...*TelemetrySeriesCreate) *TelemetrySeriesCreateBulk {
+	return &TelemetrySeriesCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TelemetrySeriesClient) MapCreateBulk(slice any, setFunc func(*TelemetrySeriesCreate, int)) *TelemetrySeriesCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TelemetrySeriesCreateBulk{err: fmt.Errorf("calling to TelemetrySeriesClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TelemetrySeriesCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TelemetrySeriesCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TelemetrySeries.
+func (c *TelemetrySeriesClient) Update() *TelemetrySeriesUpdate {
+	mutation := newTelemetrySeriesMutation(c.config, OpUpdate)
+	return &TelemetrySeriesUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TelemetrySeriesClient) UpdateOne(_m *TelemetrySeries) *TelemetrySeriesUpdateOne {
+	mutation := newTelemetrySeriesMutation(c.config, OpUpdateOne, withTelemetrySeries(_m))
+	return &TelemetrySeriesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TelemetrySeriesClient) UpdateOneID(id int) *TelemetrySeriesUpdateOne {
+	mutation := newTelemetrySeriesMutation(c.config, OpUpdateOne, withTelemetrySeriesID(id))
+	return &TelemetrySeriesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TelemetrySeries.
+func (c *TelemetrySeriesClient) Delete() *TelemetrySeriesDelete {
+	mutation := newTelemetrySeriesMutation(c.config, OpDelete)
+	return &TelemetrySeriesDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TelemetrySeriesClient) DeleteOne(_m *TelemetrySeries) *TelemetrySeriesDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TelemetrySeriesClient) DeleteOneID(id int) *TelemetrySeriesDeleteOne {
+	builder := c.Delete().Where(telemetryseries.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TelemetrySeriesDeleteOne{builder}
+}
+
+// Query returns a query builder for TelemetrySeries.
+func (c *TelemetrySeriesClient) Query() *TelemetrySeriesQuery {
+	return &TelemetrySeriesQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTelemetrySeries},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TelemetrySeries entity by its id.
+func (c *TelemetrySeriesClient) Get(ctx context.Context, id int) (*TelemetrySeries, error) {
+	return c.Query().Where(telemetryseries.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TelemetrySeriesClient) GetX(ctx context.Context, id int) *TelemetrySeries {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a TelemetrySeries.
+func (c *TelemetrySeriesClient) QueryTenant(_m *TelemetrySeries) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(telemetryseries.Table, telemetryseries.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, telemetryseries.TenantTable, telemetryseries.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *TelemetrySeriesClient) Hooks() []Hook {
+	hooks := c.hooks.TelemetrySeries
+	return append(hooks[:len(hooks):len(hooks)], telemetryseries.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *TelemetrySeriesClient) Interceptors() []Interceptor {
+	inters := c.inters.TelemetrySeries
+	return append(inters[:len(inters):len(inters)], telemetryseries.Interceptors[:]...)
+}
+
+func (c *TelemetrySeriesClient) mutate(ctx context.Context, m *TelemetrySeriesMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TelemetrySeriesCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TelemetrySeriesUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TelemetrySeriesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TelemetrySeriesDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TelemetrySeries mutation op: %q", m.Op())
+	}
+}
+
+// TelemetryStateClient is a client for the TelemetryState schema.
+type TelemetryStateClient struct {
+	config
+}
+
+// NewTelemetryStateClient returns a client for the TelemetryState from the given config.
+func NewTelemetryStateClient(c config) *TelemetryStateClient {
+	return &TelemetryStateClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `telemetrystate.Hooks(f(g(h())))`.
+func (c *TelemetryStateClient) Use(hooks ...Hook) {
+	c.hooks.TelemetryState = append(c.hooks.TelemetryState, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `telemetrystate.Intercept(f(g(h())))`.
+func (c *TelemetryStateClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TelemetryState = append(c.inters.TelemetryState, interceptors...)
+}
+
+// Create returns a builder for creating a TelemetryState entity.
+func (c *TelemetryStateClient) Create() *TelemetryStateCreate {
+	mutation := newTelemetryStateMutation(c.config, OpCreate)
+	return &TelemetryStateCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TelemetryState entities.
+func (c *TelemetryStateClient) CreateBulk(builders ...*TelemetryStateCreate) *TelemetryStateCreateBulk {
+	return &TelemetryStateCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TelemetryStateClient) MapCreateBulk(slice any, setFunc func(*TelemetryStateCreate, int)) *TelemetryStateCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TelemetryStateCreateBulk{err: fmt.Errorf("calling to TelemetryStateClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TelemetryStateCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TelemetryStateCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TelemetryState.
+func (c *TelemetryStateClient) Update() *TelemetryStateUpdate {
+	mutation := newTelemetryStateMutation(c.config, OpUpdate)
+	return &TelemetryStateUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TelemetryStateClient) UpdateOne(_m *TelemetryState) *TelemetryStateUpdateOne {
+	mutation := newTelemetryStateMutation(c.config, OpUpdateOne, withTelemetryState(_m))
+	return &TelemetryStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TelemetryStateClient) UpdateOneID(id uuid.UUID) *TelemetryStateUpdateOne {
+	mutation := newTelemetryStateMutation(c.config, OpUpdateOne, withTelemetryStateID(id))
+	return &TelemetryStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TelemetryState.
+func (c *TelemetryStateClient) Delete() *TelemetryStateDelete {
+	mutation := newTelemetryStateMutation(c.config, OpDelete)
+	return &TelemetryStateDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TelemetryStateClient) DeleteOne(_m *TelemetryState) *TelemetryStateDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TelemetryStateClient) DeleteOneID(id uuid.UUID) *TelemetryStateDeleteOne {
+	builder := c.Delete().Where(telemetrystate.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TelemetryStateDeleteOne{builder}
+}
+
+// Query returns a query builder for TelemetryState.
+func (c *TelemetryStateClient) Query() *TelemetryStateQuery {
+	return &TelemetryStateQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTelemetryState},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TelemetryState entity by its id.
+func (c *TelemetryStateClient) Get(ctx context.Context, id uuid.UUID) (*TelemetryState, error) {
+	return c.Query().Where(telemetrystate.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TelemetryStateClient) GetX(ctx context.Context, id uuid.UUID) *TelemetryState {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a TelemetryState.
+func (c *TelemetryStateClient) QueryTenant(_m *TelemetryState) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(telemetrystate.Table, telemetrystate.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, telemetrystate.TenantTable, telemetrystate.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a TelemetryState.
+func (c *TelemetryStateClient) QueryDevice(_m *TelemetryState) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(telemetrystate.Table, telemetrystate.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, telemetrystate.DeviceTable, telemetrystate.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *TelemetryStateClient) Hooks() []Hook {
+	hooks := c.hooks.TelemetryState
+	return append(hooks[:len(hooks):len(hooks)], telemetrystate.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *TelemetryStateClient) Interceptors() []Interceptor {
+	inters := c.inters.TelemetryState
+	return append(inters[:len(inters):len(inters)], telemetrystate.Interceptors[:]...)
+}
+
+func (c *TelemetryStateClient) mutate(ctx context.Context, m *TelemetryStateMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TelemetryStateCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TelemetryStateUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TelemetryStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TelemetryStateDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TelemetryState mutation op: %q", m.Op())
+	}
+}
+
 // TenantClient is a client for the Tenant schema.
 type TenantClient struct {
 	config
@@ -4744,17 +5637,19 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		ActivationCode, AdminRefreshToken, AdminUser, Agent, AuditLog, Brand,
-		ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup, DeviceShadow,
-		EndUser, Firmware, OTACampaign, OTARecord, PendingCommand, Product,
-		ProviderCredential, RefreshToken, Tenant, UsageRecord, Voice,
-		VoiceDeviceSetting, VoiceProductSetting []ent.Hook
+		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
+		Brand, ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup,
+		DeviceShadow, EndUser, Firmware, OTACampaign, OTARecord, PendingCommand,
+		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
+		VoiceProductSetting []ent.Hook
 	}
 	inters struct {
-		ActivationCode, AdminRefreshToken, AdminUser, Agent, AuditLog, Brand,
-		ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup, DeviceShadow,
-		EndUser, Firmware, OTACampaign, OTARecord, PendingCommand, Product,
-		ProviderCredential, RefreshToken, Tenant, UsageRecord, Voice,
-		VoiceDeviceSetting, VoiceProductSetting []ent.Interceptor
+		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
+		Brand, ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup,
+		DeviceShadow, EndUser, Firmware, OTACampaign, OTARecord, PendingCommand,
+		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
+		VoiceProductSetting []ent.Interceptor
 	}
 )

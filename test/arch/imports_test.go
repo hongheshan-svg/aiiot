@@ -34,6 +34,9 @@ type pkg struct {
 //   - capabilities do not depend on the gateway;
 //   - the device registry depends on neither the gateway nor a capability;
 //   - no protocol adapter depends on another;
+//   - only cmd/aiiotd imports a time series driver;
+//   - a domain package, such as internal/telemetry, depends on neither a
+//     capability, the gateway nor a time series driver;
 //   - only cmd/aiiotd imports a concrete adapter, a capability or a vendor
 //     adapter from outside its own tree. Fakes and test helpers are excepted.
 func violations(pkgs []pkg) []string {
@@ -60,6 +63,9 @@ func violations(pkgs []pkg) []string {
 			if within(from, "internal/device") && (within(to, "internal/gateway") || within(to, "internal/capability")) {
 				report(from, to, "the device registry imports neither the gateway nor capabilities")
 			}
+			if within(from, "internal/telemetry") && (within(to, "internal/capability") || within(to, "internal/gateway") || tsdbDriver(to) != "") {
+				report(from, to, "a domain package imports no capability, gateway or time series driver")
+			}
 			if a, b := adapter(from), adapter(to); a != "" && b != "" && a != b {
 				report(from, to, "adapters do not import each other")
 			}
@@ -69,7 +75,7 @@ func violations(pkgs []pkg) []string {
 			if !ok || from == "cmd/aiiotd" || helper(from) || helper(to) {
 				continue
 			}
-			for _, root := range []string{adapter(to), capability(to), vendor(to)} {
+			for _, root := range []string{adapter(to), capability(to), vendor(to), tsdbDriver(to)} {
 				if root != "" && !within(from, root) {
 					report(from, to, "only cmd/aiiotd imports "+root)
 					break
@@ -98,6 +104,9 @@ func root(path, prefix string, n int) string {
 
 // adapter is the tree of the protocol adapter that path belongs to.
 func adapter(path string) string { return root(path, "internal/gateway/protocol/", 4) }
+
+// tsdbDriver is the time series driver that path belongs to.
+func tsdbDriver(path string) string { return root(path, "internal/infra/tsdb/", 4) }
 
 // capability is the tree of the capability that path belongs to.
 func capability(path string) string { return root(path, "internal/capability/", 3) }
@@ -129,7 +138,7 @@ func TestDependencyDirections(t *testing.T) {
 			pkgs = append(pkgs, p)
 		}
 		// Guard against a rule that passes because it looks at nothing.
-		for _, want := range []string{"internal/core", "internal/capability/voice", "internal/gateway/protocol/xiaozhi"} {
+		for _, want := range []string{"internal/core", "internal/telemetry", "internal/capability/voice", "internal/gateway/protocol/xiaozhi"} {
 			require.True(t, slices.ContainsFunc(pkgs, func(p pkg) bool { return p.ImportPath == module+want }), want)
 		}
 		require.Empty(t, violations(pkgs), "tags %q", tags)
@@ -186,6 +195,10 @@ func TestViolations(t *testing.T) {
 		{"internal/app", "internal/capability/voice"},
 		{"internal/capability/telemetry", "internal/capability/voice/llm"},
 		{"internal/capability/voice", "internal/capability/voice/asr/doubao"},
+		{"internal/capability/telemetry", "internal/infra/tsdb/storetsdb"},
+		{"internal/telemetry", "internal/capability"},
+		{"internal/telemetry", "internal/gateway/transport"},
+		{"internal/telemetry", "internal/infra/tsdb/storetsdb"},
 	} {
 		require.NotEmpty(t, broken(c[0], c[1]), "%s -> %s", c[0], c[1])
 	}
@@ -201,6 +214,10 @@ func TestViolations(t *testing.T) {
 		{"internal/app", "internal/capability/voice/asr/fake"},
 		{"cmd/aiiotd", "internal/gateway/protocol/xiaozhi"},
 		{"cmd/aiiotd", "internal/capability/voice/asr/doubao"},
+		{"cmd/aiiotd", "internal/infra/tsdb/storetsdb"},
+		{"internal/capability/telemetry", "internal/infra/tsdb"},
+		{"internal/capability/telemetry", "internal/telemetry"},
+		{"internal/telemetry", "internal/infra/tsdb"},
 	} {
 		require.Empty(t, broken(c[0], c[1]), "%s -> %s", c[0], c[1])
 	}

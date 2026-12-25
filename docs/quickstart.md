@@ -150,6 +150,22 @@ bin/aiiotd product set meter --protocol-config-file registers.json
 
 挂在网关下的设备（`--parent`、`--address`）自己不能连接，由网关代它上报和接收指令。
 
+### 设备数据与阈值告警
+
+产品的能力清单里有 `telemetry` 时（下挂设备看它网关的产品），设备上报的属性会被记录。属性要先在产品的物模型里声明（格式见 `docs/domain-model.md`）；品类没有给出的，用 `--model-file` 提供，`-` 表示标准输入：
+
+```sh
+bin/aiiotd product create --name 电表 --key meter --category generic --protocol <协议名> --provisioning preregistered --capability telemetry --model-file model.json
+bin/aiiotd product set meter --model-file model.json     # 整体替换物模型
+bin/aiiotd device data m-01                               # 最新值
+bin/aiiotd device data m-01 --property voltage --limit 20 # 最近 20 个样本
+bin/aiiotd device data m-01 --property voltage --from 2026-01-02T00:00:00Z --bucket 15m
+bin/aiiotd alarm-rule create --product meter --property voltage --op '>' --threshold 240 --clear 235 --severity critical
+bin/aiiotd alarm-rule list                                # delete <id> 删除
+bin/aiiotd alarm list --active
+bin/aiiotd alarm ack <告警 id> --by <处理人>
+```
+
 ### 要求设备出示密钥证明（默认关闭）
 
 设备号（MAC）不是秘密。量产时给每台玩具烧录序列号和密钥，并在产品上打开开关后，没有通过证明的设备拿不到激活码和令牌：

@@ -16,6 +16,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
@@ -32,6 +34,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
@@ -101,6 +106,8 @@ func checkColumn(t, c string) error {
 			adminrefreshtoken.Table:   adminrefreshtoken.ValidColumn,
 			adminuser.Table:           adminuser.ValidColumn,
 			agent.Table:               agent.ValidColumn,
+			alarm.Table:               alarm.ValidColumn,
+			alarmrule.Table:           alarmrule.ValidColumn,
 			auditlog.Table:            auditlog.ValidColumn,
 			brand.Table:               brand.ValidColumn,
 			chatmessage.Table:         chatmessage.ValidColumn,
@@ -117,6 +124,9 @@ func checkColumn(t, c string) error {
 			product.Table:             product.ValidColumn,
 			providercredential.Table:  providercredential.ValidColumn,
 			refreshtoken.Table:        refreshtoken.ValidColumn,
+			telemetrysample.Table:     telemetrysample.ValidColumn,
+			telemetryseries.Table:     telemetryseries.ValidColumn,
+			telemetrystate.Table:      telemetrystate.ValidColumn,
 			tenant.Table:              tenant.ValidColumn,
 			usagerecord.Table:         usagerecord.ValidColumn,
 			voice.Table:               voice.ValidColumn,

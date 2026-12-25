@@ -57,6 +57,30 @@ func (f AgentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AgentMutation", m)
 }
 
+// The AlarmFunc type is an adapter to allow the use of ordinary
+// function as Alarm mutator.
+type AlarmFunc func(context.Context, *ent.AlarmMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AlarmFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.AlarmMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AlarmMutation", m)
+}
+
+// The AlarmRuleFunc type is an adapter to allow the use of ordinary
+// function as AlarmRule mutator.
+type AlarmRuleFunc func(context.Context, *ent.AlarmRuleMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AlarmRuleFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.AlarmRuleMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AlarmRuleMutation", m)
+}
+
 // The AuditLogFunc type is an adapter to allow the use of ordinary
 // function as AuditLog mutator.
 type AuditLogFunc func(context.Context, *ent.AuditLogMutation) (ent.Value, error)
@@ -247,6 +271,42 @@ func (f RefreshTokenFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.RefreshTokenMutation", m)
+}
+
+// The TelemetrySampleFunc type is an adapter to allow the use of ordinary
+// function as TelemetrySample mutator.
+type TelemetrySampleFunc func(context.Context, *ent.TelemetrySampleMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f TelemetrySampleFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TelemetrySampleMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TelemetrySampleMutation", m)
+}
+
+// The TelemetrySeriesFunc type is an adapter to allow the use of ordinary
+// function as TelemetrySeries mutator.
+type TelemetrySeriesFunc func(context.Context, *ent.TelemetrySeriesMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f TelemetrySeriesFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TelemetrySeriesMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TelemetrySeriesMutation", m)
+}
+
+// The TelemetryStateFunc type is an adapter to allow the use of ordinary
+// function as TelemetryState mutator.
+type TelemetryStateFunc func(context.Context, *ent.TelemetryStateMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f TelemetryStateFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TelemetryStateMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TelemetryStateMutation", m)
 }
 
 // The TenantFunc type is an adapter to allow the use of ordinary

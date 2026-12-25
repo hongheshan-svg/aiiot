@@ -18,6 +18,12 @@ type AdminUser func(*sql.Selector)
 // Agent is the predicate function for agent builders.
 type Agent func(*sql.Selector)
 
+// Alarm is the predicate function for alarm builders.
+type Alarm func(*sql.Selector)
+
+// AlarmRule is the predicate function for alarmrule builders.
+type AlarmRule func(*sql.Selector)
+
 // AuditLog is the predicate function for auditlog builders.
 type AuditLog func(*sql.Selector)
 
@@ -65,6 +71,15 @@ type ProviderCredential func(*sql.Selector)
 
 // RefreshToken is the predicate function for refreshtoken builders.
 type RefreshToken func(*sql.Selector)
+
+// TelemetrySample is the predicate function for telemetrysample builders.
+type TelemetrySample func(*sql.Selector)
+
+// TelemetrySeries is the predicate function for telemetryseries builders.
+type TelemetrySeries func(*sql.Selector)
+
+// TelemetryState is the predicate function for telemetrystate builders.
+type TelemetryState func(*sql.Selector)
 
 // Tenant is the predicate function for tenant builders.
 type Tenant func(*sql.Selector)

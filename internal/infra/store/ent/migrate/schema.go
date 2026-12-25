@@ -248,6 +248,139 @@ var (
 			},
 		},
 	}
+	// AlarmsColumns holds the columns for the "alarms" table.
+	AlarmsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "property", Type: field.TypeString},
+		{Name: "severity", Type: field.TypeEnum, Enums: []string{"info", "warning", "critical"}},
+		{Name: "active", Type: field.TypeBool, Default: true},
+		{Name: "first_at", Type: field.TypeTime},
+		{Name: "last_at", Type: field.TypeTime},
+		{Name: "count", Type: field.TypeInt, Default: 1},
+		{Name: "value", Type: field.TypeFloat64},
+		{Name: "cleared_at", Type: field.TypeTime, Nullable: true},
+		{Name: "acknowledged_at", Type: field.TypeTime, Nullable: true},
+		{Name: "acknowledged_by", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "rule_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "device_id", Type: field.TypeUUID},
+	}
+	// AlarmsTable holds the schema information for the "alarms" table.
+	AlarmsTable = &schema.Table{
+		Name:       "alarms",
+		Columns:    AlarmsColumns,
+		PrimaryKey: []*schema.Column{AlarmsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alarms_tenants_tenant",
+				Columns:    []*schema.Column{AlarmsColumns[13]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "alarms_alarm_rules_rule",
+				Columns:    []*schema.Column{AlarmsColumns[14]},
+				RefColumns: []*schema.Column{AlarmRulesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "alarms_devices_device",
+				Columns:    []*schema.Column{AlarmsColumns[15]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alarm_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[0]},
+			},
+			{
+				Name:    "alarm_one_active",
+				Unique:  true,
+				Columns: []*schema.Column{AlarmsColumns[14], AlarmsColumns[15], AlarmsColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "active",
+				},
+			},
+			{
+				Name:    "alarm_rule_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmsColumns[14]},
+			},
+			{
+				Name:    "alarm_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmsColumns[15]},
+			},
+			{
+				Name:    "alarm_tenant_id_active_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[5], AlarmsColumns[0]},
+			},
+		},
+	}
+	// AlarmRulesColumns holds the columns for the "alarm_rules" table.
+	AlarmRulesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "property", Type: field.TypeString},
+		{Name: "comparison", Type: field.TypeEnum, Enums: []string{"gt", "gte", "lt", "lte"}},
+		{Name: "threshold", Type: field.TypeFloat64},
+		{Name: "clear_threshold", Type: field.TypeFloat64},
+		{Name: "severity", Type: field.TypeEnum, Enums: []string{"info", "warning", "critical"}, Default: "warning"},
+		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "product_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// AlarmRulesTable holds the schema information for the "alarm_rules" table.
+	AlarmRulesTable = &schema.Table{
+		Name:       "alarm_rules",
+		Columns:    AlarmRulesColumns,
+		PrimaryKey: []*schema.Column{AlarmRulesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alarm_rules_tenants_tenant",
+				Columns:    []*schema.Column{AlarmRulesColumns[9]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "alarm_rules_products_product",
+				Columns:    []*schema.Column{AlarmRulesColumns[10]},
+				RefColumns: []*schema.Column{ProductsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "alarm_rules_devices_device",
+				Columns:    []*schema.Column{AlarmRulesColumns[11]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alarmrule_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{AlarmRulesColumns[9], AlarmRulesColumns[0]},
+			},
+			{
+				Name:    "alarmrule_product_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmRulesColumns[10]},
+			},
+			{
+				Name:    "alarmrule_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmRulesColumns[11]},
+			},
+		},
+	}
 	// AuditLogsColumns holds the columns for the "audit_logs" table.
 	AuditLogsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1111,6 +1244,118 @@ var (
 			},
 		},
 	}
+	// TelemetrySamplesColumns holds the columns for the "telemetry_samples" table.
+	TelemetrySamplesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "at_ms", Type: field.TypeInt64},
+		{Name: "value", Type: field.TypeFloat64, Nullable: true},
+		{Name: "text", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "quality", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "series_id", Type: field.TypeInt},
+	}
+	// TelemetrySamplesTable holds the schema information for the "telemetry_samples" table.
+	TelemetrySamplesTable = &schema.Table{
+		Name:       "telemetry_samples",
+		Columns:    TelemetrySamplesColumns,
+		PrimaryKey: []*schema.Column{TelemetrySamplesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "telemetry_samples_tenants_tenant",
+				Columns:    []*schema.Column{TelemetrySamplesColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "telemetry_samples_telemetry_series_series",
+				Columns:    []*schema.Column{TelemetrySamplesColumns[6]},
+				RefColumns: []*schema.Column{TelemetrySeriesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "telemetrysample_series_id_at_ms",
+				Unique:  true,
+				Columns: []*schema.Column{TelemetrySamplesColumns[6], TelemetrySamplesColumns[1]},
+			},
+		},
+	}
+	// TelemetrySeriesColumns holds the columns for the "telemetry_series" table.
+	TelemetrySeriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "property", Type: field.TypeString},
+		{Name: "tenant_id", Type: field.TypeUUID},
+	}
+	// TelemetrySeriesTable holds the schema information for the "telemetry_series" table.
+	TelemetrySeriesTable = &schema.Table{
+		Name:       "telemetry_series",
+		Columns:    TelemetrySeriesColumns,
+		PrimaryKey: []*schema.Column{TelemetrySeriesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "telemetry_series_tenants_tenant",
+				Columns:    []*schema.Column{TelemetrySeriesColumns[3]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "telemetryseries_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{TelemetrySeriesColumns[3], TelemetrySeriesColumns[0]},
+			},
+			{
+				Name:    "telemetryseries_tenant_id_device_id_property",
+				Unique:  true,
+				Columns: []*schema.Column{TelemetrySeriesColumns[3], TelemetrySeriesColumns[1], TelemetrySeriesColumns[2]},
+			},
+		},
+	}
+	// TelemetryStatesColumns holds the columns for the "telemetry_states" table.
+	TelemetryStatesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "properties", Type: field.TypeJSON},
+		{Name: "version", Type: field.TypeInt64, Default: 0},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+	}
+	// TelemetryStatesTable holds the schema information for the "telemetry_states" table.
+	TelemetryStatesTable = &schema.Table{
+		Name:       "telemetry_states",
+		Columns:    TelemetryStatesColumns,
+		PrimaryKey: []*schema.Column{TelemetryStatesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "telemetry_states_tenants_tenant",
+				Columns:    []*schema.Column{TelemetryStatesColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "telemetry_states_devices_device",
+				Columns:    []*schema.Column{TelemetryStatesColumns[6]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "telemetrystate_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{TelemetryStatesColumns[5], TelemetryStatesColumns[0]},
+			},
+			{
+				Name:    "telemetrystate_device_id",
+				Unique:  true,
+				Columns: []*schema.Column{TelemetryStatesColumns[6]},
+			},
+		},
+	}
 	// TenantsColumns holds the columns for the "tenants" table.
 	TenantsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1323,6 +1568,8 @@ var (
 		AdminRefreshTokensTable,
 		AdminUsersTable,
 		AgentsTable,
+		AlarmsTable,
+		AlarmRulesTable,
 		AuditLogsTable,
 		BrandsTable,
 		ChatMessagesTable,
@@ -1339,6 +1586,9 @@ var (
 		ProductsTable,
 		ProviderCredentialsTable,
 		RefreshTokensTable,
+		TelemetrySamplesTable,
+		TelemetrySeriesTable,
+		TelemetryStatesTable,
 		TenantsTable,
 		UsageRecordsTable,
 		VoicesTable,
@@ -1366,6 +1616,12 @@ func init() {
 	AgentsTable.Annotation.Checks = map[string]string{
 		"agents_template_or_owned": "is_template = (owner_user_id IS NULL)",
 	}
+	AlarmsTable.ForeignKeys[0].RefTable = TenantsTable
+	AlarmsTable.ForeignKeys[1].RefTable = AlarmRulesTable
+	AlarmsTable.ForeignKeys[2].RefTable = DevicesTable
+	AlarmRulesTable.ForeignKeys[0].RefTable = TenantsTable
+	AlarmRulesTable.ForeignKeys[1].RefTable = ProductsTable
+	AlarmRulesTable.ForeignKeys[2].RefTable = DevicesTable
 	AuditLogsTable.ForeignKeys[0].RefTable = TenantsTable
 	BrandsTable.ForeignKeys[0].RefTable = TenantsTable
 	ChatMessagesTable.ForeignKeys[0].RefTable = TenantsTable
@@ -1416,6 +1672,11 @@ func init() {
 	ProviderCredentialsTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[1].RefTable = EndUsersTable
+	TelemetrySamplesTable.ForeignKeys[0].RefTable = TenantsTable
+	TelemetrySamplesTable.ForeignKeys[1].RefTable = TelemetrySeriesTable
+	TelemetrySeriesTable.ForeignKeys[0].RefTable = TenantsTable
+	TelemetryStatesTable.ForeignKeys[0].RefTable = TenantsTable
+	TelemetryStatesTable.ForeignKeys[1].RefTable = DevicesTable
 	UsageRecordsTable.ForeignKeys[0].RefTable = TenantsTable
 	VoicesTable.ForeignKeys[0].RefTable = TenantsTable
 	VoiceDeviceSettingsTable.ForeignKeys[0].RefTable = TenantsTable
