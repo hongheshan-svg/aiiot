@@ -239,11 +239,15 @@ type Bus interface {
 	// Publish sends a plain message to current subscribers. Streams that cover
 	// the subject capture it too, but without confirmation.
 	Publish(ctx context.Context, subject string, data []byte, opts ...PubOption) error
-	// Subscribe registers h. Once it returns, messages published afterwards by
-	// any node are delivered.
+	// Subscribe registers h. Once it returns, messages published afterwards
+	// through the same server are delivered. In a cluster of several bus
+	// servers the others learn of the subscription a few milliseconds later, so
+	// a publisher that must not miss a fresh subscriber uses Request and
+	// retries on ErrNoResponders.
 	Subscribe(subject string, h Handler, opts ...SubOption) (Subscription, error)
 	// Request publishes and waits for the first answer until ctx ends, in which
-	// case the error matches ctx.Err().
+	// case the error matches ctx.Err(). The subject must not be captured by a
+	// stream: keep request subjects and stream subjects in separate namespaces.
 	Request(ctx context.Context, subject string, data []byte, opts ...PubOption) (*Msg, error)
 	// EnsureStream creates the stream or updates it to cfg. It is idempotent and
 	// may run on several nodes at once. Streams must not overlap in subjects.
