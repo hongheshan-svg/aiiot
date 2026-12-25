@@ -26,5 +26,7 @@ func init() {
 		Capabilities: []string{"voice", "mcp", "telemetry"},
 		Provisioning: category.ProvisioningActivationCode,
 		ThingModel:   thingModel,
+		Display: category.DisplayDefaults{Icon: "toy", Words: "display.ai_toy",
+			Names: "names.ai_toy", Card: []string{"battery", "volume"}},
 	})
 }

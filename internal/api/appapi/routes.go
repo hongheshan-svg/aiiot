@@ -16,12 +16,15 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // Deps is what the handlers work with.
 type Deps struct {
 	Infra *infra.Infra
 	IAM   *iam.Service
+	// TSDB holds what devices measured.
+	TSDB tsdb.Store
 	// Now is the clock of device activation and of uploads; nil for time.Now.
 	Now func() time.Time
 	// Moderator checks the texts that a child will meet. Without one, the

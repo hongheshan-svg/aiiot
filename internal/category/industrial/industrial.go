@@ -11,8 +11,9 @@ const (
 	Meter   = "modbus_meter"
 )
 
+// What is controlled here drives machines: the app asks before it does.
 func init() {
-	for _, name := range []string{Gateway, Meter} {
+	for name, icon := range map[string]string{Gateway: "gateway", Meter: "meter"} {
 		// What a meter measures is recorded because its own product lists
 		// telemetry; the gateway's covers what the gateway itself reports.
 		category.Register(category.Category{
@@ -20,6 +21,7 @@ func init() {
 			Protocol:     "dtu",
 			Capabilities: []string{"telemetry"},
 			Provisioning: category.ProvisioningPreregistered,
+			Display:      category.DisplayDefaults{Icon: icon, Words: "display." + name, ConfirmControls: true},
 		})
 	}
 }

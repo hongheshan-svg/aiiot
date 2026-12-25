@@ -307,6 +307,26 @@ func (_u *DeviceUpdate) SetNillableAddress(v *string) *DeviceUpdate {
 	return _u
 }
 
+// SetParentSince sets the "parent_since" field.
+func (_u *DeviceUpdate) SetParentSince(v time.Time) *DeviceUpdate {
+	_u.mutation.SetParentSince(v)
+	return _u
+}
+
+// SetNillableParentSince sets the "parent_since" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableParentSince(v *time.Time) *DeviceUpdate {
+	if v != nil {
+		_u.SetParentSince(*v)
+	}
+	return _u
+}
+
+// ClearParentSince clears the value of the "parent_since" field.
+func (_u *DeviceUpdate) ClearParentSince() *DeviceUpdate {
+	_u.mutation.ClearParentSince()
+	return _u
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_u *DeviceUpdate) SetProtocolConfig(v jsontext.Value) *DeviceUpdate {
 	_u.mutation.SetProtocolConfig(v)
@@ -541,6 +561,12 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Address(); ok {
 		_spec.SetField(device.FieldAddress, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ParentSince(); ok {
+		_spec.SetField(device.FieldParentSince, field.TypeTime, value)
+	}
+	if _u.mutation.ParentSinceCleared() {
+		_spec.ClearField(device.FieldParentSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)
@@ -943,6 +969,26 @@ func (_u *DeviceUpdateOne) SetNillableAddress(v *string) *DeviceUpdateOne {
 	return _u
 }
 
+// SetParentSince sets the "parent_since" field.
+func (_u *DeviceUpdateOne) SetParentSince(v time.Time) *DeviceUpdateOne {
+	_u.mutation.SetParentSince(v)
+	return _u
+}
+
+// SetNillableParentSince sets the "parent_since" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableParentSince(v *time.Time) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetParentSince(*v)
+	}
+	return _u
+}
+
+// ClearParentSince clears the value of the "parent_since" field.
+func (_u *DeviceUpdateOne) ClearParentSince() *DeviceUpdateOne {
+	_u.mutation.ClearParentSince()
+	return _u
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_u *DeviceUpdateOne) SetProtocolConfig(v jsontext.Value) *DeviceUpdateOne {
 	_u.mutation.SetProtocolConfig(v)
@@ -1207,6 +1253,12 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	}
 	if value, ok := _u.mutation.Address(); ok {
 		_spec.SetField(device.FieldAddress, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ParentSince(); ok {
+		_spec.SetField(device.FieldParentSince, field.TypeTime, value)
+	}
+	if _u.mutation.ParentSinceCleared() {
+		_spec.ClearField(device.FieldParentSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)

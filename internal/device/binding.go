@@ -4,6 +4,7 @@ package device
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -30,6 +31,10 @@ import (
 // whose device carries one finds at its next renewal that it is not current
 // any more and ends.
 const disconnectedPrefix = "unbound-"
+
+// AppActor starts the record of who did something as an app user, followed by
+// the user's id, such as in the commands queued for a device.
+const AppActor = "app:"
 
 // Bind confirms an activation code for a user, who becomes the owner of the
 // device, and gives it a name in the same transaction; an empty name leaves it
@@ -82,27 +87,42 @@ func (r *Registry) ownedByCode(ctx context.Context, code string, userID uuid.UUI
 // ErrNotBound: the user is not, or no longer, bound to the device as needed.
 var ErrNotBound = errors.New("device: the user is not bound to the device")
 
-// WhileBound runs fn in a transaction during which userID is bound to the
-// device, as its owner when owner is set, and cannot stop being so: unbinding
-// waits, as does another WhileBound of the device. Otherwise it returns
-// ErrNotBound and does not run fn.
+// WhileBound runs fn in a transaction during which userID has access to the
+// device (see Access), as its owner when owner is set, and cannot lose it:
+// unbinding waits, as does moving the device or another WhileBound of it.
+// Otherwise it returns ErrNotBound and does not run fn.
 func (r *Registry) WhileBound(ctx context.Context, userID, deviceID uuid.UUID, owner bool, fn func(ctx context.Context) error) error {
 	return r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-		// Writing the device row first is what locks: Unbind does the same.
-		n, err := c.Device.Update().Where(entdevice.ID(deviceID)).SetUpdatedAt(r.now()).Save(ctx)
+		d, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
+		if ent.IsNotFound(err) {
+			return ErrNotBound
+		}
 		if err != nil {
 			return fmt.Errorf("device: lock: %w", err)
 		}
-		q := c.DeviceBinding.Query().Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID))
-		if owner {
-			q.Where(devicebinding.RoleEQ(devicebinding.RoleOwner))
+		held := holder(d)
+		// Writing the device rows first is what locks: Unbind and SetParent do
+		// the same. The gateway comes first, as in SetParent.
+		for _, id := range []uuid.UUID{held, deviceID} {
+			if _, err := c.Device.Update().Where(entdevice.ID(id)).SetUpdatedAt(r.now()).Save(ctx); err != nil {
+				return fmt.Errorf("device: lock: %w", err)
+			}
+			if held == deviceID {
+				break
+			}
 		}
-		bound, err := q.Exist(ctx)
+		// It may have moved before it was locked.
+		if d, err = c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx); ent.IsNotFound(err) || err == nil && holder(d) != held {
+			return ErrNotBound
+		} else if err != nil {
+			return fmt.Errorf("device: lock: %w", err)
+		}
+		b, err := bindingOf(ctx, c, userID, held)
+		if ent.IsNotFound(err) || err == nil && owner && b.Role != devicebinding.RoleOwner {
+			return ErrNotBound
+		}
 		if err != nil {
 			return fmt.Errorf("device: binding: %w", err)
-		}
-		if n != 1 || !bound {
-			return ErrNotBound
 		}
 		return fn(ctx)
 	})
@@ -111,25 +131,6 @@ func (r *Registry) WhileBound(ctx context.Context, userID, deviceID uuid.UUID, o
 // Rename gives a device a name.
 func (r *Registry) Rename(ctx context.Context, deviceID uuid.UUID, name string) error {
 	return r.store.Client(ctx).Device.UpdateOneID(deviceID).SetName(name).Exec(ctx)
-}
-
-// Binding is the binding of a user to a device, with the device and its product
-// loaded. ent's not-found error means that the device is not the user's.
-func (r *Registry) Binding(ctx context.Context, userID, deviceID uuid.UUID) (*ent.DeviceBinding, error) {
-	return r.store.Client(ctx).DeviceBinding.Query().
-		Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID)).
-		WithDevice(func(q *ent.DeviceQuery) { q.WithProduct() }).Only(ctx)
-}
-
-// Bindings lists the bindings of a user, the most recent first, from the one
-// after the binding id after.
-func (r *Registry) Bindings(ctx context.Context, userID, after uuid.UUID, limit int) ([]*ent.DeviceBinding, error) {
-	q := r.store.Client(ctx).DeviceBinding.Query().Where(devicebinding.UserID(userID))
-	if after != uuid.Nil {
-		q.Where(devicebinding.IDLT(after))
-	}
-	return q.WithDevice(func(d *ent.DeviceQuery) { d.WithProduct() }).
-		Order(devicebinding.ByID(sql.OrderDesc())).Limit(limit).All(ctx)
 }
 
 // Unbinding is what unbinding a device did.
@@ -216,20 +217,56 @@ func (r *Registry) wipe(ctx context.Context, c *ent.Client, deviceID uuid.UUID) 
 	if err := withdrawUnused(ctx, c, deviceID); err != nil {
 		return nil, err
 	}
-	if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
-	// The next owner's device says again what it offers.
-	if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
-	if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
 	if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
 		return nil, err
 	}
-	return discarded, c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
+	if err := r.forget(ctx, c, deviceID); err != nil {
+		return nil, err
+	}
+	// What is behind a gateway was the owner's too.
+	children, err := c.Device.Query().Where(entdevice.ParentID(deviceID)).IDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range children {
+		if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(id)).Exec(ctx); err != nil {
+			return nil, err
+		}
+		if err := r.forget(ctx, c, id); err != nil {
+			return nil, err
+		}
+	}
+	return discarded, nil
+}
+
+// forget deletes what was known of a device's values and offers, and cancels
+// what was waiting to be sent to it.
+func (r *Registry) forget(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
+	if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return err
+	}
+	// The next owner's device says again what it offers.
+	if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return err
+	}
+	return c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
 		pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 		SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx)
+}
+
+// revokeQueued cancels what app users have queued for a device that changes
+// its place, and forgets the values they had asked for: whoever had it there
+// must not reach it at the new place.
+func (r *Registry) revokeQueued(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
+	n, err := c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
+		pendingcommand.StatusEQ(pendingcommand.StatusPending), pendingcommand.CreatedByHasPrefix(AppActor)).
+		SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Save(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	return c.DeviceShadow.Update().Where(deviceshadow.DeviceID(deviceID)).
+		SetDesired(map[string]json.RawMessage{}).AddVersion(1).Exec(ctx)
 }

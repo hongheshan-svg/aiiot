@@ -92,15 +92,15 @@ func (d *Deps) chatSession(c *UserCall) (*ent.ChatSession, bool, error) {
 func init() {
 	register(func(rt *Routes, d *Deps) {
 		rt.User(http.MethodGet, "/devices/{device_id}/sessions", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			p, err := c.Page("sessions", c.User.ID.String(), b.DeviceID.String())
+			p, err := c.Page("sessions", c.User.ID.String(), a.Device.ID.String())
 			if err != nil {
 				return rest.Response{}, err
 			}
-			rows, err := d.svc.chats.List(c.Context(), c.User.ID, b.DeviceID, p.After, p.Fetch())
+			rows, err := d.svc.chats.List(c.Context(), c.User.ID, a.Device.ID, p.After, p.Fetch())
 			if err != nil {
 				return rest.Response{}, rest.Visible(err, "device.not_found")
 			}

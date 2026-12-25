@@ -152,6 +152,12 @@ var adminUnreachable = map[string][]int{
 	"DELETE /agent-templates/{agent_id}":                {429, 503},
 	"GET /voices":                                       {429, 503},
 	"GET /usage":                                        {429, 503},
+	"GET /products/{product_id}/display":                {422, 429, 503},
+	"PUT /products/{product_id}/display":                {429, 503},
+	// No answer with a claim code is kept, so nothing is kept from running twice.
+	"POST /devices/{device_id}/claim-code":   {429, 503},
+	"DELETE /devices/{device_id}/claim-code": {422, 429, 503},
+	"POST /claim-codes":                      {429, 503},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first

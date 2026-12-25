@@ -15,21 +15,21 @@ const firmwareUnavailable = "firmware.unavailable"
 func init() {
 	register(func(rt *Routes, d *Deps) {
 		rt.User(http.MethodGet, "/devices/{device_id}/firmware", func(c *UserCall) (rest.Response, error) {
-			if _, err := d.binding(c); err != nil {
+			if _, err := d.access(c); err != nil {
 				return rest.Response{}, err
 			}
 			return rest.Response{}, rest.E(http.StatusConflict, firmwareUnavailable)
 		})
 
 		rt.User(http.MethodPost, "/devices/{device_id}/firmware/upgrade", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			if err := requireOwner(b); err != nil {
+			if err := requireOwner(a); err != nil {
 				return rest.Response{}, err
 			}
-			return c.Idempotent(c.User.ID.String()+"/"+b.DeviceID.String(), func() (rest.Response, error) {
+			return c.Idempotent(c.User.ID.String()+"/"+a.Device.ID.String(), func() (rest.Response, error) {
 				return rest.Response{}, rest.E(http.StatusConflict, firmwareUnavailable)
 			})
 		})

@@ -100,15 +100,19 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 	return ResetResult{}, fmt.Errorf("device: reset: %w", err)
 }
 
-// auditReset writes the entry as iam.Service.Audit would, which needs a whole
-// Service that a command-line tool does not have.
+// auditReset records a reset.
 func auditReset(ctx context.Context, c *ent.Client, deviceID uuid.UUID, actor iam.Actor, out ResetResult) error {
+	return audit(ctx, c, deviceID, actor, "device.reset", map[string]any{"bindings": out.Bindings,
+		"conversations": out.Conversations, "messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands})
+}
+
+// audit writes an entry about a device as iam.Service.Audit would, which needs
+// a whole Service that a command-line tool does not have.
+func audit(ctx context.Context, c *ent.Client, deviceID uuid.UUID, actor iam.Actor, action string, detail map[string]any) error {
 	kind, id := iam.ActorAdmin, actor.ID.String()
 	if actor.ID == uuid.Nil {
 		kind, id = iam.ActorSystem, ""
 	}
 	return c.AuditLog.Create().SetActorType(auditlog.ActorType(kind)).SetActorID(id).SetIP(actor.IP).
-		SetAction("device.reset").SetTargetType("device").SetTargetID(deviceID.String()).
-		SetDetail(map[string]any{"bindings": out.Bindings, "conversations": out.Conversations,
-			"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands}).Exec(ctx)
+		SetAction(action).SetTargetType("device").SetTargetID(deviceID.String()).SetDetail(detail).Exec(ctx)
 }

@@ -58,6 +58,8 @@ const (
 	FieldParentID = "parent_id"
 	// FieldAddress holds the string denoting the address field in the database.
 	FieldAddress = "address"
+	// FieldParentSince holds the string denoting the parent_since field in the database.
+	FieldParentSince = "parent_since"
 	// FieldProtocolConfig holds the string denoting the protocol_config field in the database.
 	FieldProtocolConfig = "protocol_config"
 	// FieldLanguage holds the string denoting the language field in the database.
@@ -150,6 +152,7 @@ var Columns = []string{
 	FieldGroupID,
 	FieldParentID,
 	FieldAddress,
+	FieldParentSince,
 	FieldProtocolConfig,
 	FieldLanguage,
 	FieldCredentialEpoch,
@@ -351,6 +354,11 @@ func ByParentID(opts ...sql.OrderTermOption) OrderOption {
 // ByAddress orders the results by the address field.
 func ByAddress(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAddress, opts...).ToFunc()
+}
+
+// ByParentSince orders the results by the parent_since field.
+func ByParentSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldParentSince, opts...).ToFunc()
 }
 
 // ByLanguage orders the results by the language field.

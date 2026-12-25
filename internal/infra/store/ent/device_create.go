@@ -283,6 +283,20 @@ func (_c *DeviceCreate) SetNillableAddress(v *string) *DeviceCreate {
 	return _c
 }
 
+// SetParentSince sets the "parent_since" field.
+func (_c *DeviceCreate) SetParentSince(v time.Time) *DeviceCreate {
+	_c.mutation.SetParentSince(v)
+	return _c
+}
+
+// SetNillableParentSince sets the "parent_since" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableParentSince(v *time.Time) *DeviceCreate {
+	if v != nil {
+		_c.SetParentSince(*v)
+	}
+	return _c
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_c *DeviceCreate) SetProtocolConfig(v jsontext.Value) *DeviceCreate {
 	_c.mutation.SetProtocolConfig(v)
@@ -711,6 +725,10 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Address(); ok {
 		_spec.SetField(device.FieldAddress, field.TypeString, value)
 		_node.Address = value
+	}
+	if value, ok := _c.mutation.ParentSince(); ok {
+		_spec.SetField(device.FieldParentSince, field.TypeTime, value)
+		_node.ParentSince = &value
 	}
 	if value, ok := _c.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)

@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
@@ -203,6 +204,20 @@ func (_u *ProductUpdate) SetPresentation(v map[string]schema.PropertyHint) *Prod
 	return _u
 }
 
+// SetDisplay sets the "display" field.
+func (_u *ProductUpdate) SetDisplay(v category.Display) *ProductUpdate {
+	_u.mutation.SetDisplay(v)
+	return _u
+}
+
+// SetNillableDisplay sets the "display" field if the given value is not nil.
+func (_u *ProductUpdate) SetNillableDisplay(v *category.Display) *ProductUpdate {
+	if v != nil {
+		_u.SetDisplay(*v)
+	}
+	return _u
+}
+
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdate) Mutation() *ProductMutation {
 	return _u.mutation
@@ -356,6 +371,9 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Presentation(); ok {
 		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.Display(); ok {
+		_spec.SetField(product.FieldDisplay, field.TypeJSON, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -549,6 +567,20 @@ func (_u *ProductUpdateOne) SetPresentation(v map[string]schema.PropertyHint) *P
 	return _u
 }
 
+// SetDisplay sets the "display" field.
+func (_u *ProductUpdateOne) SetDisplay(v category.Display) *ProductUpdateOne {
+	_u.mutation.SetDisplay(v)
+	return _u
+}
+
+// SetNillableDisplay sets the "display" field if the given value is not nil.
+func (_u *ProductUpdateOne) SetNillableDisplay(v *category.Display) *ProductUpdateOne {
+	if v != nil {
+		_u.SetDisplay(*v)
+	}
+	return _u
+}
+
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdateOne) Mutation() *ProductMutation {
 	return _u.mutation
@@ -732,6 +764,9 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 	}
 	if value, ok := _u.mutation.Presentation(); ok {
 		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.Display(); ok {
+		_spec.SetField(product.FieldDisplay, field.TypeJSON, value)
 	}
 	_node = &Product{config: _u.config}
 	_spec.Assign = _node.assignValues

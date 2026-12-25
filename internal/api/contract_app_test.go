@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
 // The operations of the app's resources, with a path that exists as far as the
@@ -28,7 +29,8 @@ var resourceOperations = []string{
 	"GET /sessions/{session_id}/messages", "GET /voices", "GET /voices/{voice_id}", "PATCH /agents/{agent_id}",
 	"PATCH /devices/{device_id}", "PATCH /members/{member_id}", "POST /agents", "POST /devices/bind",
 	"POST /devices/{device_id}/services/{service_id}/invoke", "POST /members", "POST /uploads/images",
-	"PUT /devices/{device_id}/properties",
+	"PUT /devices/{device_id}/properties", "GET /alarms", "GET /devices/{device_id}/alarms",
+	"GET /devices/{device_id}/children", "GET /devices/{device_id}/history", "POST /alarms/{alarm_id}/acknowledge",
 }
 
 // The ones that can be repeated with an Idempotency-Key, which is the only way
@@ -42,7 +44,8 @@ var idempotentOperations = map[string]bool{
 var listOperations = map[string]bool{
 	"GET /agents": true, "GET /devices": true, "GET /devices/{device_id}/services": true,
 	"GET /devices/{device_id}/sessions": true, "GET /members": true, "GET /sessions/{session_id}/messages": true,
-	"GET /voices": true,
+	"GET /voices": true, "GET /alarms": true, "GET /devices/{device_id}/alarms": true,
+	"GET /devices/{device_id}/children": true, "GET /devices/{device_id}/history": true,
 }
 
 func init() {
@@ -68,6 +71,8 @@ func init() {
 		}
 		unreachable[op] = never
 	}
+	// Acknowledging has no body and nothing else to refuse.
+	unreachable["POST /alarms/{alarm_id}/acknowledge"] = append(unreachable["POST /alarms/{alarm_id}/acknowledge"], 400, 422)
 	// Firmware upgrades are only refused yet, and there is no body to read.
 	unreachable["GET /devices/{device_id}/firmware"] = append(unreachable["GET /devices/{device_id}/firmware"], 200)
 	unreachable["POST /devices/{device_id}/firmware/upgrade"] = append(unreachable["POST /devices/{device_id}/firmware/upgrade"], 202, 400)
@@ -80,6 +85,8 @@ type resources struct {
 
 func provokeResources(t *testing.T, s *store.Store) resources {
 	t.Helper()
+	// The gateway and what it brought: a database of its own.
+	t.Run("gateway", func(t *testing.T) { gatewayScenario(t, storetest.New(t)) })
 	// A server of its own on the same database, with every feature, for a
 	// tenant of its own.
 	w := newWorld(t, s, apitest.Options{CallTimeout: 2 * time.Second}, "home")
@@ -241,7 +248,7 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 		for _, op := range ops {
 			method, path, _ := strings.Cut(op, " ")
 			path = strings.NewReplacer("{agent_id}", nothing, "{device_id}", deviceID, "{member_id}", nothing,
-				"{session_id}", nothing, "{voice_id}", nothing, "{service_id}", "reboot").Replace(path)
+				"{session_id}", nothing, "{alarm_id}", nothing, "{voice_id}", nothing, "{service_id}", "reboot").Replace(path)
 			do(method, path)
 		}
 	}

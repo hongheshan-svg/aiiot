@@ -64,6 +64,8 @@ type Device struct {
 	ParentID *uuid.UUID `json:"parent_id,omitempty"`
 	// Where the device is on its gateway; empty exactly when it has none.
 	Address string `json:"address,omitempty"`
+	// Since when the device has been behind its gateway: what happened before is not the gateway's.
+	ParentSince *time.Time `json:"parent_since,omitempty"`
 	// Read by the protocol adapter: a JSON object of at most 256 KiB.
 	ProtocolConfig jsontext.Value `json:"protocol_config,omitempty"`
 	// What the firmware reported at its last check-in.
@@ -187,7 +189,7 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP, device.FieldAddress, device.FieldLanguage:
 			values[i] = new(sql.NullString)
-		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt:
+		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt, device.FieldParentSince:
 			values[i] = new(sql.NullTime)
 		case device.FieldID, device.FieldTenantID, device.FieldProductID:
 			values[i] = new(uuid.UUID)
@@ -336,6 +338,13 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field address", values[i])
 			} else if value.Valid {
 				_m.Address = value.String
+			}
+		case device.FieldParentSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field parent_since", values[i])
+			} else if value.Valid {
+				_m.ParentSince = new(time.Time)
+				*_m.ParentSince = value.Time
 			}
 		case device.FieldProtocolConfig:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -505,6 +514,11 @@ func (_m *Device) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("address=")
 	builder.WriteString(_m.Address)
+	builder.WriteString(", ")
+	if v := _m.ParentSince; v != nil {
+		builder.WriteString("parent_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("protocol_config=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ProtocolConfig))

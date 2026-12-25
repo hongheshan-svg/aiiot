@@ -30,6 +30,9 @@ var consoleResources = func() []operation {
 		{"POST", "/alarm-rules", `{}`}, {"PATCH", "/alarm-rules/" + id, `{}`}, {"DELETE", "/alarm-rules/" + id, ""},
 		{"GET", "/groups", ""}, {"POST", "/groups", `{}`}, {"GET", "/groups/" + id, ""}, {"PATCH", "/groups/" + id, `{}`},
 		{"DELETE", "/groups/" + id, ""}, {"POST", "/groups/" + id + "/devices", `{}`},
+		// An empty object is a request these accept.
+		{"GET", "/products/" + id + "/display", ""}, {"PUT", "/products/" + id + "/display", ""},
+		{"POST", device + "/claim-code", ""}, {"DELETE", device + "/claim-code", ""}, {"POST", "/claim-codes", `{}`},
 	}
 }()
 

@@ -34,7 +34,7 @@
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）、`allow_plaintext_control`（布尔，默认否：允许在没有加密的连接上控制本产品的设备，见“链路加密与控制”）、`presentation`（控制台怎样显示物模型里的属性，按属性 id：`list` 进设备列表、`key` 设备页的关键指标、`widget` 为 `number` / `gauge`（int、float）、`switch`（bool）、`state`（bool、enum、string、int）。它不描述硬件，所以与物模型分开存；只能引用物模型里有的属性，改物模型时不再适用的设置自动丢弃。产品的规则在 `internal/product`，运维命令与管理接口共用）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）、`allow_plaintext_control`（布尔，默认否：允许在没有加密的连接上控制本产品的设备，见“链路加密与控制”）、`presentation`（控制台怎样显示物模型里的属性，按属性 id：`list` 进设备列表、`key` 设备页的关键指标、`widget` 为 `number` / `gauge`（int、float）、`switch`（bool）、`state`（bool、enum、string、int）。它不描述硬件，所以与物模型分开存；只能引用物模型里有的属性，改物模型时不再适用的设置自动丢弃。产品的规则在 `internal/product`，运维命令与管理接口共用）、`display`（App 怎样展示这个产品，见 [app-framework.md](app-framework.md)）。
 
 **品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、`mcp`、`telemetry`，开通方式 `activation_code`，默认物模型有音量、亮度、电量）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
 
@@ -54,7 +54,7 @@
 属性可带 `read`（`{"service", "path"}`）和 `write`（`{"service", "argument"}`），表示它由设备的服务读出和写入；没有的由协议适配器负责。服务的 `source` 为 `mcp` 表示它是设备自己的 MCP 工具；`hidden`（布尔）对最终用户隐藏，`user_only`（布尔）不提供给语言模型。设备上报的工具不写进产品，见 `DeviceManifest` 和 [device-tools.md](device-tools.md)。
 
 ### Device 设备
-`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
+`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`parent_since`（挂到当前网关的时间，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
 设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用，且受保护（见下文“换了客户端标识的设备”）；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
 
@@ -97,6 +97,9 @@
 
 ### ActivationCode 激活码
 `code`（6 位数字）、`device_id`、`challenge`、`expires_at`（签发后 10 分钟）、`used_at`、`used_by`。
+
+### ClaimCode 认领码
+`id`、`device_id`、`code_hash`（SHA-256，不存原码）、`expires_at`（可空）、`used_at`、`used_by`、`revoked_at`。每台设备至多一个未使用且未撤销的码。随设备级联删除。规则见 [app-framework.md](app-framework.md)。
 
 ### DeviceShadow 设备影子
 `device_id`、`reported`（JSON）、`desired`（JSON）、`failed`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期、被撤销或被清理时，它带的值随之删除；设备确认后也会清掉。
@@ -265,6 +268,8 @@
 - 还有设备或子分组的分组不能删。
 - 被引用的角色不能直接删：先在同一事务里清掉语音设置里的 `agent_id`、`default_agent_id` 和会话的 `agent_id`，再删。
 
+**网关下挂设备的访问**：下挂设备没有自己的绑定，看网关的绑定（`internal/device/access.go`，App 的每个操作都经过它）。`owner` 解绑网关时，下挂设备的影子、`TelemetryState`、设备上报的功能、遗留绑定一并删除，待下发指令取消；把设备移到别的网关或摘下时，取消 App 发出的待下发指令、清掉影子的期望值。细则见 [app-framework.md](app-framework.md)。
+
 **解绑**
 
 - `member` 解绑：只删自己的绑定，会话记录不动。
@@ -327,8 +332,12 @@
 | `GET /me` · `PATCH /me` | 读取、修改昵称、头像、语言与国家 |
 | `POST /uploads/images` | 上传图片（头像等），JPEG / PNG / WebP，至多 5 MiB，返回可填进 `avatar_url` 的地址 |
 | `DELETE /me` | 注销账号（应用商店要求），解绑名下设备 |
-| `GET /devices` | 我绑定的设备 |
-| `POST /devices/bind` | 用激活码绑定，`{activation_code, name?}` |
+| `GET /devices` | 我绑定的设备（下挂设备不在其中），带卡片展示、卡片属性最新值和告警数 |
+| `GET /devices/{id}/children` | 网关下挂的设备 |
+| `GET /devices/{id}/history` | 一个属性的历史（采样点或分桶） |
+| `GET /alarms` · `GET /devices/{id}/alarms` | 我的告警、一台设备的告警 |
+| `POST /alarms/{id}/acknowledge` | `owner` 确认告警 |
+| `POST /devices/bind` | 用激活码或认领码绑定，`{activation_code, name?}` |
 | `GET /devices/{id}` · `PATCH /devices/{id}` | 详情（含物模型的属性定义 `properties`：名称、类型、范围、步长、枚举选项）；修改名称、当前角色、`voice_lock` |
 | `DELETE /devices/{id}/binding` | 解绑 |
 | `GET /devices/{id}/shadow` | 设备影子（属性当前值） |

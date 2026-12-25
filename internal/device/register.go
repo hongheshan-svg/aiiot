@@ -148,6 +148,9 @@ func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device
 		if in.ProtocolConfig != nil {
 			create.SetProtocolConfig(in.ProtocolConfig)
 		}
+		if in.ParentID != nil {
+			create.SetParentSince(r.now())
+		}
 		d, err = create.Save(ctx)
 		return err
 	})
@@ -208,8 +211,11 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 			return err
 		}
 		if parentID == nil {
-			u := c.Device.UpdateOne(current).ClearParentID().SetAddress("")
+			u := c.Device.UpdateOne(current).ClearParentID().ClearParentSince().SetAddress("")
 			if current.ParentID != nil {
+				if err := r.revokeQueued(ctx, c, id); err != nil {
+					return err
+				}
 				u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
 			}
 			return u.Exec(ctx)
@@ -223,6 +229,12 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 				return err
 			}
 			u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
+		}
+		if current.ParentID == nil || *current.ParentID != *parentID {
+			u.SetParentSince(r.now())
+			if err := r.revokeQueued(ctx, c, id); err != nil {
+				return err
+			}
 		}
 		// Written before its children are counted: whoever gives it one writes
 		// this row too, and so waits.

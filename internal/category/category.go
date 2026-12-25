@@ -40,11 +40,17 @@ type Category struct {
 	Provisioning string
 	// ThingModel is a thing model in JSON; nil means an empty one.
 	ThingModel json.RawMessage
+	// Display is how the app shows a product that has no settings of its own.
+	Display DisplayDefaults
 }
+
+// genericDisplay shows what no category says anything about.
+var genericDisplay = DisplayDefaults{Icon: "device", Words: "display.generic"}
 
 var (
 	mu       sync.RWMutex
-	registry = map[string]Category{Generic: {Name: Generic, Provisioning: ProvisioningActivationCode}}
+	registry = map[string]Category{Generic: {Name: Generic, Provisioning: ProvisioningActivationCode,
+		Display: genericDisplay}}
 )
 
 // Register adds a category. It panics on an empty or duplicate name, an unknown
@@ -89,5 +95,6 @@ func Names() []string {
 func (c Category) clone() Category {
 	c.Capabilities = slices.Clone(c.Capabilities)
 	c.ThingModel = slices.Clone(c.ThingModel)
+	c.Display = c.Display.clone()
 	return c
 }
