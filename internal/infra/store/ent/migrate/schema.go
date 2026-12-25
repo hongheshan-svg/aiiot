@@ -155,6 +155,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "locale", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
+		{Name: "grants", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// AdminUsersTable holds the schema information for the "admin_users" table.
@@ -165,7 +166,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "admin_users_tenants_tenant",
-				Columns:    []*schema.Column{AdminUsersColumns[10]},
+				Columns:    []*schema.Column{AdminUsersColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -174,7 +175,7 @@ var (
 			{
 				Name:    "adminuser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AdminUsersColumns[10], AdminUsersColumns[0]},
+				Columns: []*schema.Column{AdminUsersColumns[11], AdminUsersColumns[0]},
 			},
 		},
 	}
@@ -421,6 +422,16 @@ var (
 				Name:    "auditlog_tenant_id_target_type_target_id_id",
 				Unique:  false,
 				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[6], AuditLogsColumns[7], AuditLogsColumns[0]},
+			},
+			{
+				Name:    "auditlog_tenant_id_action_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[5], AuditLogsColumns[1]},
+			},
+			{
+				Name:    "auditlog_tenant_id_actor_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[4], AuditLogsColumns[1]},
 			},
 		},
 	}
@@ -934,6 +945,7 @@ var (
 		{Name: "locale", Type: field.TypeString, Default: ""},
 		{Name: "country", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
+		{Name: "disabled_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// EndUsersTable holds the schema information for the "end_users" table.
@@ -944,7 +956,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "end_users_tenants_tenant",
-				Columns:    []*schema.Column{EndUsersColumns[12]},
+				Columns:    []*schema.Column{EndUsersColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -953,17 +965,17 @@ var (
 			{
 				Name:    "enduser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[0]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[0]},
 			},
 			{
 				Name:    "enduser_tenant_id_phone",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[3]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[3]},
 			},
 			{
 				Name:    "enduser_tenant_id_email",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[4]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[4]},
 			},
 		},
 	}

@@ -47,16 +47,29 @@ type Deleter struct {
 // It returns the devices that were reset, so that the caller can end their
 // sessions. ctx is bound to the tenant.
 func (d *Deleter) Delete(ctx context.Context, userID uuid.UUID, ip string) (reset []uuid.UUID, err error) {
+	return d.delete(ctx, userID, iam.LockUser, iam.Event{ActorType: iam.ActorUser, ActorID: userID,
+		Action: "user.delete", TargetType: "end_user", TargetID: userID, IP: ip})
+}
+
+// Erase is Delete done by somebody else at the person's request: it also takes
+// a disabled account, and e is its audit entry. iam.ErrUserNotFound means that
+// there is no account left to delete.
+func (d *Deleter) Erase(ctx context.Context, userID uuid.UUID, e iam.Event) (reset []uuid.UUID, err error) {
+	return d.delete(ctx, userID, iam.LockUserForErasure, e)
+}
+
+func (d *Deleter) delete(ctx context.Context, userID uuid.UUID,
+	lock func(context.Context, *ent.Client, uuid.UUID) error, entry iam.Event) (reset []uuid.UUID, err error) {
 	var unbound, recordings, samples, images []string
 	err = d.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		reset, unbound = nil, nil
 		// First, so that nothing is added to the account meanwhile.
-		if err := iam.LockUser(ctx, c, userID); err != nil {
+		if err := lock(ctx, c, userID); err != nil {
 			return err
 		}
 		if err := c.EndUser.Update().Where(enduser.ID(userID)).SetStatus(enduser.StatusDeleted).
 			ClearPhone().ClearEmail().ClearPasswordHash().SetNickname("").SetAvatarURL("").
-			SetLocale("").SetCountry("").ClearLastLoginAt().Exec(ctx); err != nil {
+			SetLocale("").SetCountry("").ClearLastLoginAt().ClearDisabledAt().Exec(ctx); err != nil {
 			return err
 		}
 		if _, err := c.RefreshToken.Delete().Where(refreshtoken.UserID(userID)).Exec(ctx); err != nil {
@@ -91,8 +104,7 @@ func (d *Deleter) Delete(ctx context.Context, userID uuid.UUID, ip string) (rese
 		if images, err = d.Images.Forget(ctx, userID); err != nil {
 			return err
 		}
-		return d.IAM.Audit(ctx, iam.Event{ActorType: iam.ActorUser, ActorID: userID, Action: "user.delete",
-			TargetType: "end_user", TargetID: userID, IP: ip})
+		return d.IAM.Audit(ctx, entry)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("account: delete: %w", err)

@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -32,8 +33,11 @@ func (b *newAccount) Validate(f *rest.Fields) {
 }
 
 type accountUpdate struct {
-	Role   *string `json:"role"`
-	Status *string `json:"status"`
+	Role   *string   `json:"role"`
+	Status *string   `json:"status"`
+	Grants *[]string `json:"grants"`
+
+	grants *[]iam.Permission
 }
 
 func (b *accountUpdate) Validate(f *rest.Fields) {
@@ -41,6 +45,19 @@ func (b *accountUpdate) Validate(f *rest.Fields) {
 	if b.Status != nil && adminuser.StatusValidator(adminuser.Status(*b.Status)) != nil {
 		f.Add("status", iam.NotAllowed)
 	}
+	if b.Grants == nil {
+		return
+	}
+	list := []iam.Permission{}
+	for _, g := range *b.Grants {
+		p := iam.Permission(g)
+		if !iam.Grantable(p) || slices.Contains(list, p) {
+			f.Add("grants", iam.NotAllowed)
+			return
+		}
+		list = append(list, p)
+	}
+	b.grants = &list
 }
 
 type passwordReset struct {
@@ -96,7 +113,7 @@ func init() {
 			if c.EmptyObject() {
 				return rest.Response{}, rest.Field("body", iam.Required)
 			}
-			u := iam.AccountUpdate{Role: (*iam.Role)(in.Role), Status: (*adminuser.Status)(in.Status)}
+			u := iam.AccountUpdate{Role: (*iam.Role)(in.Role), Status: (*adminuser.Status)(in.Status), Grants: in.grants}
 			a, err := d.IAM.UpdateAccount(c.Context(), c.Actor(), id, u)
 			if err != nil {
 				return rest.Response{}, err

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -31,13 +32,20 @@ var consoleResources = func() []operation {
 	}
 }()
 
-func consoleOperations() []operation { return consoleResources }
+func consoleOperations() []operation {
+	out := slices.Clone(consoleResources)
+	for _, q := range adminResources {
+		out = append(out, q.operation)
+	}
+	return out
+}
 
 // provokeConsole provokes what the scenarios of the resources do not: the
 // answers of their own tests count here too, since the contract records them.
 func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
 	t.Helper()
 	expect(t, inAcme.do("GET", "/catalog", nil), 200, "")
+	provokeAdmin(t, inAcme)
 	// A query that no list understands.
 	for _, path := range []string{"/products?limit=0", "/devices?limit=0", "/alarms?limit=0", "/alarm-rules?limit=0",
 		"/groups?limit=0", "/devices/" + uuid.NewString() + "/commands?waiting=maybe"} {
@@ -91,7 +99,7 @@ func repeatedScenario(t *testing.T) {
 // may do all of it.
 func TestResourcePermissions(t *testing.T) {
 	w := newConsole(t, storetest.New(t))
-	for _, q := range consoleOperations() {
+	for _, q := range consoleResources {
 		var in any
 		if q.body != "" {
 			in = q.body

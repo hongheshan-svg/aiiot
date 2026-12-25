@@ -27,3 +27,17 @@ func LockUser(ctx context.Context, c *ent.Client, id uuid.UUID) error {
 	}
 	return nil
 }
+
+// LockUserForErasure is LockUser for deleting an account, which may be done to
+// a disabled one too. ErrUserNotFound means that there is no account left.
+func LockUserForErasure(ctx context.Context, c *ent.Client, id uuid.UUID) error {
+	n, err := c.EndUser.Update().Where(enduser.ID(id), enduser.StatusNEQ(enduser.StatusDeleted)).
+		SetUpdatedAt(time.Now().UTC().Truncate(time.Microsecond)).Save(ctx)
+	if err != nil {
+		return fmt.Errorf("iam: lock the user: %w", err)
+	}
+	if n != 1 {
+		return ErrUserNotFound
+	}
+	return nil
+}

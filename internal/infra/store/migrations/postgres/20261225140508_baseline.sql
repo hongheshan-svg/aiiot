@@ -39,7 +39,7 @@ CREATE INDEX "device_tenant_id_product_id_id" ON "devices" ("tenant_id", "produc
 -- Modify "devices" table
 ALTER TABLE "devices" ADD CONSTRAINT "devices_devices_children" FOREIGN KEY ("tenant_id", "parent_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- Create "end_users" table
-CREATE TABLE "end_users" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "phone" character varying NULL, "email" character varying NULL, "password_hash" character varying NULL, "nickname" character varying NOT NULL DEFAULT '', "avatar_url" character varying NOT NULL DEFAULT '', "status" character varying NOT NULL DEFAULT 'active', "locale" character varying NOT NULL DEFAULT '', "country" character varying NOT NULL DEFAULT '', "last_login_at" timestamptz NULL, "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "end_users_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "end_users_reachable" CHECK (((status)::text = 'deleted'::text) OR (phone IS NOT NULL) OR (email IS NOT NULL)));
+CREATE TABLE "end_users" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "phone" character varying NULL, "email" character varying NULL, "password_hash" character varying NULL, "nickname" character varying NOT NULL DEFAULT '', "avatar_url" character varying NOT NULL DEFAULT '', "status" character varying NOT NULL DEFAULT 'active', "locale" character varying NOT NULL DEFAULT '', "country" character varying NOT NULL DEFAULT '', "last_login_at" timestamptz NULL, "disabled_at" timestamptz NULL, "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "end_users_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "end_users_reachable" CHECK (((status)::text = 'deleted'::text) OR (phone IS NOT NULL) OR (email IS NOT NULL)));
 -- Create index "enduser_tenant_id_email" to table: "end_users"
 CREATE UNIQUE INDEX "enduser_tenant_id_email" ON "end_users" ("tenant_id", "email");
 -- Create index "enduser_tenant_id_id" to table: "end_users"
@@ -61,7 +61,7 @@ CREATE UNIQUE INDEX "activationcode_tenant_id_id" ON "activation_codes" ("tenant
 -- Create index "activationcode_used_by" to table: "activation_codes"
 CREATE INDEX "activationcode_used_by" ON "activation_codes" ("used_by");
 -- Create "admin_users" table
-CREATE TABLE "admin_users" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "username" character varying NOT NULL, "email" character varying NULL, "password_hash" character varying NOT NULL, "role" character varying NOT NULL, "status" character varying NOT NULL DEFAULT 'active', "locale" character varying NOT NULL DEFAULT '', "last_login_at" timestamptz NULL, "tenant_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "admin_users_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "admin_users_platform_role" CHECK (((role)::text = 'platform_admin'::text) = (tenant_id IS NULL)));
+CREATE TABLE "admin_users" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "username" character varying NOT NULL, "email" character varying NULL, "password_hash" character varying NOT NULL, "role" character varying NOT NULL, "status" character varying NOT NULL DEFAULT 'active', "locale" character varying NOT NULL DEFAULT '', "last_login_at" timestamptz NULL, "grants" jsonb NOT NULL, "tenant_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "admin_users_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "admin_users_platform_role" CHECK (((role)::text = 'platform_admin'::text) = (tenant_id IS NULL)));
 -- Create index "admin_users_email_key" to table: "admin_users"
 CREATE UNIQUE INDEX "admin_users_email_key" ON "admin_users" ("email");
 -- Create index "admin_users_username_key" to table: "admin_users"
@@ -128,6 +128,10 @@ CREATE INDEX "alarm_tenant_id_active_id" ON "alarms" ("tenant_id", "active", "id
 CREATE UNIQUE INDEX "alarm_tenant_id_id" ON "alarms" ("tenant_id", "id");
 -- Create "audit_logs" table
 CREATE TABLE "audit_logs" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "actor_type" character varying NOT NULL, "actor_id" character varying NOT NULL DEFAULT '', "action" character varying NOT NULL, "target_type" character varying NOT NULL DEFAULT '', "target_id" character varying NOT NULL DEFAULT '', "detail" jsonb NULL, "ip" character varying NOT NULL DEFAULT '', "outcome" character varying NOT NULL DEFAULT 'success', "tenant_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "audit_logs_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "auditlog_tenant_id_action_created_at" to table: "audit_logs"
+CREATE INDEX "auditlog_tenant_id_action_created_at" ON "audit_logs" ("tenant_id", "action", "created_at");
+-- Create index "auditlog_tenant_id_actor_id_created_at" to table: "audit_logs"
+CREATE INDEX "auditlog_tenant_id_actor_id_created_at" ON "audit_logs" ("tenant_id", "actor_id", "created_at");
 -- Create index "auditlog_tenant_id_id" to table: "audit_logs"
 CREATE UNIQUE INDEX "auditlog_tenant_id_id" ON "audit_logs" ("tenant_id", "id");
 -- Create index "auditlog_tenant_id_target_type_target_id_id" to table: "audit_logs"

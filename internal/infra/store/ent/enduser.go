@@ -43,6 +43,8 @@ type EndUser struct {
 	Country string `json:"country,omitempty"`
 	// LastLoginAt holds the value of the "last_login_at" field.
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	// Set while the status is disabled.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the EndUserQuery when eager-loading is set.
 	Edges        EndUserEdges `json:"edges"`
@@ -87,7 +89,7 @@ func (*EndUser) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case enduser.FieldPhone, enduser.FieldEmail, enduser.FieldPasswordHash, enduser.FieldNickname, enduser.FieldAvatarURL, enduser.FieldStatus, enduser.FieldLocale, enduser.FieldCountry:
 			values[i] = new(sql.NullString)
-		case enduser.FieldCreatedAt, enduser.FieldUpdatedAt, enduser.FieldLastLoginAt:
+		case enduser.FieldCreatedAt, enduser.FieldUpdatedAt, enduser.FieldLastLoginAt, enduser.FieldDisabledAt:
 			values[i] = new(sql.NullTime)
 		case enduser.FieldID, enduser.FieldTenantID:
 			values[i] = new(uuid.UUID)
@@ -188,6 +190,13 @@ func (_m *EndUser) assignValues(columns []string, values []any) error {
 				_m.LastLoginAt = new(time.Time)
 				*_m.LastLoginAt = value.Time
 			}
+		case enduser.FieldDisabledAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field disabled_at", values[i])
+			} else if value.Valid {
+				_m.DisabledAt = new(time.Time)
+				*_m.DisabledAt = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -272,6 +281,11 @@ func (_m *EndUser) String() string {
 	builder.WriteString(", ")
 	if v := _m.LastLoginAt; v != nil {
 		builder.WriteString("last_login_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.DisabledAt; v != nil {
+		builder.WriteString("disabled_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteByte(')')

@@ -184,6 +184,26 @@ func (_u *EndUserUpdate) ClearLastLoginAt() *EndUserUpdate {
 	return _u
 }
 
+// SetDisabledAt sets the "disabled_at" field.
+func (_u *EndUserUpdate) SetDisabledAt(v time.Time) *EndUserUpdate {
+	_u.mutation.SetDisabledAt(v)
+	return _u
+}
+
+// SetNillableDisabledAt sets the "disabled_at" field if the given value is not nil.
+func (_u *EndUserUpdate) SetNillableDisabledAt(v *time.Time) *EndUserUpdate {
+	if v != nil {
+		_u.SetDisabledAt(*v)
+	}
+	return _u
+}
+
+// ClearDisabledAt clears the value of the "disabled_at" field.
+func (_u *EndUserUpdate) ClearDisabledAt() *EndUserUpdate {
+	_u.mutation.ClearDisabledAt()
+	return _u
+}
+
 // Mutation returns the EndUserMutation object of the builder.
 func (_u *EndUserUpdate) Mutation() *EndUserMutation {
 	return _u.mutation
@@ -317,6 +337,12 @@ func (_u *EndUserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.LastLoginAtCleared() {
 		_spec.ClearField(enduser.FieldLastLoginAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DisabledAt(); ok {
+		_spec.SetField(enduser.FieldDisabledAt, field.TypeTime, value)
+	}
+	if _u.mutation.DisabledAtCleared() {
+		_spec.ClearField(enduser.FieldDisabledAt, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -494,6 +520,26 @@ func (_u *EndUserUpdateOne) ClearLastLoginAt() *EndUserUpdateOne {
 	return _u
 }
 
+// SetDisabledAt sets the "disabled_at" field.
+func (_u *EndUserUpdateOne) SetDisabledAt(v time.Time) *EndUserUpdateOne {
+	_u.mutation.SetDisabledAt(v)
+	return _u
+}
+
+// SetNillableDisabledAt sets the "disabled_at" field if the given value is not nil.
+func (_u *EndUserUpdateOne) SetNillableDisabledAt(v *time.Time) *EndUserUpdateOne {
+	if v != nil {
+		_u.SetDisabledAt(*v)
+	}
+	return _u
+}
+
+// ClearDisabledAt clears the value of the "disabled_at" field.
+func (_u *EndUserUpdateOne) ClearDisabledAt() *EndUserUpdateOne {
+	_u.mutation.ClearDisabledAt()
+	return _u
+}
+
 // Mutation returns the EndUserMutation object of the builder.
 func (_u *EndUserUpdateOne) Mutation() *EndUserMutation {
 	return _u.mutation
@@ -657,6 +703,12 @@ func (_u *EndUserUpdateOne) sqlSave(ctx context.Context) (_node *EndUser, err er
 	}
 	if _u.mutation.LastLoginAtCleared() {
 		_spec.ClearField(enduser.FieldLastLoginAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DisabledAt(); ok {
+		_spec.SetField(enduser.FieldDisabledAt, field.TypeTime, value)
+	}
+	if _u.mutation.DisabledAtCleared() {
+		_spec.ClearField(enduser.FieldDisabledAt, field.TypeTime)
 	}
 	_node = &EndUser{config: _u.config}
 	_spec.Assign = _node.assignValues

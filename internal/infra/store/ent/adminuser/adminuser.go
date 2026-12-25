@@ -37,6 +37,8 @@ const (
 	FieldLocale = "locale"
 	// FieldLastLoginAt holds the string denoting the last_login_at field in the database.
 	FieldLastLoginAt = "last_login_at"
+	// FieldGrants holds the string denoting the grants field in the database.
+	FieldGrants = "grants"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the adminuser in the database.
@@ -63,6 +65,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldLocale,
 	FieldLastLoginAt,
+	FieldGrants,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -99,6 +102,10 @@ var (
 	DefaultLocale string
 	// LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
 	LocaleValidator func(string) error
+	// DefaultGrants holds the default value on creation for the "grants" field.
+	DefaultGrants []string
+	// GrantsValidator is a validator for the "grants" field. It is called by the builders before save.
+	GrantsValidator func([]string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )

@@ -117,6 +117,15 @@ func (Brand) Hooks() []ent.Hook {
 	}}
 }
 
+// grantable is the closed set of permissions that can be granted to one console
+// account.
+func grantable(s string) error {
+	if s != "conversation.read" {
+		return fmt.Errorf("%q cannot be granted", s)
+	}
+	return nil
+}
+
 // AdminUser is a console account. Platform administrators have no tenant.
 type AdminUser struct{ ent.Schema }
 
@@ -133,6 +142,8 @@ func (AdminUser) Fields() []ent.Field {
 		field.String("locale").Default("").Validate(optional(locale)).
 			Comment("Display language of the console."),
 		field.Time("last_login_at").Optional().Nillable(),
+		field.Strings("grants").Default([]string{}).Validate(each(grantable)).
+			Comment("Permissions this account holds on its own, which no role includes."),
 	}
 }
 
@@ -162,6 +173,7 @@ func (EndUser) Fields() []ent.Field {
 		field.String("country").Default("").Validate(optional(country)).
 			Comment("ISO 3166-1 alpha-2 code chosen at registration."),
 		field.Time("last_login_at").Optional().Nillable(),
+		field.Time("disabled_at").Optional().Nillable().Comment("Set while the status is disabled."),
 	}
 }
 
@@ -288,5 +300,9 @@ func (AuditLog) Fields() []ent.Field {
 }
 
 func (AuditLog) Indexes() []ent.Index {
-	return []ent.Index{index.Fields(tenantColumn, "target_type", "target_id", "id")}
+	return []ent.Index{
+		index.Fields(tenantColumn, "target_type", "target_id", "id"),
+		index.Fields(tenantColumn, "action", "created_at"),
+		index.Fields(tenantColumn, "actor_id", "created_at"),
+	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
@@ -144,6 +145,18 @@ func (_u *AdminUserUpdate) ClearLastLoginAt() *AdminUserUpdate {
 	return _u
 }
 
+// SetGrants sets the "grants" field.
+func (_u *AdminUserUpdate) SetGrants(v []string) *AdminUserUpdate {
+	_u.mutation.SetGrants(v)
+	return _u
+}
+
+// AppendGrants appends value to the "grants" field.
+func (_u *AdminUserUpdate) AppendGrants(v []string) *AdminUserUpdate {
+	_u.mutation.AppendGrants(v)
+	return _u
+}
+
 // Mutation returns the AdminUserMutation object of the builder.
 func (_u *AdminUserUpdate) Mutation() *AdminUserMutation {
 	return _u.mutation
@@ -223,6 +236,11 @@ func (_u *AdminUserUpdate) check() error {
 			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Grants(); ok {
+		if err := adminuser.GrantsValidator(v); err != nil {
+			return &ValidationError{Name: "grants", err: fmt.Errorf(`ent: validator failed for field "AdminUser.grants": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -267,6 +285,14 @@ func (_u *AdminUserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.LastLoginAtCleared() {
 		_spec.ClearField(adminuser.FieldLastLoginAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Grants(); ok {
+		_spec.SetField(adminuser.FieldGrants, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedGrants(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, adminuser.FieldGrants, value)
+		})
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -404,6 +430,18 @@ func (_u *AdminUserUpdateOne) ClearLastLoginAt() *AdminUserUpdateOne {
 	return _u
 }
 
+// SetGrants sets the "grants" field.
+func (_u *AdminUserUpdateOne) SetGrants(v []string) *AdminUserUpdateOne {
+	_u.mutation.SetGrants(v)
+	return _u
+}
+
+// AppendGrants appends value to the "grants" field.
+func (_u *AdminUserUpdateOne) AppendGrants(v []string) *AdminUserUpdateOne {
+	_u.mutation.AppendGrants(v)
+	return _u
+}
+
 // Mutation returns the AdminUserMutation object of the builder.
 func (_u *AdminUserUpdateOne) Mutation() *AdminUserMutation {
 	return _u.mutation
@@ -496,6 +534,11 @@ func (_u *AdminUserUpdateOne) check() error {
 			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Grants(); ok {
+		if err := adminuser.GrantsValidator(v); err != nil {
+			return &ValidationError{Name: "grants", err: fmt.Errorf(`ent: validator failed for field "AdminUser.grants": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -557,6 +600,14 @@ func (_u *AdminUserUpdateOne) sqlSave(ctx context.Context) (_node *AdminUser, er
 	}
 	if _u.mutation.LastLoginAtCleared() {
 		_spec.ClearField(adminuser.FieldLastLoginAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Grants(); ok {
+		_spec.SetField(adminuser.FieldGrants, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedGrants(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, adminuser.FieldGrants, value)
+		})
 	}
 	_node = &AdminUser{config: _u.config}
 	_spec.Assign = _node.assignValues
