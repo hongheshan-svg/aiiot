@@ -226,6 +226,26 @@ func DeviceIDNotIn(vs ...uuid.UUID) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldNotIn(FieldDeviceID, vs...))
 }
 
+// KindEQ applies the EQ predicate on the "kind" field.
+func KindEQ(v Kind) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEQ(FieldKind, v))
+}
+
+// KindNEQ applies the NEQ predicate on the "kind" field.
+func KindNEQ(v Kind) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNEQ(FieldKind, v))
+}
+
+// KindIn applies the In predicate on the "kind" field.
+func KindIn(vs ...Kind) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldIn(FieldKind, vs...))
+}
+
+// KindNotIn applies the NotIn predicate on the "kind" field.
+func KindNotIn(vs ...Kind) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNotIn(FieldKind, vs...))
+}
+
 // ServiceEQ applies the EQ predicate on the "service" field.
 func ServiceEQ(v string) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldEQ(FieldService, v))

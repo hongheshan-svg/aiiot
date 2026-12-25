@@ -26,6 +26,8 @@ const (
 	FieldTenantID = "tenant_id"
 	// FieldDeviceID holds the string denoting the device_id field in the database.
 	FieldDeviceID = "device_id"
+	// FieldKind holds the string denoting the kind field in the database.
+	FieldKind = "kind"
 	// FieldService holds the string denoting the service field in the database.
 	FieldService = "service"
 	// FieldArguments holds the string denoting the arguments field in the database.
@@ -73,6 +75,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldTenantID,
 	FieldDeviceID,
+	FieldKind,
 	FieldService,
 	FieldArguments,
 	FieldStatus,
@@ -108,8 +111,8 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
-	// ServiceValidator is a validator for the "service" field. It is called by the builders before save.
-	ServiceValidator func(string) error
+	// DefaultService holds the default value on creation for the "service" field.
+	DefaultService string
 	// DefaultArguments holds the default value on creation for the "arguments" field.
 	DefaultArguments jsontext.Value
 	// DefaultError holds the default value on creation for the "error" field.
@@ -119,6 +122,32 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
+
+// Kind defines the type for the "kind" enum field.
+type Kind string
+
+// KindService is the default value of the Kind enum.
+const DefaultKind = KindService
+
+// Kind values.
+const (
+	KindService     Kind = "service"
+	KindPropertySet Kind = "property_set"
+)
+
+func (k Kind) String() string {
+	return string(k)
+}
+
+// KindValidator is a validator for the "kind" field enum values. It is called by the builders before save.
+func KindValidator(k Kind) error {
+	switch k {
+	case KindService, KindPropertySet:
+		return nil
+	default:
+		return fmt.Errorf("pendingcommand: invalid enum value for kind field: %q", k)
+	}
+}
 
 // Status defines the type for the "status" enum field.
 type Status string
@@ -176,6 +205,11 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 // ByDeviceID orders the results by the device_id field.
 func ByDeviceID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDeviceID, opts...).ToFunc()
+}
+
+// ByKind orders the results by the kind field.
+func ByKind(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKind, opts...).ToFunc()
 }
 
 // ByService orders the results by the service field.

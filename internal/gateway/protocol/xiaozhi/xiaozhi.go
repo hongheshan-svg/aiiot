@@ -51,7 +51,11 @@ type adapter struct {
 	log       *slog.Logger
 }
 
-var _ protocol.Adapter = (*adapter)(nil)
+var (
+	_ protocol.Adapter             = (*adapter)(nil)
+	_ protocol.KeyNormalizer       = (*adapter)(nil)
+	_ protocol.ConnectionDescriber = (*adapter)(nil)
+)
 
 // New is a protocol.Factory.
 func New(env protocol.Env) (protocol.Adapter, error) {
@@ -83,6 +87,24 @@ func (a *adapter) Mount(r chi.Router, e protocol.Endpoints) {
 	}
 	r.Method(http.MethodGet, SocketPath, e.WebSocket)
 	r.Method(http.MethodGet, strings.TrimSuffix(SocketPath, "/"), e.WebSocket)
+}
+
+// NormalizeDeviceKey implements protocol.KeyNormalizer.
+func (a *adapter) NormalizeDeviceKey(key string) (string, error) {
+	mac, ok := normalizeMAC(key)
+	if !ok {
+		return "", fmt.Errorf("%q is not a MAC address such as 02:00:00:00:00:01", key)
+	}
+	return mac, nil
+}
+
+// DescribeConnection implements protocol.ConnectionDescriber: the address to set
+// as the OTA URL of the firmware.
+func (a *adapter) DescribeConnection(p *core.Product) []protocol.ConnectionInfo {
+	return []protocol.ConnectionInfo{{
+		Name:  "check_in_url",
+		Value: strings.TrimRight(a.publicURL, "/") + "/d/" + p.Key + OTAPath,
+	}}
 }
 
 // Authenticate implements protocol.Adapter: a bearer token from the check-in,

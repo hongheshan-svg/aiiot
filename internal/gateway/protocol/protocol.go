@@ -6,6 +6,7 @@ package protocol
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 
@@ -57,6 +58,44 @@ type Adapter interface {
 type Peer struct {
 	Device  core.DeviceRef
 	Product *core.Product
+	// ProtocolConfig is the device's own configuration for the adapter, a JSON
+	// object; the product's is Product.ProtocolConfig. Both are as they were when
+	// the device connected.
+	ProtocolConfig json.RawMessage
+}
+
+// The following interfaces are optional. The operator commands use them, on an
+// adapter that serves nobody: it was built without bus, key-value store, blob
+// store and tokens (see Env), and is never mounted.
+
+// ConfigValidator is implemented by an adapter that interprets protocol_config.
+// It is asked before a configuration is stored; the error is shown to the
+// operator.
+type ConfigValidator interface {
+	ValidateProductConfig(config json.RawMessage) error
+	// ValidateDeviceConfig checks the configuration of a device against that of
+	// its product. It also sees the empty object of a device added without one.
+	ValidateDeviceConfig(product, device json.RawMessage) error
+}
+
+// KeyNormalizer is implemented by an adapter whose devices identify themselves
+// in a fixed form.
+type KeyNormalizer interface {
+	// NormalizeDeviceKey returns the form of key under which the adapter looks a
+	// device up, or an error that says what a key must look like.
+	NormalizeDeviceKey(key string) (string, error)
+}
+
+// ConnectionDescriber is implemented by an adapter that can tell an operator
+// what to configure in the devices of a product.
+type ConnectionDescriber interface {
+	DescribeConnection(p *core.Product) []ConnectionInfo
+}
+
+// ConnectionInfo is one line of such a description. It must not hold secrets.
+type ConnectionInfo struct {
+	Name  string // in snake_case, such as "check_in_url"
+	Value string
 }
 
 // Session translates for one connection. The runtime calls Recv from a single
@@ -70,7 +109,11 @@ type Session interface {
 	// Return Peer.Device.Language unless the opening exchange said otherwise. The
 	// runtime reads it once, after Open.
 	Language() string
-	// Recv returns the next message from the device, never nil. Frames that are
+	// Recv returns the next message from the device, never nil. An adapter that
+	// serves devices behind the connected one sets Sub, and reports with a
+	// core.Presence with a Sub when one of them begins or ceases to answer: until
+	// then the platform shows it offline. The runtime drops messages whose Sub is
+	// no device registered behind this one. Frames that are
 	// no message, or malformed but harmless, are skipped. It returns the error of
 	// transport.Conn.Recv when the connection ends; any other error ends the
 	// session as a protocol error.
@@ -78,8 +121,9 @@ type Session interface {
 	// Send encodes m and queues it with transport.Conn.Send, so it does not
 	// block. It returns core.ErrUnsupported for a message the protocol cannot
 	// express, and takes over the payload of a core.MediaFrame. That includes a
-	// track it cannot carry, and a core.ServiceCall with a Sub when it cannot
-	// address devices behind the connected one.
+	// track it cannot carry, a core.PropertySet when it cannot write
+	// properties, and anything with a Sub when it cannot address devices behind
+	// the connected one.
 	Send(m core.Message) error
 	// Close says goodbye, if the protocol can, and closes the connection with
 	// the reason. It does not block, may be called repeatedly, and is also called
@@ -97,7 +141,9 @@ type Endpoints struct {
 	Acceptor transport.Acceptor
 }
 
-// Env is what an adapter is built from.
+// Env is what an adapter is built from. A factory keeps what it needs and does
+// not use it yet: operator commands build adapters where only Infra.Config,
+// Infra.Store, Infra.Log and Log are set.
 type Env struct {
 	Infra  *infra.Infra
 	Tokens *token.Signer

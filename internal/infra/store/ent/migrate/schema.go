@@ -913,7 +913,8 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
-		{Name: "service", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"service", "property_set"}, Default: "service"},
+		{Name: "service", Type: field.TypeString, Default: ""},
 		{Name: "arguments", Type: field.TypeJSON},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "delivered", "succeeded", "failed", "expired", "cancelled"}, Default: "pending"},
 		{Name: "result", Type: field.TypeJSON, Nullable: true},
@@ -933,13 +934,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "pending_commands_tenants_tenant",
-				Columns:    []*schema.Column{PendingCommandsColumns[12]},
+				Columns:    []*schema.Column{PendingCommandsColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "pending_commands_devices_device",
-				Columns:    []*schema.Column{PendingCommandsColumns[13]},
+				Columns:    []*schema.Column{PendingCommandsColumns[14]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -948,12 +949,12 @@ var (
 			{
 				Name:    "pendingcommand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{PendingCommandsColumns[12], PendingCommandsColumns[0]},
+				Columns: []*schema.Column{PendingCommandsColumns[13], PendingCommandsColumns[0]},
 			},
 			{
 				Name:    "pendingcommand_device_id_status",
 				Unique:  false,
-				Columns: []*schema.Column{PendingCommandsColumns[13], PendingCommandsColumns[5]},
+				Columns: []*schema.Column{PendingCommandsColumns[14], PendingCommandsColumns[6]},
 			},
 		},
 	}
@@ -1407,6 +1408,10 @@ func init() {
 	OtaRecordsTable.ForeignKeys[2].RefTable = DevicesTable
 	PendingCommandsTable.ForeignKeys[0].RefTable = TenantsTable
 	PendingCommandsTable.ForeignKeys[1].RefTable = DevicesTable
+	PendingCommandsTable.Annotation = &entsql.Annotation{}
+	PendingCommandsTable.Annotation.Checks = map[string]string{
+		"pending_commands_service": "((kind = 'service') = (service <> ''))",
+	}
 	ProductsTable.ForeignKeys[0].RefTable = TenantsTable
 	ProviderCredentialsTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[0].RefTable = TenantsTable

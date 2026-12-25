@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -30,6 +32,7 @@ type pkg struct {
 //
 //   - internal/core depends on nothing of the module outside itself;
 //   - capabilities do not depend on the gateway;
+//   - the device registry depends on neither the gateway nor a capability;
 //   - no protocol adapter depends on another;
 //   - only cmd/aiiotd imports a concrete adapter, a capability or a vendor
 //     adapter from outside its own tree. Fakes and test helpers are excepted.
@@ -53,6 +56,9 @@ func violations(pkgs []pkg) []string {
 			}
 			if within(from, "internal/capability") && within(to, "internal/gateway") {
 				report(from, to, "capabilities do not import the gateway")
+			}
+			if within(from, "internal/device") && (within(to, "internal/gateway") || within(to, "internal/capability")) {
+				report(from, to, "the device registry imports neither the gateway nor capabilities")
 			}
 			if a, b := adapter(from), adapter(to); a != "" && b != "" && a != b {
 				report(from, to, "adapters do not import each other")
@@ -130,6 +136,27 @@ func TestDependencyDirections(t *testing.T) {
 	}
 }
 
+// The operator commands work for every protocol: they ask the adapter through the
+// optional interfaces of package protocol. Only the plugin lists name one.
+func TestOnlyPluginListsNameAdapters(t *testing.T) {
+	files, err := filepath.Glob("../../cmd/aiiotd/*.go")
+	require.NoError(t, err)
+	named := false
+	for _, file := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		require.NoError(t, err)
+		for _, imp := range f.Imports {
+			path, ok := strings.CutPrefix(strings.Trim(imp.Path.Value, `"`), module)
+			if !ok || adapter(path) == "" {
+				continue
+			}
+			named = true
+			require.True(t, strings.HasPrefix(filepath.Base(file), "plugins"), "%s imports %s", file, path)
+		}
+	}
+	require.True(t, named, "the test looks at nothing")
+}
+
 // watchSources looks at every Go file, so that go test does not reuse a cached
 // result after one has changed: it cannot see what the go list process reads.
 func watchSources(t *testing.T) {
@@ -152,6 +179,8 @@ func TestViolations(t *testing.T) {
 		{"internal/core/plugin", "internal/gateway/transport"},
 		{"internal/capability", "internal/gateway/transport"},
 		{"internal/capability/voice/tts", "internal/gateway/downlink"},
+		{"internal/device", "internal/gateway/session"},
+		{"internal/device", "internal/capability"},
 		{"internal/gateway/protocol/mqtt", "internal/gateway/protocol/xiaozhi"},
 		{"internal/gateway/session", "internal/gateway/protocol/xiaozhi"},
 		{"internal/app", "internal/capability/voice"},
@@ -164,6 +193,7 @@ func TestViolations(t *testing.T) {
 		{"internal/core", "internal/core/plugin"},
 		{"internal/gateway/session", "internal/capability"},
 		{"internal/gateway/session", "internal/gateway/protocol"},
+		{"internal/gateway/session", "internal/device"},
 		{"internal/gateway/protocol/xiaozhi", "internal/gateway/protocol"},
 		{"internal/capability/voice", "internal/capability/voice/asr"},
 		{"internal/capability/voice/asr/doubao", "internal/capability/voice/internal/volc"},

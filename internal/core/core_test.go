@@ -17,6 +17,9 @@ func TestMessagesRoundTrip(t *testing.T) {
 		PropertyReport{Values: map[string]json.RawMessage{"n": json.RawMessage(`12345678901234567890`)}},
 		Event{ID: "low_battery", Params: json.RawMessage(`{"level":5}`), At: at},
 		ServiceCall{ID: "1", Service: "set_volume", Arguments: json.RawMessage(`{"volume":3}`)},
+		PropertySet{ID: "3", Sub: "3", Values: map[string]json.RawMessage{"limit": json.RawMessage(`12345678901234567890`)}},
+		Event{Sub: "3", ID: "alarm", At: at, Backfill: true},
+		Presence{Sub: "3", Online: true, At: at},
 		ServiceReply{ID: "1", Error: &ServiceError{Code: "x", Message: "no"}},
 		MediaOpen{Direction: Up, Mode: ListenManual},
 		MediaClose{Direction: Down},
@@ -133,4 +136,13 @@ func TestDeviceRefLog(t *testing.T) {
 	slog.New(slog.NewTextHandler(&b, nil)).Info("x", "device", d)
 	require.Contains(t, b.String(), d.DeviceID.String())
 	require.NotContains(t, b.String(), "aa:bb:cc")
+}
+
+func TestSubOf(t *testing.T) {
+	for _, m := range []Message{PropertyReport{Sub: "3"}, PropertySet{Sub: "3"}, Event{Sub: "3"}, ServiceCall{Sub: "3"},
+		ServiceReply{Sub: "3"}, Presence{Sub: "3"}} {
+		require.Equal(t, "3", SubOf(m), m.MessageType())
+	}
+	require.Empty(t, SubOf(PropertyReport{}))
+	require.Empty(t, SubOf(Attachment{ID: "3"}))
 }

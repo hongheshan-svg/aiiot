@@ -236,3 +236,34 @@ func TestGatewayStaysFlat(t *testing.T) {
 		}
 	})
 }
+
+// Whoever holds the connection has reached the device at its old place only.
+func TestMovedDeviceIsOffline(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w := newWorld(t, s, device.Options{})
+		w.preregister()
+		gw, d := w.register(t, "gw"), w.register(t, "m")
+		online := func() bool {
+			row := s.Client(w.ctx).Device.GetX(w.ctx, d.ID)
+			require.Equal(t, row.Online, row.ConnectionID != nil)
+			return row.Online
+		}
+		for _, to := range []struct {
+			parent  *uuid.UUID
+			address string
+			online  bool
+		}{{nil, "", true}, {&gw.ID, "1", false}, {&gw.ID, "1", true}, {&gw.ID, "2", false}, {nil, "", false}} {
+			s.Client(w.ctx).Device.UpdateOneID(d.ID).SetOnline(true).SetConnectionID("c").ExecX(w.ctx)
+			require.NoError(t, w.r.SetParent(w.ctx, d.ID, to.parent, to.address))
+			require.Equal(t, to.online, online(), "%+v", to)
+		}
+
+		require.NoError(t, w.r.SetParent(w.ctx, d.ID, &gw.ID, "3"))
+		roster, err := w.r.Roster(w.ctx, gw.ID)
+		require.NoError(t, err)
+		require.Len(t, roster, 1)
+		require.Equal(t, []string{"m", "3"}, []string{roster[0].DeviceKey, roster[0].Address})
+		require.NotEmpty(t, roster[0].Edges.Product.Key)
+		require.NotEmpty(t, roster[0].TenantID)
+	})
+}

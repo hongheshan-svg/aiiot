@@ -175,7 +175,8 @@ func (r *Registry) claim(ctx context.Context, c *ent.Client, parent uuid.UUID, a
 }
 
 // SetParent puts a device behind a gateway at address, moves it, or with a nil
-// parent and an empty address takes it out again.
+// parent and an empty address takes it out again. A device that changes its place
+// goes offline: nobody has reached it there yet.
 func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, address string) error {
 	if err := checkPlace(parentID, address); err != nil {
 		return err
@@ -192,16 +193,22 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 			return err
 		}
 		if parentID == nil {
-			return c.Device.UpdateOne(current).ClearParentID().SetAddress("").Exec(ctx)
+			u := c.Device.UpdateOne(current).ClearParentID().SetAddress("")
+			if current.ParentID != nil {
+				u.SetOnline(false).ClearConnectionID()
+			}
+			return u.Exec(ctx)
 		}
+		u := c.Device.UpdateOneID(id).SetParentID(*parentID).SetAddress(address)
 		if current.ParentID == nil || *current.ParentID != *parentID || current.Address != address {
 			if err := r.claim(ctx, c, *parentID, address); err != nil {
 				return err
 			}
+			u.SetOnline(false).ClearConnectionID()
 		}
 		// Written before its children are counted: whoever gives it one writes
 		// this row too, and so waits.
-		if err := c.Device.UpdateOneID(id).SetParentID(*parentID).SetAddress(address).Exec(ctx); err != nil {
+		if err := u.Exec(ctx); err != nil {
 			return err
 		}
 		gateway, err := c.Device.Query().Where(entdevice.ParentID(id)).Exist(ctx)
@@ -225,6 +232,22 @@ func (r *Registry) Children(ctx context.Context, parentID uuid.UUID) ([]*ent.Dev
 		Order(entdevice.ByAddress()).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("device: children: %w", err)
+	}
+	return list, nil
+}
+
+// Roster is Children for the hot path: the devices have their product loaded,
+// and both have only what identifies them and says whether they may be used.
+func (r *Registry) Roster(ctx context.Context, parentID uuid.UUID) ([]*ent.Device, error) {
+	list, err := r.store.Client(ctx).Device.Query().Where(entdevice.ParentID(parentID)).
+		WithProduct(func(q *ent.ProductQuery) {
+			q.Select(product.FieldID, product.FieldKey, product.FieldStatus, product.FieldProvisioning)
+		}).
+		Select(entdevice.FieldID, entdevice.FieldTenantID, entdevice.FieldProductID, entdevice.FieldDeviceKey,
+			entdevice.FieldClientID, entdevice.FieldLanguage, entdevice.FieldStatus, entdevice.FieldAddress).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("device: roster: %w", err)
 	}
 	return list, nil
 }

@@ -28,6 +28,11 @@ func TestRegistry(t *testing.T) {
 	got, err = r.Build(env)
 	require.NoError(t, err)
 	require.Equal(t, []named{"a", "b"}, got)
+	one, err := r.BuildOne("b", env("b"))
+	require.NoError(t, err)
+	require.Equal(t, named("b"), one)
+	_, err = r.BuildOne("missing", "")
+	require.ErrorContains(t, err, "missing")
 
 	require.PanicsWithValue(t, `thing: "a" registered twice`, func() { r.Register("a", func(string) (named, error) { return "a", nil }) })
 	require.Panics(t, func() { r.Register("c", nil) })

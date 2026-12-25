@@ -17372,6 +17372,7 @@ type PendingCommandMutation struct {
 	id              *uuid.UUID
 	created_at      *time.Time
 	updated_at      *time.Time
+	kind            *pendingcommand.Kind
 	service         *string
 	arguments       *jsontext.Value
 	appendarguments jsontext.Value
@@ -17639,6 +17640,42 @@ func (m *PendingCommandMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, 
 // ResetDeviceID resets all changes to the "device_id" field.
 func (m *PendingCommandMutation) ResetDeviceID() {
 	m.device = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *PendingCommandMutation) SetKind(pe pendingcommand.Kind) {
+	m.kind = &pe
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *PendingCommandMutation) Kind() (r pendingcommand.Kind, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldKind(ctx context.Context) (v pendingcommand.Kind, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *PendingCommandMutation) ResetKind() {
+	m.kind = nil
 }
 
 // SetService sets the "service" field.
@@ -18123,7 +18160,7 @@ func (m *PendingCommandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PendingCommandMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 14)
 	if m.created_at != nil {
 		fields = append(fields, pendingcommand.FieldCreatedAt)
 	}
@@ -18135,6 +18172,9 @@ func (m *PendingCommandMutation) Fields() []string {
 	}
 	if m.device != nil {
 		fields = append(fields, pendingcommand.FieldDeviceID)
+	}
+	if m.kind != nil {
+		fields = append(fields, pendingcommand.FieldKind)
 	}
 	if m.service != nil {
 		fields = append(fields, pendingcommand.FieldService)
@@ -18179,6 +18219,8 @@ func (m *PendingCommandMutation) Field(name string) (ent.Value, bool) {
 		return m.TenantID()
 	case pendingcommand.FieldDeviceID:
 		return m.DeviceID()
+	case pendingcommand.FieldKind:
+		return m.Kind()
 	case pendingcommand.FieldService:
 		return m.Service()
 	case pendingcommand.FieldArguments:
@@ -18214,6 +18256,8 @@ func (m *PendingCommandMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldTenantID(ctx)
 	case pendingcommand.FieldDeviceID:
 		return m.OldDeviceID(ctx)
+	case pendingcommand.FieldKind:
+		return m.OldKind(ctx)
 	case pendingcommand.FieldService:
 		return m.OldService(ctx)
 	case pendingcommand.FieldArguments:
@@ -18268,6 +18312,13 @@ func (m *PendingCommandMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDeviceID(v)
+		return nil
+	case pendingcommand.FieldKind:
+		v, ok := value.(pendingcommand.Kind)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
 		return nil
 	case pendingcommand.FieldService:
 		v, ok := value.(string)
@@ -18413,6 +18464,9 @@ func (m *PendingCommandMutation) ResetField(name string) error {
 		return nil
 	case pendingcommand.FieldDeviceID:
 		m.ResetDeviceID()
+		return nil
+	case pendingcommand.FieldKind:
+		m.ResetKind()
 		return nil
 	case pendingcommand.FieldService:
 		m.ResetService()

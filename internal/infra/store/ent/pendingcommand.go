@@ -30,9 +30,11 @@ type PendingCommand struct {
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
 	// DeviceID holds the value of the "device_id" field.
 	DeviceID uuid.UUID `json:"device_id,omitempty"`
-	// Id of a service of the thing model.
+	// Kind holds the value of the "kind" field.
+	Kind pendingcommand.Kind `json:"kind,omitempty"`
+	// Id of a service of the thing model; empty exactly for a property_set.
 	Service string `json:"service,omitempty"`
-	// Arguments holds the value of the "arguments" field.
+	// The arguments of the service, or the values to set by property id.
 	Arguments jsontext.Value `json:"arguments,omitempty"`
 	// Status holds the value of the "status" field.
 	Status pendingcommand.Status `json:"status,omitempty"`
@@ -94,7 +96,7 @@ func (*PendingCommand) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case pendingcommand.FieldArguments, pendingcommand.FieldResult:
 			values[i] = new([]byte)
-		case pendingcommand.FieldService, pendingcommand.FieldStatus, pendingcommand.FieldError, pendingcommand.FieldCreatedBy:
+		case pendingcommand.FieldKind, pendingcommand.FieldService, pendingcommand.FieldStatus, pendingcommand.FieldError, pendingcommand.FieldCreatedBy:
 			values[i] = new(sql.NullString)
 		case pendingcommand.FieldCreatedAt, pendingcommand.FieldUpdatedAt, pendingcommand.FieldExpiresAt, pendingcommand.FieldDeliveredAt, pendingcommand.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
@@ -144,6 +146,12 @@ func (_m *PendingCommand) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field device_id", values[i])
 			} else if value != nil {
 				_m.DeviceID = *value
+			}
+		case pendingcommand.FieldKind:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field kind", values[i])
+			} else if value.Valid {
+				_m.Kind = pendingcommand.Kind(value.String)
 			}
 		case pendingcommand.FieldService:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -262,6 +270,9 @@ func (_m *PendingCommand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("device_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DeviceID))
+	builder.WriteString(", ")
+	builder.WriteString("kind=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Kind))
 	builder.WriteString(", ")
 	builder.WriteString("service=")
 	builder.WriteString(_m.Service)

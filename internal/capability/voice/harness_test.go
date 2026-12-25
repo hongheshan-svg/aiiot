@@ -90,6 +90,13 @@ func (s *fakeSession) Call(context.Context, core.ServiceCall) (core.ServiceReply
 	return core.ServiceReply{}, errors.New("no services")
 }
 
+func (s *fakeSession) SetProperties(context.Context, core.PropertySet) (core.ServiceReply, error) {
+	return core.ServiceReply{}, core.ErrUnsupported
+}
+
+func (s *fakeSession) Sub(string) (core.DeviceRef, bool) { return core.DeviceRef{}, false }
+func (s *fakeSession) Report(core.Message) error         { return core.ErrUnsupported }
+
 func (s *fakeSession) Close(r core.CloseReason) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

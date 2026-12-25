@@ -56,19 +56,32 @@ func (r *Registry[E, T]) Names() []string {
 
 // Build builds every plugin, in the order of their names.
 func (r *Registry[E, T]) Build(env func(name string) E) ([]T, error) {
-	r.mu.Lock()
-	factories := maps.Clone(r.m)
-	r.mu.Unlock()
 	var out []T
-	for _, name := range slices.Sorted(maps.Keys(factories)) {
-		v, err := factories[name](env(name))
+	for _, name := range r.Names() {
+		v, err := r.BuildOne(name, env(name))
 		if err != nil {
-			return nil, fmt.Errorf("%s %q: %w", r.kind, name, err)
-		}
-		if v.Name() != name {
-			return nil, fmt.Errorf("%s %q calls itself %q", r.kind, name, v.Name())
+			return nil, err
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// BuildOne builds the plugin with that name.
+func (r *Registry[E, T]) BuildOne(name string, env E) (T, error) {
+	var none T
+	r.mu.Lock()
+	f, ok := r.m[name]
+	r.mu.Unlock()
+	if !ok {
+		return none, fmt.Errorf("%s: %q is not registered", r.kind, name)
+	}
+	v, err := f(env)
+	if err != nil {
+		return none, fmt.Errorf("%s %q: %w", r.kind, name, err)
+	}
+	if v.Name() != name {
+		return none, fmt.Errorf("%s %q calls itself %q", r.kind, name, v.Name())
+	}
+	return v, nil
 }

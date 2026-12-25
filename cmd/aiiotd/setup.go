@@ -36,7 +36,7 @@ func newSetupCmd() *cobra.Command {
 			if exists {
 				return fmt.Errorf("there already is a tenant %q: this installation has been set up", t.slug)
 			}
-			out := map[string]any{}
+			out, plain := map[string]any{}, ""
 			// All or nothing, so that a failed setup can be run again.
 			err = o.store.WithTx(all, func(tx context.Context, _ *ent.Client) error {
 				tenantID, brandID, err := t.create(tx, o.store)
@@ -80,14 +80,22 @@ func newSetupCmd() *cobra.Command {
 				}
 				out["tenant_id"], out["brand_id"], out["voice_id"], out["agent_id"] = tenantID, brandID, voiceID, agentID
 				out["product_id"], out["product_key"] = product.ID, product.Key
-				out["check_in_url"] = o.checkInURL(product.Key)
+				lines, err := o.describe(product)
+				if err != nil {
+					return err
+				}
+				addConnection(out, lines)
+				plain = product.Key
+				if len(lines) > 0 {
+					plain = lines[0].Value
+				}
 				return nil
 			})
 			if err != nil {
 				return err
 			}
 			o.advise()
-			return o.print(out["check_in_url"].(string), out)
+			return o.print(plain, out)
 		})
 	f := cmd.Flags()
 	f.StringVar(&t.name, "name", "My toys", "name of the tenant")
