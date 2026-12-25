@@ -28,11 +28,12 @@ func (p presence) claim(ctx context.Context) error {
 
 // renew refreshes last_seen_at and reports whether this connection is still the
 // current one. If a sweep has marked the device offline in the meantime, renew
-// takes it back.
+// takes it back. A device that has been put behind a gateway has no connection of
+// its own any more, so none is current.
 func (p presence) renew(ctx context.Context) (current bool, err error) {
 	c := p.store.Client(ctx).Device
 	refresh := func() *ent.DeviceUpdate {
-		return c.Update().Where(device.ID(p.device)).SetOnline(true).SetLastSeenAt(time.Now())
+		return c.Update().Where(device.ID(p.device), device.ParentIDIsNil()).SetOnline(true).SetLastSeenAt(time.Now())
 	}
 	n, err := refresh().Where(device.ConnectionID(p.connection)).Save(ctx)
 	if err != nil || n > 0 {

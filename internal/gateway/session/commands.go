@@ -1,0 +1,232 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
+)
+
+// maxCommandError bounds the recorded error text, in bytes.
+const maxCommandError = 1024
+
+// flush starts to deliver the commands that wait for the device and those behind
+// it, or makes a running delivery look again. Only the goroutine of run calls it.
+func (s *session) flush() {
+	select {
+	case s.queued <- struct{}{}:
+	default: // a look that has not begun yet will find them
+	}
+	if !s.flushing.CompareAndSwap(false, true) {
+		return
+	}
+	s.flushes.Go(func() {
+		defer func() {
+			if v := recover(); v != nil {
+				s.panicked(v)
+			}
+		}()
+		for {
+			select {
+			case <-s.queued:
+				s.deliverCommands()
+				continue
+			default:
+			}
+			s.flushing.Store(false)
+			// A flush between the last look and the store has left it to us.
+			if len(s.queued) == 0 || !s.flushing.CompareAndSwap(false, true) {
+				return
+			}
+		}
+	})
+}
+
+// deliverCommands works through the waiting commands, oldest first, one at a
+// time, until the session ends. Commands added meanwhile come with a new flush.
+func (s *session) deliverCommands() {
+	ids, err := s.waitingCommands()
+	for _, id := range ids {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if err = s.deliverCommand(id); err != nil {
+			break // the database is in trouble: the rest waits for the next flush
+		}
+	}
+	if err != nil && s.ctx.Err() == nil {
+		s.log.Warn("could not deliver the waiting commands", "error", err)
+	}
+}
+
+// waitingCommands returns the commands that wait for the connected device and
+// those behind it, oldest first: ids grow with time. Neither a join nor an order
+// is left to the database, because either makes SQLite read all commands of the
+// tenant, for every device that connects. (It still does for a gateway, whose
+// query names several devices; PostgreSQL uses the index on device and status.)
+func (s *session) waitingCommands() ([]uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
+	defer cancel()
+	self := s.peer.Device.DeviceID
+	devices, err := s.r.store.Client(ctx).Device.Query().
+		Where(entdevice.ParentID(self), entdevice.StatusNEQ(entdevice.StatusDisabled)).IDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.r.store.Client(ctx).PendingCommand.Query().Where(
+		pendingcommand.DeviceIDIn(append(devices, self)...), pendingcommand.StatusEQ(pendingcommand.StatusPending),
+	).IDs(ctx)
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	return ids, err
+}
+
+// waitingCommand reads a command with its device, or returns nil if it no longer
+// waits.
+func (s *session) waitingCommand(id uuid.UUID) (*ent.PendingCommand, error) {
+	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
+	defer cancel()
+	cmd, err := s.r.store.Client(ctx).PendingCommand.Query().
+		Where(pendingcommand.ID(id), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
+		WithDevice(func(q *ent.DeviceQuery) {
+			q.Select(entdevice.FieldID, entdevice.FieldParentID, entdevice.FieldAddress)
+		}).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	return cmd, err
+}
+
+func (s *session) deliverCommand(id uuid.UUID) error {
+	cmd, err := s.waitingCommand(id)
+	if err != nil || cmd == nil {
+		return err
+	}
+	if !cmd.ExpiresAt.After(time.Now()) {
+		return s.stored(func(ctx context.Context) error {
+			return s.r.store.Client(ctx).PendingCommand.Update().
+				Where(pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
+				SetStatus(pendingcommand.StatusExpired).SetFinishedAt(time.Now()).Exec(ctx)
+		})
+	}
+	// A delivery counts as one of the calls that the device handles at once.
+	select {
+	case s.calls <- struct{}{}:
+		defer func() { <-s.calls }()
+	case <-s.ctx.Done():
+		return nil
+	}
+	claimed, err := s.claimCommand(cmd)
+	if err != nil || !claimed {
+		return err
+	}
+	resp := downlink.Response{Code: downlink.CodeFailed}
+	if m, err := commandMessage(cmd); err == nil {
+		resp = s.answer(m, downlink.CommandTimeout)
+	} else { // it must not stand in the way of the others
+		s.log.Warn("malformed command", "command", cmd.ID.String(), "error", err)
+	}
+	return s.stored(func(ctx context.Context) error { return s.finishCommand(ctx, cmd.ID, resp) })
+}
+
+// commandMessage is the command as it goes to the device.
+func commandMessage(cmd *ent.PendingCommand) (core.Message, error) {
+	sub := cmd.Edges.Device.Address // empty for the connected device
+	if cmd.Kind == pendingcommand.KindPropertySet {
+		set := core.PropertySet{Sub: sub}
+		if err := json.Unmarshal(cmd.Arguments, &set.Values); err != nil {
+			return nil, fmt.Errorf("values: %w", err)
+		}
+		return set, nil
+	}
+	return core.ServiceCall{Sub: sub, Service: cmd.Service, Arguments: cmd.Arguments}, nil
+}
+
+// claimCommand takes the command for this session, and is false if it is gone or
+// no longer ours to deliver. A session that has been replaced claims nothing: its
+// connection may be dead, and the command would be lost with it.
+func (s *session) claimCommand(cmd *ent.PendingCommand) (bool, error) {
+	d := cmd.Edges.Device
+	place := []predicate.Device{entdevice.ID(d.ID), entdevice.Address(d.Address)}
+	if d.ParentID == nil {
+		place = append(place, entdevice.ConnectionID(s.ID()))
+	} else {
+		place = append(place, entdevice.ParentID(s.peer.Device.DeviceID),
+			entdevice.HasParentWith(entdevice.ConnectionID(s.ID())))
+	}
+	n := 0
+	now := time.Now()
+	err := s.stored(func(ctx context.Context) (err error) {
+		n, err = s.r.store.Client(ctx).PendingCommand.Update().Where(
+			pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusPending),
+			pendingcommand.ExpiresAtGT(now), pendingcommand.HasDeviceWith(place...),
+		).SetStatus(pendingcommand.StatusDelivered).SetDeliveredAt(now).Save(ctx)
+		return err
+	})
+	return n == 1, err
+}
+
+// finishCommand records the outcome of a claimed command.
+func (s *session) finishCommand(ctx context.Context, id uuid.UUID, r downlink.Response) error {
+	update := func() *ent.PendingCommandUpdate {
+		return s.r.store.Client(ctx).PendingCommand.Update().
+			Where(pendingcommand.ID(id), pendingcommand.StatusEQ(pendingcommand.StatusDelivered)).
+			SetFinishedAt(time.Now())
+	}
+	if r.Reply == nil {
+		return update().SetStatus(pendingcommand.StatusFailed).SetError(commandFailure(r.Code)).Exec(ctx)
+	}
+	u := update().SetStatus(pendingcommand.StatusSucceeded)
+	if len(r.Reply.Result) > 0 {
+		u.SetResult(r.Reply.Result)
+	}
+	if e := r.Reply.Error; e != nil {
+		text := e.Message
+		if e.Code != "" {
+			text = e.Code + ": " + text
+		}
+		u.SetStatus(pendingcommand.StatusFailed).SetError(recordable(text))
+	}
+	err := u.Exec(ctx)
+	if err == nil || len(r.Reply.Result) == 0 {
+		return err
+	}
+	// PostgreSQL refuses some valid JSON, such as an escaped NUL.
+	status := pendingcommand.StatusSucceeded
+	if r.Reply.Error != nil {
+		status = pendingcommand.StatusFailed
+	}
+	return update().SetStatus(status).SetError("the result of the device could not be stored").Exec(ctx)
+}
+
+func commandFailure(c downlink.Code) string {
+	switch c {
+	case downlink.CodeUnsupported:
+		return "the device cannot take this command"
+	case downlink.CodeLost:
+		return downlink.ReasonLost
+	case downlink.CodeTimeout:
+		return "the device did not answer in time; it may or may not have carried the command out"
+	}
+	return "the platform failed to run the command"
+}
+
+// recordable makes a text from a device fit for both databases.
+func recordable(s string) string {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
+	if len(s) > maxCommandError {
+		s = strings.ToValidUTF8(s[:maxCommandError], "")
+	}
+	return s
+}

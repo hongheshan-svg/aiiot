@@ -64,9 +64,31 @@ func (_c *PendingCommandCreate) SetDeviceID(v uuid.UUID) *PendingCommandCreate {
 	return _c
 }
 
+// SetKind sets the "kind" field.
+func (_c *PendingCommandCreate) SetKind(v pendingcommand.Kind) *PendingCommandCreate {
+	_c.mutation.SetKind(v)
+	return _c
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_c *PendingCommandCreate) SetNillableKind(v *pendingcommand.Kind) *PendingCommandCreate {
+	if v != nil {
+		_c.SetKind(*v)
+	}
+	return _c
+}
+
 // SetService sets the "service" field.
 func (_c *PendingCommandCreate) SetService(v string) *PendingCommandCreate {
 	_c.mutation.SetService(v)
+	return _c
+}
+
+// SetNillableService sets the "service" field if the given value is not nil.
+func (_c *PendingCommandCreate) SetNillableService(v *string) *PendingCommandCreate {
+	if v != nil {
+		_c.SetService(*v)
+	}
 	return _c
 }
 
@@ -233,6 +255,14 @@ func (_c *PendingCommandCreate) defaults() error {
 		v := pendingcommand.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		v := pendingcommand.DefaultKind
+		_c.mutation.SetKind(v)
+	}
+	if _, ok := _c.mutation.Service(); !ok {
+		v := pendingcommand.DefaultService
+		_c.mutation.SetService(v)
+	}
 	if _, ok := _c.mutation.Arguments(); !ok {
 		v := pendingcommand.DefaultArguments
 		_c.mutation.SetArguments(v)
@@ -273,13 +303,16 @@ func (_c *PendingCommandCreate) check() error {
 	if _, ok := _c.mutation.DeviceID(); !ok {
 		return &ValidationError{Name: "device_id", err: errors.New(`ent: missing required field "PendingCommand.device_id"`)}
 	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "PendingCommand.kind"`)}
+	}
+	if v, ok := _c.mutation.Kind(); ok {
+		if err := pendingcommand.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.kind": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Service(); !ok {
 		return &ValidationError{Name: "service", err: errors.New(`ent: missing required field "PendingCommand.service"`)}
-	}
-	if v, ok := _c.mutation.Service(); ok {
-		if err := pendingcommand.ServiceValidator(v); err != nil {
-			return &ValidationError{Name: "service", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.service": %w`, err)}
-		}
 	}
 	if _, ok := _c.mutation.Arguments(); !ok {
 		return &ValidationError{Name: "arguments", err: errors.New(`ent: missing required field "PendingCommand.arguments"`)}
@@ -349,6 +382,10 @@ func (_c *PendingCommandCreate) createSpec() (*PendingCommand, *sqlgraph.CreateS
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(pendingcommand.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.Kind(); ok {
+		_spec.SetField(pendingcommand.FieldKind, field.TypeEnum, value)
+		_node.Kind = value
 	}
 	if value, ok := _c.mutation.Service(); ok {
 		_spec.SetField(pendingcommand.FieldService, field.TypeString, value)

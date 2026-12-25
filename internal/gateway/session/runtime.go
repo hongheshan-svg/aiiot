@@ -2,6 +2,15 @@
 // connection, a protocol session and the capabilities of the product, keeps the
 // device's presence, serves requests from other nodes, and tears everything
 // down again.
+//
+// The connected device may be a gateway with others behind it. Those have no
+// session; its session speaks for them. It resolves the Sub of what the gateway
+// sends, records which of them answer, takes the requests for them, and marks
+// them offline when it ends.
+//
+// Commands that waited for the device or one behind it are delivered once the
+// session is ready, in a goroutine of their own, so that nothing the device sends
+// waits for them. See package downlink for what is promised about them.
 package session
 
 import (
@@ -18,12 +27,13 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
@@ -61,6 +71,7 @@ type Deps struct {
 // Runtime runs the sessions of one node.
 type Runtime struct {
 	store   *store.Store
+	devices *device.Registry
 	bus     bus.Bus
 	log     *slog.Logger
 	limits  Limits
@@ -81,7 +92,10 @@ func New(d Deps) (*Runtime, error) {
 		return nil, fmt.Errorf("session: metrics: %w", err)
 	}
 	r := &Runtime{
-		store: d.Store, bus: d.Bus, log: d.Log, limits: d.Limits,
+		store: d.Store,
+		// What the runtime asks of the registry needs no key-value store.
+		devices: device.New(d.Store, nil, device.Options{}),
+		bus:     d.Bus, log: d.Log, limits: d.Limits,
 		caps: map[string]capability.Capability{}, metrics: m,
 		sessions: map[*session]struct{}{}, empty: make(chan struct{}),
 	}
@@ -208,7 +222,7 @@ func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) 
 	}
 	ctx = tenancy.WithTenant(ctx, ref.TenantID)
 	c := r.store.Client(ctx)
-	d, err := c.Device.Query().Where(device.ID(ref.DeviceID)).WithProduct().Only(ctx)
+	d, err := c.Device.Query().Where(entdevice.ID(ref.DeviceID)).WithProduct().Only(ctx)
 	if ent.IsNotFound(err) {
 		return protocol.Peer{}, fmt.Errorf("%w: no such device", transport.ErrUnauthenticated)
 	}
@@ -228,13 +242,15 @@ func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) 
 		return protocol.Peer{}, fmt.Errorf("%w: no credential epoch", transport.ErrUnauthenticated)
 	case ref.Epoch.Number != d.CredentialEpoch:
 		return protocol.Peer{}, fmt.Errorf("%w: credential was revoked", transport.ErrUnauthenticated)
+	case d.ParentID != nil:
+		return protocol.Peer{}, fmt.Errorf("%w: device sits behind a gateway", transport.ErrForbidden)
 	case !active:
 		return protocol.Peer{}, fmt.Errorf("%w: tenant is not active", transport.ErrForbidden)
 	case p.Status != product.StatusActive:
 		return protocol.Peer{}, fmt.Errorf("%w: product is %s", transport.ErrForbidden, p.Status)
 	case p.Protocol != adapter:
 		return protocol.Peer{}, fmt.Errorf("%w: product uses protocol %s", transport.ErrForbidden, p.Protocol)
-	case d.Status != device.StatusActive:
+	case d.Status != entdevice.StatusActive:
 		return protocol.Peer{}, fmt.Errorf("%w: device is %s", transport.ErrForbidden, d.Status)
 	}
 	model, err := core.ParseThingModel(p.ThingModel)
@@ -247,7 +263,9 @@ func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) 
 		Product: &core.Product{
 			ID: p.ID, TenantID: ref.TenantID, Key: p.Key, Name: p.Name, Category: string(p.Category),
 			Protocol: adapter, Capabilities: p.Capabilities, Model: model,
+			ProtocolConfig: p.ProtocolConfig,
 		},
+		ProtocolConfig: d.ProtocolConfig,
 	}, nil
 }
 

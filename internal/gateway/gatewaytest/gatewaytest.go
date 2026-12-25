@@ -65,6 +65,16 @@ type helloFrame struct {
 type Adapter struct {
 	Store  *store.Store
 	Tokens *token.Signer
+
+	mu   sync.Mutex
+	peer protocol.Peer
+}
+
+// LastPeer returns what the last Open was given.
+func (a *Adapter) LastPeer() protocol.Peer {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.peer
 }
 
 var _ protocol.Adapter = (*Adapter)(nil)
@@ -122,6 +132,9 @@ func (a *Adapter) Authenticate(_ context.Context, h transport.Handshake) (core.D
 
 // Open implements protocol.Adapter.
 func (a *Adapter) Open(_ context.Context, c *transport.Conn, p protocol.Peer) (protocol.Session, error) {
+	a.mu.Lock()
+	a.peer = p
+	a.mu.Unlock()
 	f, err := c.Recv()
 	if err != nil {
 		return nil, err
@@ -289,6 +302,8 @@ type Capability struct {
 	OnClose  func(s capability.Session)
 	// OnCall makes the handler a capability.ServiceHandler that takes calls.
 	OnCall func(ctx context.Context, call core.ServiceCall) (core.ServiceReply, bool, error)
+	// SubDevices makes it a capability.SubServiceHandler.
+	SubDevices bool
 }
 
 // Name implements capability.Capability.
@@ -302,6 +317,9 @@ func (c *Capability) Attach(ctx context.Context, s capability.Session) (capabili
 		}
 	}
 	h := &handler{c: c, s: s}
+	if c.OnCall != nil && c.SubDevices {
+		return subServiceHandler{serviceHandler{h}}, nil
+	}
 	if c.OnCall != nil {
 		return serviceHandler{h}, nil
 	}
@@ -333,3 +351,7 @@ type serviceHandler struct{ *handler }
 func (h serviceHandler) CallService(ctx context.Context, call core.ServiceCall) (core.ServiceReply, bool, error) {
 	return h.c.OnCall(ctx, call)
 }
+
+type subServiceHandler struct{ serviceHandler }
+
+func (subServiceHandler) ServesSubDevices() bool { return true }

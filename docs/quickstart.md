@@ -132,7 +132,7 @@ bin/aiiotd product create --tenant <短名> --name <产品名>
 
 ### 预登记设备、分组与网关下挂
 
-开通方式为 `preregistered` 的产品，设备由运维先登记，签到不会创建设备，也没有激活码（目前还没有协议适配器用到这种方式）：
+开通方式为 `preregistered` 的产品，设备由运维先登记，签到不会创建设备，也没有激活码。小智设备登记后第一次签到就会激活（产品打开了密钥证明时要先通过证明）；没登记的设备签到返回 403：
 
 ```sh
 bin/aiiotd product create --name 电表 --key meter --category generic --protocol <协议名> --provisioning preregistered
@@ -144,7 +144,11 @@ bin/aiiotd device set <设备 id 或设备号> --name 总表 --group <分组 id>
 bin/aiiotd product set meter --protocol-config-file registers.json
 ```
 
-`--protocol-config`、`--protocol-config-file` 给协议适配器的配置（JSON 对象）；`--config` 仍然是服务的配置文件。
+`--protocol-config`、`--protocol-config-file` 给协议适配器的配置（JSON 对象），保存前由适配器检查；`--config` 仍然是服务的配置文件。设备号的写法也由适配器决定：小智设备必须是 MAC，大写会转成小写。
+
+`product create` 和 `product set` 把产品标识打印到标准输出，把设备的接入方式（小智是签到地址 `check_in_url`）打印到标准错误；适配器没有可说明的就不打印。加 `--json` 时两者在同一个对象里。
+
+挂在网关下的设备（`--parent`、`--address`）自己不能连接，由网关代它上报和接收指令。
 
 ### 要求设备出示密钥证明（默认关闭）
 

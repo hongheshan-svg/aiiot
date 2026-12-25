@@ -27,8 +27,8 @@ var ErrUnsupported = errors.New("core: message not supported by the device proto
 //
 // Sub-devices: a connection authenticates as one device, but that device may be
 // a gateway with others behind it, such as meters on a serial bus. The messages
-// of the thing model (PropertyReport, Event, ServiceCall, ServiceReply) have a
-// Sub field that names which of them they concern: the address of the device
+// of the thing model (PropertyReport, PropertySet, Event, ServiceCall,
+// ServiceReply) and Presence have a Sub field that names which of them they concern: the address of the device
 // behind the connected one, as the gateway knows it (for example a Modbus slave
 // number). Empty means the connected device itself. The address is only unique
 // behind that gateway. A receiver that cannot address sub-devices must refuse
@@ -78,6 +78,19 @@ type Event struct {
 	Params json.RawMessage `json:"params,omitempty"`
 	// At is when it happened, if the device knows the time.
 	At time.Time `json:"at,omitzero"`
+	// Backfill marks an event that the device buffered during an outage and
+	// sends late. It is history: consumers must not treat it as happening now.
+	Backfill bool `json:"backfill,omitempty"`
+}
+
+// PropertySet asks the device to change properties that its thing model marks
+// as writable. Down. The device answers with a ServiceReply of the same ID.
+type PropertySet struct {
+	// ID pairs the request with its ServiceReply. The session runtime sets it.
+	ID string `json:"id,omitempty"`
+	// Sub is the device behind the connected one; see Message.
+	Sub    string                     `json:"sub,omitempty"`
+	Values map[string]json.RawMessage `json:"values"`
 }
 
 // ServiceCall asks the device to run a service of its thing model. Down.
@@ -90,13 +103,13 @@ type ServiceCall struct {
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 }
 
-// ServiceReply answers a ServiceCall. Up.
+// ServiceReply answers a ServiceCall or a PropertySet. Up.
 type ServiceReply struct {
 	ID string `json:"id,omitempty"`
 	// Sub is the device behind the connected one that answers, as in the call.
 	Sub    string          `json:"sub,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
-	// Error is set when the device received the call but could not do it.
+	// Error is set when the device received the request but could not do it.
 	Error *ServiceError `json:"error,omitempty"`
 }
 
@@ -222,10 +235,15 @@ type Attachment struct {
 	Meta json.RawMessage `json:"meta,omitempty"`
 }
 
-// Presence says that a device went online or offline.
+// Presence says that a device went online or offline. With a Sub, up, it is the
+// gateway's word on whether a device behind it answers, and the session runtime
+// records it. The connected device's own presence follows from its connection:
+// no adapter reports it.
 type Presence struct {
+	// Sub is the device behind the connected one; see Message.
+	Sub          string      `json:"sub,omitempty"`
 	Online       bool        `json:"online"`
-	ConnectionID string      `json:"connection_id"`
+	ConnectionID string      `json:"connection_id,omitempty"`
 	Reason       CloseReason `json:"reason,omitempty"` // when offline
 	At           time.Time   `json:"at"`
 }
@@ -250,6 +268,7 @@ type OTAStatus struct {
 
 func (PropertyReport) MessageType() string { return "property.report" }
 func (Event) MessageType() string          { return "event" }
+func (PropertySet) MessageType() string    { return "property.set" }
 func (ServiceCall) MessageType() string    { return "service.call" }
 func (ServiceReply) MessageType() string   { return "service.reply" }
 func (MediaOpen) MessageType() string      { return "media.open" }
@@ -265,6 +284,26 @@ func (Presence) MessageType() string       { return "presence" }
 func (OTAStatus) MessageType() string      { return "ota.status" }
 func (Attachment) MessageType() string     { return "attachment" }
 
+// SubOf returns the address of the device behind the connected one that m
+// concerns, or "" when m is about the connected device.
+func SubOf(m Message) string {
+	switch m := m.(type) {
+	case PropertyReport:
+		return m.Sub
+	case PropertySet:
+		return m.Sub
+	case Event:
+		return m.Sub
+	case ServiceCall:
+		return m.Sub
+	case ServiceReply:
+		return m.Sub
+	case Presence:
+		return m.Sub
+	}
+	return ""
+}
+
 var decoders = map[string]func(json.RawMessage) (Message, error){}
 
 func decodable[T Message]() {
@@ -279,6 +318,7 @@ func decodable[T Message]() {
 func init() {
 	decodable[PropertyReport]()
 	decodable[Event]()
+	decodable[PropertySet]()
 	decodable[ServiceCall]()
 	decodable[ServiceReply]()
 	decodable[MediaOpen]()

@@ -10,17 +10,20 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
@@ -29,14 +32,22 @@ const (
 	storeTimeout = 5 * time.Second
 	// inboxSize is how many requests from the bus may wait for a session.
 	inboxSize = 32
-	// maxCalls is how many service calls from the bus a device handles at once.
+	// maxCalls is how many calls from the bus and waiting commands, together, a
+	// device handles at once.
 	maxCalls = 8
 )
 
-// session is one device connection. Three goroutines work on it: run, which
-// owns the lifecycle and serves the bus; pump, which reads from the device; and
-// the writer inside transport.Conn. Everything that ends a session does so by
-// closing conn, which ends ctx, which makes run tear down.
+// session is one device connection. Four goroutines work on it: run, which owns
+// the lifecycle and serves the bus; read, which receives from the device; pump,
+// the only one that calls Handle, with what read has received and what arrives
+// beside the connection; and the writer inside transport.Conn. Calls from the bus
+// and the delivery of waiting commands run in goroutines of their own. Everything
+// that ends a session does so by closing conn, which ends ctx, which makes run
+// tear down.
+//
+// read waits until pump is done with a message before it receives the next one,
+// so a device that sends faster than the handlers take meets back pressure, and
+// the end of the connection is seen only after everything before it was handled.
 type session struct {
 	r        *Runtime
 	adapter  protocol.Adapter
@@ -50,6 +61,18 @@ type session struct {
 
 	inbox chan *bus.Msg
 	calls chan struct{} // semaphore
+
+	up      chan core.Message // from read to pump, closed when the device is gone
+	handled chan struct{}     // from pump to read: ready for the next one
+	beside  chan arrival      // for pump, from elsewhere than the device
+	pumped  chan struct{}     // closed when pump has ended
+
+	children   *children
+	dropLogged time.Time // used by pump
+
+	queued   chan struct{} // capacity 1: commands may be waiting
+	flushing atomic.Bool
+	flushes  sync.WaitGroup
 
 	mu      sync.Mutex
 	proto   protocol.Session // nil until open
@@ -66,6 +89,13 @@ type session struct {
 
 var _ capability.Session = (*session)(nil)
 
+// arrival is a message that did not come over the connection. done, if set, is
+// told whether the handlers have seen it.
+type arrival struct {
+	core.Message
+	done func(bool)
+}
+
 func newSession(t *ticket, l transport.Link) *session {
 	id := store.NewID().String()
 	s := &session{
@@ -75,6 +105,9 @@ func newSession(t *ticket, l transport.Link) *session {
 			"device", t.peer.Device, "connection", id),
 		inbox: make(chan *bus.Msg, inboxSize), calls: make(chan struct{}, maxCalls),
 		pending: map[string]chan core.ServiceReply{}, ready: make(chan struct{}),
+		up: make(chan core.Message), handled: make(chan struct{}), beside: make(chan arrival, inboxSize),
+		pumped: make(chan struct{}), queued: make(chan struct{}, 1),
+		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id),
 	}
 	s.ctx, s.cancel = context.WithCancelCause(tenancy.WithTenant(context.Background(), t.peer.Device.TenantID))
 	o := transport.Options{
@@ -118,7 +151,31 @@ func (s *session) Close(reason core.CloseReason) {
 	s.conn.Close(reason)
 }
 
+func (s *session) Report(m core.Message) error {
+	if p, ok := m.(core.Presence); !ok || p.Sub == "" {
+		return core.ErrUnsupported
+	}
+	if err := context.Cause(s.ctx); err != nil {
+		return err
+	}
+	select {
+	case s.beside <- arrival{Message: m}:
+		return nil
+	default:
+		return capability.ErrBusy
+	}
+}
+
 func (s *session) Call(ctx context.Context, call core.ServiceCall) (core.ServiceReply, error) {
+	return s.ask(ctx, call)
+}
+
+func (s *session) SetProperties(ctx context.Context, set core.PropertySet) (core.ServiceReply, error) {
+	return s.ask(ctx, set)
+}
+
+// ask sends a core.ServiceCall or core.PropertySet and waits for the reply.
+func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, error) {
 	select {
 	case <-s.ready:
 	case <-ctx.Done():
@@ -133,44 +190,66 @@ func (s *session) Call(ctx context.Context, call core.ServiceCall) (core.Service
 	defer cancel(nil)
 	defer context.AfterFunc(s.ctx, func() { cancel(context.Cause(s.ctx)) })()
 
-	id := call.ID
-	call.ID = uuid.NewString() // callers do not know of each other
-	for _, h := range s.handlers {
-		sh, ok := h.(capability.ServiceHandler)
-		if !ok {
-			continue
+	request := uuid.NewString() // callers do not know of each other
+	var id string
+	switch v := m.(type) {
+	case core.ServiceCall:
+		id, v.ID = v.ID, request
+		m = v
+	case core.PropertySet:
+		id, v.ID = v.ID, request
+		m = v
+	default:
+		return core.ServiceReply{}, core.ErrUnsupported
+	}
+	complete := func(r core.ServiceReply) core.ServiceReply {
+		r.ID = id
+		if r.Sub == "" {
+			r.Sub = core.SubOf(m)
 		}
-		if reply, handled, err := sh.CallService(ctx, call); handled || err != nil {
-			if err != nil && ctx.Err() != nil {
-				err = context.Cause(ctx)
+		return r
+	}
+	if call, ok := m.(core.ServiceCall); ok {
+		for _, h := range s.handlers {
+			sh, ok := h.(capability.ServiceHandler)
+			if !ok || (call.Sub != "" && !servesSubDevices(sh)) {
+				continue
 			}
-			reply.ID = id
-			return reply, err
+			if reply, handled, err := sh.CallService(ctx, call); handled || err != nil {
+				if err != nil && ctx.Err() != nil {
+					err = context.Cause(ctx)
+				}
+				return complete(reply), err
+			}
 		}
 	}
 
 	answer := make(chan core.ServiceReply, 1)
 	s.mu.Lock()
-	s.pending[call.ID] = answer
+	s.pending[request] = answer
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		delete(s.pending, call.ID)
+		delete(s.pending, request)
 		s.mu.Unlock()
 	}()
-	if err := s.Send(call); err != nil {
+	if err := s.Send(m); err != nil {
 		return core.ServiceReply{}, err
 	}
 	select {
 	case reply := <-answer:
-		reply.ID = id
-		return reply, nil
+		return complete(reply), nil
 	case <-ctx.Done():
 		return core.ServiceReply{}, context.Cause(ctx)
 	}
 }
 
-// resolve hands a reply to the Call that waits for it.
+func servesSubDevices(h capability.ServiceHandler) bool {
+	sub, ok := h.(capability.SubServiceHandler)
+	return ok && sub.ServesSubDevices()
+}
+
+// resolve hands a reply to the ask that waits for it.
 func (s *session) resolve(r core.ServiceReply) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -188,7 +267,6 @@ func (s *session) run() {
 	open := s.r.metrics.connections.WithLabelValues(s.adapter.Name(), kind)
 	open.Inc()
 	var sub bus.Subscription
-	pumped := make(chan struct{})
 	pumping := false
 	defer func() {
 		if v := recover(); v != nil {
@@ -197,8 +275,10 @@ func (s *session) run() {
 		s.conn.Close(core.ReasonInternal) // no-op unless something above failed
 		s.teardown(sub)
 		if pumping {
-			<-pumped
+			<-s.pumped
+			s.refuseArrivals()
 		}
+		s.flushes.Wait() // each records the outcome of its command
 		<-s.conn.Done()
 		s.r.remove(s)
 		reason := string(s.conn.Reason())
@@ -225,10 +305,9 @@ func (s *session) run() {
 	s.log.Info("session started", "setup", time.Since(s.started).Round(time.Millisecond))
 
 	pumping = true
-	go func() {
-		defer close(pumped)
-		s.pump()
-	}()
+	go s.read()
+	go s.pump()
+	s.flush()
 	s.serve()
 }
 
@@ -297,8 +376,10 @@ func (s *session) stored(f func(context.Context) error) error {
 	return f(ctx)
 }
 
-// pump passes messages from the device to the handlers until the link is gone.
-func (s *session) pump() {
+// read passes messages from the device to pump, one at a time, until the link is
+// gone.
+func (s *session) read() {
+	defer close(s.up)
 	defer func() {
 		if v := recover(); v != nil {
 			s.panicked(v)
@@ -313,21 +394,75 @@ func (s *session) pump() {
 			}
 			return
 		}
-		if r, ok := m.(core.ServiceReply); ok && s.resolve(r) {
-			continue
+		select {
+		case s.up <- m:
+		case <-s.pumped:
+			return
 		}
-		s.deliver(m)
+		select {
+		case <-s.handled:
+		case <-s.pumped:
+			return
+		}
 	}
 }
 
-func (s *session) deliver(m core.Message) {
+// pump passes messages to the handlers until the device is gone.
+func (s *session) pump() {
+	defer close(s.pumped)
+	defer func() {
+		if v := recover(); v != nil {
+			s.panicked(v)
+		}
+	}()
+	for {
+		select {
+		case m, ok := <-s.up:
+			if !ok {
+				return
+			}
+			if r, ok := m.(core.ServiceReply); !ok || !s.resolve(r) {
+				s.deliver(m)
+			}
+			s.handled <- struct{}{} // read waits for it
+		case a := <-s.beside:
+			// Work for a session that is ending would be cut short.
+			seen := s.ctx.Err() == nil && s.deliver(a.Message)
+			if a.done != nil {
+				a.done(seen)
+			}
+		}
+	}
+}
+
+// deliver shows a message to the handlers. It is false when they are gone.
+func (s *session) deliver(m core.Message) bool {
 	s.dispatch.Lock()
 	defer s.dispatch.Unlock()
 	if s.detached {
-		return
+		return false
+	}
+	if sub := core.SubOf(m); sub != "" && !s.admit(m, sub) {
+		return true
 	}
 	for _, h := range s.handlers {
 		h.Handle(s.ctx, m)
+	}
+	return true
+}
+
+// refuseArrivals answers for the messages that pump has left. Nothing adds a
+// message with an answer any more.
+func (s *session) refuseArrivals() {
+	for {
+		select {
+		case a := <-s.beside:
+			if a.done != nil {
+				a.done(false)
+			}
+		default:
+			return
+		}
 	}
 }
 
@@ -374,6 +509,10 @@ func (s *session) renew() {
 	}
 	if !current {
 		s.Close(core.ReasonReplaced)
+		return
+	}
+	if err := s.stored(s.children.renew); err != nil {
+		s.log.Warn("could not renew the presence of the devices behind the gateway", "error", err)
 	}
 }
 
@@ -421,7 +560,11 @@ func (s *session) request(m *bus.Msg) {
 			s.renew()
 		}
 		return
-	case downlink.OpSend, downlink.OpCall:
+	case downlink.OpPending:
+		s.flush()
+		s.respond(m, downlink.Response{})
+		return
+	case downlink.OpSend, downlink.OpCall, downlink.OpDeliver:
 	default: // from a newer node
 		s.respond(m, downlink.Response{Code: downlink.CodeUnsupported})
 		return
@@ -431,7 +574,12 @@ func (s *session) request(m *bus.Msg) {
 		s.respond(m, downlink.Response{Code: s.code(err)})
 		return
 	}
-	if req.Op == downlink.OpSend {
+	switch req.Op {
+	case downlink.OpSend:
+		if code := s.verify(req.Device, msg); code != "" {
+			s.respond(m, downlink.Response{Code: code})
+			return
+		}
 		err := s.Send(msg)
 		if errors.Is(err, transport.ErrClosed) {
 			s.refuse(m)
@@ -439,9 +587,13 @@ func (s *session) request(m *bus.Msg) {
 		}
 		s.respond(m, downlink.Response{Code: s.code(err)})
 		return
+	case downlink.OpDeliver:
+		s.arrive(m, msg)
+		return
 	}
-	call, ok := msg.(core.ServiceCall)
-	if !ok {
+	switch msg.(type) {
+	case core.ServiceCall, core.PropertySet:
+	default:
 		s.respond(m, downlink.Response{Code: downlink.CodeUnsupported})
 		return
 	}
@@ -453,12 +605,60 @@ func (s *session) request(m *bus.Msg) {
 	}
 	go func() {
 		defer func() { <-s.calls }()
-		s.respond(m, s.answer(call, time.Duration(req.TimeoutMS)*time.Millisecond))
+		if code := s.verify(req.Device, msg); code != "" {
+			s.respond(m, downlink.Response{Code: code})
+			return
+		}
+		s.respond(m, s.answer(msg, time.Duration(req.TimeoutMS)*time.Millisecond))
 	}()
 }
 
-// answer runs a call from the bus.
-func (s *session) answer(call core.ServiceCall, timeout time.Duration) (r downlink.Response) {
+// arrive passes a message that arrived beside the connection to pump, which
+// answers the request once the handlers have seen it.
+func (s *session) arrive(m *bus.Msg, msg core.Message) {
+	if !downlink.Deliverable(msg) {
+		s.respond(m, downlink.Response{Code: downlink.CodeUnsupported})
+		return
+	}
+	done := func(seen bool) {
+		if !seen {
+			s.refuse(m)
+			return
+		}
+		s.respond(m, downlink.Response{})
+	}
+	select {
+	case s.beside <- arrival{msg, done}:
+	default:
+		s.respond(m, downlink.Response{Code: downlink.CodeBusy})
+	}
+}
+
+// verify checks that the device a request is for is still where the message
+// says. The caller's route may be old, and the registry is asked rather than the
+// cache, because the message may be a write.
+func (s *session) verify(target uuid.UUID, m core.Message) downlink.Code {
+	if target == uuid.Nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
+	defer cancel()
+	d, err := s.r.devices.Child(ctx, s.peer.Device.DeviceID, core.SubOf(m))
+	switch {
+	case errors.Is(err, device.ErrUnknownDevice), err == nil && d.ID != target:
+		return downlink.CodeMoved
+	case err != nil && s.ctx.Err() != nil:
+		return downlink.CodeOffline
+	case err != nil:
+		return s.code(err)
+	case d.Status == entdevice.StatusDisabled:
+		return downlink.CodeOffline
+	}
+	return ""
+}
+
+// answer asks the device and puts the outcome into a response.
+func (s *session) answer(m core.Message, timeout time.Duration) (r downlink.Response) {
 	defer func() {
 		if v := recover(); v != nil {
 			s.panicked(v)
@@ -467,7 +667,7 @@ func (s *session) answer(call core.ServiceCall, timeout time.Duration) (r downli
 	}()
 	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	defer cancel()
-	reply, err := s.Call(ctx, call)
+	reply, err := s.ask(ctx, m)
 	if err != nil {
 		return downlink.Response{Code: s.code(err)}
 	}
@@ -513,6 +713,9 @@ func (s *session) teardown(sub bus.Subscription) {
 	}
 	if p := s.protocol(); p != nil {
 		s.guard(func() { p.Close(s.conn.Reason()) })
+		if err := s.stored(s.children.release); err != nil {
+			s.log.Warn("could not clear the presence of the devices behind the gateway", "error", err)
+		}
 		if err := s.stored(s.presence.release); err != nil {
 			s.log.Warn("could not clear presence", "error", err)
 		}

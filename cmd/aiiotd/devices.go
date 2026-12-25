@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -155,6 +156,14 @@ func newDeviceAddCmd() *cobra.Command {
 				return fmt.Errorf("find the product: %w", err)
 			}
 			in.ProductID = p.ID
+			if p.Provisioning == category.ProvisioningPreregistered { // otherwise Register refuses
+				if in.Key, err = o.deviceKey(p, in.Key); err != nil {
+					return err
+				}
+				if err := o.checkDeviceConfig(p, in.ProtocolConfig); err != nil {
+					return err
+				}
+			}
 			if parent != "" {
 				gateway, err := findDevice(ctx, c, parent)
 				if err != nil {
@@ -214,6 +223,13 @@ func newDeviceSetCmd() *cobra.Command {
 				u.SetName(name)
 			}
 			if protocolJSON != nil {
+				p, err := c.Product.Get(ctx, current.ProductID)
+				if err != nil {
+					return fmt.Errorf("find the product: %w", err)
+				}
+				if err := o.checkDeviceConfig(p, protocolJSON); err != nil {
+					return err
+				}
 				u.SetProtocolConfig(protocolJSON)
 			}
 			d, err := u.Save(ctx)

@@ -7,6 +7,7 @@ package capability
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -49,11 +50,25 @@ type Handler interface {
 // core.ServiceCall.
 type ServiceHandler interface {
 	// CallService may block until ctx ends and can run several times at once. A
-	// failure reported by the device belongs in ServiceReply.Error. A call with a
-	// Sub is for a device behind the connected one: a handler that cannot reach
-	// that device must not take it.
+	// failure reported by the device belongs in ServiceReply.Error. A handler
+	// never sees a call with a Sub, which is for a device behind the connected
+	// one, unless it is a SubServiceHandler. The runtime fills in the ID of the
+	// reply, and its Sub if empty.
 	CallService(ctx context.Context, call core.ServiceCall) (reply core.ServiceReply, handled bool, err error)
 }
+
+// SubServiceHandler is a ServiceHandler that also carries out services of the
+// devices behind the connected one. Only such a handler is offered calls with a
+// Sub; for all others they go straight to the device.
+type SubServiceHandler interface {
+	ServiceHandler
+	// ServesSubDevices reports whether the handler wants calls with a Sub. It is
+	// asked for each of them.
+	ServesSubDevices() bool
+}
+
+// ErrBusy is returned by Session.Report when too many reports wait.
+var ErrBusy = errors.New("capability: too many reports are waiting")
 
 // Session is a connected device as a capability sees it. All methods are safe
 // for concurrent use.
@@ -83,6 +98,21 @@ type Session interface {
 	// until ctx ends. Do not call it from Handle, which would block the reply,
 	// or from Attach.
 	Call(ctx context.Context, call core.ServiceCall) (core.ServiceReply, error)
+	// SetProperties asks the device to change properties and waits for its
+	// answer, with the rules of Call. It always goes to the protocol. Whether the
+	// thing model lets them be written is for the caller to check.
+	SetProperties(ctx context.Context, set core.PropertySet) (core.ServiceReply, error)
+	// Sub returns the device behind this one at address, as in the Sub of a
+	// message. It is false for an address without a usable device. Messages whose
+	// Sub is not one never reach a handler. The answer comes from memory, except
+	// that now and then it is read from the database; it may be a minute old.
+	Sub(address string) (core.DeviceRef, bool)
+	// Report hands the session a fact that the capability has found out in place
+	// of the device: a core.Presence with a Sub, saying whether a device behind
+	// this one answers. All handlers then see it as if the device had sent it. It
+	// does not block. The error is core.ErrUnsupported for any other message,
+	// ErrBusy, or matches transport.ErrClosed when the session ends.
+	Report(m core.Message) error
 	// Close ends the session. It returns at once.
 	Close(reason core.CloseReason)
 	// Log is a logger that names the session. Never log audio or credentials.

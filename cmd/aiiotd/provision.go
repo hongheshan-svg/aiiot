@@ -27,7 +27,6 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
-	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -406,11 +405,7 @@ func newProductCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out, err := o.productJSON(ctx, product)
-			if err != nil {
-				return err
-			}
-			return o.print(product.Key, out)
+			return o.printProduct(ctx, product)
 		})
 	f := create.Flags()
 	f.StringVar(&p.name, "name", "", "name of the product")
@@ -459,6 +454,9 @@ func newProductCmd() *cobra.Command {
 					}
 				}
 				if protocolJSON != nil {
+					if err := so.checkProductConfig(current, protocolJSON); err != nil {
+						return err
+					}
 					u.SetProtocolConfig(protocolJSON)
 				}
 				if set.Flags().Changed("require-proof") {
@@ -480,11 +478,7 @@ func newProductCmd() *cobra.Command {
 			if err != nil {
 				return friendly("change the product", err)
 			}
-			result, err := so.productJSON(ctx, out)
-			if err != nil {
-				return err
-			}
-			return so.print(out.Key, result)
+			return so.printProduct(ctx, out)
 		})
 	set.Flags().StringVar(&agent, "agent", "", "id of the default character")
 	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
@@ -493,8 +487,50 @@ func newProductCmd() *cobra.Command {
 	return group("product", "Manage products", create, set)
 }
 
-func (o *operator) checkInURL(productKey string) string {
-	return strings.TrimRight(o.cfg.HTTP.PublicURL, "/") + "/d/" + productKey + xiaozhi.OTAPath
+// describe returns what the product's adapter says about how its devices
+// connect, if anything.
+func (o *operator) describe(p *ent.Product) ([]protocol.ConnectionInfo, error) {
+	a, err := o.adapter(p.Protocol)
+	if err != nil {
+		return nil, err
+	}
+	d, ok := a.(protocol.ConnectionDescriber)
+	if !ok {
+		return nil, nil
+	}
+	return d.DescribeConnection(&core.Product{
+		ID: p.ID, TenantID: p.TenantID, Key: p.Key, Name: p.Name, Category: p.Category, Protocol: p.Protocol,
+		Capabilities: p.Capabilities, ProtocolConfig: p.ProtocolConfig,
+	}), nil
+}
+
+// printProduct prints the product key, and on standard error how its devices
+// connect. In JSON the latter are members of the object.
+func (o *operator) printProduct(ctx context.Context, p *ent.Product) error {
+	out, err := o.productJSON(ctx, p)
+	if err != nil {
+		return err
+	}
+	lines, err := o.describe(p)
+	if err != nil {
+		return err
+	}
+	addConnection(out, lines)
+	if !o.json {
+		for _, l := range lines {
+			fmt.Fprintf(o.errs, "%s: %s\n", l.Name, l.Value)
+		}
+	}
+	return o.print(p.Key, out)
+}
+
+// addConnection adds the lines to a JSON object, without replacing anything.
+func addConnection(object map[string]any, lines []protocol.ConnectionInfo) {
+	for _, l := range lines {
+		if _, taken := object[l.Name]; !taken {
+			object[l.Name] = l.Value
+		}
+	}
 }
 
 func (o *operator) productJSON(ctx context.Context, p *ent.Product) (map[string]any, error) {
@@ -510,7 +546,7 @@ func (o *operator) productJSON(ctx context.Context, p *ent.Product) (map[string]
 	return map[string]any{
 		"product_id": p.ID, "product_key": p.Key, "category": p.Category, "protocol": p.Protocol,
 		"provisioning": p.Provisioning, "require_proof": p.RequireProof,
-		"default_agent_id": agentID, "check_in_url": o.checkInURL(p.Key),
+		"default_agent_id": agentID,
 	}, nil
 }
 

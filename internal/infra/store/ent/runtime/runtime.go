@@ -782,19 +782,19 @@ func init() {
 	// pendingcommand.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	pendingcommand.UpdateDefaultUpdatedAt = pendingcommandDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// pendingcommandDescService is the schema descriptor for service field.
-	pendingcommandDescService := pendingcommandFields[1].Descriptor()
-	// pendingcommand.ServiceValidator is a validator for the "service" field. It is called by the builders before save.
-	pendingcommand.ServiceValidator = pendingcommandDescService.Validators[0].(func(string) error)
+	pendingcommandDescService := pendingcommandFields[2].Descriptor()
+	// pendingcommand.DefaultService holds the default value on creation for the service field.
+	pendingcommand.DefaultService = pendingcommandDescService.Default.(string)
 	// pendingcommandDescArguments is the schema descriptor for arguments field.
-	pendingcommandDescArguments := pendingcommandFields[2].Descriptor()
+	pendingcommandDescArguments := pendingcommandFields[3].Descriptor()
 	// pendingcommand.DefaultArguments holds the default value on creation for the arguments field.
 	pendingcommand.DefaultArguments = pendingcommandDescArguments.Default.(jsontext.Value)
 	// pendingcommandDescError is the schema descriptor for error field.
-	pendingcommandDescError := pendingcommandFields[5].Descriptor()
+	pendingcommandDescError := pendingcommandFields[6].Descriptor()
 	// pendingcommand.DefaultError holds the default value on creation for the error field.
 	pendingcommand.DefaultError = pendingcommandDescError.Default.(string)
 	// pendingcommandDescCreatedBy is the schema descriptor for created_by field.
-	pendingcommandDescCreatedBy := pendingcommandFields[9].Descriptor()
+	pendingcommandDescCreatedBy := pendingcommandFields[10].Descriptor()
 	// pendingcommand.DefaultCreatedBy holds the default value on creation for the created_by field.
 	pendingcommand.DefaultCreatedBy = pendingcommandDescCreatedBy.Default.(string)
 	// pendingcommandDescID is the schema descriptor for id field.

@@ -159,4 +159,5 @@ func TestMCPRoundTrip(t *testing.T) {
 
 	// Services that are no MCP tool have no form in this protocol.
 	require.ErrorIs(t, cs.Send(core.ServiceCall{Service: "x"}), core.ErrUnsupported)
+	require.ErrorIs(t, cs.Send(core.PropertySet{Values: map[string]json.RawMessage{"x": json.RawMessage(`1`)}}), core.ErrUnsupported)
 }

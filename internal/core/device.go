@@ -4,6 +4,7 @@
 package core
 
 import (
+	"encoding/json"
 	"log/slog"
 	"slices"
 
@@ -67,6 +68,9 @@ type Product struct {
 	// the order in which they see a message.
 	Capabilities []string
 	Model        ThingModel
+	// ProtocolConfig is a JSON object that only the product's adapter
+	// interprets, such as a register map.
+	ProtocolConfig json.RawMessage
 }
 
 // Has reports whether the product has the named capability.

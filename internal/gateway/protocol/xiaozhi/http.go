@@ -17,6 +17,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 )
 
@@ -175,10 +176,19 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := core.ParseLanguage(r.Header.Get("Accept-Language"))
-	st, err := a.devices.CheckIn(c.ctx, c.target.product.ID, device.Report{
+	report := device.Report{
 		Key: c.mac, ClientID: c.clientID, FirmwareVersion: version, BoardType: board, Language: lang,
 		IP: c.origin.address(), Source: c.origin.source(),
-	})
+	}
+	st, err := a.devices.CheckIn(c.ctx, c.target.product.ID, report)
+	behindGateway := st.Device != nil && st.Device.ParentID != nil
+	if err == nil && st.State == device.StateRegistered && !c.target.product.RequireProof && !behindGateway {
+		// The operator has vouched for the device by entering it. Somebody else may
+		// have been faster, or it has been disabled: the second look tells.
+		if _, err = a.devices.Activate(c.ctx, st.Device.ID, c.clientID); err == nil || errors.Is(err, device.ErrDisabled) {
+			st, err = a.devices.CheckIn(c.ctx, c.target.product.ID, report)
+		}
+	}
 	if errors.Is(err, device.ErrRateLimited) {
 		w.Header().Set("Retry-After", "3600")
 		refuse(w, http.StatusTooManyRequests, "too many new devices")
@@ -186,6 +196,10 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		a.fail(w, "could not check a device in", err)
+		return
+	}
+	if st.State == device.StateUnregistered || behindGateway {
+		refuse(w, http.StatusForbidden, "the device is not registered")
 		return
 	}
 
@@ -227,10 +241,13 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 			res.Activation = &activationBody{Challenge: challenge}
 		}
 		a.log.Info("check-in with another client id", "device", st.Device.ID.String())
-	case device.StateUnproven:
+	case device.StateUnproven, device.StateRegistered:
 		// No code and no token before the proof. A device that cannot give one
-		// gets no challenge either.
-		if r.Header.Get("Activation-Version") == "2" && device.ValidSerial(r.Header.Get("Serial-Number")) {
+		// gets no challenge either. An operator may have said which serial number
+		// a registered device has.
+		serial := r.Header.Get("Serial-Number")
+		expected := st.State == device.StateUnproven || st.Device.SerialNumber == "" || st.Device.SerialNumber == serial
+		if r.Header.Get("Activation-Version") == "2" && device.ValidSerial(serial) && expected {
 			challenge, err := a.challenge(c.ctx, st.Device.ID, c.clientID)
 			if err != nil {
 				a.fail(w, "could not store a challenge", err)
@@ -238,7 +255,7 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 			}
 			res.Activation = &activationBody{Challenge: challenge}
 		} else {
-			a.log.Info("check-in without a serial number for a product that requires proof", "device", st.Device.ID.String())
+			a.log.Info("check-in without a fitting serial number for a product that requires proof", "device", st.Device.ID.String())
 		}
 	case device.StateDisabled:
 	}
@@ -268,7 +285,7 @@ func failureKey(source string) string { return "xiaozhi:activation-failures:" + 
 // activate answers 200 once the device is activated and 202 while it waits.
 // For a product that requires proof it also answers 200 to the first proof of
 // an inactive device: the firmware then checks in again at once, which is where
-// it gets its code.
+// it gets its code or, if an operator has registered it, its token.
 // Refusals count against the source, which bounds guessing.
 func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 	c, ok := a.admit(w, r)
@@ -322,7 +339,7 @@ func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error
 		return http.StatusForbidden, nil
 	}
 	if c.target.product.RequireProof && st.Device.Status == entdevice.StatusInactive &&
-		(st.State == device.StateUnproven || st.State == device.StateForeign) {
+		(st.State == device.StateUnproven || st.State == device.StateForeign || st.State == device.StateRegistered) {
 		return a.prove(c, st, serialHeader, p)
 	}
 	current := http.StatusAccepted
@@ -335,6 +352,10 @@ func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error
 			return http.StatusNotFound, nil
 		}
 		return current, nil
+	}
+
+	if st.State == device.StateRegistered {
+		return current, nil // the next check-in activates it
 	}
 
 	valid, status, err := a.verify(c, serialHeader, p)
@@ -391,7 +412,8 @@ func (a *adapter) verify(c caller, serialHeader string, p proof) (valid bool, st
 	return device.VerifyProof(key, p.Challenge, p.HMAC), 0, nil
 }
 
-// prove takes the proof that an inactive device owes before it gets a code.
+// prove takes the proof that an inactive device owes before it gets a code. A
+// registered device needs no code: the proof activates it.
 func (a *adapter) prove(c caller, st device.Status, serialHeader string, p proof) (int, error) {
 	if p.HMAC == "" {
 		return http.StatusForbidden, nil
@@ -399,6 +421,10 @@ func (a *adapter) prove(c caller, st device.Status, serialHeader string, p proof
 	valid, status, err := a.verify(c, serialHeader, p)
 	if status != 0 || err != nil {
 		return status, err
+	}
+	registered := st.State == device.StateRegistered
+	if registered && (st.Device.ParentID != nil || (st.Device.SerialNumber != "" && st.Device.SerialNumber != p.SerialNumber)) {
+		valid = false
 	}
 	if !valid {
 		a.log.Warn("wrong activation proof", "device", st.Device.ID.String())
@@ -409,7 +435,18 @@ func (a *adapter) prove(c caller, st device.Status, serialHeader string, p proof
 	if err != nil || !ok {
 		return http.StatusForbidden, err
 	}
-	if err := a.devices.Prove(c.ctx, st.Device.ID, c.clientID, p.SerialNumber); err != nil {
+	// Together, so that nobody else's proof comes between the two.
+	err = a.store.WithTx(c.ctx, func(ctx context.Context, _ *ent.Client) error {
+		if err := a.devices.Prove(ctx, st.Device.ID, c.clientID, p.SerialNumber); err != nil || !registered {
+			return err
+		}
+		_, err := a.devices.Activate(ctx, st.Device.ID, c.clientID)
+		return err
+	})
+	switch {
+	case registered && errors.Is(err, device.ErrUnknownDevice):
+		return http.StatusForbidden, nil // activated by another client, or disabled
+	case err != nil:
 		return 0, fmt.Errorf("prove: %w", err)
 	}
 	return http.StatusOK, nil

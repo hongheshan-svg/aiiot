@@ -55,7 +55,7 @@ func TestProductAndDeviceCommands(t *testing.T) {
 	fails("give --protocol", "product", "create", "--name", "x", "--category", "generic")
 	fails("--provisioning", "product", "create", "--name", "x", "--provisioning", "magic")
 	meter := must("product", "create", "--name", "Meter", "--key", "meter", "--category", "generic",
-		"--protocol", "xiaozhi", "--provisioning", "preregistered")
+		"--protocol", meterProtocol, "--provisioning", "preregistered")
 	require.Nil(t, meter["default_agent_id"])
 	// The category's defaults, the agent given: it is changed by setting again.
 	second := must("product", "create", "--name", "Toy 2", "--agent", setup["agent_id"].(string))
