@@ -8,8 +8,10 @@ package appapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/character"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -20,6 +22,18 @@ import (
 type Deps struct {
 	Infra *infra.Infra
 	IAM   *iam.Service
+	// Now is the clock of device activation and of uploads; nil for time.Now.
+	Now func() time.Time
+	// Moderator checks the texts that a child will meet. Without one, the
+	// operations that take such texts fail.
+	Moderator character.Moderator
+	// Provided are the optional features of the contract that this server can
+	// provide, on top of those that need nothing: voiceprint and voice_clone.
+	Provided []string
+	// CallTimeout bounds a service call of a device; zero for the default.
+	CallTimeout time.Duration
+
+	svc services
 }
 
 // Call is one request with a known app.
@@ -49,6 +63,7 @@ func register(f func(*Routes, *Deps)) { resources = append(resources, f) }
 // New builds the app API on a server.
 func New(server *rest.Server, deps *Deps) *rest.Server {
 	rt := &Routes{server: server, iam: deps.IAM}
+	deps.svc = newServices(deps)
 	for _, add := range resources {
 		add(rt, deps)
 	}

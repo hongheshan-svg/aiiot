@@ -80,7 +80,8 @@ func (Brand) Fields() []ent.Field {
 		field.String("terms_url").Default(""),
 		field.String("custom_domain").Optional().Nillable().Unique().Validate(lower).
 			Comment("Globally unique: requests are resolved to a tenant by host."),
-		field.Strings("features").Default([]string{}),
+		field.Strings("features").Default([]string{"custom_agents"}).
+			Comment("Optional features that are on. custom_agents is on until the brand removes it."),
 		field.String("default_locale").Default(defaultLocale).Validate(locale).
 			Comment("Language of the single-valued texts above."),
 		field.Strings("supported_locales").Default([]string{defaultLocale}).Validate(nonEmpty(locale)),

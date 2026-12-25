@@ -1,6 +1,7 @@
 package appapi
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 
@@ -69,8 +70,12 @@ type tokenPair struct {
 	User         userBody `json:"user"`
 }
 
-func tokens(s iam.Session) tokenPair {
-	return tokenPair{AccessToken: s.Access, RefreshToken: s.Refresh, ExpiresIn: s.ExpiresIn, User: userView(s.User)}
+func (d *Deps) tokens(ctx context.Context, s iam.Session) (tokenPair, error) {
+	user, err := d.userBody(ctx, s.User)
+	if err != nil {
+		return tokenPair{}, err
+	}
+	return tokenPair{AccessToken: s.Access, RefreshToken: s.Refresh, ExpiresIn: s.ExpiresIn, User: user}, nil
 }
 
 // locale is the language to remember for a user: the one the app asks for, or
@@ -83,11 +88,15 @@ func (c *Call) locale() string {
 }
 
 // signedIn answers with a token pair.
-func signedIn(status int, s iam.Session, err error) (rest.Response, error) {
+func (d *Deps) signedIn(ctx context.Context, status int, s iam.Session, err error) (rest.Response, error) {
 	if err != nil {
 		return rest.Response{}, err
 	}
-	return rest.Response{Status: status, Body: tokens(s)}, nil
+	out, err := d.tokens(ctx, s)
+	if err != nil {
+		return rest.Response{}, err
+	}
+	return rest.Response{Status: status, Body: out}, nil
 }
 
 func init() {
@@ -109,7 +118,7 @@ func init() {
 				return rest.Response{}, err
 			}
 			s, err := d.IAM.LoginWithCode(c.Context(), c.Brand, *in.Phone, *in.Code, iam.NewUser{Locale: c.locale()}, c.Client())
-			return signedIn(http.StatusOK, s, err)
+			return d.signedIn(c.Context(), http.StatusOK, s, err)
 		})
 
 		rt.Public(http.MethodPost, "/auth/email/register", func(c *Call) (rest.Response, error) {
@@ -120,7 +129,7 @@ func init() {
 			return c.Idempotent("", func() (rest.Response, error) {
 				s, err := d.IAM.Register(c.Context(), c.Brand, *in.Email, *in.Password, *in.Nickname,
 					iam.NewUser{Locale: c.locale()}, c.Client())
-				return signedIn(http.StatusCreated, s, err)
+				return d.signedIn(c.Context(), http.StatusCreated, s, err)
 			})
 		})
 
@@ -130,7 +139,7 @@ func init() {
 				return rest.Response{}, err
 			}
 			s, err := d.IAM.Login(c.Context(), c.Brand, *in.Email, *in.Password, c.Client())
-			return signedIn(http.StatusOK, s, err)
+			return d.signedIn(c.Context(), http.StatusOK, s, err)
 		})
 
 		rt.Public(http.MethodPost, "/auth/refresh", func(c *Call) (rest.Response, error) {
@@ -139,7 +148,7 @@ func init() {
 				return rest.Response{}, err
 			}
 			s, err := d.IAM.Refresh(c.Context(), *in.RefreshToken, c.Client())
-			return signedIn(http.StatusOK, s, err)
+			return d.signedIn(c.Context(), http.StatusOK, s, err)
 		})
 
 		rt.Public(http.MethodPost, "/auth/logout", func(c *Call) (rest.Response, error) {

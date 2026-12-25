@@ -83,9 +83,13 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 	if err != nil {
 		return err
 	}
+	apiOptions, err := appAPIOptions(inf)
+	if err != nil {
+		return err
+	}
 	roles := app.RoleRegistry{
 		config.RoleGateway: gateway.New,
-		config.RoleAPI:     api.New,
+		config.RoleAPI:     api.NewWith(apiOptions...),
 		config.RoleWorker:  worker.New,
 	}
 	components, err := roles.Build(inf.Config.Roles, app.Host{

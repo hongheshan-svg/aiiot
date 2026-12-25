@@ -1,7 +1,9 @@
 package rest
 
 import (
+	"bytes"
 	"encoding/base64"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -69,6 +71,30 @@ func (r *Request) Page(list string, filters ...string) (Page, error) {
 		return p, Field("cursor", iam.InvalidFormat)
 	}
 	return p, nil
+}
+
+// PageParts is Page for a list made of parts, one after the other: a cursor
+// continues one of them, and part is its index, 0 without a cursor. The page is
+// bound to that part; Part binds the next cursor to another.
+func (r *Request) PageParts(list string, parts []string, filters ...string) (p Page, part int, err error) {
+	var first error
+	for i, name := range parts {
+		p, err = r.Page(list, append(slices.Clip(filters), name)...)
+		if err == nil {
+			return p, i, nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return p, 0, first
+}
+
+// Part binds the next cursor of a page of PageParts to the named part.
+func (p Page) Part(name string) Page {
+	i := bytes.LastIndexByte(p.bound, 0)
+	p.bound = append(slices.Clip(p.bound[:i+1]), name...)
+	return p
 }
 
 // List is the body of a list operation.

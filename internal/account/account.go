@@ -1,0 +1,102 @@
+// Package account deletes app accounts: the part of an account's life that
+// reaches beyond sign-in, into devices and what the user has stored.
+package account
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/character"
+	"github.com/hongheshan-svg/aiiot/internal/chat"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/family"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/imagestore"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
+	"github.com/hongheshan-svg/aiiot/internal/voicelib"
+)
+
+// Deleter is safe for concurrent use.
+type Deleter struct {
+	Store      *store.Store
+	IAM        *iam.Service
+	Devices    *device.Registry
+	Characters *character.Service
+	Voices     voicelib.Library
+	Family     *family.Service
+	Chats      *chat.Service
+	Images     *imagestore.Store
+	Trash      blobtrash.Bin
+}
+
+// Delete deletes an active account. The row stays, without anything about the
+// person, because activation codes and the audit log refer to it; the phone
+// number and email are free again. Every token is revoked, every device unbound,
+// and the user's characters, conversations, cloned voices, family members and
+// images are deleted. Usage records, which name devices only, and the audit log
+// stay.
+//
+// It returns the devices that were reset, so that the caller can end their
+// sessions. ctx is bound to the tenant.
+func (d *Deleter) Delete(ctx context.Context, userID uuid.UUID, ip string) (reset []uuid.UUID, err error) {
+	var unbound, recordings, samples, images []string
+	err = d.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		reset, unbound = nil, nil
+		// First, so that nothing is added to the account meanwhile.
+		if err := iam.LockUser(ctx, c, userID); err != nil {
+			return err
+		}
+		if err := c.EndUser.Update().Where(enduser.ID(userID)).SetStatus(enduser.StatusDeleted).
+			ClearPhone().ClearEmail().ClearPasswordHash().SetNickname("").SetAvatarURL("").
+			SetLocale("").SetCountry("").ClearLastLoginAt().Exec(ctx); err != nil {
+			return err
+		}
+		if _, err := c.RefreshToken.Delete().Where(refreshtoken.UserID(userID)).Exec(ctx); err != nil {
+			return err
+		}
+		devices, err := c.DeviceBinding.Query().Where(devicebinding.UserID(userID)).All(ctx)
+		if err != nil {
+			return err
+		}
+		for _, b := range devices {
+			done, err := d.Devices.Unbind(ctx, userID, b.DeviceID)
+			if err != nil {
+				return err
+			}
+			if done.Reset {
+				reset = append(reset, b.DeviceID)
+			}
+			unbound = append(unbound, done.Discarded...)
+		}
+		if recordings, err = d.Chats.Forget(ctx, userID); err != nil {
+			return err
+		}
+		if err = d.Characters.DeleteAll(ctx, userID); err != nil {
+			return err
+		}
+		if samples, err = d.Voices.Forget(ctx, userID); err != nil {
+			return err
+		}
+		if err = d.Family.DeleteAll(ctx, userID); err != nil {
+			return err
+		}
+		if images, err = d.Images.Forget(ctx, userID); err != nil {
+			return err
+		}
+		return d.IAM.Audit(ctx, iam.Event{ActorType: iam.ActorUser, ActorID: userID, Action: "user.delete",
+			TargetType: "end_user", TargetID: userID, IP: ip})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("account: delete: %w", err)
+	}
+	d.Trash.Empty(ctx, slices.Concat(unbound, recordings, samples, images)...)
+	return reset, nil
+}

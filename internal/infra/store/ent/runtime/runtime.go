@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
@@ -23,7 +24,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/imageupload"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
@@ -324,6 +327,33 @@ func init() {
 	auditlogDescID := auditlogMixinFields0[0].Descriptor()
 	// auditlog.DefaultID holds the default value on creation for the id field.
 	auditlog.DefaultID = auditlogDescID.Default.(func() uuid.UUID)
+	blobdeletionMixin := schema.BlobDeletion{}.Mixin()
+	blobdeletionMixinHooks1 := blobdeletionMixin[1].Hooks()
+	blobdeletion.Hooks[0] = blobdeletionMixinHooks1[0]
+	blobdeletionMixinInters1 := blobdeletionMixin[1].Interceptors()
+	blobdeletion.Interceptors[0] = blobdeletionMixinInters1[0]
+	blobdeletionMixinFields0 := blobdeletionMixin[0].Fields()
+	_ = blobdeletionMixinFields0
+	blobdeletionFields := schema.BlobDeletion{}.Fields()
+	_ = blobdeletionFields
+	// blobdeletionDescCreatedAt is the schema descriptor for created_at field.
+	blobdeletionDescCreatedAt := blobdeletionMixinFields0[1].Descriptor()
+	// blobdeletion.DefaultCreatedAt holds the default value on creation for the created_at field.
+	blobdeletion.DefaultCreatedAt = blobdeletionDescCreatedAt.Default.(func() time.Time)
+	// blobdeletionDescUpdatedAt is the schema descriptor for updated_at field.
+	blobdeletionDescUpdatedAt := blobdeletionMixinFields0[2].Descriptor()
+	// blobdeletion.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	blobdeletion.DefaultUpdatedAt = blobdeletionDescUpdatedAt.Default.(func() time.Time)
+	// blobdeletion.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	blobdeletion.UpdateDefaultUpdatedAt = blobdeletionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// blobdeletionDescBlobKey is the schema descriptor for blob_key field.
+	blobdeletionDescBlobKey := blobdeletionFields[0].Descriptor()
+	// blobdeletion.BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
+	blobdeletion.BlobKeyValidator = blobdeletionDescBlobKey.Validators[0].(func(string) error)
+	// blobdeletionDescID is the schema descriptor for id field.
+	blobdeletionDescID := blobdeletionMixinFields0[0].Descriptor()
+	// blobdeletion.DefaultID holds the default value on creation for the id field.
+	blobdeletion.DefaultID = blobdeletionDescID.Default.(func() uuid.UUID)
 	brandMixin := schema.Brand{}.Mixin()
 	brandMixinHooks1 := brandMixin[1].Hooks()
 	brandHooks := schema.Brand{}.Hooks()
@@ -726,6 +756,37 @@ func init() {
 	enduserDescID := enduserMixinFields0[0].Descriptor()
 	// enduser.DefaultID holds the default value on creation for the id field.
 	enduser.DefaultID = enduserDescID.Default.(func() uuid.UUID)
+	familymemberMixin := schema.FamilyMember{}.Mixin()
+	familymemberMixinHooks1 := familymemberMixin[1].Hooks()
+	familymember.Hooks[0] = familymemberMixinHooks1[0]
+	familymemberMixinInters1 := familymemberMixin[1].Interceptors()
+	familymember.Interceptors[0] = familymemberMixinInters1[0]
+	familymemberMixinFields0 := familymemberMixin[0].Fields()
+	_ = familymemberMixinFields0
+	familymemberFields := schema.FamilyMember{}.Fields()
+	_ = familymemberFields
+	// familymemberDescCreatedAt is the schema descriptor for created_at field.
+	familymemberDescCreatedAt := familymemberMixinFields0[1].Descriptor()
+	// familymember.DefaultCreatedAt holds the default value on creation for the created_at field.
+	familymember.DefaultCreatedAt = familymemberDescCreatedAt.Default.(func() time.Time)
+	// familymemberDescUpdatedAt is the schema descriptor for updated_at field.
+	familymemberDescUpdatedAt := familymemberMixinFields0[2].Descriptor()
+	// familymember.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	familymember.DefaultUpdatedAt = familymemberDescUpdatedAt.Default.(func() time.Time)
+	// familymember.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	familymember.UpdateDefaultUpdatedAt = familymemberDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// familymemberDescName is the schema descriptor for name field.
+	familymemberDescName := familymemberFields[1].Descriptor()
+	// familymember.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	familymember.NameValidator = familymemberDescName.Validators[0].(func(string) error)
+	// familymemberDescAvatarURL is the schema descriptor for avatar_url field.
+	familymemberDescAvatarURL := familymemberFields[3].Descriptor()
+	// familymember.DefaultAvatarURL holds the default value on creation for the avatar_url field.
+	familymember.DefaultAvatarURL = familymemberDescAvatarURL.Default.(string)
+	// familymemberDescID is the schema descriptor for id field.
+	familymemberDescID := familymemberMixinFields0[0].Descriptor()
+	// familymember.DefaultID holds the default value on creation for the id field.
+	familymember.DefaultID = familymemberDescID.Default.(func() uuid.UUID)
 	firmwareMixin := schema.Firmware{}.Mixin()
 	firmwareMixinHooks1 := firmwareMixin[1].Hooks()
 	firmware.Hooks[0] = firmwareMixinHooks1[0]
@@ -781,6 +842,33 @@ func init() {
 	firmwareDescID := firmwareMixinFields0[0].Descriptor()
 	// firmware.DefaultID holds the default value on creation for the id field.
 	firmware.DefaultID = firmwareDescID.Default.(func() uuid.UUID)
+	imageuploadMixin := schema.ImageUpload{}.Mixin()
+	imageuploadMixinHooks1 := imageuploadMixin[1].Hooks()
+	imageupload.Hooks[0] = imageuploadMixinHooks1[0]
+	imageuploadMixinInters1 := imageuploadMixin[1].Interceptors()
+	imageupload.Interceptors[0] = imageuploadMixinInters1[0]
+	imageuploadMixinFields0 := imageuploadMixin[0].Fields()
+	_ = imageuploadMixinFields0
+	imageuploadFields := schema.ImageUpload{}.Fields()
+	_ = imageuploadFields
+	// imageuploadDescCreatedAt is the schema descriptor for created_at field.
+	imageuploadDescCreatedAt := imageuploadMixinFields0[1].Descriptor()
+	// imageupload.DefaultCreatedAt holds the default value on creation for the created_at field.
+	imageupload.DefaultCreatedAt = imageuploadDescCreatedAt.Default.(func() time.Time)
+	// imageuploadDescUpdatedAt is the schema descriptor for updated_at field.
+	imageuploadDescUpdatedAt := imageuploadMixinFields0[2].Descriptor()
+	// imageupload.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	imageupload.DefaultUpdatedAt = imageuploadDescUpdatedAt.Default.(func() time.Time)
+	// imageupload.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	imageupload.UpdateDefaultUpdatedAt = imageuploadDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// imageuploadDescBlobKey is the schema descriptor for blob_key field.
+	imageuploadDescBlobKey := imageuploadFields[1].Descriptor()
+	// imageupload.BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
+	imageupload.BlobKeyValidator = imageuploadDescBlobKey.Validators[0].(func(string) error)
+	// imageuploadDescID is the schema descriptor for id field.
+	imageuploadDescID := imageuploadMixinFields0[0].Descriptor()
+	// imageupload.DefaultID holds the default value on creation for the id field.
+	imageupload.DefaultID = imageuploadDescID.Default.(func() uuid.UUID)
 	otacampaignMixin := schema.OTACampaign{}.Mixin()
 	otacampaignMixinHooks1 := otacampaignMixin[1].Hooks()
 	otacampaign.Hooks[0] = otacampaignMixinHooks1[0]
@@ -1235,6 +1323,14 @@ func init() {
 	voiceDescEnabled := voiceFields[7].Descriptor()
 	// voice.DefaultEnabled holds the default value on creation for the enabled field.
 	voice.DefaultEnabled = voiceDescEnabled.Default.(bool)
+	// voiceDescFailureCode is the schema descriptor for failure_code field.
+	voiceDescFailureCode := voiceFields[11].Descriptor()
+	// voice.DefaultFailureCode holds the default value on creation for the failure_code field.
+	voice.DefaultFailureCode = voiceDescFailureCode.Default.(string)
+	// voiceDescSampleKey is the schema descriptor for sample_key field.
+	voiceDescSampleKey := voiceFields[12].Descriptor()
+	// voice.DefaultSampleKey holds the default value on creation for the sample_key field.
+	voice.DefaultSampleKey = voiceDescSampleKey.Default.(string)
 	// voiceDescID is the schema descriptor for id field.
 	voiceDescID := voiceMixinFields0[0].Descriptor()
 	// voice.DefaultID holds the default value on creation for the id field.

@@ -11,7 +11,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
+	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
@@ -31,6 +33,7 @@ type role struct {
 	store    *store.Store // nil in tests that need no database
 	interval time.Duration
 
+	objects   blob.Store    // nil without an object store
 	samples   tsdb.Store    // nil without a time series store
 	retention time.Duration // 0 keeps samples for ever
 	every     time.Duration // between two removals
@@ -42,7 +45,7 @@ type role struct {
 
 // New builds the worker role.
 func New(h app.Host) (app.Component, error) {
-	r := &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval, samples: h.Infra.TSDB,
+	r := &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval, objects: h.Infra.Blob, samples: h.Infra.TSDB,
 		every: retentionInterval,
 		removed: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "aiiot", Subsystem: "telemetry",
 			Name: "samples_expired_total", Help: "Samples removed because they were older than the retention."}),
@@ -66,6 +69,9 @@ func (r *role) Start(context.Context) error {
 	r.stop = cancel
 	if r.store != nil {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.sweep) })
+	}
+	if r.store != nil && r.objects != nil {
+		r.jobs.Go(func() { repeat(ctx, r.interval, r.empty) })
 	}
 	if r.samples != nil && r.retention > 0 {
 		// On its own: the first removal after the retention is set may take long.
@@ -97,6 +103,18 @@ func (r *role) expire(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		r.log.Warn("could not remove old samples", "error", err)
+	}
+}
+
+// empty removes the objects that could not be removed when their records were.
+// Every worker node does it: removing what another has removed does nothing.
+func (r *role) empty(ctx context.Context) {
+	n, err := blobtrash.Sweep(tenancy.Bypass(ctx, tenancy.Background), r.store, r.objects)
+	if n > 0 {
+		r.log.Info("removed discarded objects", "count", n)
+	}
+	if err != nil && ctx.Err() == nil {
+		r.log.Warn("could not remove discarded objects", "error", err)
 	}
 }
 

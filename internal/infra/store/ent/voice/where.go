@@ -101,6 +101,26 @@ func Enabled(v bool) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldEnabled, v))
 }
 
+// OwnerUserID applies equality check predicate on the "owner_user_id" field. It's identical to OwnerUserIDEQ.
+func OwnerUserID(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldOwnerUserID, v))
+}
+
+// FailureCode applies equality check predicate on the "failure_code" field. It's identical to FailureCodeEQ.
+func FailureCode(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFailureCode, v))
+}
+
+// SampleKey applies equality check predicate on the "sample_key" field. It's identical to SampleKeyEQ.
+func SampleKey(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldSampleKey, v))
+}
+
+// ConsentedAt applies equality check predicate on the "consented_at" field. It's identical to ConsentedAtEQ.
+func ConsentedAt(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldConsentedAt, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldCreatedAt, v))
@@ -556,6 +576,256 @@ func EnabledNEQ(v bool) predicate.Voice {
 	return predicate.Voice(sql.FieldNEQ(FieldEnabled, v))
 }
 
+// KindEQ applies the EQ predicate on the "kind" field.
+func KindEQ(v Kind) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldKind, v))
+}
+
+// KindNEQ applies the NEQ predicate on the "kind" field.
+func KindNEQ(v Kind) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldKind, v))
+}
+
+// KindIn applies the In predicate on the "kind" field.
+func KindIn(vs ...Kind) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldKind, vs...))
+}
+
+// KindNotIn applies the NotIn predicate on the "kind" field.
+func KindNotIn(vs ...Kind) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldKind, vs...))
+}
+
+// OwnerUserIDEQ applies the EQ predicate on the "owner_user_id" field.
+func OwnerUserIDEQ(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldOwnerUserID, v))
+}
+
+// OwnerUserIDNEQ applies the NEQ predicate on the "owner_user_id" field.
+func OwnerUserIDNEQ(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldOwnerUserID, v))
+}
+
+// OwnerUserIDIn applies the In predicate on the "owner_user_id" field.
+func OwnerUserIDIn(vs ...uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldOwnerUserID, vs...))
+}
+
+// OwnerUserIDNotIn applies the NotIn predicate on the "owner_user_id" field.
+func OwnerUserIDNotIn(vs ...uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldOwnerUserID, vs...))
+}
+
+// OwnerUserIDIsNil applies the IsNil predicate on the "owner_user_id" field.
+func OwnerUserIDIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldOwnerUserID))
+}
+
+// OwnerUserIDNotNil applies the NotNil predicate on the "owner_user_id" field.
+func OwnerUserIDNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldOwnerUserID))
+}
+
+// StatusEQ applies the EQ predicate on the "status" field.
+func StatusEQ(v Status) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldStatus, v))
+}
+
+// StatusNEQ applies the NEQ predicate on the "status" field.
+func StatusNEQ(v Status) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldStatus, v))
+}
+
+// StatusIn applies the In predicate on the "status" field.
+func StatusIn(vs ...Status) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldStatus, vs...))
+}
+
+// StatusNotIn applies the NotIn predicate on the "status" field.
+func StatusNotIn(vs ...Status) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldStatus, vs...))
+}
+
+// FailureCodeEQ applies the EQ predicate on the "failure_code" field.
+func FailureCodeEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFailureCode, v))
+}
+
+// FailureCodeNEQ applies the NEQ predicate on the "failure_code" field.
+func FailureCodeNEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldFailureCode, v))
+}
+
+// FailureCodeIn applies the In predicate on the "failure_code" field.
+func FailureCodeIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldFailureCode, vs...))
+}
+
+// FailureCodeNotIn applies the NotIn predicate on the "failure_code" field.
+func FailureCodeNotIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldFailureCode, vs...))
+}
+
+// FailureCodeGT applies the GT predicate on the "failure_code" field.
+func FailureCodeGT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldFailureCode, v))
+}
+
+// FailureCodeGTE applies the GTE predicate on the "failure_code" field.
+func FailureCodeGTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldFailureCode, v))
+}
+
+// FailureCodeLT applies the LT predicate on the "failure_code" field.
+func FailureCodeLT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldFailureCode, v))
+}
+
+// FailureCodeLTE applies the LTE predicate on the "failure_code" field.
+func FailureCodeLTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldFailureCode, v))
+}
+
+// FailureCodeContains applies the Contains predicate on the "failure_code" field.
+func FailureCodeContains(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContains(FieldFailureCode, v))
+}
+
+// FailureCodeHasPrefix applies the HasPrefix predicate on the "failure_code" field.
+func FailureCodeHasPrefix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasPrefix(FieldFailureCode, v))
+}
+
+// FailureCodeHasSuffix applies the HasSuffix predicate on the "failure_code" field.
+func FailureCodeHasSuffix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasSuffix(FieldFailureCode, v))
+}
+
+// FailureCodeEqualFold applies the EqualFold predicate on the "failure_code" field.
+func FailureCodeEqualFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEqualFold(FieldFailureCode, v))
+}
+
+// FailureCodeContainsFold applies the ContainsFold predicate on the "failure_code" field.
+func FailureCodeContainsFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContainsFold(FieldFailureCode, v))
+}
+
+// SampleKeyEQ applies the EQ predicate on the "sample_key" field.
+func SampleKeyEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldSampleKey, v))
+}
+
+// SampleKeyNEQ applies the NEQ predicate on the "sample_key" field.
+func SampleKeyNEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldSampleKey, v))
+}
+
+// SampleKeyIn applies the In predicate on the "sample_key" field.
+func SampleKeyIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldSampleKey, vs...))
+}
+
+// SampleKeyNotIn applies the NotIn predicate on the "sample_key" field.
+func SampleKeyNotIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldSampleKey, vs...))
+}
+
+// SampleKeyGT applies the GT predicate on the "sample_key" field.
+func SampleKeyGT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldSampleKey, v))
+}
+
+// SampleKeyGTE applies the GTE predicate on the "sample_key" field.
+func SampleKeyGTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldSampleKey, v))
+}
+
+// SampleKeyLT applies the LT predicate on the "sample_key" field.
+func SampleKeyLT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldSampleKey, v))
+}
+
+// SampleKeyLTE applies the LTE predicate on the "sample_key" field.
+func SampleKeyLTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldSampleKey, v))
+}
+
+// SampleKeyContains applies the Contains predicate on the "sample_key" field.
+func SampleKeyContains(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContains(FieldSampleKey, v))
+}
+
+// SampleKeyHasPrefix applies the HasPrefix predicate on the "sample_key" field.
+func SampleKeyHasPrefix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasPrefix(FieldSampleKey, v))
+}
+
+// SampleKeyHasSuffix applies the HasSuffix predicate on the "sample_key" field.
+func SampleKeyHasSuffix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasSuffix(FieldSampleKey, v))
+}
+
+// SampleKeyEqualFold applies the EqualFold predicate on the "sample_key" field.
+func SampleKeyEqualFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEqualFold(FieldSampleKey, v))
+}
+
+// SampleKeyContainsFold applies the ContainsFold predicate on the "sample_key" field.
+func SampleKeyContainsFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContainsFold(FieldSampleKey, v))
+}
+
+// ConsentedAtEQ applies the EQ predicate on the "consented_at" field.
+func ConsentedAtEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldConsentedAt, v))
+}
+
+// ConsentedAtNEQ applies the NEQ predicate on the "consented_at" field.
+func ConsentedAtNEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldConsentedAt, v))
+}
+
+// ConsentedAtIn applies the In predicate on the "consented_at" field.
+func ConsentedAtIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldConsentedAt, vs...))
+}
+
+// ConsentedAtNotIn applies the NotIn predicate on the "consented_at" field.
+func ConsentedAtNotIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldConsentedAt, vs...))
+}
+
+// ConsentedAtGT applies the GT predicate on the "consented_at" field.
+func ConsentedAtGT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldConsentedAt, v))
+}
+
+// ConsentedAtGTE applies the GTE predicate on the "consented_at" field.
+func ConsentedAtGTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldConsentedAt, v))
+}
+
+// ConsentedAtLT applies the LT predicate on the "consented_at" field.
+func ConsentedAtLT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldConsentedAt, v))
+}
+
+// ConsentedAtLTE applies the LTE predicate on the "consented_at" field.
+func ConsentedAtLTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldConsentedAt, v))
+}
+
+// ConsentedAtIsNil applies the IsNil predicate on the "consented_at" field.
+func ConsentedAtIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldConsentedAt))
+}
+
+// ConsentedAtNotNil applies the NotNil predicate on the "consented_at" field.
+func ConsentedAtNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldConsentedAt))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.Voice {
 	return predicate.Voice(func(s *sql.Selector) {
@@ -571,6 +841,29 @@ func HasTenant() predicate.Voice {
 func HasTenantWith(preds ...predicate.Tenant) predicate.Voice {
 	return predicate.Voice(func(s *sql.Selector) {
 		step := newTenantStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasOwner applies the HasEdge predicate on the "owner" edge.
+func HasOwner() predicate.Voice {
+	return predicate.Voice(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, OwnerTable, OwnerColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasOwnerWith applies the HasEdge predicate on the "owner" edge with a given conditions (other predicates).
+func HasOwnerWith(preds ...predicate.EndUser) predicate.Voice {
+	return predicate.Voice(func(s *sql.Selector) {
+		step := newOwnerStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

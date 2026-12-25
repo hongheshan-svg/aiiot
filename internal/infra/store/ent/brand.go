@@ -49,7 +49,7 @@ type Brand struct {
 	TermsURL string `json:"terms_url,omitempty"`
 	// Globally unique: requests are resolved to a tenant by host.
 	CustomDomain *string `json:"custom_domain,omitempty"`
-	// Features holds the value of the "features" field.
+	// Optional features that are on. custom_agents is on until the brand removes it.
 	Features []string `json:"features,omitempty"`
 	// Language of the single-valued texts above.
 	DefaultLocale string `json:"default_locale,omitempty"`

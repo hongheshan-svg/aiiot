@@ -47,6 +47,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -403,8 +404,14 @@ func (r *Registry) Confirm(ctx context.Context, code string, userID *uuid.UUID) 
 		return nil, errors.New("device: confirm needs a context bound to a tenant")
 	}
 	if userID == nil {
-		return r.confirm(ctx, strings.TrimSpace(code), nil)
+		return r.confirm(ctx, strings.TrimSpace(code), nil, "")
 	}
+	return r.confirmAs(ctx, code, *userID, "")
+}
+
+// confirmAs is Confirm for a user, with a name for the device unless it is
+// empty.
+func (r *Registry) confirmAs(ctx context.Context, code string, userID uuid.UUID, name string) (*ent.Device, error) {
 	// The attempt is counted before it is made, so that guesses made at the
 	// same time cannot pass the limit together.
 	tenant, _ := tenancy.Tenant(ctx)
@@ -416,7 +423,7 @@ func (r *Registry) Confirm(ctx context.Context, code string, userID *uuid.UUID) 
 	if n > int64(r.opts.ConfirmFailures) {
 		return nil, ErrTooManyAttempts
 	}
-	d, err := r.confirm(ctx, strings.TrimSpace(code), userID)
+	d, err := r.confirm(ctx, strings.TrimSpace(code), &userID, name)
 	if !errors.Is(err, ErrCodeNotFound) { // only wrong codes count
 		// Best effort: a count that stays too high only limits this user.
 		_, _ = r.kv.Incr(ctx, guesses, -1, confirmWindow)
@@ -424,12 +431,18 @@ func (r *Registry) Confirm(ctx context.Context, code string, userID *uuid.UUID) 
 	return d, err
 }
 
-func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) (d *ent.Device, err error) {
+func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID, name string) (d *ent.Device, err error) {
 	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
 		return nil, ErrCodeNotFound
 	}
 	now := r.now()
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		// First the user: nothing is bound to an account that is being deleted.
+		if userID != nil {
+			if err := iam.LockUser(ctx, c, *userID); err != nil {
+				return err
+			}
+		}
 		row, err := c.ActivationCode.Query().Where(activationcode.Code(code), activationcode.UsedAtIsNil()).Only(ctx)
 		if ent.IsNotFound(err) {
 			used, err := c.ActivationCode.Query().
@@ -464,8 +477,11 @@ func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) 
 			where = append(where, entdevice.SerialNumberNEQ(""))
 		}
 		// Device before code: the lock order of record.
-		n, err := c.Device.Update().Where(where...).
-			SetStatus(entdevice.StatusActive).SetActivatedAt(now).Save(ctx)
+		activate := c.Device.Update().Where(where...).SetStatus(entdevice.StatusActive).SetActivatedAt(now)
+		if name != "" {
+			activate.SetName(name)
+		}
+		n, err := activate.Save(ctx)
 		if err != nil {
 			return err
 		}

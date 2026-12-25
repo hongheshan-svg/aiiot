@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
@@ -27,7 +28,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/imageupload"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
@@ -109,6 +112,7 @@ func checkColumn(t, c string) error {
 			alarm.Table:               alarm.ValidColumn,
 			alarmrule.Table:           alarmrule.ValidColumn,
 			auditlog.Table:            auditlog.ValidColumn,
+			blobdeletion.Table:        blobdeletion.ValidColumn,
 			brand.Table:               brand.ValidColumn,
 			chatmessage.Table:         chatmessage.ValidColumn,
 			chatsession.Table:         chatsession.ValidColumn,
@@ -117,7 +121,9 @@ func checkColumn(t, c string) error {
 			devicegroup.Table:         devicegroup.ValidColumn,
 			deviceshadow.Table:        deviceshadow.ValidColumn,
 			enduser.Table:             enduser.ValidColumn,
+			familymember.Table:        familymember.ValidColumn,
 			firmware.Table:            firmware.ValidColumn,
+			imageupload.Table:         imageupload.ValidColumn,
 			otacampaign.Table:         otacampaign.ValidColumn,
 			otarecord.Table:           otarecord.ValidColumn,
 			pendingcommand.Table:      pendingcommand.ValidColumn,

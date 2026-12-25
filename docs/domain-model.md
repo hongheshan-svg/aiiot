@@ -23,7 +23,7 @@
 `id`、`name`、`slug`（唯一）、`status`（`active` / `suspended`）、`timezone`（IANA 时区名，默认 `Asia/Shanghai`，用量按它的自然日统计）、`default_locale`（默认语言，默认 `zh-CN`）。
 
 ### Brand 品牌（OEM 配置，一个租户可有多个）
-`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `sms_login`、`email_login`、`blufi`）、`default_locale`（品牌的默认语言，默认 `zh-CN`）、`supported_locales`（支持的语言列表，默认 `["zh-CN"]`）、`localized`、`phone_country_codes`（允许的国家区号，默认 `["+86"]`）、`login_methods`（可用的登录方式：`sms` 手机验证码、`email` 邮箱，默认两者，不能为空；品牌接口里的 `sms_login`、`email_login` 由它得出，短信另需服务端配置了发送通道，写在 `features` 里的这两项不起作用）、`terms_version`（用户协议版本，默认空串）、`regions`（地区列表，App 据此选择连哪个地区，默认空）。
+`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `custom_agents`、`blufi`、`voiceprint`、`voice_clone`；新建品牌默认 `["custom_agents"]`，家长默认可自建角色，品牌从中去掉即关闭）、`default_locale`（品牌的默认语言，默认 `zh-CN`）、`supported_locales`（支持的语言列表，默认 `["zh-CN"]`）、`localized`、`phone_country_codes`（允许的国家区号，默认 `["+86"]`）、`login_methods`（可用的登录方式：`sms` 手机验证码、`email` 邮箱，默认两者，不能为空；品牌接口里的 `sms_login`、`email_login` 由它得出，短信另需服务端配置了发送通道，写在 `features` 里的这两项不起作用）、`terms_version`（用户协议版本，默认空串）、`regions`（地区列表，App 据此选择连哪个地区，默认空）。
 
 `localized` 按语言保存展示给用户的内容，键是语言标识；每个值的字段都可省略：`name`、`activation_message`、`terms_url`、`privacy_url`、`support_url`。上面的单值字段是默认语言的值。`regions` 的每一项是 `{"code": "", "name": "", "api_base_url": ""}`。
 
@@ -90,7 +90,7 @@
 `id`、`parent_id`（上级分组，可空，创建后不可改，因此不会成环）、`name`、`kind`（自由文本，如项目、站点；默认空串）。分组是租户内的一棵树，用来给没有 App 用户的设备表达归属。还有设备或子分组时不能删。
 
 ### DeviceBinding 设备绑定
-`id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。
+`id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。解绑规则见“存储层规则”。
 
 ### ActivationCode 激活码
 `code`（6 位数字）、`device_id`、`challenge`、`expires_at`（签发后 10 分钟）、`used_at`、`used_by`。
@@ -109,7 +109,13 @@
 一台设备用哪个角色：设备级的 `agent_id` → 所属产品的 `default_agent_id` → 没有角色（用系统默认行为）。没有对应的行与字段为空等价。
 
 ### Voice 音色
-`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`。
+`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`；`kind`（`preset` 默认 / `cloned`，不可改）、`owner_user_id`（复刻音色的归属用户，预置音色为空，不可改，由数据库检查）、`status`（`training` / `ready` 默认 / `failed`）、`failure_code`、`sample_key`（复刻音色试听录音的对象存储键）、`consented_at`。复刻音色只有归属用户能看到。
+
+### FamilyMember 家庭成员
+`id`、`owner_user_id`、`name`（1–16 字）、`role`（`adult` / `child`）、`avatar_url`。是档案不是账号；每个账号至多 10 个。
+
+### ImageUpload 上传的图片
+`id`、`user_id`、`blob_key`。图片重新编码（去掉元数据，最长边 1024）后存对象存储。引用它的 `avatar_url` 字段里存 `upload:<键>`，读接口时换成 24 小时有效的签名地址，地址的片段部分（`#` 之后）是上传记录的 id，客户端原样交回即可识别；其他值（如运维填的外部地址）原样返回。超过 24 小时且本人的资料、角色、成员都没有引用的图片，在本人下次上传时清理。
 
 ### ProviderCredential 厂商配置
 `id`、`kind`（`asr` / `llm` / `tts`）、`provider`（`doubao`、`anthropic`、`openai_compat` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`、`languages`（这份配置是哪些语言的默认；为空表示不限语言）。
@@ -198,7 +204,7 @@
 
 **设备令牌的代号**
 
-设备令牌有效期长（固件只在开机时取一次），靠代号作废：签发时写入设备当前的 `credential_epoch`，连接时与库里的值不一致就按未认证拒绝；没有带代号的认证结果同样拒绝。解绑设备时要把代号加一（解绑接口尚未实现），已经建立的连接需另行关闭。
+设备令牌有效期长（固件只在开机时取一次），靠代号作废：签发时写入设备当前的 `credential_epoch`，连接时与库里的值不一致就按未认证拒绝；没有带代号的认证结果同样拒绝。解绑设备时代号加一，并让现有会话结束。
 
 **唯一性**
 
@@ -221,7 +227,7 @@
 - 文本列一律非空，默认空串；只有“没有”本身有含义时才允许为空（无归属、从未上线、尚未使用）。
 - `tenant_id` 只在平台级后台账号、它们的令牌和平台级审计记录上为空；`platform_admin` 角色必须没有租户。
 - 邮箱、用户名、`slug`、域名必须已经是小写且去掉首尾空白，否则拒绝，不做自动转换。
-- 角色模板（`owner_user_id` 为空）与用户自建角色互斥。App 用户必须有手机号或邮箱；注销后保留这一行并清空两者，同一手机号可以重新注册。
+- 角色模板（`owner_user_id` 为空）与用户自建角色互斥。App 用户必须有手机号或邮箱；注销后状态为 `deleted`，保留这一行并清空两者，同一手机号可以重新注册。
 - `UsageRecord.day` 是 `YYYY-MM-DD` 文本。`thing_model` 和影子里的值按原始 JSON 保存，大整数不丢精度。
 
 **删除**
@@ -230,6 +236,21 @@
 - 还有设备或固件的产品不能删；删产品连带删除它的语音设置和告警规则。
 - 还有设备或子分组的分组不能删。
 - 被引用的角色不能直接删：先在同一事务里清掉语音设置里的 `agent_id`、`default_agent_id` 和会话的 `agent_id`，再删。
+
+**解绑**
+
+- `member` 解绑：只删自己的绑定，会话记录不动。
+- `owner` 解绑（设备重置）：删除全部绑定、影子（含未确认的期望值）、最新值的时间与质量（`TelemetryState`）、语音设置、未使用的激活码，以及这台设备的全部会话、消息和录音（与其余重置在同一事务里删除，录音文件提交后清除）；`pending` 指令改为 `cancelled`；清掉名称和激活时间，状态回到 `inactive`（运维停用的保持 `disabled`），`credential_epoch` 加一，在线状态清除，现有会话随即结束。
+- 保留：设备号、客户端标识、序列号、分组；时序数据、告警与告警规则、用量（属于租户的运营数据）。
+- 解绑后，还在排队写库的对话不再保存：写入前在同一事务里核对会话开始时的那条绑定还在、账号未注销。以后会话里保存照片时，解绑要一并删除照片（见 `docs/plan-phase1.md`）。
+
+**待删除的文件** `BlobDeletion`（`blob_key`）：删除引用文件的行时在同一事务里记下对象键，提交后立即删除（不随请求取消而中断），删不掉的由 worker 角色每分钟重试，删掉后记录随之删除。
+
+**注销账号**
+
+- 删除：刷新令牌、本人的全部绑定（`owner` 的设备按上面重置）、自建角色、复刻音色及试听录音、家庭成员、上传的图片、`user_id` 是本人的会话与消息及录音。
+- 匿名化保留：`EndUser` 行，状态 `deleted`，手机号、邮箱、密码、昵称、头像、语言、国家、最近登录时间全部清空（激活码和审计记录引用它）。
+- 保留：审计记录、用量、时序数据。
 
 **不进数据库的**
 
@@ -257,8 +278,6 @@
 
 | 实体 | 字段 | 说明 |
 |---|---|---|
-| Voice | `kind`、`owner_user_id`、`status`、`failure_code`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed` 与失败原因；录音样本；确认授权的时间 |
-| FamilyMember（新） | `owner_user_id`、`name`、`role`、`avatar_url` | 家庭成员档案，不是账号；`role` 为 `adult` 或 `child` |
 | Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
 | VoiceDeviceSetting | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
 | ChatMessage | `speaker_member_id`、`speaker_name` | 认出的说话人及其当时的称呼，可空；删除成员时清掉 id、保留称呼 |
@@ -321,18 +340,20 @@
 - 密码 8–64 位。
 - 退出登录用请求体里的 refresh token 鉴权，access token 过期后也能退出；重复调用结果相同。
 - 刷新令牌每次使用都轮换。刚被换掉的那个令牌在 30 秒内再次使用时照常签发新令牌对（客户端没收到上一次应答时会这样），超过 30 秒再出现则视为泄露，整族作废。
-- 注销账号：解绑名下设备（规则同下），删除自建角色、复刻音色、家庭成员和声纹（功能已关闭时也删），保留账号行并清空手机号和邮箱。
+- 注销账号：见“存储层规则”的“注销账号”（声纹实现后一并删除，功能已关闭时也删）。
 - `locale` 是短信和邮件用的语言：注册时取自 `Accept-Language`，用户在 App 里换语言时更新。`country` 可空。
 - 手机号区号不在品牌允许范围内时，发验证码返回 `request.validation_failed`。
 
 **设备**
 
 - `PATCH`：字段缺省或为 `null` 表示不改；可选的文本字段传空串表示清空。
-- 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发，设备确认后从 `desired` 里消失。
+- 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发（排队 30 天，尚未送出的多次修改合并为一条），设备上报的值与期望值一致后从 `desired` 里消失。任一值被物模型拒绝时整个请求不生效。
+- 自建角色每个账号至多 20 个。角色的名称、简介、人设、开场白和成员称呼经内容审核（与语音链路相同的关键词表）。
+- 设备拒绝或执行失败时返回 `device.service_failed`，`detail` 末尾括号里带设备给出的错误码。
 - 调用服务最多等 10 秒，超时返回 `device.timeout`，离线返回 `device.offline`。
 - 只有 `owner` 能改设备名称、换角色、改 `voice_lock`、升级固件、删除会话。
 - `owner` 解绑会移除该设备的全部绑定并把设备重置为未激活，`voice_lock` 回到 `off`；`member` 解绑只移除自己的绑定。
-- 会话记录只显示当前 `owner` 名下产生的（`ChatSession.user_id`），转手后的新主人看不到旧记录。
+- `owner` 解绑时这台设备的会话记录随之删除；会话记录只显示当前 `owner` 名下产生的（`ChatSession.user_id`）。
 - 会话列表新的在前；会话内的消息旧的在前。
 
 **可选功能关闭时**

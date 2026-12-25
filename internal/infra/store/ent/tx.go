@@ -26,6 +26,8 @@ type Tx struct {
 	AlarmRule *AlarmRuleClient
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
+	// BlobDeletion is the client for interacting with the BlobDeletion builders.
+	BlobDeletion *BlobDeletionClient
 	// Brand is the client for interacting with the Brand builders.
 	Brand *BrandClient
 	// ChatMessage is the client for interacting with the ChatMessage builders.
@@ -42,8 +44,12 @@ type Tx struct {
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
 	EndUser *EndUserClient
+	// FamilyMember is the client for interacting with the FamilyMember builders.
+	FamilyMember *FamilyMemberClient
 	// Firmware is the client for interacting with the Firmware builders.
 	Firmware *FirmwareClient
+	// ImageUpload is the client for interacting with the ImageUpload builders.
+	ImageUpload *ImageUploadClient
 	// OTACampaign is the client for interacting with the OTACampaign builders.
 	OTACampaign *OTACampaignClient
 	// OTARecord is the client for interacting with the OTARecord builders.
@@ -210,6 +216,7 @@ func (tx *Tx) init() {
 	tx.Alarm = NewAlarmClient(tx.config)
 	tx.AlarmRule = NewAlarmRuleClient(tx.config)
 	tx.AuditLog = NewAuditLogClient(tx.config)
+	tx.BlobDeletion = NewBlobDeletionClient(tx.config)
 	tx.Brand = NewBrandClient(tx.config)
 	tx.ChatMessage = NewChatMessageClient(tx.config)
 	tx.ChatSession = NewChatSessionClient(tx.config)
@@ -218,7 +225,9 @@ func (tx *Tx) init() {
 	tx.DeviceGroup = NewDeviceGroupClient(tx.config)
 	tx.DeviceShadow = NewDeviceShadowClient(tx.config)
 	tx.EndUser = NewEndUserClient(tx.config)
+	tx.FamilyMember = NewFamilyMemberClient(tx.config)
 	tx.Firmware = NewFirmwareClient(tx.config)
+	tx.ImageUpload = NewImageUploadClient(tx.config)
 	tx.OTACampaign = NewOTACampaignClient(tx.config)
 	tx.OTARecord = NewOTARecordClient(tx.config)
 	tx.PendingCommand = NewPendingCommandClient(tx.config)

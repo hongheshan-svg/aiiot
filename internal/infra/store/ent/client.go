@@ -23,6 +23,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
@@ -31,7 +32,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/imageupload"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
@@ -67,6 +70,8 @@ type Client struct {
 	AlarmRule *AlarmRuleClient
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
+	// BlobDeletion is the client for interacting with the BlobDeletion builders.
+	BlobDeletion *BlobDeletionClient
 	// Brand is the client for interacting with the Brand builders.
 	Brand *BrandClient
 	// ChatMessage is the client for interacting with the ChatMessage builders.
@@ -83,8 +88,12 @@ type Client struct {
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
 	EndUser *EndUserClient
+	// FamilyMember is the client for interacting with the FamilyMember builders.
+	FamilyMember *FamilyMemberClient
 	// Firmware is the client for interacting with the Firmware builders.
 	Firmware *FirmwareClient
+	// ImageUpload is the client for interacting with the ImageUpload builders.
+	ImageUpload *ImageUploadClient
 	// OTACampaign is the client for interacting with the OTACampaign builders.
 	OTACampaign *OTACampaignClient
 	// OTARecord is the client for interacting with the OTARecord builders.
@@ -131,6 +140,7 @@ func (c *Client) init() {
 	c.Alarm = NewAlarmClient(c.config)
 	c.AlarmRule = NewAlarmRuleClient(c.config)
 	c.AuditLog = NewAuditLogClient(c.config)
+	c.BlobDeletion = NewBlobDeletionClient(c.config)
 	c.Brand = NewBrandClient(c.config)
 	c.ChatMessage = NewChatMessageClient(c.config)
 	c.ChatSession = NewChatSessionClient(c.config)
@@ -139,7 +149,9 @@ func (c *Client) init() {
 	c.DeviceGroup = NewDeviceGroupClient(c.config)
 	c.DeviceShadow = NewDeviceShadowClient(c.config)
 	c.EndUser = NewEndUserClient(c.config)
+	c.FamilyMember = NewFamilyMemberClient(c.config)
 	c.Firmware = NewFirmwareClient(c.config)
+	c.ImageUpload = NewImageUploadClient(c.config)
 	c.OTACampaign = NewOTACampaignClient(c.config)
 	c.OTARecord = NewOTARecordClient(c.config)
 	c.PendingCommand = NewPendingCommandClient(c.config)
@@ -253,6 +265,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Alarm:               NewAlarmClient(cfg),
 		AlarmRule:           NewAlarmRuleClient(cfg),
 		AuditLog:            NewAuditLogClient(cfg),
+		BlobDeletion:        NewBlobDeletionClient(cfg),
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
@@ -261,7 +274,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DeviceGroup:         NewDeviceGroupClient(cfg),
 		DeviceShadow:        NewDeviceShadowClient(cfg),
 		EndUser:             NewEndUserClient(cfg),
+		FamilyMember:        NewFamilyMemberClient(cfg),
 		Firmware:            NewFirmwareClient(cfg),
+		ImageUpload:         NewImageUploadClient(cfg),
 		OTACampaign:         NewOTACampaignClient(cfg),
 		OTARecord:           NewOTARecordClient(cfg),
 		PendingCommand:      NewPendingCommandClient(cfg),
@@ -302,6 +317,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Alarm:               NewAlarmClient(cfg),
 		AlarmRule:           NewAlarmRuleClient(cfg),
 		AuditLog:            NewAuditLogClient(cfg),
+		BlobDeletion:        NewBlobDeletionClient(cfg),
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
@@ -310,7 +326,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DeviceGroup:         NewDeviceGroupClient(cfg),
 		DeviceShadow:        NewDeviceShadowClient(cfg),
 		EndUser:             NewEndUserClient(cfg),
+		FamilyMember:        NewFamilyMemberClient(cfg),
 		Firmware:            NewFirmwareClient(cfg),
+		ImageUpload:         NewImageUploadClient(cfg),
 		OTACampaign:         NewOTACampaignClient(cfg),
 		OTARecord:           NewOTARecordClient(cfg),
 		PendingCommand:      NewPendingCommandClient(cfg),
@@ -355,11 +373,12 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
-		c.AlarmRule, c.AuditLog, c.Brand, c.ChatMessage, c.ChatSession, c.Device,
-		c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware,
-		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
-		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
-		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
+		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
+		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser,
+		c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord,
+		c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
+		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Use(hooks...)
 	}
@@ -370,11 +389,12 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
-		c.AlarmRule, c.AuditLog, c.Brand, c.ChatMessage, c.ChatSession, c.Device,
-		c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware,
-		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
-		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
-		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
+		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
+		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceShadow, c.EndUser,
+		c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord,
+		c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
+		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -397,6 +417,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.AlarmRule.mutate(ctx, m)
 	case *AuditLogMutation:
 		return c.AuditLog.mutate(ctx, m)
+	case *BlobDeletionMutation:
+		return c.BlobDeletion.mutate(ctx, m)
 	case *BrandMutation:
 		return c.Brand.mutate(ctx, m)
 	case *ChatMessageMutation:
@@ -413,8 +435,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.DeviceShadow.mutate(ctx, m)
 	case *EndUserMutation:
 		return c.EndUser.mutate(ctx, m)
+	case *FamilyMemberMutation:
+		return c.FamilyMember.mutate(ctx, m)
 	case *FirmwareMutation:
 		return c.Firmware.mutate(ctx, m)
+	case *ImageUploadMutation:
+		return c.ImageUpload.mutate(ctx, m)
 	case *OTACampaignMutation:
 		return c.OTACampaign.mutate(ctx, m)
 	case *OTARecordMutation:
@@ -1662,6 +1688,157 @@ func (c *AuditLogClient) mutate(ctx context.Context, m *AuditLogMutation) (Value
 		return (&AuditLogDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown AuditLog mutation op: %q", m.Op())
+	}
+}
+
+// BlobDeletionClient is a client for the BlobDeletion schema.
+type BlobDeletionClient struct {
+	config
+}
+
+// NewBlobDeletionClient returns a client for the BlobDeletion from the given config.
+func NewBlobDeletionClient(c config) *BlobDeletionClient {
+	return &BlobDeletionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `blobdeletion.Hooks(f(g(h())))`.
+func (c *BlobDeletionClient) Use(hooks ...Hook) {
+	c.hooks.BlobDeletion = append(c.hooks.BlobDeletion, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `blobdeletion.Intercept(f(g(h())))`.
+func (c *BlobDeletionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.BlobDeletion = append(c.inters.BlobDeletion, interceptors...)
+}
+
+// Create returns a builder for creating a BlobDeletion entity.
+func (c *BlobDeletionClient) Create() *BlobDeletionCreate {
+	mutation := newBlobDeletionMutation(c.config, OpCreate)
+	return &BlobDeletionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of BlobDeletion entities.
+func (c *BlobDeletionClient) CreateBulk(builders ...*BlobDeletionCreate) *BlobDeletionCreateBulk {
+	return &BlobDeletionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *BlobDeletionClient) MapCreateBulk(slice any, setFunc func(*BlobDeletionCreate, int)) *BlobDeletionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &BlobDeletionCreateBulk{err: fmt.Errorf("calling to BlobDeletionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*BlobDeletionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &BlobDeletionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for BlobDeletion.
+func (c *BlobDeletionClient) Update() *BlobDeletionUpdate {
+	mutation := newBlobDeletionMutation(c.config, OpUpdate)
+	return &BlobDeletionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *BlobDeletionClient) UpdateOne(_m *BlobDeletion) *BlobDeletionUpdateOne {
+	mutation := newBlobDeletionMutation(c.config, OpUpdateOne, withBlobDeletion(_m))
+	return &BlobDeletionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *BlobDeletionClient) UpdateOneID(id uuid.UUID) *BlobDeletionUpdateOne {
+	mutation := newBlobDeletionMutation(c.config, OpUpdateOne, withBlobDeletionID(id))
+	return &BlobDeletionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for BlobDeletion.
+func (c *BlobDeletionClient) Delete() *BlobDeletionDelete {
+	mutation := newBlobDeletionMutation(c.config, OpDelete)
+	return &BlobDeletionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *BlobDeletionClient) DeleteOne(_m *BlobDeletion) *BlobDeletionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *BlobDeletionClient) DeleteOneID(id uuid.UUID) *BlobDeletionDeleteOne {
+	builder := c.Delete().Where(blobdeletion.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &BlobDeletionDeleteOne{builder}
+}
+
+// Query returns a query builder for BlobDeletion.
+func (c *BlobDeletionClient) Query() *BlobDeletionQuery {
+	return &BlobDeletionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeBlobDeletion},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a BlobDeletion entity by its id.
+func (c *BlobDeletionClient) Get(ctx context.Context, id uuid.UUID) (*BlobDeletion, error) {
+	return c.Query().Where(blobdeletion.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *BlobDeletionClient) GetX(ctx context.Context, id uuid.UUID) *BlobDeletion {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a BlobDeletion.
+func (c *BlobDeletionClient) QueryTenant(_m *BlobDeletion) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(blobdeletion.Table, blobdeletion.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, blobdeletion.TenantTable, blobdeletion.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *BlobDeletionClient) Hooks() []Hook {
+	hooks := c.hooks.BlobDeletion
+	return append(hooks[:len(hooks):len(hooks)], blobdeletion.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *BlobDeletionClient) Interceptors() []Interceptor {
+	inters := c.inters.BlobDeletion
+	return append(inters[:len(inters):len(inters)], blobdeletion.Interceptors[:]...)
+}
+
+func (c *BlobDeletionClient) mutate(ctx context.Context, m *BlobDeletionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&BlobDeletionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&BlobDeletionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&BlobDeletionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&BlobDeletionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown BlobDeletion mutation op: %q", m.Op())
 	}
 }
 
@@ -3145,6 +3322,173 @@ func (c *EndUserClient) mutate(ctx context.Context, m *EndUserMutation) (Value, 
 	}
 }
 
+// FamilyMemberClient is a client for the FamilyMember schema.
+type FamilyMemberClient struct {
+	config
+}
+
+// NewFamilyMemberClient returns a client for the FamilyMember from the given config.
+func NewFamilyMemberClient(c config) *FamilyMemberClient {
+	return &FamilyMemberClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `familymember.Hooks(f(g(h())))`.
+func (c *FamilyMemberClient) Use(hooks ...Hook) {
+	c.hooks.FamilyMember = append(c.hooks.FamilyMember, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `familymember.Intercept(f(g(h())))`.
+func (c *FamilyMemberClient) Intercept(interceptors ...Interceptor) {
+	c.inters.FamilyMember = append(c.inters.FamilyMember, interceptors...)
+}
+
+// Create returns a builder for creating a FamilyMember entity.
+func (c *FamilyMemberClient) Create() *FamilyMemberCreate {
+	mutation := newFamilyMemberMutation(c.config, OpCreate)
+	return &FamilyMemberCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of FamilyMember entities.
+func (c *FamilyMemberClient) CreateBulk(builders ...*FamilyMemberCreate) *FamilyMemberCreateBulk {
+	return &FamilyMemberCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *FamilyMemberClient) MapCreateBulk(slice any, setFunc func(*FamilyMemberCreate, int)) *FamilyMemberCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &FamilyMemberCreateBulk{err: fmt.Errorf("calling to FamilyMemberClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*FamilyMemberCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &FamilyMemberCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for FamilyMember.
+func (c *FamilyMemberClient) Update() *FamilyMemberUpdate {
+	mutation := newFamilyMemberMutation(c.config, OpUpdate)
+	return &FamilyMemberUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *FamilyMemberClient) UpdateOne(_m *FamilyMember) *FamilyMemberUpdateOne {
+	mutation := newFamilyMemberMutation(c.config, OpUpdateOne, withFamilyMember(_m))
+	return &FamilyMemberUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *FamilyMemberClient) UpdateOneID(id uuid.UUID) *FamilyMemberUpdateOne {
+	mutation := newFamilyMemberMutation(c.config, OpUpdateOne, withFamilyMemberID(id))
+	return &FamilyMemberUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for FamilyMember.
+func (c *FamilyMemberClient) Delete() *FamilyMemberDelete {
+	mutation := newFamilyMemberMutation(c.config, OpDelete)
+	return &FamilyMemberDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *FamilyMemberClient) DeleteOne(_m *FamilyMember) *FamilyMemberDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *FamilyMemberClient) DeleteOneID(id uuid.UUID) *FamilyMemberDeleteOne {
+	builder := c.Delete().Where(familymember.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &FamilyMemberDeleteOne{builder}
+}
+
+// Query returns a query builder for FamilyMember.
+func (c *FamilyMemberClient) Query() *FamilyMemberQuery {
+	return &FamilyMemberQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeFamilyMember},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a FamilyMember entity by its id.
+func (c *FamilyMemberClient) Get(ctx context.Context, id uuid.UUID) (*FamilyMember, error) {
+	return c.Query().Where(familymember.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *FamilyMemberClient) GetX(ctx context.Context, id uuid.UUID) *FamilyMember {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a FamilyMember.
+func (c *FamilyMemberClient) QueryTenant(_m *FamilyMember) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(familymember.Table, familymember.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, familymember.TenantTable, familymember.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOwner queries the owner edge of a FamilyMember.
+func (c *FamilyMemberClient) QueryOwner(_m *FamilyMember) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(familymember.Table, familymember.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, familymember.OwnerTable, familymember.OwnerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *FamilyMemberClient) Hooks() []Hook {
+	hooks := c.hooks.FamilyMember
+	return append(hooks[:len(hooks):len(hooks)], familymember.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *FamilyMemberClient) Interceptors() []Interceptor {
+	inters := c.inters.FamilyMember
+	return append(inters[:len(inters):len(inters)], familymember.Interceptors[:]...)
+}
+
+func (c *FamilyMemberClient) mutate(ctx context.Context, m *FamilyMemberMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&FamilyMemberCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&FamilyMemberUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&FamilyMemberUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&FamilyMemberDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown FamilyMember mutation op: %q", m.Op())
+	}
+}
+
 // FirmwareClient is a client for the Firmware schema.
 type FirmwareClient struct {
 	config
@@ -3309,6 +3653,173 @@ func (c *FirmwareClient) mutate(ctx context.Context, m *FirmwareMutation) (Value
 		return (&FirmwareDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Firmware mutation op: %q", m.Op())
+	}
+}
+
+// ImageUploadClient is a client for the ImageUpload schema.
+type ImageUploadClient struct {
+	config
+}
+
+// NewImageUploadClient returns a client for the ImageUpload from the given config.
+func NewImageUploadClient(c config) *ImageUploadClient {
+	return &ImageUploadClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `imageupload.Hooks(f(g(h())))`.
+func (c *ImageUploadClient) Use(hooks ...Hook) {
+	c.hooks.ImageUpload = append(c.hooks.ImageUpload, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `imageupload.Intercept(f(g(h())))`.
+func (c *ImageUploadClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ImageUpload = append(c.inters.ImageUpload, interceptors...)
+}
+
+// Create returns a builder for creating a ImageUpload entity.
+func (c *ImageUploadClient) Create() *ImageUploadCreate {
+	mutation := newImageUploadMutation(c.config, OpCreate)
+	return &ImageUploadCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ImageUpload entities.
+func (c *ImageUploadClient) CreateBulk(builders ...*ImageUploadCreate) *ImageUploadCreateBulk {
+	return &ImageUploadCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ImageUploadClient) MapCreateBulk(slice any, setFunc func(*ImageUploadCreate, int)) *ImageUploadCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ImageUploadCreateBulk{err: fmt.Errorf("calling to ImageUploadClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ImageUploadCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ImageUploadCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ImageUpload.
+func (c *ImageUploadClient) Update() *ImageUploadUpdate {
+	mutation := newImageUploadMutation(c.config, OpUpdate)
+	return &ImageUploadUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ImageUploadClient) UpdateOne(_m *ImageUpload) *ImageUploadUpdateOne {
+	mutation := newImageUploadMutation(c.config, OpUpdateOne, withImageUpload(_m))
+	return &ImageUploadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ImageUploadClient) UpdateOneID(id uuid.UUID) *ImageUploadUpdateOne {
+	mutation := newImageUploadMutation(c.config, OpUpdateOne, withImageUploadID(id))
+	return &ImageUploadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ImageUpload.
+func (c *ImageUploadClient) Delete() *ImageUploadDelete {
+	mutation := newImageUploadMutation(c.config, OpDelete)
+	return &ImageUploadDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ImageUploadClient) DeleteOne(_m *ImageUpload) *ImageUploadDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ImageUploadClient) DeleteOneID(id uuid.UUID) *ImageUploadDeleteOne {
+	builder := c.Delete().Where(imageupload.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ImageUploadDeleteOne{builder}
+}
+
+// Query returns a query builder for ImageUpload.
+func (c *ImageUploadClient) Query() *ImageUploadQuery {
+	return &ImageUploadQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeImageUpload},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ImageUpload entity by its id.
+func (c *ImageUploadClient) Get(ctx context.Context, id uuid.UUID) (*ImageUpload, error) {
+	return c.Query().Where(imageupload.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ImageUploadClient) GetX(ctx context.Context, id uuid.UUID) *ImageUpload {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ImageUpload.
+func (c *ImageUploadClient) QueryTenant(_m *ImageUpload) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(imageupload.Table, imageupload.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, imageupload.TenantTable, imageupload.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a ImageUpload.
+func (c *ImageUploadClient) QueryUser(_m *ImageUpload) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(imageupload.Table, imageupload.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, imageupload.UserTable, imageupload.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ImageUploadClient) Hooks() []Hook {
+	hooks := c.hooks.ImageUpload
+	return append(hooks[:len(hooks):len(hooks)], imageupload.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ImageUploadClient) Interceptors() []Interceptor {
+	inters := c.inters.ImageUpload
+	return append(inters[:len(inters):len(inters)], imageupload.Interceptors[:]...)
+}
+
+func (c *ImageUploadClient) mutate(ctx context.Context, m *ImageUploadMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ImageUploadCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ImageUploadUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ImageUploadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ImageUploadDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ImageUpload mutation op: %q", m.Op())
 	}
 }
 
@@ -5241,6 +5752,22 @@ func (c *VoiceClient) QueryTenant(_m *Voice) *TenantQuery {
 	return query
 }
 
+// QueryOwner queries the owner edge of a Voice.
+func (c *VoiceClient) QueryOwner(_m *Voice) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voice.Table, voice.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voice.OwnerTable, voice.OwnerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *VoiceClient) Hooks() []Hook {
 	hooks := c.hooks.Voice
@@ -5638,18 +6165,18 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 type (
 	hooks struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		Brand, ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup,
-		DeviceShadow, EndUser, Firmware, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
-		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting []ent.Hook
+		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
+		DeviceGroup, DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload,
+		OTACampaign, OTARecord, PendingCommand, Product, ProviderCredential,
+		RefreshToken, TelemetrySample, TelemetrySeries, TelemetryState, Tenant,
+		UsageRecord, Voice, VoiceDeviceSetting, VoiceProductSetting []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		Brand, ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup,
-		DeviceShadow, EndUser, Firmware, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
-		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting []ent.Interceptor
+		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
+		DeviceGroup, DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload,
+		OTACampaign, OTARecord, PendingCommand, Product, ProviderCredential,
+		RefreshToken, TelemetrySample, TelemetrySeries, TelemetryState, Tenant,
+		UsageRecord, Voice, VoiceDeviceSetting, VoiceProductSetting []ent.Interceptor
 	}
 )
