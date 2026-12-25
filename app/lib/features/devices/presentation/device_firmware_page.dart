@@ -37,6 +37,9 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   bool _stale = false;
   bool _upgrading = false;
 
+  /// What a server answers for an operation it does not serve.
+  static const _unknownRoute = 'request.unknown_route';
+
   String get _id => widget.deviceId;
 
   @override
@@ -138,6 +141,12 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
       header: SubPageBar(title: strings.firmwareTitle),
       body: switch (firmware) {
         AsyncValue(:final value?) => _content(value),
+        // A server without firmware updates has nothing to say about them.
+        AsyncValue(
+          error: ApiException(code: _unknownRoute),
+          isLoading: false,
+        ) =>
+          _reported(device?.firmwareVersion),
         AsyncValue(:final error?, isLoading: false) => ErrorView(
           message:
               error is ApiException && error.matches(ErrorCode.deviceNotFound)
@@ -169,6 +178,23 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
                 ),
               ],
             ),
+    );
+  }
+
+  /// What the toy itself said it runs, when that is all there is to know.
+  Widget _reported(String? version) {
+    final strings = DevicesStrings.of(context);
+    if (version == null || version.isEmpty) {
+      return MessageView(icon: AppIcons.chip, message: strings.firmwareNone);
+    }
+    return ListView(
+      padding: const EdgeInsets.only(top: AppSpacing.m),
+      children: [
+        GroupCard(
+          dividerIndent: AppSpacing.ml,
+          children: [ListRow(title: strings.currentVersion, value: version)],
+        ),
+      ],
     );
   }
 

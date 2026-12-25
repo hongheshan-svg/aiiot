@@ -101,6 +101,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             child: FormCard(
               children: [
                 FormInputRow(
+                  key: const Key('register.email'),
                   controller: _email,
                   hint: strings.email,
                   keyboardType: TextInputType.emailAddress,
@@ -109,6 +110,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   inputFormatters: emailFormatters,
                 ),
                 FormInputRow(
+                  key: const Key('register.nickname'),
                   controller: _nickname,
                   hint: strings.nickname,
                   textInputAction: TextInputAction.next,
@@ -116,12 +118,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   inputFormatters: [LengthLimitingTextInputFormatter(32)],
                 ),
                 PasswordInputRow(
+                  key: const Key('register.password'),
                   controller: _password,
                   hint: strings.password,
                   isNew: true,
                   textInputAction: TextInputAction.next,
                 ),
                 PasswordInputRow(
+                  key: const Key('register.confirm'),
                   controller: _again,
                   hint: strings.confirmPassword,
                   isNew: true,
@@ -134,6 +138,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(
+              key: const Key('register.submit'),
               label: strings.register,
               busy: _busy,
               onPressed: _register,

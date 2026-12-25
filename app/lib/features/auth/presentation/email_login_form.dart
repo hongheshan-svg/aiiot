@@ -79,6 +79,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
           FormCard(
             children: [
               FormInputRow(
+                key: const Key('login.email'),
                 controller: _email,
                 hint: strings.email,
                 icon: AppIcons.user,
@@ -88,6 +89,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
                 inputFormatters: emailFormatters,
               ),
               PasswordInputRow(
+                key: const Key('login.password'),
                 controller: _password,
                 hint: strings.password,
                 icon: AppIcons.shield,
@@ -99,6 +101,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(
+              key: const Key('login.submit'),
               label: strings.login,
               busy: _busy,
               onPressed: _login,

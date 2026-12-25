@@ -75,6 +75,8 @@ abstract class DevicesStrings {
   String get disabledNote;
   String get appliesLater;
   String get waitingToConfirm;
+  String get sending;
+  String get notApplied;
   String get unknownValue;
   String get switchOn;
   String get switchOff;
@@ -292,6 +294,10 @@ class _DevicesStringsZh extends DevicesStrings {
   String get appliesLater => '下次说话时生效';
   @override
   String get waitingToConfirm => '等玩具确认';
+  @override
+  String get sending => '正在发送…';
+  @override
+  String get notApplied => '玩具没有执行这次改动';
   @override
   String get unknownValue => '—';
   @override
@@ -586,6 +592,10 @@ class _DevicesStringsEn extends DevicesStrings {
   String get appliesLater => 'Applies next time it talks';
   @override
   String get waitingToConfirm => 'Waiting for the toy';
+  @override
+  String get sending => 'Sending…';
+  @override
+  String get notApplied => "The toy didn't apply the change";
   @override
   String get unknownValue => '—';
   @override

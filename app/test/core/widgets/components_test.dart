@@ -195,7 +195,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.single, greaterThan(50));
 
+    // An unknown value has no knob and can still be set.
     await pump(tester, AppSlider(value: null, onChangeEnd: changes.add));
+    await tester.tap(find.byType(Slider));
+    await tester.pumpAndSettle();
+    expect(changes, hasLength(2));
+
+    await pump(tester, const AppSlider(value: null, onChangeEnd: null));
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
   });
 

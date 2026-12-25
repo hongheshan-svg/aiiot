@@ -278,8 +278,15 @@ void main() {
       final provider = deviceProvider(openToy);
       final subscription = app.listen(provider, (_, _) {});
       final detail = await app.read(provider.future);
-      expect(detail.properties.single.id, 'volume');
-      expect(detail.properties.single.type, ThingPropertyType.integer);
+      // What the toy category declares.
+      expect(
+        detail.properties.map((p) => p.id),
+        containsAll(['volume', 'brightness', 'battery']),
+      );
+      expect(
+        detail.properties.firstWhere((p) => p.id == 'volume').type,
+        ThingPropertyType.integer,
+      );
       expect(detail.agent?.name, isNotEmpty);
       expect(detail.deviceKey, _openMac);
       await app.read(provider.notifier).rename('小满的熊');
@@ -295,53 +302,46 @@ void main() {
   });
 
   group('controlling a toy', () {
-    Future<void> writeVolume(String id, int volume) async {
+    Future<DeviceShadow> writeVolume(String id, int volume) async {
       final provider = shadowProvider(id);
       final subscription = app.listen(provider, (_, _) {});
       await app.read(provider.future);
       await app.read(provider.notifier).set('volume', volume);
       final shadow = app.read(provider).requireValue;
-      expect(shadow.desired['volume'] ?? shadow.reported['volume'], volume);
       subscription.close();
-    }
-
-    Future<bool> confirmed(String id, int volume) async {
-      final devices = app.read(devicesRepositoryProvider);
-      final end = DateTime.now().add(const Duration(seconds: 5));
-      while (DateTime.now().isBefore(end)) {
-        if ((await devices.shadow(id)).reported['volume'] == volume) {
-          return true;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-      return false;
+      return shadow;
     }
 
     test('reads the shadow and writes a property', () async {
       final devices = app.read(devicesRepositoryProvider);
-      final before = await devices.shadow(openToy);
-      expect(before.reported, isEmpty);
-      await writeVolume(openToy, 30);
+      // Read from the toy's tools once it has connected.
+      await eventually(
+        () async => (await devices.shadow(openToy)).reported['volume'],
+        what: 'the volume of the toy',
+      );
+      final shadow = await writeVolume(openToy, 30);
+      expect(shadow.desired['volume'] ?? shadow.reported['volume'], 30);
       await expectLater(
         devices.setProperties(openToy, {'volume': 101}),
         throwsCode(ErrorCode.requestValidationFailed),
       );
-      await expectedFailure(
-        'server: the xiaozhi adapter sends no property writes to the toy, so '
-        'the value is never confirmed',
-        () async => expect(await confirmed(openToy, 30), isTrue),
+      await eventually(
+        () async => (await devices.shadow(openToy)).reported['volume'] == 30
+            ? true
+            : null,
+        what: 'the toy to confirm the volume',
       );
     });
 
-    test('a write that the link forbids stays pending', () async {
-      // Accepted and stored, as the contract says. Nothing in the API tells
-      // the app that it will never reach the toy.
-      await writeVolume(closedToy, 40);
-      expect(await confirmed(closedToy, 40), isFalse);
-      final shadow = await app
-          .read(devicesRepositoryProvider)
-          .shadow(closedToy);
-      expect(shadow.desired['volume'], 40);
+    test('a write that the link forbids is withdrawn', () async {
+      // The value leaves `desired` and nothing is reported: that is all the
+      // app learns, the contract does not say why.
+      final shadow = await writeVolume(closedToy, 40);
+      await eventually(() async {
+        final now = await app.read(devicesRepositoryProvider).shadow(closedToy);
+        return now.desired.containsKey('volume') ? null : true;
+      }, what: 'the value to be withdrawn');
+      expect(shadow.reported['volume'], isNull);
     });
 
     test('lists services and calls one', () async {
@@ -349,18 +349,20 @@ void main() {
         servicesProvider(openToy),
         servicesProvider(openToy).future,
       );
-      expect(services.single.id, _volumeTool);
-      final arguments = ServiceArgument.parse(services.single.inputSchema)!;
+      final service = services.firstWhere((s) => s.id == _volumeTool);
+      final arguments = ServiceArgument.parse(service.inputSchema)!;
       expect(arguments.single.name, 'volume');
       final devices = app.read(devicesRepositoryProvider);
       await expectLater(
         devices.invoke(openToy, _volumeTool, {'volume': 101}),
         throwsCode(ErrorCode.requestValidationFailed),
       );
-      await expectedFailure(
-        'server: service calls are not carried to the MCP tools of a xiaozhi '
-        'toy (device.service_failed, unsupported)',
-        () async => devices.invoke(openToy, _volumeTool, {'volume': 55}),
+      await devices.invoke(openToy, _volumeTool, {'volume': 55});
+      await eventually(
+        () async => (await devices.shadow(openToy)).reported['volume'] == 55
+            ? true
+            : null,
+        what: 'the volume the call set',
       );
     });
 

@@ -39,6 +39,7 @@ class SettingsPage extends ConsumerWidget {
     final chosen = ref.watch(appPreferencesProvider).languageCode;
 
     ListRow choice(String title, String? code) => ListRow(
+      key: ValueKey('settings.language.${code ?? 'system'}'),
       title: title,
       selected: chosen == code,
       onTap: () => unawaited(_choose(ref, code)),

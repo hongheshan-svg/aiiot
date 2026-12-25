@@ -164,6 +164,7 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
                     ),
                   ),
                   LabeledField(
+                    key: const Key('delete.account'),
                     label: strings.confirmAccountLabel,
                     controller: _account,
                     enabled: !_busy,
@@ -183,6 +184,7 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
                     child: Row(
                       children: [
                         RoundCheck(
+                          key: const Key('delete.understood'),
                           value: _understood,
                           semanticLabel: strings.understood,
                           onChanged: (value) =>
@@ -210,6 +212,7 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             AppButton(
+              key: const Key('delete.confirm'),
               label: strings.confirmDelete,
               kind: AppButtonKind.dangerText,
               busy: _busy,

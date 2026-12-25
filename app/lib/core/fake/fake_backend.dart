@@ -22,6 +22,12 @@ class FakeDevice {
   List<ThingService> services;
   DeviceFirmware firmware;
 
+  /// Control over this toy fails: what is written is withdrawn again.
+  bool refusesControl = false;
+
+  /// As a server that does not serve the firmware operation yet.
+  bool noFirmwareOperation = false;
+
   /// When the app started an upgrade, which the fake then carries out.
   DateTime? upgradeStarted;
 

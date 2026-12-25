@@ -205,6 +205,7 @@ class _ServiceFormState extends State<ServiceForm> {
     final numeric = argument.type != 'string';
     final (min, max) = (argument.min, argument.max);
     return LabeledField(
+      key: ValueKey('service.argument.${argument.name}'),
       label: label,
       controller: _inputs[argument.name]!,
       hint: min != null && max != null
@@ -232,6 +233,7 @@ class _ServiceFormState extends State<ServiceForm> {
           0,
         ),
         child: AppButton(
+          key: const Key('service.run'),
           label: DevicesStrings.of(context).run,
           onPressed: _submit,
         ),

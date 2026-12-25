@@ -136,6 +136,12 @@ class FakeDevicesRepository implements DevicesRepository {
         final shadow = device.shadow;
         // An online toy confirms at once; an offline one leaves it pending.
         final online = device.detail.online;
+        if (online && device.refusesControl) {
+          return device.shadow = shadow.copyWith(
+            version: shadow.version + 1,
+            updatedAt: backend.now().toUtc(),
+          );
+        }
         return device.shadow = shadow.copyWith(
           reported: online ? {...shadow.reported, ...values} : shadow.reported,
           desired: online ? const {} : {...shadow.desired, ...values},
@@ -174,7 +180,13 @@ class FakeDevicesRepository implements DevicesRepository {
 
   @override
   Future<DeviceFirmware> firmware(String id) =>
-      _client.call((backend, account) => backend.firmware(account.device(id)));
+      _client.call((backend, account) {
+        final device = account.device(id);
+        if (device.noFirmwareOperation) {
+          throw const ApiException('request.unknown_route', status: 404);
+        }
+        return backend.firmware(device);
+      });
 
   @override
   Future<DeviceFirmware> upgradeFirmware(String id) =>

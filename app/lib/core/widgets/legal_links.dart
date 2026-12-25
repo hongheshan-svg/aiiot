@@ -91,6 +91,7 @@ class AgreementRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           AppCheckbox(
+            key: const Key('agreement'),
             value: agreed,
             semanticLabel:
                 '${strings.agreed} ${strings.terms} ${strings.and} '

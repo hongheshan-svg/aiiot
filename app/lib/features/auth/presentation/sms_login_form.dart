@@ -167,6 +167,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
           FormCard(
             children: [
               FormInputRow(
+                key: const Key('login.phone'),
                 controller: _phone,
                 hint: strings.phone,
                 prefix: _country.code,
@@ -178,6 +179,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
                 inputFormatters: const [HalfWidthFormatter()],
               ),
               FormInputRow(
+                key: const Key('login.code'),
                 controller: _code,
                 hint: strings.code,
                 keyboardType: TextInputType.number,
@@ -189,6 +191,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
                 ],
                 onSubmitted: (_) => unawaited(_login()),
                 trailing: TextLink(
+                  key: const Key('login.sendCode'),
                   label: _sending
                       ? strings.sending
                       : _wait > 0
@@ -203,6 +206,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(
+              key: const Key('login.smsSubmit'),
               label: strings.loginByPhone,
               busy: _busy,
               onPressed: _login,

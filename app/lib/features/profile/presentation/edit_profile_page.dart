@@ -211,6 +211,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
           ),
         ),
         LabeledField(
+          key: const Key('profile.nickname'),
           label: strings.nickname,
           hint: strings.nicknameHint,
           controller: _nickname,
@@ -230,7 +231,9 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
           children: [
             ListRow(
               title: phone ? strings.phone : strings.email,
-              value: maskedAccount(user),
+              value: phone ? maskedAccount(user) : null,
+              // An address is read whole, so it gets the width of the row.
+              subtitle: phone ? null : maskedAccount(user),
             ),
             ListRow(
               title: strings.created,
@@ -245,16 +248,19 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             spacing: AppSpacing.xs,
             children: [
               AppButton(
+                key: const Key('profile.save'),
                 label: CoreStrings.of(context).save,
                 busy: _busy,
                 onPressed: () => unawaited(_save(user)),
               ),
               AppButton(
+                key: const Key('profile.signOut'),
                 label: strings.signOut,
                 kind: AppButtonKind.dangerText,
                 onPressed: _busy ? null : () => unawaited(_signOut()),
               ),
               AppButton(
+                key: const Key('profile.delete'),
                 label: strings.deleteAccount,
                 kind: AppButtonKind.dangerText,
                 onPressed: _busy

@@ -207,10 +207,12 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
           children: switch (_step) {
             _Step.turnOn => [
               AppButton(
+                key: const Key('bind.next'),
                 label: strings.next,
                 onPressed: () => _show(_Step.guide),
               ),
               TextLink(
+                key: const Key('bind.alreadyOnline'),
                 label: strings.alreadyOnline,
                 onPressed: () {
                   _sawGuide = false;
@@ -220,12 +222,14 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
             ],
             _Step.guide => [
               AppButton(
+                key: const Key('bind.toCode'),
                 label: strings.toCode,
                 onPressed: () => _show(_Step.code),
               ),
             ],
             _Step.code => [
               AppButton(
+                key: const Key('bind.submit'),
                 label: strings.bindAction,
                 busy: _busy,
                 onPressed: _code.text.length == 6 ? _submit : null,
@@ -233,6 +237,7 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
             ],
             _Step.done => [
               AppButton(
+                key: const Key('bind.done'),
                 label: CoreStrings.of(context).done,
                 onPressed: () => context.go(AppPaths.device(_bound!.id)),
               ),
@@ -332,6 +337,7 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
         child: CodeInput(
+          key: const Key('bind.code'),
           controller: _code,
           label: strings.activationCode,
           hasError: message != null,
@@ -340,6 +346,7 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
         ),
       ),
       LabeledField(
+        key: const Key('bind.name'),
         label: strings.nameLabel,
         controller: _name,
         maxLength: 32,

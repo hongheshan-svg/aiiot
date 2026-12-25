@@ -130,6 +130,45 @@ void main() {
       expect(slider(tester, '音量').onChangeEnd, isNotNull);
     });
 
+    testWidgets('a value the toy does not take is said so', (tester) async {
+      await open(
+        tester,
+        AppPaths.device(bear),
+        before: () => toy(bear).refusesControl = true,
+      );
+      slider(tester, '音量').onChangeEnd!(20);
+      await tester.pumpAndSettle();
+      expect(slider(tester, '音量').value, 50);
+      // On the row and as a message.
+      expect(find.text('玩具没有执行这次改动'), findsNWidgets(2));
+      await expireMessages(tester);
+      expect(find.text('玩具没有执行这次改动'), findsOneWidget);
+
+      toy(bear).refusesControl = false;
+      slider(tester, '音量').onChangeEnd!(30);
+      await tester.pumpAndSettle();
+      expect(find.text('玩具没有执行这次改动'), findsNothing);
+    });
+
+    testWidgets('a value still on its way is looked for again', (tester) async {
+      await open(tester, AppPaths.device(bear));
+      final shadow = toy(bear).shadow;
+      toy(bear).shadow = shadow.copyWith(
+        desired: {'volume': 20},
+        version: shadow.version + 1,
+      );
+      await pull(tester);
+      expect(find.text('等玩具确认'), findsOneWidget);
+      // It fails: withdrawn, with nothing new reported.
+      toy(bear).shadow = shadow.copyWith(version: shadow.version + 2);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('等玩具确认'), findsNothing);
+      expect(slider(tester, '音量').value, 50);
+      expect(find.text('玩具没有执行这次改动'), findsNWidgets(2));
+      await expireMessages(tester);
+    });
+
     testWidgets('an uncertain save says so and keeps the page', (tester) async {
       await open(tester, AppPaths.device(bear));
       app.server.outage = const ApiException(ApiException.timeout);
@@ -377,6 +416,19 @@ void main() {
         expect(find.textContaining(message), findsOneWidget);
       });
     }
+
+    testWidgets('without the operation, shows what the toy reported', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        AppPaths.deviceFirmware(bear),
+        before: () => toy(bear).noFirmwareOperation = true,
+      );
+      expect(find.text('当前版本'), findsOneWidget);
+      expect(find.text('2.6.1'), findsOneWidget);
+      expect(find.textContaining('重试'), findsNothing);
+    });
 
     testWidgets('latest and unknown versions', (tester) async {
       await open(tester, AppPaths.deviceFirmware(rocket));
