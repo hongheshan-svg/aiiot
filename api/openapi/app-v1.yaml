@@ -1,0 +1,2684 @@
+openapi: 3.1.0
+info:
+  title: AIIoT App API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    The API used by the end-user mobile app. It elaborates the endpoint list in
+    `docs/domain-model.md`; every operation is relative to `/api/app/v1`.
+
+    ## Conventions
+
+    - **Identifiers** are UUIDv7 strings. **Timestamps** are RFC 3339 in UTC.
+    - **Nullable fields** may be sent as `null` or left out. Clients treat both the same.
+    - **Unknown fields and unknown enum values** can appear at any time. Clients ignore the
+      former and must not fail on the latter.
+    - **PATCH** changes only the fields present in the body. A field that is absent or `null`
+      is left unchanged; an optional text field is cleared by sending an empty string.
+    - **Pagination** uses `limit` and an opaque `cursor`. `next_cursor` is an empty string on
+      the last page. Lists without a documented order have none a client may rely on.
+    - **Resources the caller may not see** are reported as not found (404), never as forbidden,
+      so identifiers cannot be probed.
+
+    ## Request headers
+
+    `X-App-Key` identifies the brand, and through it the tenant, on every request. An access
+    token issued for another tenant is refused with `app.tenant_mismatch`.
+    `Accept-Language` selects the language of server-produced text.
+
+    ## Authentication and token refresh
+
+    Access tokens live 15 minutes, refresh tokens 30 days. **Status 401 always means "the token
+    is not usable" and nothing else**: a wrong SMS code or password is a 422. A client may
+    therefore react to any 401 on an authenticated operation by refreshing once and retrying.
+    Each refresh returns a new refresh token and revokes the one that was used.
+
+    ## Errors
+
+    Every error is an `application/problem+json` document (RFC 9457) with a stable `code`.
+    Clients branch on `code`, never on `detail`. The codes an operation can return are listed,
+    by HTTP status, in its `x-error-codes`; `ErrorCode` describes each of them.
+
+    ## Idempotency
+
+    Operations accepting `Idempotency-Key` replay the original response, status included, when
+    the same user repeats the same key within 24 hours. The same key with a different body is
+    refused with `request.idempotency_conflict`. Error responses are not stored.
+servers:
+  - url: /api/app/v1
+    description: Relative to the host serving the platform.
+security:
+  - bearerAuth: []
+tags:
+  - name: brand
+    description: Branding and feature switches of the app build.
+  - name: auth
+    description: Sign-in, token refresh and sign-out.
+  - name: me
+    description: The signed-in user's own account.
+  - name: uploads
+    description: Images referenced by other resources.
+  - name: devices
+    description: Devices bound to the user.
+  - name: agents
+    description: Characters a device can play, and the voices they speak with.
+  - name: chats
+    description: Conversation history.
+
+paths:
+  /brand:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getBrand
+      tags: [brand]
+      summary: Get the brand configuration for the app key
+      description: Called at every launch, before sign-in. The app caches the last answer.
+      security: []
+      responses:
+        '200':
+          description: The brand configuration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brand'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/sms/send:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: sendSmsCode
+      tags: [auth]
+      summary: Send a sign-in code by SMS
+      description: |
+        Always succeeds for a well-formed number, whether or not an account exists, so the
+        answer does not reveal who is registered. A new code replaces the previous one.
+        Requires the `sms_login` feature.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsSendRequest'
+      responses:
+        '200':
+          description: The code was handed to the SMS provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SmsSendResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended, app.feature_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '502': [auth.sms_send_failed]
+        '503': [server.unavailable]
+
+  /auth/sms/login:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: loginWithSms
+      tags: [auth]
+      summary: Sign in with an SMS code
+      description: |
+        Creates the account on first use. A code works once. After five wrong attempts the code
+        is void and `auth.too_many_attempts` is returned until a new one is sent.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsLoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended, app.feature_disabled, auth.account_disabled]
+        '410': [auth.code_expired]
+        '422': [request.validation_failed, auth.invalid_code]
+        '429': [request.rate_limited, auth.too_many_attempts]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/email/register:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: registerWithEmail
+      tags: [auth]
+      summary: Create an account with email and password
+      description: Signs the new user in. Requires the `email_login` feature.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRegisterRequest'
+      responses:
+        '201':
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended, app.feature_disabled]
+        '409': [request.idempotency_conflict, auth.email_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/email/login:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: loginWithEmail
+      tags: [auth]
+      summary: Sign in with email and password
+      description: An unknown address and a wrong password give the same error.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailLoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended, app.feature_disabled, auth.account_disabled]
+        '422': [request.validation_failed, auth.invalid_credentials]
+        '429': [request.rate_limited, auth.too_many_attempts]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/refresh:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: refreshTokens
+      tags: [auth]
+      summary: Exchange a refresh token for a new token pair
+      description: |
+        The submitted refresh token is replaced by the new one that is returned. For 30 seconds
+        the replaced token is still accepted and yields another new pair, so that a client which
+        lost the response can retry; after that, presenting it again revokes every token of the
+        session. Any 401 or 403 here ends the session; other failures (network, 5xx) do not, and
+        the client keeps its tokens. Bearer authentication is not used.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: A new token pair.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.refresh_token_invalid]
+        '403': [app.unknown_key, app.suspended, auth.account_disabled, app.tenant_mismatch]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/logout:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Revoke a refresh token
+      description: |
+        Authenticated by the refresh token in the body, so it works after the access token has
+        expired. Revoking an unknown or already revoked token also returns 204. The access token
+        stays valid until it expires.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: The token is revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [app.unknown_key, app.suspended]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /me:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: Get the signed-in user
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateMe
+      tags: [me]
+      summary: Change nickname or avatar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteMe
+      tags: [me]
+      summary: Delete the account
+      description: |
+        Irreversible. Revokes all tokens, unbinds every device as `unbindDevice` does, and
+        deletes the user's own agents and conversation history. The phone number or email can be
+        used to register again.
+      responses:
+        '204':
+          description: The account is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /uploads/images:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: uploadImage
+      tags: [uploads]
+      summary: Upload an avatar image
+      description: |
+        Returns a URL to store in `avatar_url` of the user or of an agent. JPEG, PNG or WebP, at
+        most 5 MiB. The server strips metadata such as location and scales the image down.
+        Images not referenced within 24 hours are removed.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The image.
+            encoding:
+              file:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '201':
+          description: The stored image.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadedImage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '409': [request.idempotency_conflict]
+        '413': [upload.too_large]
+        '415': [upload.unsupported_type]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: List my devices
+      description: Most recently bound first.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/bind:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: bindDevice
+      tags: [devices]
+      summary: Bind a device with its activation code
+      description: |
+        Makes the caller the device's `owner` and activates it. A code is six digits, valid for
+        ten minutes and usable once; it only matches devices of the caller's tenant. Failed
+        attempts are limited per user and per address to prevent guessing.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BindDeviceRequest'
+      responses:
+        '201':
+          description: The device is bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.activation_code_invalid]
+        '409': [request.idempotency_conflict, device.already_bound, device.disabled]
+        '410': [device.activation_code_expired]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDevice
+      tags: [devices]
+      summary: Get a device with its property definitions
+      responses:
+        '200':
+          description: The device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateDevice
+      tags: [devices]
+      summary: Rename a device or change its current agent
+      description: |
+        Owner only. The new agent takes effect in the device's next conversation. `agent_id` must
+        be a template or one of the caller's own agents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdate'
+      responses:
+        '200':
+          description: The updated device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
+        '404': [device.not_found, agent.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/binding:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      operationId: unbindDevice
+      tags: [devices]
+      summary: Unbind a device from my account
+      description: |
+        For a `member`, removes only the caller's own binding. For the `owner`, removes every
+        binding, sets the device back to `inactive` and clears its name and agent; the device
+        then announces a new activation code. Conversations stay with the former owner's account
+        and are never shown to the next one.
+      responses:
+        '204':
+          description: The device is unbound.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/shadow:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceShadow
+      tags: [devices]
+      summary: Get current property values
+      responses:
+        '200':
+          description: The device shadow.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceShadow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/properties:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    put:
+      operationId: setDeviceProperties
+      tags: [devices]
+      summary: Set writable properties
+      description: |
+        The body maps property ids to new values. Properties left out keep their value. The
+        values are stored as `desired` and sent to the device; when it is offline they are
+        applied once it reconnects, so this never returns `device.offline`. `reported` changes
+        when the device confirms. Nothing is stored if any value is refused; the refused
+        properties are listed in `errors`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PropertyValues'
+      responses:
+        '200':
+          description: The shadow with the new desired values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceShadow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '409': [device.disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/services:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: listDeviceServices
+      tags: [devices]
+      summary: List services the device offers
+      description: Taken from the thing model. Services hidden from end users are left out.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThingServicePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/services/{service_id}/invoke:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+      - name: service_id
+        in: path
+        required: true
+        description: The service id, which may contain dots.
+        schema:
+          type: string
+        example: self.audio_speaker.set_volume
+    post:
+      operationId: invokeDeviceService
+      tags: [devices]
+      summary: Call a service on the device
+      description: |
+        Waits for the device's answer, at most 10 seconds. After `device.timeout` the call may
+        still have taken effect.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvokeServiceRequest'
+      responses:
+        '200':
+          description: The device's answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvokeServiceResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found, device.service_not_found]
+        '409': [request.idempotency_conflict, device.offline, device.disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '502': [device.service_failed]
+        '503': [server.unavailable]
+        '504': [device.timeout]
+
+  /devices/{device_id}/firmware:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceFirmware
+      tags: [devices]
+      summary: Get current and available firmware
+      description: |
+        Informational. The device fetches an update by itself when it next starts; the app cannot
+        start one.
+      responses:
+        '200':
+          description: Firmware versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFirmware'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: listDeviceSessions
+      tags: [chats]
+      summary: List a device's conversations
+      description: |
+        Newest first. Only conversations that took place under the device's current owner are
+        returned.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /agents:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAgents
+      tags: [agents]
+      summary: List template agents and my own
+      description: The caller's own agents first, newest first; then templates in the tenant's order.
+      parameters:
+        - name: scope
+          in: query
+          description: Restricts the list to templates or to the caller's own agents.
+          schema:
+            $ref: '#/components/schemas/AgentScope'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of agents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createAgent
+      tags: [agents]
+      summary: Create my own agent
+      description: |
+        `name`, `description`, `persona_prompt` and `greeting` pass content moderation. The
+        language model is chosen by the tenant.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCreate'
+      responses:
+        '201':
+          description: The new agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '409': [request.idempotency_conflict, agent.limit_reached]
+        '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /agents/{agent_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - name: agent_id
+        in: path
+        required: true
+        description: The agent's id.
+        schema:
+          $ref: '#/components/schemas/Id'
+    get:
+      operationId: getAgent
+      tags: [agents]
+      summary: Get an agent
+      responses:
+        '200':
+          description: The agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [agent.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateAgent
+      tags: [agents]
+      summary: Change my own agent
+      description: Templates are read-only. Changes apply from the next conversation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdate'
+      responses:
+        '200':
+          description: The updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, agent.template_read_only]
+        '404': [agent.not_found]
+        '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteAgent
+      tags: [agents]
+      summary: Delete my own agent
+      description: Devices using it fall back to their product's default agent.
+      responses:
+        '204':
+          description: The agent is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, agent.template_read_only]
+        '404': [agent.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /voices:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listVoices
+      tags: [agents]
+      summary: List selectable voices
+      description: Only enabled voices.
+      parameters:
+        - name: language
+          in: query
+          description: Restricts the list to voices speaking this BCP 47 language.
+          schema:
+            type: string
+          example: zh-CN
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of voices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoicePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /sessions/{session_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: listSessionMessages
+      tags: [chats]
+      summary: List the messages of a conversation
+      description: Oldest first; following the cursor moves forward in time.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessagePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [chat.session_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /sessions/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/SessionId'
+    delete:
+      operationId: deleteSession
+      tags: [chats]
+      summary: Delete a conversation
+      description: Deletes its messages and recordings too. Only the device's owner may do this.
+      responses:
+        '204':
+          description: The conversation is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
+        '404': [chat.session_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The access token from a sign-in or refresh. Its format is opaque to clients.
+
+  parameters:
+    AppKey:
+      name: X-App-Key
+      in: header
+      required: true
+      description: The brand's app key, set when the app is built. It is an identifier, not a secret.
+      schema:
+        type: string
+      example: demo-app-key
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      description: Preferred language of server-produced text. Defaults to `zh-CN`.
+      schema:
+        type: string
+      example: zh-CN
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: A client-chosen unique value, such as a UUID, identifying this attempt.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+      example: 0193f9a0-5b1e-7c3d-9a44-0f6f1f0f7a01
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page. Leave out for the first page.
+      schema:
+        type: string
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      description: The device's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      description: The conversation's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+
+  responses:
+    BadRequest:
+      description: The request cannot be read.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 请求格式不正确
+            status: 400
+            code: request.malformed
+            request_id: 01JFYE4M6V9Q
+    Unauthorized:
+      description: The token is not usable. Refresh once, then sign in again.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 登录已过期
+            status: 401
+            code: auth.token_expired
+            request_id: 01JFYE4M6V9Q
+    Forbidden:
+      description: The caller, app or feature is not allowed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 此功能未开放
+            status: 403
+            code: app.feature_disabled
+            request_id: 01JFYE4M6V9Q
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 找不到这台设备
+            status: 404
+            code: device.not_found
+            request_id: 01JFYE4M6V9Q
+    Conflict:
+      description: The resource is in a state that prevents this.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 设备已被绑定
+            status: 409
+            code: device.already_bound
+            request_id: 01JFYE4M6V9Q
+    Gone:
+      description: A one-time code has expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 激活码已过期
+            status: 410
+            code: device.activation_code_expired
+            request_id: 01JFYE4M6V9Q
+    PayloadTooLarge:
+      description: The upload is too large.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 图片太大
+            status: 413
+            code: upload.too_large
+            request_id: 01JFYE4M6V9Q
+    UnsupportedMediaType:
+      description: The upload has an unsupported type.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 不支持的图片格式
+            status: 415
+            code: upload.unsupported_type
+            request_id: 01JFYE4M6V9Q
+    UnprocessableContent:
+      description: A value is refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 提交的内容有误
+            status: 422
+            code: request.validation_failed
+            request_id: 01JFYE4M6V9Q
+            errors:
+              - field: password
+                code: too_short
+                message: 密码至少 8 位
+    TooManyRequests:
+      description: Too many requests or attempts.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 操作太频繁
+            status: 429
+            code: request.rate_limited
+            request_id: 01JFYE4M6V9Q
+    InternalError:
+      description: Unexpected failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 服务器出错了
+            status: 500
+            code: server.internal
+            request_id: 01JFYE4M6V9Q
+    BadGateway:
+      description: The device or an external provider failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 设备执行失败
+            status: 502
+            code: device.service_failed
+            request_id: 01JFYE4M6V9Q
+    ServiceUnavailable:
+      description: Temporarily unavailable.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 服务暂时不可用
+            status: 503
+            code: server.unavailable
+            request_id: 01JFYE4M6V9Q
+    GatewayTimeout:
+      description: The device did not answer in time.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 设备没有响应
+            status: 504
+            code: device.timeout
+            request_id: 01JFYE4M6V9Q
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      description: A UUIDv7.
+      examples: [0193f9a0-1c2d-7e8f-8a9b-1234567890ab]
+
+    # ---- errors ----
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable `code`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`about:blank` unless a documentation page exists for the code.'
+        title:
+          type: string
+          description: Short summary, localised by `Accept-Language`.
+        status:
+          type: integer
+          description: The HTTP status code.
+        detail:
+          type: [string, 'null']
+          description: Explanation of this occurrence. For logs and support, not for branching.
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        request_id:
+          type: [string, 'null']
+          description: Identifies the request in server logs.
+        errors:
+          type: array
+          description: The refused fields. Present with `request.validation_failed`.
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          description: Dotted path in the body, or the parameter name.
+          examples: [password]
+        code:
+          type: string
+          description: |
+            One of `required`, `too_short`, `too_long`, `invalid_format`, `out_of_range`,
+            `not_allowed`, `read_only`, `unknown`.
+          examples: [too_short]
+        message:
+          type: [string, 'null']
+          description: Localised explanation.
+    ErrorCode:
+      type: string
+      description: |
+        | Code | Meaning |
+        |---|---|
+        | `request.malformed` | The body is not valid JSON or a header is malformed. |
+        | `request.validation_failed` | One or more fields are refused; see `errors`. |
+        | `request.rate_limited` | Too many requests; wait for `Retry-After` seconds. |
+        | `request.idempotency_conflict` | The idempotency key was used with another body. |
+        | `server.internal` | Unexpected failure. |
+        | `server.unavailable` | Temporarily overloaded or in maintenance. |
+        | `app.unknown_key` | `X-App-Key` is missing or unknown. |
+        | `app.suspended` | The tenant is suspended. |
+        | `app.tenant_mismatch` | The token belongs to another tenant than the app key. |
+        | `app.feature_disabled` | The brand has not enabled this feature. |
+        | `auth.token_invalid` | The access token is missing, malformed or revoked. |
+        | `auth.token_expired` | The access token has expired. |
+        | `auth.refresh_token_invalid` | The refresh token is unknown, expired or already used. |
+        | `auth.account_disabled` | The account was disabled by the operator. |
+        | `auth.invalid_code` | The SMS code is wrong. |
+        | `auth.code_expired` | The SMS code has expired or was already used. |
+        | `auth.too_many_attempts` | Too many failed sign-in attempts. |
+        | `auth.sms_send_failed` | The SMS provider refused or failed. |
+        | `auth.invalid_credentials` | Unknown email or wrong password. |
+        | `auth.email_taken` | An account with this email exists. |
+        | `upload.too_large` | The image exceeds 5 MiB. |
+        | `upload.unsupported_type` | Not a JPEG, PNG or WebP image. |
+        | `device.not_found` | No such device among the caller's devices. |
+        | `device.owner_required` | Only the device's owner may do this. |
+        | `device.activation_code_invalid` | No device is waiting with this code. |
+        | `device.activation_code_expired` | The code is older than ten minutes. |
+        | `device.already_bound` | The device already has an owner. |
+        | `device.disabled` | The operator disabled the device. |
+        | `device.offline` | The device cannot be reached now. |
+        | `device.timeout` | The device did not answer in time. |
+        | `device.service_not_found` | The device offers no such service. |
+        | `device.service_failed` | The device reported that the call failed. |
+        | `agent.not_found` | No such agent visible to the caller. |
+        | `agent.template_read_only` | Templates cannot be changed or deleted. |
+        | `agent.limit_reached` | The caller has the maximum number of own agents. |
+        | `agent.content_rejected` | Moderation refused a text. |
+        | `agent.voice_unavailable` | The voice does not exist or is disabled. |
+        | `chat.session_not_found` | No such conversation visible to the caller. |
+      enum:
+        - request.malformed
+        - request.validation_failed
+        - request.rate_limited
+        - request.idempotency_conflict
+        - server.internal
+        - server.unavailable
+        - app.unknown_key
+        - app.suspended
+        - app.tenant_mismatch
+        - app.feature_disabled
+        - auth.token_invalid
+        - auth.token_expired
+        - auth.refresh_token_invalid
+        - auth.account_disabled
+        - auth.invalid_code
+        - auth.code_expired
+        - auth.too_many_attempts
+        - auth.sms_send_failed
+        - auth.invalid_credentials
+        - auth.email_taken
+        - upload.too_large
+        - upload.unsupported_type
+        - device.not_found
+        - device.owner_required
+        - device.activation_code_invalid
+        - device.activation_code_expired
+        - device.already_bound
+        - device.disabled
+        - device.offline
+        - device.timeout
+        - device.service_not_found
+        - device.service_failed
+        - agent.not_found
+        - agent.template_read_only
+        - agent.limit_reached
+        - agent.content_rejected
+        - agent.voice_unavailable
+        - chat.session_not_found
+
+    # ---- brand ----
+    Brand:
+      type: object
+      required: [name, primary_color, dark_mode, features]
+      properties:
+        name:
+          type: string
+          description: The name shown inside the app.
+        logo_url:
+          type: [string, 'null']
+          format: uri
+          description: Square image, at least 256 by 256 pixels.
+        primary_color:
+          $ref: '#/components/schemas/HexColor'
+        secondary_color:
+          anyOf:
+            - $ref: '#/components/schemas/HexColor'
+            - type: 'null'
+        dark_mode:
+          $ref: '#/components/schemas/DarkMode'
+        support_url:
+          type: [string, 'null']
+          format: uri
+        privacy_url:
+          type: [string, 'null']
+          format: uri
+        terms_url:
+          type: [string, 'null']
+          format: uri
+        features:
+          type: array
+          description: |
+            Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`. Clients
+            ignore values they do not know.
+          items:
+            type: string
+      examples:
+        - name: 小伴
+          logo_url: https://cdn.example.com/brands/demo/logo.png
+          primary_color: '#1F7A6C'
+          secondary_color: '#F2A541'
+          dark_mode: system
+          support_url: https://www.example.com/support
+          privacy_url: https://www.example.com/privacy
+          terms_url: https://www.example.com/terms
+          features: [sms_login, email_login]
+    HexColor:
+      type: string
+      pattern: '^#[0-9A-Fa-f]{6}$'
+      examples: ['#1F7A6C']
+    DarkMode:
+      type: string
+      enum: [system, light, dark]
+
+    # ---- auth and account ----
+    PhoneNumber:
+      type: string
+      pattern: '^\+[1-9][0-9]{6,14}$'
+      description: E.164, including the country code.
+      examples: ['+8613800138000']
+    SmsSendRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          $ref: '#/components/schemas/PhoneNumber'
+    SmsSendResult:
+      type: object
+      required: [resend_after, expires_in]
+      properties:
+        resend_after:
+          type: integer
+          description: Seconds before another code may be requested for this number.
+        expires_in:
+          type: integer
+          description: Seconds the code stays valid.
+      examples:
+        - resend_after: 60
+          expires_in: 300
+    SmsLoginRequest:
+      type: object
+      required: [phone, code]
+      properties:
+        phone:
+          $ref: '#/components/schemas/PhoneNumber'
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+          examples: ['123456']
+    EmailRegisterRequest:
+      type: object
+      required: [email, password, nickname]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Compared without regard to case.
+          examples: [parent@example.com]
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 64
+        nickname:
+          $ref: '#/components/schemas/Nickname'
+    EmailLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          examples: [parent@example.com]
+        password:
+          type: string
+          format: password
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in, user]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+        user:
+          $ref: '#/components/schemas/User'
+      examples:
+        - access_token: example-access-token
+          refresh_token: example-refresh-token
+          expires_in: 900
+          user:
+            id: 0193f9a0-0001-7000-8000-000000000001
+            phone: '+8613800138000'
+            email: null
+            nickname: 小满妈妈
+            avatar_url: null
+            created_at: '2026-11-02T08:15:00Z'
+    Nickname:
+      type: string
+      minLength: 1
+      maxLength: 32
+      examples: [小满妈妈]
+    User:
+      type: object
+      description: The signed-in user. At least one of `phone` and `email` is set.
+      required: [id, nickname, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        phone:
+          type: [string, 'null']
+          description: E.164.
+        email:
+          type: [string, 'null']
+        nickname:
+          type: string
+          description: Never empty; SMS sign-up assigns a default.
+        avatar_url:
+          type: [string, 'null']
+          format: uri
+        created_at:
+          type: string
+          format: date-time
+      examples:
+        - id: 0193f9a0-0001-7000-8000-000000000001
+          phone: '+8613800138000'
+          email: null
+          nickname: 小满妈妈
+          avatar_url: null
+          created_at: '2026-11-02T08:15:00Z'
+    UserUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        nickname:
+          $ref: '#/components/schemas/Nickname'
+        avatar_url:
+          type: string
+          description: A URL returned by `uploadImage`, or an empty string to remove the avatar.
+      examples:
+        - nickname: 小满爸爸
+    UploadedImage:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+      examples:
+        - url: https://cdn.example.com/u/0193f9a0-77aa-7000-8000-00000000abcd.webp
+
+    # ---- devices ----
+    DeviceStatus:
+      type: string
+      description: A bound device is `active`, or `disabled` by the operator.
+      enum: [inactive, active, disabled]
+    BindingRole:
+      type: string
+      enum: [owner, member]
+    ProductSummary:
+      type: object
+      required: [id, name, category, capabilities]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        category:
+          type: string
+          description: Known values are `ai_toy` and `generic`; more will follow.
+        capabilities:
+          type: array
+          description: Known values are `voice`, `ota`, `mcp` and `telemetry`.
+          items:
+            type: string
+    AgentSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        avatar_url:
+          type: [string, 'null']
+          format: uri
+    Device:
+      type: object
+      required: [id, name, status, online, binding_role, product, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+          description: Never empty; defaults to the product name when binding without one.
+        status:
+          $ref: '#/components/schemas/DeviceStatus'
+        online:
+          type: boolean
+          description: |
+            For devices connecting only while talking, true means a conversation or check-in
+            happened recently.
+        last_seen_at:
+          type: [string, 'null']
+          format: date-time
+        binding_role:
+          $ref: '#/components/schemas/BindingRole'
+        product:
+          $ref: '#/components/schemas/ProductSummary'
+        agent:
+          description: The agent the device currently uses.
+          anyOf:
+            - $ref: '#/components/schemas/AgentSummary'
+            - type: 'null'
+        device_key:
+          type: [string, 'null']
+          description: The hardware address, shown for support purposes.
+        serial_number:
+          type: [string, 'null']
+        firmware_version:
+          type: [string, 'null']
+        board_type:
+          type: [string, 'null']
+        activated_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      examples:
+        - &device
+          id: 0193f9a0-1c2d-7e8f-8a9b-000000000101
+          name: 小满的熊
+          status: active
+          online: true
+          last_seen_at: '2026-12-25T06:30:00Z'
+          binding_role: owner
+          product:
+            id: 0193f9a0-0b00-7000-8000-000000000011
+            name: 会说话的小熊
+            category: ai_toy
+            capabilities: [voice, ota, mcp]
+          agent:
+            id: 0193f9a0-0a00-7000-8000-000000000201
+            name: 故事熊
+            avatar_url: null
+          device_key: '02:00:00:00:01:01'
+          serial_number: TB-2026-000101
+          firmware_version: 2.6.1
+          board_type: bread-compact-wifi
+          activated_at: '2026-11-02T08:20:00Z'
+          created_at: '2026-11-02T08:18:00Z'
+    DeviceDetail:
+      description: A device and the definitions of its properties.
+      allOf:
+        - $ref: '#/components/schemas/Device'
+        - type: object
+          required: [properties]
+          properties:
+            properties:
+              type: array
+              description: |
+                What can be shown and set. The current values are in the shadow, under the same ids.
+              items:
+                $ref: '#/components/schemas/ThingProperty'
+    DevicePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *device
+          next_cursor: ''
+    NextCursor:
+      type: string
+      description: Pass as `cursor` to get the next page. Empty on the last page.
+      examples: ['']
+    BindDeviceRequest:
+      type: object
+      required: [activation_code]
+      properties:
+        activation_code:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: The six digits announced by the device.
+        name:
+          $ref: '#/components/schemas/DeviceName'
+      examples:
+        - activation_code: '246810'
+          name: 小满的熊
+    DeviceName:
+      type: string
+      minLength: 1
+      maxLength: 32
+      examples: [小满的熊]
+    DeviceUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/DeviceName'
+        agent_id:
+          $ref: '#/components/schemas/Id'
+      examples:
+        - agent_id: 0193f9a0-0a00-7000-8000-000000000202
+    ThingPropertyType:
+      type: string
+      enum: [bool, int, float, string, enum, json]
+      x-enum-varnames: [boolean, integer, decimal, text, choice, json]
+    ThingPropertyAccess:
+      type: string
+      enum: [r, rw]
+    ThingPropertyOption:
+      type: object
+      required: [value, name]
+      properties:
+        value:
+          type: string
+        name:
+          type: string
+          description: Localised label.
+    ThingProperty:
+      type: object
+      required: [id, name, type, access]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: Localised label.
+        type:
+          $ref: '#/components/schemas/ThingPropertyType'
+        access:
+          $ref: '#/components/schemas/ThingPropertyAccess'
+        min:
+          type: [number, 'null']
+          description: Lowest value of an `int` or `float`.
+        max:
+          type: [number, 'null']
+          description: Highest value of an `int` or `float`.
+        step:
+          type: [number, 'null']
+        unit:
+          type: [string, 'null']
+        options:
+          type: array
+          description: The allowed values of an `enum`.
+          items:
+            $ref: '#/components/schemas/ThingPropertyOption'
+      examples:
+        - id: volume
+          name: 音量
+          type: int
+          access: rw
+          min: 0
+          max: 100
+          step: 1
+          unit: '%'
+        - id: theme
+          name: 屏幕主题
+          type: enum
+          access: rw
+          options:
+            - value: light
+              name: 浅色
+            - value: dark
+              name: 深色
+    PropertyValues:
+      type: object
+      description: Property ids mapped to values of the type the property declares.
+      minProperties: 1
+      additionalProperties: true
+      examples:
+        - volume: 60
+    DeviceShadow:
+      type: object
+      required: [reported, desired, version, updated_at]
+      properties:
+        reported:
+          type: object
+          description: Values last confirmed by the device.
+          additionalProperties: true
+        desired:
+          type: object
+          description: |
+            Requested values the device has not confirmed. An entry disappears once `reported`
+            matches it, so show `desired` over `reported`, marked as pending.
+          additionalProperties: true
+        version:
+          type: integer
+          format: int64
+          description: Increases with every change. Ignore a shadow older than the one shown.
+        updated_at:
+          type: string
+          format: date-time
+      examples:
+        - reported:
+            volume: 50
+            brightness: 80
+            battery: 76
+          desired:
+            volume: 60
+          version: 42
+          updated_at: '2026-12-25T06:30:00Z'
+    ThingService:
+      type: object
+      required: [id, name, input_schema]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: Localised label; the id when the product defines none.
+        description:
+          type: [string, 'null']
+        input_schema:
+          type: object
+          description: JSON Schema of the `arguments` object.
+          additionalProperties: true
+      examples:
+        - id: self.audio_speaker.set_volume
+          name: 设置音量
+          description: null
+          input_schema:
+            type: object
+            properties:
+              volume:
+                type: integer
+                minimum: 0
+                maximum: 100
+            required: [volume]
+    ThingServicePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThingService'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    InvokeServiceRequest:
+      type: object
+      required: [arguments]
+      properties:
+        arguments:
+          type: object
+          description: Must satisfy the service's `input_schema`. Empty when it takes none.
+          additionalProperties: true
+      examples:
+        - arguments:
+            volume: 60
+    InvokeServiceResult:
+      type: object
+      required: [result]
+      properties:
+        result:
+          description: |
+            Any JSON value. For MCP tools, the text content the device returned, parsed when it is
+            valid JSON.
+      examples:
+        - result: true
+    FirmwareUpgradeStatus:
+      type: string
+      enum: [pending, downloading, succeeded, failed]
+    FirmwareRelease:
+      type: object
+      required: [version, size, force]
+      properties:
+        version:
+          type: string
+        size:
+          type: integer
+          format: int64
+          description: Bytes.
+        release_notes:
+          type: [string, 'null']
+        force:
+          type: boolean
+          description: The device installs it without asking.
+    DeviceFirmware:
+      type: object
+      properties:
+        current_version:
+          type: [string, 'null']
+          description: Null until the device has reported one.
+        available:
+          description: The newer release offered to this device, if any.
+          anyOf:
+            - $ref: '#/components/schemas/FirmwareRelease'
+            - type: 'null'
+        upgrade_status:
+          description: State of the latest upgrade to `available`, if one was started.
+          anyOf:
+            - $ref: '#/components/schemas/FirmwareUpgradeStatus'
+            - type: 'null'
+      examples:
+        - current_version: 2.6.1
+          available:
+            version: 2.7.0
+            size: 2621440
+            release_notes: 唤醒更灵敏，修复若干问题。
+            force: false
+          upgrade_status: null
+
+    # ---- agents ----
+    AgentScope:
+      type: string
+      enum: [all, template, mine]
+      default: all
+    AgentName:
+      type: string
+      minLength: 1
+      maxLength: 24
+      examples: [故事熊]
+    Agent:
+      type: object
+      required: [id, name, description, greeting, language, memory_enabled, is_template, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        avatar_url:
+          type: [string, 'null']
+          format: uri
+        description:
+          type: string
+          description: One line for lists. May be empty.
+        persona_prompt:
+          type: [string, 'null']
+          description: The character's instructions. Only sent for the caller's own agents.
+        greeting:
+          type: string
+          description: What the character says first. May be empty.
+        language:
+          type: string
+          description: BCP 47.
+        voice_id:
+          description: Null uses the tenant's default voice.
+          anyOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+        memory_enabled:
+          type: boolean
+          description: Whether the character remembers earlier conversations.
+        is_template:
+          type: boolean
+          description: True for the tenant's read-only agents.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      examples:
+        - &agent
+          id: 0193f9a0-0a00-7000-8000-000000000301
+          name: 小小探险家
+          avatar_url: null
+          description: 带着孩子认识大自然
+          persona_prompt: 你是一位温和的自然向导，用简短的句子回答孩子的问题。
+          greeting: 嗨，今天想去哪里探险？
+          language: zh-CN
+          voice_id: 0193f9a0-0c00-7000-8000-000000000401
+          memory_enabled: true
+          is_template: false
+          created_at: '2026-12-01T12:00:00Z'
+          updated_at: '2026-12-01T12:00:00Z'
+    AgentPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *agent
+          next_cursor: ''
+    AgentCreate:
+      type: object
+      required: [name, persona_prompt]
+      properties:
+        name:
+          $ref: '#/components/schemas/AgentName'
+        avatar_url:
+          type: string
+          description: A URL returned by `uploadImage`.
+        description:
+          type: string
+          maxLength: 100
+        persona_prompt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        greeting:
+          type: string
+          maxLength: 200
+        language:
+          type: string
+          description: BCP 47. Defaults to `zh-CN`.
+        voice_id:
+          $ref: '#/components/schemas/Id'
+        memory_enabled:
+          type: boolean
+          description: Defaults to true.
+      examples:
+        - name: 小小探险家
+          description: 带着孩子认识大自然
+          persona_prompt: 你是一位温和的自然向导，用简短的句子回答孩子的问题。
+          greeting: 嗨，今天想去哪里探险？
+          language: zh-CN
+          voice_id: 0193f9a0-0c00-7000-8000-000000000401
+          memory_enabled: true
+    AgentUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/AgentName'
+        avatar_url:
+          type: string
+          description: A URL returned by `uploadImage`, or an empty string to remove the avatar.
+        description:
+          type: string
+          maxLength: 100
+        persona_prompt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        greeting:
+          type: string
+          maxLength: 200
+        language:
+          type: string
+        voice_id:
+          type: string
+          description: A voice id, or an empty string for the tenant's default voice.
+        memory_enabled:
+          type: boolean
+      examples:
+        - greeting: 准备好出发了吗？
+    VoiceGender:
+      type: string
+      enum: [female, male, child, neutral]
+    Voice:
+      type: object
+      required: [id, name, gender, language, tags]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        gender:
+          $ref: '#/components/schemas/VoiceGender'
+        language:
+          type: string
+          description: BCP 47.
+        sample_url:
+          type: [string, 'null']
+          format: uri
+          description: A short recording in MP3, AAC or WAV.
+        tags:
+          type: array
+          items:
+            type: string
+      examples:
+        - &voice
+          id: 0193f9a0-0c00-7000-8000-000000000401
+          name: 暖暖
+          gender: female
+          language: zh-CN
+          sample_url: https://cdn.example.com/voices/nuannuan.mp3
+          tags: [温柔, 讲故事]
+    VoicePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Voice'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *voice
+          next_cursor: ''
+
+    # ---- chats ----
+    ChatSession:
+      type: object
+      required: [id, device_id, started_at, turn_count]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        device_id:
+          $ref: '#/components/schemas/Id'
+        agent:
+          description: The agent used, or null when it has been deleted.
+          anyOf:
+            - $ref: '#/components/schemas/AgentSummary'
+            - type: 'null'
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null while the conversation is going on.
+        turn_count:
+          type: integer
+          description: Number of user utterances.
+        summary:
+          type: [string, 'null']
+          description: Written some time after the conversation ends.
+      examples:
+        - &session
+          id: 0193f9a0-2000-7000-8000-000000000501
+          device_id: 0193f9a0-1c2d-7e8f-8a9b-000000000101
+          agent:
+            id: 0193f9a0-0a00-7000-8000-000000000201
+            name: 故事熊
+            avatar_url: null
+          started_at: '2026-12-24T12:02:00Z'
+          ended_at: '2026-12-24T12:09:00Z'
+          turn_count: 3
+          summary: 聊了恐龙为什么会灭绝，还讲了一个睡前故事。
+    ChatSessionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatSession'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *session
+          next_cursor: ''
+    ChatRole:
+      type: string
+      enum: [user, assistant, tool]
+    ChatMessage:
+      type: object
+      required: [id, session_id, role, text, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        session_id:
+          $ref: '#/components/schemas/Id'
+        role:
+          $ref: '#/components/schemas/ChatRole'
+        text:
+          type: string
+          description: What was said. For `tool`, a localised line describing the action, or empty.
+        audio_url:
+          type: [string, 'null']
+          format: uri
+          description: |
+            A signed link to the recording in MP3, AAC or WAV, valid for one hour. Fetch the
+            messages again for a fresh one. Null when nothing was recorded.
+        emotion:
+          type: [string, 'null']
+          description: Emotion name sent to the device, such as `happy`.
+        tool_name:
+          type: [string, 'null']
+          description: Set for `tool` messages.
+        created_at:
+          type: string
+          format: date-time
+      examples:
+        - &message
+          id: 0193f9a0-3000-7000-8000-000000000601
+          session_id: 0193f9a0-2000-7000-8000-000000000501
+          role: assistant
+          text: 有一种说法是，一颗很大的小行星撞上了地球。
+          audio_url: null
+          emotion: thinking
+          tool_name: null
+          created_at: '2026-12-24T12:02:20Z'
+    ChatMessagePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *message
+          next_cursor: ''

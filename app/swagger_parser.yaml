@@ -1,0 +1,47 @@
+# Generates lib/core/api/generated from the API contract. Run tool/generate_api.sh.
+swagger_parser:
+  schema_path: ../api/openapi/app-v1.yaml
+  output_directory: lib/core/api/generated
+  generation:
+    root_api_class_name: AppApi
+    http_client: dio
+    serializer: freezed
+    # The server may add enum values and send null for absent fields at any time.
+    unknown_enum_values: preserve
+    optional_null_handling: treat_as_missing
+    # Set by the dio interceptors, not by callers.
+    exclude_parameters:
+      - name: X-App-Key
+        in: header
+      - name: Accept-Language
+        in: header
+    # Named scalar schemas exist for documentation; in Dart they are plain strings.
+    type_mappings:
+      - schema: '#/components/schemas/Id'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/Nickname'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/PhoneNumber'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/DeviceName'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/AgentName'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/HexColor'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/NextCursor'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}

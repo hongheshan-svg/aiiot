@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher name of the default brand. -->
+    <string name="app_name">小伴</string>
+</resources>

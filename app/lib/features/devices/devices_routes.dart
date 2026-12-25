@@ -1,0 +1,34 @@
+import 'package:go_router/go_router.dart';
+
+import '../../core/routing/feature_routes.dart';
+import 'presentation/bind_device_page.dart';
+import 'presentation/device_detail_page.dart';
+import 'presentation/device_firmware_page.dart';
+import 'presentation/device_services_page.dart';
+
+class DevicesRoutes extends FeatureRoutes {
+  const DevicesRoutes({required this.others});
+
+  /// Features whose [underDevice] pages open from the device page.
+  final List<FeatureRoutes> others;
+
+  @override
+  List<RouteBase> get devicesTab => [
+    fullPage('bind', (_) => const BindDevicePage()),
+    fullPage(
+      ':deviceId',
+      (state) => DeviceDetailPage(state.pathParameters['deviceId']!),
+      routes: [
+        fullPage(
+          'services',
+          (state) => DeviceServicesPage(state.pathParameters['deviceId']!),
+        ),
+        fullPage(
+          'firmware',
+          (state) => DeviceFirmwarePage(state.pathParameters['deviceId']!),
+        ),
+        for (final feature in others) ...feature.underDevice,
+      ],
+    ),
+  ];
+}

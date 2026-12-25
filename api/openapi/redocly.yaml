@@ -1,0 +1,7 @@
+# Lint (run in this directory): pnpm --package=@redocly/cli dlx redocly lint
+extends:
+  - recommended-strict
+apis:
+  app@v1:
+    root: app-v1.yaml
+telemetry: off

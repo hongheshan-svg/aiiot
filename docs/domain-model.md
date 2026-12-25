@@ -135,6 +135,8 @@
 
 ## App 接口清单（`/api/app/v1`）
 
+接口的唯一依据是 `api/openapi/app-v1.yaml`（请求、响应、错误码都在里面）；下表只是索引，两者不一致时以契约文件为准，并回来改这里。
+
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /brand` | 按 `X-App-Key` 取品牌配置，无需登录 |
@@ -145,24 +147,73 @@
 | `POST /auth/refresh` | 用 refresh token 换新令牌对 |
 | `POST /auth/logout` | 作废当前 refresh token |
 | `GET /me` · `PATCH /me` | 读取、修改昵称与头像 |
+| `POST /uploads/images` | 上传图片（头像等），JPEG / PNG / WebP，至多 5 MiB，返回可填进 `avatar_url` 的地址 |
 | `DELETE /me` | 注销账号（应用商店要求），解绑名下设备 |
 | `GET /devices` | 我绑定的设备 |
 | `POST /devices/bind` | 用激活码绑定，`{activation_code, name?}` |
-| `GET /devices/{id}` · `PATCH /devices/{id}` | 详情；修改名称、当前角色 |
+| `GET /devices/{id}` · `PATCH /devices/{id}` | 详情（含物模型的属性定义 `properties`：名称、类型、范围、步长、枚举选项）；修改名称、当前角色 |
 | `DELETE /devices/{id}/binding` | 解绑 |
 | `GET /devices/{id}/shadow` | 设备影子（属性当前值） |
 | `PUT /devices/{id}/properties` | 设置可写属性，`{volume: 60}` |
 | `GET /devices/{id}/services` | 设备可调用的服务（来自物模型） |
 | `POST /devices/{id}/services/{service_id}/invoke` | 调用服务，`{arguments}` → `{result}`；设备离线时返回 `device.offline` |
 | `GET /devices/{id}/firmware` | 当前版本与可升级版本 |
-| `GET /agents` | 模板角色和我自建的角色 |
+| `GET /agents` | 模板角色和我自建的角色，`?scope=all\|template\|mine` |
 | `POST /agents` · `GET /agents/{id}` · `PATCH /agents/{id}` · `DELETE /agents/{id}` | 自建角色的增删改查；模板只读 |
-| `GET /voices` | 可选音色 |
+| `GET /voices` | 可选音色，`?language=` |
 | `GET /devices/{id}/sessions` | 该设备的会话列表，新的在前 |
 | `GET /sessions/{id}/messages` | 会话内的消息 |
 | `DELETE /sessions/{id}` | 删除一段会话记录 |
 
 令牌对的形状：`{"access_token": "", "refresh_token": "", "expires_in": 900, "user": {...}}`。
+
+### 接口语义
+
+**状态码与错误**
+
+- 错误体是 problem 文档，带稳定的 `code`（如 `device.offline`）、`request_id`，字段被拒时带 `errors[]`。每个操作可能返回的错误码列在契约的 `x-error-codes` 里。
+- `401` 只表示“令牌不可用”。验证码错、密码错是 `422`，所以客户端对任何需要登录的接口遇到 `401` 都可以放心刷新令牌后重试。
+- 调用者无权看到的资源一律 `404`，不用 `403`，不泄露是否存在。
+- 激活码：不存在 `404`，已过期 `410`，设备已被绑定 `409`。
+
+**账号**
+
+- 手机号用 E.164 格式（`+8613800000000`）。
+- 发送验证码返回 `{resend_after, expires_in}`，不透露该号码是否已注册；连续输错 5 次，当前验证码作废。
+- 密码 8–64 位。
+- 退出登录用请求体里的 refresh token 鉴权，access token 过期后也能退出；重复调用结果相同。
+- 刷新令牌每次使用都轮换。刚被换掉的那个令牌在 30 秒内再次使用时照常签发新令牌对（客户端没收到上一次应答时会这样），超过 30 秒再出现则视为泄露，整族作废。
+- 注销账号：解绑名下设备（规则同下），删除自建角色，保留账号行并清空手机号和邮箱。
+
+**设备**
+
+- `PATCH`：字段缺省或为 `null` 表示不改；可选的文本字段传空串表示清空。
+- 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发，设备确认后从 `desired` 里消失。
+- 调用服务最多等 10 秒，超时返回 `device.timeout`，离线返回 `device.offline`。
+- 只有 `owner` 能改设备名称、换角色、删除会话。
+- `owner` 解绑会移除该设备的全部绑定并把设备重置为未激活；`member` 解绑只移除自己的绑定。
+- 会话记录只显示当前 `owner` 名下产生的（`ChatSession.user_id`），转手后的新主人看不到旧记录。
+- 会话列表新的在前；会话内的消息旧的在前。
+
+**角色**
+
+- 删除正在使用的自建角色会成功：使用它的设备回落到产品的默认角色（实现上先清引用再删，见“存储层规则”）。
+- 模板的 `persona_prompt` 不返回给 App，它是厂商自己的内容。
+- 自建角色：`persona_prompt` 1–2000 字，`greeting` 至多 200 字，`description` 至多 100 字。
+
+**不返回给 App 的字段**
+
+`tenant_id`、`client_id`、`ip`、`metadata`、厂商侧字段、`latency_ms`、`owner_user_id`、`llm_profile_id`、`audio_key`。消息的录音以签名地址 `audio_url` 给出，一小时有效，格式为 MP3、AAC 或 WAV，因此后端保存或下发前要把 Opus 录音转码。
+
+### 尚未提供、已定去向的能力
+
+| 能力 | 去向 |
+|---|---|
+| 邮箱验证与找回密码 | M4 与短信一样做成可插拔的发信接口：注册和重置都凭发到邮箱的验证码。在此之前邮箱注册不校验邮箱归属，只用于联调 |
+| App 触发固件升级 | M3 做完升级任务后补 `POST /devices/{id}/firmware/upgrade`；在此之前固件页只展示 |
+| 可写属性落到设备 | M2 的物模型映射：属性声明对应的设备工具（如音量 ↔ 设备的音量工具），`PUT /properties` 由此变成一次工具调用 |
+| 家庭成员共享设备 | 不在首期；`member` 角色保留在模型里，暂无创建入口 |
+| 监护人同意记录 | 待产品与法务决定，见 `docs/app-design.md` 的待确认事项 |
 
 ## 与小智协议的对应
 

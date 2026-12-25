@@ -1,0 +1,11 @@
+{
+  "name": "小伴",
+  "logo_url": null,
+  "primary_color": "#1F7A6C",
+  "secondary_color": "#F2A541",
+  "dark_mode": "system",
+  "support_url": "https://www.example.com/support",
+  "privacy_url": "https://www.example.com/privacy",
+  "terms_url": "https://www.example.com/terms",
+  "features": ["sms_login", "email_login"]
+}

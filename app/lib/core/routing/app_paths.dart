@@ -1,0 +1,34 @@
+/// Every location in the app.
+///
+/// Features navigate to each other through these, so that no feature imports
+/// another one's pages. Within a tab use `context.go`; to open a page on top of
+/// an unrelated one, or to get a result back, use `context.push`.
+abstract final class AppPaths {
+  static const login = '/login';
+  static const register = '/register';
+
+  static const devices = '/devices';
+  static const bindDevice = '/devices/bind';
+  static String device(String id) => '/devices/$id';
+  static String deviceServices(String id) => '/devices/$id/services';
+  static String deviceFirmware(String id) => '/devices/$id/firmware';
+  static String deviceSessions(String id) => '/devices/$id/sessions';
+  static String sessionMessages(String deviceId, String sessionId) =>
+      '/devices/$deviceId/sessions/$sessionId';
+
+  static const agents = '/agents';
+  static const createAgent = '/agents/new';
+
+  /// Push this one: it pops with the chosen voice's id.
+  static const pickVoice = '/agents/voices';
+  static String agent(String id) => '/agents/$id';
+  static String editAgent(String id) => '/agents/$id/edit';
+
+  static const profile = '/profile';
+  static const editProfile = '/profile/edit';
+  static const settings = '/profile/settings';
+  static const legal = '/profile/legal';
+  static const deleteAccount = '/profile/settings/delete-account';
+
+  static const provisioning = '/provisioning';
+}
