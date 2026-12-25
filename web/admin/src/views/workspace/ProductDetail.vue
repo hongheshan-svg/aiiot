@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Presentation, ThingModel } from '@/api/types'
+import type { ProductPatch } from '@/api/services'
 import AsyncState from '@/components/AsyncState.vue'
 import ConsolePreview from '@/components/ConsolePreview.vue'
 import LineBadge from '@/components/LineBadge.vue'
@@ -18,6 +19,7 @@ import { useSession } from '@/stores/session'
 import { menuFor } from '@/workspaces/registry'
 import ProductBasic from './ProductBasic.vue'
 import ProtocolConfigView from './ProtocolConfigView.vue'
+import RawProtocolConfig from './RawProtocolConfig.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -34,7 +36,7 @@ const { data, loading, error, reload } = useAsync(async () => {
   if (home && home.id !== line.value?.id) await router.replace({ path: productPath(home.id, id), query: route.query })
   const [products, agents] = await Promise.all([
     api.products.list(),
-    product.capabilities.includes('voice') ? api.agents.list() : Promise.resolve([]),
+    product.capabilities.includes('voice') && api.features.agents ? api.agents.list() : Promise.resolve([]),
   ])
   return { product, products, agents }
 })
@@ -45,8 +47,8 @@ const tabs = computed(() => {
   return [
     'basic',
     'model',
-    ...(p.protocol_config ? ['protocol'] : []),
-    ...(p.capabilities.includes('voice') ? ['character'] : []),
+    ...(p.protocol_config && p.protocol ? ['protocol'] : []),
+    ...(p.capabilities.includes('voice') && api.features.agents ? ['character'] : []),
   ]
 })
 const active = computed(() => {
@@ -55,13 +57,13 @@ const active = computed(() => {
 })
 const characters = computed(() => !!line.value && menuFor(line.value).some((e) => e.id === 'characters'))
 
-async function saveModel(model: ThingModel) {
-  if (await act(() => api.products.updateThingModel(id, model), t('common.saved'))) await reload()
+async function saveModel(model: ThingModel, presentation?: Presentation) {
+  if (await act(() => api.products.updateThingModel(id, model, presentation), t('common.saved'))) await reload()
 }
 async function savePresentation(presentation: Presentation) {
   if (await act(() => api.products.updatePresentation(id, presentation), t('common.saved'))) await reload()
 }
-async function save(patch: { require_proof?: boolean; default_agent_id?: string | null }) {
+async function save(patch: ProductPatch) {
   if (await act(() => api.products.update(id, patch), t('common.saved'))) await reload()
 }
 </script>
@@ -85,12 +87,13 @@ async function save(patch: { require_proof?: boolean; default_agent_id?: string 
         <el-tab-pane v-for="tab in tabs" :key="tab" :name="tab" :label="t(`product.tab.${tab}`)" />
       </el-tabs>
 
-      <ProductBasic v-if="active === 'basic'" :product="data.product" @require-proof="(v: boolean) => save({ require_proof: v })" />
+      <ProductBasic v-if="active === 'basic'" :product="data.product" @update="save" />
       <div v-else-if="active === 'model'" class="live">
-        <ThingModelEditor :model="data.product.thing_model" :presentation="data.product.presentation" @save="saveModel" @present="savePresentation" />
+        <ThingModelEditor :model="data.product.thing_model" :presentation="data.product.presentation" :readonly="!session.can('product.manage')" @save="saveModel" @present="savePresentation" />
         <ConsolePreview class="preview" :line="line" :product="data.product" />
       </div>
-      <ProtocolConfigView v-else-if="active === 'protocol' && data.product.protocol_config" :product="data.product" :config="data.product.protocol_config" :products="data.products" />
+      <RawProtocolConfig v-else-if="active === 'protocol' && data.product.protocol_config?.kind === 'raw'" :product="data.product" :value="data.product.protocol_config.value" @saved="reload" />
+      <ProtocolConfigView v-else-if="active === 'protocol' && data.product.protocol_config && data.product.protocol_config.kind !== 'raw'" :product="data.product" :config="data.product.protocol_config" :products="data.products" />
       <section v-else-if="active === 'character'" class="card">
         <div class="card-head"><h2>{{ t('product.defaultCharacter') }}</h2></div>
         <p class="muted">{{ t('product.defaultCharacterNote') }}</p>

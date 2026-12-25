@@ -101,6 +101,10 @@ export interface Workspace {
   order: number
   /** The kinds of hardware it is made for. */
   categories: string[]
+  /** Its list and headers run on what the admin API sends, not only on the fake backend. */
+  fromApi?: boolean
+  /** Device page traits that follow from the kind of hardware, not from a capability. */
+  traits?: (category: string) => 'gateway'[]
   icon: string
   tone: Tone
   menu: MenuEntry[]

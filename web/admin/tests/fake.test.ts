@@ -65,8 +65,8 @@ describe('device list', () => {
 describe('commands and imports', () => {
   test('a command for an unreachable device is queued', async () => {
     const api = create()
-    expect((await api.devices.setProperty('gw-2', 'report_interval', '20')).state).toBe('queued')
-    expect((await api.devices.setProperty('gw-1', 'report_interval', '20')).state).toBe('succeeded')
+    expect((await api.devices.setProperty('gw-2', 'report_interval', '20')).outcome).toBe('queued')
+    expect((await api.devices.setProperty('gw-1', 'report_interval', '20')).outcome).toBe('applied')
     await expect(api.devices.setProperty('gw-1', 'report_interval', '5')).rejects.toMatchObject({ code: 'device.value_out_of_range' })
   })
 

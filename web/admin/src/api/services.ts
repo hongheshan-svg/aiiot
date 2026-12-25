@@ -3,6 +3,8 @@ import type {
   Agent,
   AgentInput,
   Alarm,
+  AlarmRule,
+  AlarmRuleInput,
   Catalog,
   DeviceSummary,
   LineMetrics,
@@ -16,6 +18,7 @@ import type {
   DeviceEvent,
   DeviceGroup,
   DeviceQuery,
+  DeviceSort,
   HistorySample,
   Id,
   ImportResult,
@@ -38,6 +41,39 @@ import type { ScadaService } from '@/scada/model/service'
 export interface AuthService {
   login(username: string, password: string): Promise<Session>
   logout(): Promise<void>
+  /** The sign-in a reload kept, or null. */
+  restore(): Promise<Session | null>
+  /** Remembers the display language with the account. */
+  setLocale(tag: string): Promise<void>
+  /** Called when the sign-in stops being usable on its own. */
+  onExpired(listener: () => void): void
+}
+
+/**
+ * What a backend offers beyond the common ground. What is off shows as "not
+ * available yet"; nothing is made up in its place.
+ */
+export interface Features {
+  /** Per-kind dashboards and headers, and the figures they read. */
+  lineFigures: boolean
+  agents: boolean
+  conversations: boolean
+  collection: boolean
+  firmware: boolean
+  /** The message stream of a device. */
+  events: boolean
+  /** Deleting devices, and importing them from a file. */
+  removeDevices: boolean
+  importDevices: boolean
+  /** Which app user owns a device. */
+  ownership: boolean
+  /** A kind of hardware the server does not know yet. */
+  newKind: boolean
+  /** Device list filters and orders beyond the ones of the API. */
+  extendedFilters: boolean
+  deviceSorts: DeviceSort[]
+  /** Screens run on sample data of their own, whatever the backend is. */
+  sampleScreens: boolean
 }
 
 export interface TenantService {
@@ -51,9 +87,14 @@ export interface LineService {
 }
 
 export interface AlarmService {
-  /** Active alarms, newest first; all categories when none are named. */
-  list(categories?: string[]): Promise<Alarm[]>
+  /** Alarms, newest first: the active ones unless `all`; of all categories when none are named. */
+  list(categories?: string[], options?: { all?: boolean }): Promise<Alarm[]>
   acknowledge(id: Id): Promise<void>
+  rules(categories: string[]): Promise<AlarmRule[]>
+  createRule(input: AlarmRuleInput): Promise<AlarmRule>
+  /** Product, device and property stay. */
+  updateRule(id: Id, input: AlarmRuleInput): Promise<AlarmRule>
+  removeRule(id: Id): Promise<void>
 }
 
 export interface CatalogService {
@@ -64,6 +105,9 @@ export interface DeviceService {
   list(query: DeviceQuery): Promise<Page<Device>>
   get(id: Id): Promise<Device>
   groups(): Promise<DeviceGroup[]>
+  createGroup(name: string, parentId: Id | null): Promise<void>
+  renameGroup(id: Id, name: string): Promise<void>
+  removeGroup(id: Id): Promise<void>
   update(id: Id, patch: Partial<Pick<Device, 'name' | 'group_id' | 'status' | 'agent_id'>>): Promise<Device>
   summaries(ids: Id[]): Promise<Record<Id, DeviceSummary>>
   tree(query: TreeQuery): Promise<SiteNode[]>
@@ -74,10 +118,12 @@ export interface DeviceService {
   import(productId: Id, groupId: Id | null, rows: { serial_number: string; name: string }[]): Promise<ImportResult>
   properties(id: Id): Promise<PropertyReport[]>
   history(id: Id, propertyId: string, hours: number): Promise<HistorySample[]>
-  commands(id: Id): Promise<PendingCommand[]>
-  setProperty(id: Id, propertyId: string, value: string): Promise<PendingCommand>
-  invoke(id: Id, serviceId: string, argument: string): Promise<PendingCommand>
-  cancelCommand(commandId: Id): Promise<void>
+  commands(id: Id, cursor?: string): Promise<Page<PendingCommand>>
+  /** Behind a gateway at an address, or back to standing alone with a null parent. */
+  moveToGateway(id: Id, parentId: Id | null, address: string): Promise<Device>
+  setProperty(id: Id, propertyId: string, value: number | string | boolean): Promise<PendingCommand>
+  invoke(id: Id, serviceId: string, args: Record<string, unknown>): Promise<PendingCommand>
+  cancelCommand(deviceId: Id, commandId: Id): Promise<void>
   events(id: Id): Promise<DeviceEvent[]>
   upgradeStatus(id: Id): Promise<UpgradeStatus>
   upgrade(ids: Id[]): Promise<void>
@@ -91,9 +137,14 @@ export interface ProductService {
   list(): Promise<Product[]>
   get(id: Id): Promise<Product>
   create(input: NewProduct): Promise<Product>
-  updateThingModel(id: Id, model: ThingModel): Promise<Product>
+  updateThingModel(id: Id, model: ThingModel, presentation?: Presentation): Promise<Product>
   updatePresentation(id: Id, presentation: Presentation): Promise<Product>
-  update(id: Id, patch: Partial<Pick<Product, 'require_proof' | 'default_agent_id'>>): Promise<Product>
+  update(id: Id, patch: ProductPatch): Promise<Product>
+}
+
+export type ProductPatch = Partial<Pick<Product, 'require_proof' | 'default_agent_id' | 'allow_plaintext_control'>> & {
+  /** The raw configuration of the protocol adapter. */
+  protocol_config?: Record<string, unknown>
 }
 
 export interface AgentService {
@@ -106,6 +157,7 @@ export interface AgentService {
 }
 
 export interface Services {
+  features: Features
   auth: AuthService
   tenants: TenantService
   lines: LineService
@@ -122,8 +174,17 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** What was refused in the request, by dotted path in the body. */
+    readonly fields: FieldProblem[] = [],
   ) {
     super(code)
     this.name = 'ApiError'
   }
+}
+
+export interface FieldProblem {
+  field: string
+  code: string
+  /** Technical text in English, for the person who configures. */
+  detail?: string
 }

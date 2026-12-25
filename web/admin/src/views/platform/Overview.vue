@@ -8,11 +8,13 @@ import AppIcon from '@/components/AppIcon.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import LineBadge from '@/components/LineBadge.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { alarmTone } from '@/lib/alarms'
 import { useFormat } from '@/lib/format'
 import { useLineWords } from '@/lib/lines'
 import { findPath, linePath } from '@/lib/paths'
 import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
+import { generic } from '@/workspaces/registry'
 
 const { t } = useI18n()
 const fmt = useFormat()
@@ -30,7 +32,12 @@ const { data, loading, error, reload } = useAsync(async () => {
 const cards = computed(() =>
   session.lines.flatMap((line, i) => {
     const metrics = data.value?.metrics[i]
-    return metrics ? [{ line, figures: line.module.headline(metrics) }] : []
+    if (!metrics) return []
+    // Without the server's figures, every line shows what can be counted.
+    const figures = api.features.lineFigures
+      ? line.module.headline(metrics)
+      : [...generic.headline(metrics), { label: 'dashboard.alarms', value: metrics.values.alarms ?? 0, alert: (metrics.values.alarms_critical ?? 0) > 0 }]
+    return [{ line, figures }]
   }),
 )
 const lineOf = (category: string) => session.lines.find((l) => l.categories.includes(category))
@@ -92,7 +99,7 @@ const steps = ['protocol', 'model', 'console']
         <p v-if="!data.alarms.length" class="muted">{{ t('platform.calm') }}</p>
         <ul class="attention">
           <li v-for="a in data.alarms.slice(0, 8)" :key="a.id">
-            <el-tag :type="a.level === 'critical' ? 'danger' : 'warning'" disable-transitions>{{ t(`alarm.${a.level}`) }}</el-tag>
+            <el-tag :type="alarmTone[a.level]" disable-transitions>{{ t(`alarm.${a.level}`) }}</el-tag>
             <span class="grow">
               <span class="ink">{{ a.title }}</span>
               <router-link :to="findPath(a.device_id)" class="small">{{ a.device_name }}</router-link>

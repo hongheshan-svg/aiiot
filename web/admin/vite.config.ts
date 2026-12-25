@@ -19,13 +19,15 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), ['AIIOT_', 'VITE_'])
   const raw = env.AIIOT_BASE_PATH || '/admin/'
   const basePath = `/${raw.replace(/^\/+|\/+$/g, '')}/`.replace('//', '/')
+  // Where `/api` goes while developing or previewing against a real server.
+  const proxy = { '/api': { target: env.AIIOT_API_PROXY || 'http://127.0.0.1:8080' } }
   return {
     base: command === 'build' ? './' : basePath,
     plugins: [vue(), baseHref(basePath)],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     build: { chunkSizeWarningLimit: 1200 },
-    server: { port: 5180, strictPort: true },
-    preview: { port: 5180, strictPort: true },
+    server: { port: 5180, strictPort: true, proxy },
+    preview: { port: 5180, strictPort: true, proxy },
     test: { environment: 'node', include: ['tests/**/*.test.ts'] },
   }
 })

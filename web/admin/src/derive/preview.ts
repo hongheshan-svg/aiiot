@@ -12,7 +12,7 @@ export function sampleReports(product: Product, time: string): PropertyReport[] 
 export function sampleDevice(product: Product, name: string, time: string): Device {
   return {
     id: 'preview', product_id: product.id, device_key: 'sample-0001', serial_number: 'SAMPLE-0001', name, status: 'active',
-    online: true, answering: null, last_seen_at: time, firmware_version: '1.0.0', board_type: '', ip: '198.51.100.1',
+    online: true, link_encrypted: true, answering: null, last_seen_at: time, firmware_version: '1.0.0', board_type: '', ip: '198.51.100.1',
     activated_at: time, agent_id: null, language: '', parent_id: null, address: '1', group_id: null, owner_label: '', child_count: 0,
   }
 }

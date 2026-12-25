@@ -8,6 +8,7 @@ import { api } from '@/api'
 import AsyncState from '@/components/AsyncState.vue'
 import GenericNotice from '@/components/GenericNotice.vue'
 import LineBadge from '@/components/LineBadge.vue'
+import NotAvailable from '@/components/NotAvailable.vue'
 import OnlineMark from '@/components/OnlineMark.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -15,7 +16,7 @@ import { lazy } from '@/lib/lazy'
 import { useCurrentLine, useLineWords } from '@/lib/lines'
 import { devicePath, linePath } from '@/lib/paths'
 import { useAsync } from '@/lib/useAsync'
-import { panelsFor } from '@/registry/panels'
+import { panelsFor, traitsOf } from '@/registry/panels'
 import { useSession } from '@/stores/session'
 import type { ListRow } from '@/workspaces/types'
 
@@ -38,7 +39,7 @@ const { data, loading, error, reload } = useAsync(async () => {
   const home = session.lines.find((l) => l.categories.includes(product.category))
   if (home && home.id !== line.value?.id) await router.replace({ path: devicePath(home.id, id), query: route.query })
   let below: ListRow[] = []
-  if (product.capabilities.includes('gateway')) {
+  if (traitsOf({ product, device }).has('gateway')) {
     const [page, products] = await Promise.all([api.devices.list({ parent_id: id, limit: 100 }), api.products.list()])
     below = page.items.map((d) => ({ id: d.id, device: d, product: products.find((p) => p.id === d.product_id) }))
   }
@@ -47,7 +48,7 @@ const { data, loading, error, reload } = useAsync(async () => {
     device,
     product,
     parent,
-    onDemand: catalog.protocols.find((p) => p.id === product.protocol)?.on_demand ?? false,
+    onDemand: catalog.protocols.find((p) => p.id === product.protocol)?.details?.on_demand ?? product.capabilities.includes('voice'),
     summary: summaries[id],
     children: below.map((r) => ({ ...r, summary: summaries[r.id] })),
   }
@@ -55,9 +56,16 @@ const { data, loading, error, reload } = useAsync(async () => {
 
 const header = computed(() => (data.value && line.value ? lazy(line.value.module.header(data.value.product.category)) : null))
 
+/** Tabs the server has nothing for yet; the tab stays, and says so. */
+const needs: Record<string, boolean> = {
+  conversations: api.features.conversations,
+  collection: api.features.collection,
+  upgrade: api.features.firmware,
+  debug: api.features.events,
+}
 // Which tabs there are is decided by the panel registry alone.
 const panels = computed(() =>
-  data.value ? panelsFor(data.value).map((p) => ({ id: p.id, component: lazy(p.component) })) : [],
+  data.value ? panelsFor(data.value).map((p) => ({ id: p.id, component: needs[p.id] === false ? NotAvailable : lazy(p.component) })) : [],
 )
 const active = computed(() => {
   const wanted = String(route.query.tab ?? '')
@@ -90,6 +98,8 @@ function removed() {
       <el-alert v-if="data.parent && !data.parent.online" class="notice" type="warning" show-icon :closable="false" :title="t('device.parentOffline')" />
       <el-alert v-else-if="data.device.answering === false" class="notice" type="warning" show-icon :closable="false" :title="t('device.silentNotice')" />
       <el-alert v-else-if="!data.device.online && data.device.status === 'active'" class="notice" type="info" show-icon :closable="false" :title="t(data.onDemand ? 'device.offlineTalks' : 'device.offlineNotice')" />
+
+      <el-alert v-if="data.device.online && data.device.link_encrypted === false" class="notice" type="warning" show-icon :closable="false" :title="t('device.unencryptedNote')" />
 
       <component
         :is="header"

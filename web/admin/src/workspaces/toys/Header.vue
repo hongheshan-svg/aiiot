@@ -1,6 +1,5 @@
 <script setup lang="ts">
 // A toy's page starts with who it is speaking as, and what a parent would do.
-import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
@@ -8,6 +7,7 @@ import type { Agent } from '@/api/types'
 import BatteryMark from '@/components/BatteryMark.vue'
 import CharacterAvatar from '@/components/CharacterAvatar.vue'
 import { act, confirmDanger } from '@/lib/actions'
+import { sendCommand } from '@/lib/commands'
 import type { HeaderProps } from '../types'
 import TalkState from './TalkState.vue'
 
@@ -27,11 +27,7 @@ const picking = ref(false)
 const agents = ref<Agent[]>([])
 
 async function setVolume(value: number | number[]) {
-  let queued = false
-  const ok = await act(async () => {
-    queued = (await api.devices.setProperty(props.device.id, 'volume', String(value))).state === 'queued'
-  })
-  if (ok) ElMessage.success(t(queued ? 'ws.toys.header.volumeQueued' : 'ws.toys.header.volumeSent'))
+  await sendCommand(() => api.devices.setProperty(props.device.id, 'volume', Number(value)))
 }
 
 async function openPicker() {
@@ -47,11 +43,8 @@ async function choose(id: string) {
 
 async function restart() {
   if (!(await confirmDanger(t('ws.toys.header.confirmRestart', { device: props.device.name }), t('ws.toys.header.restart')))) return
-  let queued = false
-  if (await act(async () => (queued = (await api.devices.invoke(props.device.id, 'reboot', '')).state === 'queued'))) {
-    ElMessage.success(t(queued ? 'control.queued' : 'control.done'))
-    emit('changed')
-  }
+  await sendCommand(() => api.devices.invoke(props.device.id, 'reboot', {}))
+  emit('changed')
 }
 
 async function upgrade() {

@@ -17,7 +17,7 @@ const line = useCurrentLine()
 const { data } = useAsync(async () => {
   const [groups, agents] = await Promise.all([
     api.devices.groups(),
-    props.product.capabilities.includes('voice') ? api.agents.list() : Promise.resolve([]),
+    props.product.capabilities.includes('voice') && api.features.agents ? api.agents.list() : Promise.resolve([]),
   ])
   return { groups, agents }
 })
@@ -50,13 +50,15 @@ const voice = computed(() => props.product.capabilities.includes('voice'))
           <dt>{{ t('device.group') }}</dt>
           <dd>{{ group }}</dd>
         </template>
-        <template v-if="product.provisioning === 'activation_code'">
+        <template v-if="product.provisioning === 'activation_code' && api.features.ownership">
           <dt>{{ t('device.owner') }}</dt>
           <dd>{{ device.owner_label || t('device.unbound') }}</dd>
         </template>
         <template v-if="voice">
-          <dt>{{ t('device.character') }}</dt>
-          <dd>{{ agent ?? '—' }}</dd>
+          <template v-if="api.features.agents">
+            <dt>{{ t('device.character') }}</dt>
+            <dd>{{ agent ?? '—' }}</dd>
+          </template>
           <dt>{{ t('device.language') }}</dt>
           <dd>{{ device.language || '—' }}</dd>
         </template>

@@ -72,7 +72,7 @@ const unused = computed(() => workspaces.filter((w) => !session.lines.some((l) =
         <section v-for="c in data.catalog.capabilities" :key="c.id" class="card">
           <div class="card-head">
             <h2>{{ t(`capability.${c.id}`) }} <span class="mono muted">{{ c.id }}</span></h2>
-            <el-tag :type="c.state === 'built' ? 'success' : 'warning'" disable-transitions>{{ t(`catalog.state.${c.state}`) }}</el-tag>
+            <el-tag v-if="c.details" :type="c.details.state === 'built' ? 'success' : 'warning'" disable-transitions>{{ t(`catalog.state.${c.details.state}`) }}</el-tag>
           </div>
           <p>{{ t(`capabilityInfo.${c.id}.text`) }}</p>
           <dl class="facts">

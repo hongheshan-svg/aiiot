@@ -11,6 +11,7 @@ import { useLineWords } from '@/lib/lines'
 import { linePath } from '@/lib/paths'
 import { useAsync } from '@/lib/useAsync'
 import type { Line } from '@/workspaces/types'
+import BasicDashboard from './BasicDashboard.vue'
 
 const props = defineProps<{ line: Line }>()
 const { t } = useI18n()
@@ -40,6 +41,7 @@ const view = computed(() => lazy(props.line.module.dashboard))
         </template>
       </AsyncState>
     </div>
+    <BasicDashboard v-else-if="data && !api.features.lineFigures" :line="line" :metrics="data.metrics" :alarms="data.alarms" />
     <component :is="view" v-else-if="data" :line="line" :metrics="data.metrics" :alarms="data.alarms" :products="data.products" />
   </AsyncState>
 </template>
