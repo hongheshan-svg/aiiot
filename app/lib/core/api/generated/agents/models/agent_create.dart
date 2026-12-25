@@ -68,7 +68,7 @@ class const AgentCreate({
 
   @JsonKey(includeIfNull: false) final String? greeting,
 
-  /// BCP 47. Defaults to `zh-CN`.
+  /// BCP 47. Absent or empty, the character follows the language the device reports.
   @JsonKey(includeIfNull: false) final String? language,
 
   /// A UUIDv7.

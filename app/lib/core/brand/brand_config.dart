@@ -34,6 +34,7 @@ class BrandConfig {
     required this.features,
     this.termsVersion = '1',
     this.voiceCloneLimit = 0,
+    this.phoneCallingCodes = const [],
     this.secondaryColor,
     this.logoUrl,
     this.supportUrl,
@@ -56,6 +57,7 @@ class BrandConfig {
     },
     termsVersion: brand.termsVersion,
     voiceCloneLimit: brand.voiceCloneLimit,
+    phoneCallingCodes: brand.phoneCallingCodes,
     logoUrl: brand.logoUrl,
     supportUrl: brand.supportUrl,
     privacyUrl: brand.privacyUrl,
@@ -73,6 +75,9 @@ class BrandConfig {
 
   /// Cloned voices an account may have in `training` or `ready`.
   final int voiceCloneLimit;
+
+  /// Calling codes offered at sign-in, in order. Empty when not said.
+  final List<String> phoneCallingCodes;
   final String? logoUrl;
   final String? supportUrl;
   final String? privacyUrl;

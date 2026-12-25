@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/brand/brand_controller.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/fake/fake_backend.dart';
 import '../../../core/theme/tokens.dart';
@@ -39,7 +40,9 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   final _code = TextEditingController();
   Timer? _timer;
   int _wait = 0;
-  CallingCode _country = callingCodes.first;
+
+  /// Null until the user picks one.
+  CallingCode? _chosen;
   bool _sending = false;
   bool _busy = false;
   String? _error;
@@ -61,6 +64,16 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
     });
   }
 
+  List<CallingCode> get _offered =>
+      offeredCallingCodes(ref.read(brandProvider).phoneCallingCodes);
+
+  /// The chosen code, unless the brand no longer offers it.
+  CallingCode get _country {
+    final offered = _offered;
+    return offered.where((c) => c.code == _chosen?.code).firstOrNull ??
+        offered.first;
+  }
+
   String? get _number => normalizePhone(_phone.text, code: _country.code);
 
   Future<void> _chooseCountry() async {
@@ -71,18 +84,20 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
         final strings = AuthStrings.of(context);
         return Column(
           children: [
-            for (final country in callingCodes)
+            for (final country in _offered)
               ListRow(
-                title: strings.regionName(country.region),
+                title: country.region.isEmpty
+                    ? country.code
+                    : strings.regionName(country.region),
                 value: country.code,
-                selected: country == _country,
+                selected: country.code == _country.code,
                 onTap: () => Navigator.of(context).pop(country),
               ),
           ],
         );
       },
     );
-    if (chosen != null && mounted) setState(() => _country = chosen);
+    if (chosen != null && mounted) setState(() => _chosen = chosen);
   }
 
   /// The first thing wrong with what a code is asked for.
@@ -143,6 +158,8 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   @override
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
+    // The field shows the brand's first code.
+    ref.watch(brandProvider.select((brand) => brand.phoneCallingCodes));
     return AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,7 +216,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
             ),
             actionLabel: strings.fillDemo,
             onAction: () {
-              setState(() => _country = callingCodes.first);
+              setState(() => _chosen = null);
               _phone.text = FakeBackend.demoPhone.substring(3);
               _code.text = FakeBackend.smsCode;
             },

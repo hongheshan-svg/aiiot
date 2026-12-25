@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../api/generated/app_api.dart' show ErrorCode;
 import '../i18n/locales.dart';
 import 'api_exception.dart';
 
@@ -16,8 +17,21 @@ String errorMessageFor(Object error, {required String language}) {
   final messages = _messages[language] ?? _messages[appLocales.first.code]!;
   final fallback = messages['server.internal']!;
   if (error is! ApiException) return fallback;
+  // The one case where the detail says more than the code: the server ends it
+  // with the code of the refusal.
+  if (error.matches(ErrorCode.deviceServiceFailed) &&
+      (error.detail?.endsWith('(link_not_encrypted)') ?? false)) {
+    return _linkNotEncrypted[language] ??
+        _linkNotEncrypted[appLocales.first.code]!;
+  }
   return messages[error.code] ?? fallback;
 }
+
+const _linkNotEncrypted = {
+  'zh': '玩具的连接没有加密，所以控制功能已关闭',
+  'en':
+      "The connection to the toy isn't encrypted, so control is switched off.",
+};
 
 /// Codes with a text of their own. A test checks them against the contract.
 Set<String> translatedErrorCodes(String language) =>
@@ -57,6 +71,7 @@ const _zh = {
   'device.activation_code_expired': '激活码已过期，请重启玩具获取新的',
   'device.already_bound': '这台设备已经被别人绑定了',
   'device.disabled': '这台设备已被停用，请联系客服',
+  'device.proof_required': '这台玩具没有通过身份验证，暂时不能绑定，请联系客服',
   'device.offline': '设备不在线，请先唤醒它',
   'device.timeout': '设备没有回应，请稍后再试',
   'device.service_not_found': '这台设备不支持此操作',
@@ -125,6 +140,7 @@ const _en = {
       'This code has expired. Restart the toy to get a new one.',
   'device.already_bound': 'This device already belongs to someone else.',
   'device.disabled': 'This device is disabled. Contact support.',
+  'device.proof_required': "This toy hasn't proved it is genuine, so it can't be added. Contact support.",
   'device.offline': 'The device is offline. Wake it up first.',
   'device.timeout': "The device didn't answer. Try again shortly.",
   'device.service_not_found': "This device can't do that.",

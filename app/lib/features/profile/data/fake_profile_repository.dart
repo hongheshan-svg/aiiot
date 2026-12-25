@@ -11,11 +11,12 @@ class FakeProfileRepository implements ProfileRepository {
   Future<User> get() => _client.call((backend, account) => account.user);
 
   @override
-  Future<User> update({String? nickname, String? avatarUrl}) =>
+  Future<User> update({String? nickname, String? avatarUrl, String? locale}) =>
       _client.call((backend, account) {
         final user = account.user;
         return account.user = user.copyWith(
           nickname: nickname ?? user.nickname,
+          locale: locale ?? user.locale,
           avatarUrl: switch (avatarUrl) {
             null => user.avatarUrl,
             '' => null,

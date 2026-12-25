@@ -75,7 +75,7 @@ class const Agent({
   @JsonKey(required: true, disallowNullValue: true)
   required final String greeting,
 
-  /// BCP 47.
+  /// BCP 47. Empty when the character follows the language the device reports.
   @JsonKey(required: true, disallowNullValue: true)
   required final String language,
 

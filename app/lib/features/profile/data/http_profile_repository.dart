@@ -11,11 +11,16 @@ class HttpProfileRepository implements ProfileRepository {
   Future<User> get() => httpCall(_me.getMe);
 
   @override
-  Future<User> update({String? nickname, String? avatarUrl}) => httpCall(
-    () => _me.updateMe(
-      body: UserUpdate(nickname: nickname, avatarUrl: avatarUrl),
-    ),
-  );
+  Future<User> update({String? nickname, String? avatarUrl, String? locale}) =>
+      httpCall(
+        () => _me.updateMe(
+          body: UserUpdate(
+            nickname: nickname,
+            avatarUrl: avatarUrl,
+            locale: locale,
+          ),
+        ),
+      );
 
   @override
   Future<void> deleteAccount() => httpCall(_me.deleteMe);

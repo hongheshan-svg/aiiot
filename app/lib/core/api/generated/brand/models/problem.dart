@@ -67,10 +67,11 @@ class const Problem({
   /// | `device.activation_code_expired` | The code is older than ten minutes. |
   /// | `device.already_bound` | The device already has an owner. |
   /// | `device.disabled` | The operator disabled the device. |
+  /// | `device.proof_required` | The product only binds devices that have proved their identity, and this one has not yet. |
   /// | `device.offline` | The device cannot be reached now. |
   /// | `device.timeout` | The device did not answer in time. |
   /// | `device.service_not_found` | The device offers no such service. |
-  /// | `device.service_failed` | The device reported that the call failed. |
+  /// | `device.service_failed` | The call was refused or failed; `detail` ends with the refusal's code, if any, in brackets. |
   /// | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
   /// | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
   /// | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
