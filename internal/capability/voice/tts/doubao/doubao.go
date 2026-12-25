@@ -53,6 +53,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 const (
@@ -61,7 +62,23 @@ const (
 	namespace         = "BidirectionalTTS"
 	codeNoText        = "45002001" // "No readable text!"
 	cancelGrace       = 30 * time.Millisecond
+	maxMessage        = 4 << 20
+	// maxSpeech is the longest audio of one session, which serves a reply.
+	maxSpeech      = 10 * time.Minute
+	bytesPerSample = 2 // 16-bit mono PCM, the format asked for
 )
+
+// maxAudio is the size of maxSpeech at a sample rate.
+func maxAudio(sampleRate int) int {
+	return sampleRate * bytesPerSample * int(maxSpeech/time.Second)
+}
+
+// limits bound the connection of a session. Audio comes in small pieces; what
+// the connection carries besides it, framing and events, gets an eighth more.
+func limits(sampleRate int) volc.Limits {
+	audio := int64(maxAudio(sampleRate))
+	return volc.Limits{Message: maxMessage, Connection: audio + audio/8 + 1<<20}
+}
 
 var sampleRates = []int{8000, 16000, 22050, 24000, 32000, 44100, 48000}
 
@@ -241,7 +258,7 @@ func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, err
 	h := http.Header{}
 	h.Set("X-Api-Connect-Id", uuid.NewString())
 	h.Set("X-Control-Require-Usage-Tokens-Return", "*")
-	conn, logID, err := p.cfg.Dial(ctx, "X-Api-App-Id", h)
+	conn, logID, err := p.cfg.Dial(ctx, "X-Api-App-Id", h, limits(opts.SampleRate))
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +292,7 @@ type session struct {
 	active   string // id of the running vendor session
 
 	chars atomic.Int64
+	audio int // bytes of audio received; only the producer uses it
 }
 
 func (s *session) failure(kind provider.ErrorKind, message string, err error) *provider.Error {
@@ -324,6 +342,9 @@ func (s *session) read(parent context.Context) (response, error) {
 	defer cancel()
 	typ, data, err := s.conn.Read(ctx)
 	if err != nil {
+		if message, ok := limits(s.start.ReqParams.AudioParams.SampleRate).TooLarge(err); ok {
+			return response{}, s.failure(provider.KindBadResponse, message, nil)
+		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -481,6 +502,11 @@ func (s *session) piece(index int, text string) error {
 	var assembler audio.SampleAssembler
 	err := s.await(id, evSessionFinished, func(r response) error {
 		if r.event == evTTSResponse && r.msgType == msgAudioResponse {
+			// Compressed audio may be far larger than what came.
+			limit := maxAudio(s.start.ReqParams.AudioParams.SampleRate)
+			if s.audio += len(r.payload); s.audio > limit {
+				return s.failure(provider.KindBadResponse, (&egress.LimitError{What: "the audio of the reply", Limit: int64(limit)}).Error(), nil)
+			}
 			if pcm := assembler.Append(nil, r.payload); len(pcm) > 0 {
 				if !s.stream.Emit(tts.Event{Type: tts.Audio, Index: index, PCM: pcm}) {
 					return speech.ErrClosed

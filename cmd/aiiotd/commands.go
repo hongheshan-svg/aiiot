@@ -72,7 +72,15 @@ func serve(ctx context.Context, cfg *config.Config) (err error) {
 	defer func() { err = errors.Join(err, inf.Close()) }()
 	slog.SetDefault(inf.Log)
 	// The demo build is for trying things out against local servers.
-	egress.SetAllowPrivate(cfg.Voice.AllowPrivateVendorAddresses || demo != nil)
+	blocked, err := cfg.Voice.BlockedVendorPrefixes()
+	if err != nil {
+		return fmt.Errorf("voice.blocked_vendor_networks: %w", err)
+	}
+	egress.SetPolicy(egress.Options{
+		AllowPrivate:    cfg.Voice.AllowPrivateVendorAddresses || demo != nil,
+		BlockedNetworks: blocked,
+		ExtraPorts:      cfg.Voice.ExtraVendorPorts,
+	})
 	inf.Log.Info("starting aiiotd", "version", version.Version, "commit", version.Commit, "config", cfg)
 	if demo != nil {
 		inf.Log.Warn("demo build: it has fake vendors and must not be used in production")

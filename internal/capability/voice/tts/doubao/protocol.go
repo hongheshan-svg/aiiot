@@ -116,8 +116,8 @@ func decodeResponse(b []byte) (response, error) {
 	}
 	if compression == gzipped && len(r.payload) > 0 {
 		var err error
-		if r.payload, err = volc.Gunzip(r.payload); err != nil {
-			return r, errFrame
+		if r.payload, err = volc.Gunzip(r.payload, maxMessage); err != nil {
+			return r, errors.Join(errFrame, err)
 		}
 	}
 	return r, nil

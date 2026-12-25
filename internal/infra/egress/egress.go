@@ -5,10 +5,18 @@
 //
 // # What is refused
 //
-// Every address that is not publicly routable, see Public. The check is made on
-// the address that is actually dialled, after name resolution, so that a name
+// Every address that is not publicly routable, see Public; every address of an
+// interface of this host, public ones included; the networks the operator
+// lists; and every port but 443 and those the operator lists. The check is made
+// on the address that is actually dialled, after name resolution, so that a name
 // resolving to a private address, and a later resolution that differs from an
-// earlier one, are covered.
+// earlier one, are covered. An address that reaches this host or its network
+// without being on an interface, such as the public address of a NAT or a
+// NAT64 prefix of the operator's own, is known only from the list.
+//
+// # Size
+//
+// Responses are bounded as well, see Limits.
 //
 // # Redirects
 //
@@ -32,13 +40,21 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-// Setting is the name of the server setting that allows private addresses.
-const Setting = "voice.allow_private_vendor_addresses"
+// The names of the server settings: Setting allows private addresses, and with
+// it every check below is off; SettingNetworks refuses more addresses and
+// SettingPorts allows more ports.
+const (
+	Setting         = "voice.allow_private_vendor_addresses"
+	SettingNetworks = "voice.blocked_vendor_networks"
+	SettingPorts    = "voice.extra_vendor_ports"
+)
 
 var (
 	// ErrNotPublic matches the refusal of an address.
@@ -53,13 +69,14 @@ func Refused(err error) bool {
 	return errors.Is(err, ErrNotPublic) || errors.Is(err, ErrRedirect)
 }
 
-type notPublic struct{ address string }
+// refusal is an address or a port that is not dialled.
+type refusal struct{ reason string }
 
-func (e notPublic) Error() string {
-	return fmt.Sprintf("egress: %s is not a publicly routable address; the server setting %s allows such vendor addresses", e.address, Setting)
-}
+func (e refusal) Error() string { return "egress: " + e.reason }
 
-func (e notPublic) Is(target error) bool { return target == ErrNotPublic }
+func (e refusal) Is(target error) bool { return target == ErrNotPublic }
+
+func refuse(format string, a ...any) error { return refusal{fmt.Sprintf(format, a...)} }
 
 var (
 	// Special-purpose IPv4 ranges of the IANA registry, multicast and reserved
@@ -116,9 +133,15 @@ func Public(a netip.Addr) bool {
 
 // Options configure a Guard.
 type Options struct {
-	// AllowPrivate turns the address check off and honours the proxy settings
-	// of the environment.
+	// AllowPrivate turns the address and port checks off and honours the proxy
+	// settings of the environment.
 	AllowPrivate bool
+	// BlockedNetworks are refused besides what is refused anyway.
+	BlockedNetworks []netip.Prefix
+	// ExtraPorts may be dialled besides 443.
+	ExtraPorts []int
+	// LocalAddrs replaces the list of the addresses of this host, for tests.
+	LocalAddrs func() ([]net.Addr, error)
 	// Resolve replaces the system's name resolution, for tests.
 	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 }
@@ -126,11 +149,16 @@ type Options struct {
 // Guard opens connections under one policy. It is safe for concurrent use, and
 // its connections are pooled.
 type Guard struct {
-	client *http.Client
+	client  *http.Client
+	options Options
 }
 
 // New returns a Guard.
 func New(o Options) *Guard {
+	if o.LocalAddrs == nil {
+		o.LocalAddrs = net.InterfaceAddrs
+	}
+	g := &Guard{options: o}
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	t := &http.Transport{
 		ForceAttemptHTTP2:     true,
@@ -138,30 +166,111 @@ func New(o Options) *Guard {
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
+
+		MaxResponseHeaderBytes: maxHeaderBytes,
 	}
 	if o.AllowPrivate {
 		t.Proxy = http.ProxyFromEnvironment
 	} else {
-		dialer.Control = check
+		dialer.Control = g.check
 	}
 	t.DialContext = dialer.DialContext
 	if o.Resolve != nil {
 		t.DialContext = resolving(dialer, o.Resolve)
 	}
-	return &Guard{client: &http.Client{
-		Transport:     t,
+	g.client = &http.Client{
+		Transport:     limiter{t},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRedirect },
-	}}
+	}
+	return g
 }
 
 // check sees the address of a socket before it connects.
-func check(_, address string, _ syscall.RawConn) error {
+func (g *Guard) check(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return notPublic{address}
+		return refuse("%s is not an address that can be checked", address)
 	}
+	a := ap.Addr().Unmap()
 	if !Public(ap.Addr()) {
-		return notPublic{ap.Addr().String()}
+		return refuse("%s is not a publicly routable address; the server setting %s allows such vendor addresses", a, Setting)
+	}
+	// Behind the NAT64 prefix is an IPv4 address, which the lists name as such.
+	reached := []netip.Addr{a}
+	if nat64.Contains(a) {
+		b := a.As16()
+		reached = append(reached, netip.AddrFrom4([4]byte(b[12:])))
+	}
+	local, err := g.options.LocalAddrs()
+	if err != nil {
+		return refuse("the addresses of this host cannot be listed: %v", err)
+	}
+	for _, r := range reached {
+		for _, l := range local {
+			if addrOf(l) == r {
+				return refuse("%s is an address of this server; the server setting %s allows such vendor addresses", a, Setting)
+			}
+		}
+		for _, p := range g.options.BlockedNetworks {
+			if p.Contains(r) {
+				return refuse("%s is in a network that the server setting %s lists", a, SettingNetworks)
+			}
+		}
+	}
+	if port := int(ap.Port()); port != 443 && !slices.Contains(g.options.ExtraPorts, port) {
+		return refuse("port %d is not allowed; the server setting %s allows ports besides 443", port, SettingPorts)
+	}
+	return nil
+}
+
+func addrOf(a net.Addr) netip.Addr {
+	var ip net.IP
+	switch a := a.(type) {
+	case *net.IPNet:
+		ip = a.IP
+	case *net.IPAddr:
+		ip = a.IP
+	}
+	out, _ := netip.AddrFromSlice(ip)
+	return out.Unmap()
+}
+
+// Check resolves the host of a ws, wss, http or https URL and reports why the
+// guard would refuse one of its addresses, without connecting. A name that does
+// not resolve gives the resolver's error, which does not match ErrNotPublic.
+func (g *Guard) Check(ctx context.Context, rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Hostname() == "" {
+		return errors.New("egress: not a URL with a host")
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+		if u.Scheme == "http" || u.Scheme == "ws" {
+			port = "80"
+		}
+	}
+	addrs := []netip.Addr{}
+	if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+		addrs = append(addrs, a)
+	} else {
+		resolve := g.options.Resolve
+		if resolve == nil {
+			resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
+				return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+			}
+		}
+		if addrs, err = resolve(ctx, u.Hostname()); err != nil {
+			return err
+		}
+	}
+	if g.options.AllowPrivate {
+		return nil
+	}
+	for _, a := range addrs {
+		if err := g.check("tcp", net.JoinHostPort(a.String(), port), nil); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -195,23 +304,25 @@ func resolving(dialer *net.Dialer, resolve func(context.Context, string) ([]neti
 func (g *Guard) Client() *http.Client { return g.client }
 
 var (
-	strict       = New(Options{})
-	open         = New(Options{AllowPrivate: true})
-	allowPrivate atomic.Bool
+	open    = New(Options{AllowPrivate: true})
+	process atomic.Pointer[Guard]
 )
 
-// SetAllowPrivate sets the policy of Default for the process. The server calls
-// it once, before it opens any connection, with the value of Setting. It is off
-// until then.
-func SetAllowPrivate(allow bool) { allowPrivate.Store(allow) }
+func init() { process.Store(New(Options{})) }
+
+// SetPolicy sets the policy of Default for the process. The server calls it
+// once, before it opens any connection, with its settings. Until then nothing
+// private is allowed.
+func SetPolicy(o Options) {
+	if o.AllowPrivate {
+		process.Store(open)
+		return
+	}
+	process.Store(New(o))
+}
 
 // Default returns the guard under the policy of the process.
-func Default() *Guard {
-	if allowPrivate.Load() {
-		return open
-	}
-	return strict
-}
+func Default() *Guard { return process.Load() }
 
 // AllowingPrivate returns a guard that allows every address, whatever the
 // policy of the process is. It is for tests, and never for an address that a
