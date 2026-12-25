@@ -32,6 +32,9 @@ info:
     Roles are `platform_admin`, `tenant_admin`, `operator` and `viewer`. What each may do is a set
     of permission codes, which `getContext` returns. An operation a role lacks the permission
     for is refused with 403 `admin.permission_denied`.
+
+    One code, `conversation.read`, belongs to no role: an account holds it only when it was
+    granted to that account (`updateAccount`), and that holds for platform administrators too.
 servers:
   - url: /api/admin/v1
     description: Relative to the host serving the platform.
@@ -60,6 +63,22 @@ tags:
     description: Alarms and alarm rules.
   - name: groups
     description: The tree of device groups.
+  - name: overview
+    description: Figures at a glance.
+  - name: audit
+    description: Who did what.
+  - name: app-users
+    description: The users of the app.
+  - name: conversations
+    description: What was said to devices.
+  - name: brands
+    description: Brand configuration.
+  - name: credentials
+    description: Vendor accounts.
+  - name: agents
+    description: Character templates and preset voices.
+  - name: usage
+    description: Metered usage.
 
 paths:
   /auth/login:
@@ -605,11 +624,17 @@ paths:
     patch:
       operationId: updateAccount
       tags: [accounts]
-      summary: Change the role or status of an account
+      summary: Change the role, status or grants of an account
       description: |
         Requires `account.manage`. Nobody changes their own role or status. A role takes effect
         at the account's next request; disabling also ends its sign-ins. Nobody becomes or stops being
         a platform administrator, and the last active one cannot be disabled.
+
+        `grants` replaces the permissions the account holds on its own. A tenant administrator
+        gives and takes them for the accounts of their tenant, their own included; a platform
+        administrator for any account. A change of `grants` alone is therefore allowed where a
+        change of role or status is not. It takes effect at once, and each permission given or
+        taken is audited as `account.grant` or `account.revoke`.
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
       requestBody:
@@ -1634,6 +1659,774 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /overview:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getOverview
+      tags: [overview]
+      summary: "Figures about devices and alarms"
+      description: "Requires `device.read`. For the tenant, per category and per product: devices in total, activated (they have been activated at some time), online now, added in the last 7 days, and active alarms by severity."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Overview"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /audit-logs:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAuditLogs
+      tags: [audit]
+      summary: "The audit log, newest first"
+      description: "Requires `audit.read`. The log of one tenant: a platform administrator names it with `X-Tenant-Id`. `from` is included, `to` is not."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "actor_type", "in": "query", "description": "Who acted.", "schema": {"type": "string", "enum": ["admin", "user", "system"]}}
+        - {"name": "actor_id", "in": "query", "description": "One actor.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "action", "in": "query", "description": "Exact action, such as `account.create`.", "schema": {"type": "string"}}
+        - {"name": "target_type", "in": "query", "description": "Kind of target.", "schema": {"type": "string"}}
+        - {"name": "target_id", "in": "query", "description": "One target.", "schema": {"type": "string"}}
+        - {"name": "outcome", "in": "query", "description": "Result.", "schema": {"type": "string", "enum": ["success", "failure"]}}
+        - {"name": "from", "in": "query", "description": "Earliest time.", "schema": {"type": "string", "format": "date-time"}}
+        - {"name": "to", "in": "query", "description": "Time before which.", "schema": {"type": "string", "format": "date-time"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuditList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /app-users:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAppUsers
+      tags: [app-users]
+      summary: "App users, oldest first"
+      description: "Requires `app_user.read`. Phone numbers and e-mail addresses are masked. Deleted accounts are not listed. To find a user by phone number or e-mail address, use `lookupAppUser`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "status", "in": "query", "description": "Only of this status.", "schema": {"type": "string", "enum": ["active", "disabled"]}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /app-users/lookup:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: lookupAppUser
+      tags: [app-users]
+      summary: "Find an app user by phone number or e-mail address"
+      description: "Requires `app_user.read`. Exactly one of `phone` and `email`, matched as a whole; the case of an e-mail address does not matter. The answer has no item or one, and an empty `next_cursor`. It changes nothing; the value is sent in the body so that it is not part of an address, and it is neither audited nor logged."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserLookup"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /app-users/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: getAppUser
+      tags: [app-users]
+      summary: "Read an app user"
+      description: "Requires `app_user.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUser"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, app_user.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateAppUser
+      tags: [app-users]
+      summary: "Disable or enable an app user"
+      description: "Requires `app_user.manage`. A disabled user can neither sign in nor use a token they hold. Disabling and enabling both revoke every refresh token. Their devices stay bound and keep working, but while the account is disabled no conversation text or recording is to be stored."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUser"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, app_user.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /app-users/{user_id}/erase:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/UserId'
+    post:
+      operationId: eraseAppUser
+      tags: [app-users]
+      summary: "Delete an app user and their data, at their request"
+      description: "Requires `app_user.erase`. The same deletion as the app's own: devices are unbound, and conversations, characters, cloned voices, family members, images and tokens are deleted. It cannot be undone. Disabled accounts can be deleted too. `confirm_user_id` must repeat the id in the path. `Idempotency-Key` is required: repeating a request returns the first answer."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "Idempotency-Key", "in": "header", "required": true, "description": "8 to 128 characters.", "schema": {"type": "string", "minLength": 8, "maxLength": 128}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserErasure"}}}}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, app_user.not_found]
+        '409': [request.idempotency_conflict]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /app-users/{user_id}/devices:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listAppUserDevices
+      tags: [app-users]
+      summary: "The devices of an app user"
+      description: "Requires `app_user.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserDeviceList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, app_user.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /conversations:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listConversations
+      tags: [conversations]
+      summary: "Conversations of a device or a user, newest first"
+      description: "Requires `conversation.read`, which is granted to single accounts. `device_id` or `user_id` is required. Only conversations of the account that owns the device now are shown."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "device_id", "in": "query", "description": "Of this device.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "user_id", "in": "query", "description": "Of this app user.", "schema": {"$ref": "#/components/schemas/Id"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ConversationList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /conversations/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: getConversation
+      tags: [conversations]
+      summary: "Read a conversation"
+      description: "Requires `conversation.read`, which is granted to single accounts. Without its messages."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Conversation"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, chat.session_not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /conversations/{session_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: listConversationMessages
+      tags: [conversations]
+      summary: "What was said, oldest first"
+      description: "Requires `conversation.read`, which is granted to single accounts. Every call writes an audit entry `conversation.read` that names the conversation and the reader. Recordings are not served."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TranscriptList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, chat.session_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /brands:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listBrands
+      tags: [brands]
+      summary: "The brands of the tenant"
+      description: "Requires `brand.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BrandSettingsList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /brands/{brand_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/BrandId'
+    get:
+      operationId: getBrand
+      tags: [brands]
+      summary: "Read a brand"
+      description: "Requires `brand.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BrandSettings"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, brand.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateBrand
+      tags: [brands]
+      summary: "Change a brand"
+      description: "Requires `brand.manage`. Members left out or null stay; a list or object replaces the whole value. Links are `https`. `default_locale` is one of `supported_locales`. The logo, the custom domain and the app key cannot be changed here."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BrandUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BrandSettings"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, brand.not_found]
+        '422': [request.validation_failed, brand.content_rejected]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /provider-credentials:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listCredentials
+      tags: [credentials]
+      summary: "Vendor credentials, oldest first"
+      description: "Requires `credential.read`. No secret and no setting value is returned."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "kind", "in": "query", "description": "Of this kind.", "schema": {"type": "string", "enum": ["asr", "llm", "tts"]}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createCredential
+      tags: [credentials]
+      summary: "Add a vendor credential"
+      description: "Requires `credential.manage`. The secret is sealed before it is stored. Making one the default takes that away from the others of its kind. Only a platform administrator may set a setting that names where the server connects (`config.base_url`, `config.endpoint`); others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. The restriction is temporary: it stays until the server refuses to connect to addresses that are not public. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewCredential"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Credential"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, credential.name_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /provider-credentials/{credential_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CredentialId'
+    patch:
+      operationId: updateCredential
+      tags: [credentials]
+      summary: "Change a vendor credential"
+      description: "Requires `credential.manage`. `secret` replaces the stored one, `\"\"` removes it. While one is stored, changing `config` needs `secret` too, because the settings say where it is sent. Kind and provider are fixed. Only a platform administrator may set a setting that names where the server connects (`config.base_url`, `config.endpoint`); others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. The restriction is temporary: it stays until the server refuses to connect to addresses that are not public. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Credential"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, credential.not_found]
+        '409': [credential.name_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteCredential
+      tags: [credentials]
+      summary: "Delete a vendor credential"
+      description: "Requires `credential.manage`. Characters that named it use the default."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, credential.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /agent-templates:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAgentTemplates
+      tags: [agents]
+      summary: "The character templates, oldest first"
+      description: "Requires `agent.read`. Characters that app users own are not part of this."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgentTemplateList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createAgentTemplate
+      tags: [agents]
+      summary: "Create a character template"
+      description: "Requires `agent.manage`. Texts are moderated."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewAgentTemplate"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgentTemplate"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict]
+        '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /agent-templates/{agent_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AgentId'
+    get:
+      operationId: getAgentTemplate
+      tags: [agents]
+      summary: "Read a character template"
+      description: "Requires `agent.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgentTemplate"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, agent.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateAgentTemplate
+      tags: [agents]
+      summary: "Change a character template"
+      description: "Requires `agent.manage`. Texts are moderated. `voice_id` `\"\"` goes back to the default voice."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgentTemplateUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgentTemplate"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, agent.not_found]
+        '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteAgentTemplate
+      tags: [agents]
+      summary: "Delete a character template"
+      description: "Requires `agent.manage`. Devices and products that used it lose it."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, agent.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /voices:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listPresetVoices
+      tags: [agents]
+      summary: "The enabled preset voices, oldest first"
+      description: "Requires `agent.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "language", "in": "query", "description": "BCP 47; `zh` also matches `zh-CN`.", "schema": {"type": "string"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PresetVoiceList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /usage:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getUsage
+      tags: [usage]
+      summary: "Metered usage per day"
+      description: "Requires `usage.read`. Days are calendar days of the tenant's time zone. `to` is today and `from` 29 days before it when left out; at most 366 days. The kinds of usage recorded today are those of voice conversations: `asr_seconds`, `tts_chars`, `llm_input_tokens`, `llm_output_tokens`. Clients ignore kinds they do not know."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "from", "in": "query", "description": "First day.", "schema": {"type": "string", "format": "date"}}
+        - {"name": "to", "in": "query", "description": "Last day.", "schema": {"type": "string", "format": "date"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Usage"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1730,6 +2523,36 @@ components:
       schema:
         $ref: '#/components/schemas/Id'
 
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    BrandId:
+      name: brand_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    CredentialId:
+      name: credential_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    AgentId:
+      name: agent_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
   responses:
     BadRequest:
       description: The request cannot be read.
@@ -1888,7 +2711,7 @@ components:
           type: string
           description: |
             One of `required`, `too_short`, `too_long`, `invalid_format`, `out_of_range`,
-            `not_allowed`, `read_only`, `unknown`.
+            `not_allowed`, `read_only`, `unknown`, `set_by_platform`.
         message:
           type: [string, 'null']
         detail:
@@ -1947,6 +2770,15 @@ components:
         | `alarm_rule.not_found` | No such alarm rule. |
         | `command.not_found` | No such command of the device. |
         | `command.not_cancellable` | The command has been sent or is over. |
+        | `app_user.not_found` | No such app user. |
+        | `chat.session_not_found` | No such conversation that may be shown. |
+        | `brand.not_found` | No such brand. |
+        | `brand.content_rejected` | A text for devices did not pass moderation. |
+        | `credential.not_found` | No such vendor credential. |
+        | `credential.name_taken` | A credential of this kind has the name. |
+        | `agent.not_found` | No such character template. |
+        | `agent.content_rejected` | A text did not pass moderation. |
+        | `agent.voice_unavailable` | The voice cannot be used. |
       enum:
         - request.malformed
         - request.validation_failed
@@ -1994,6 +2826,15 @@ components:
         - alarm_rule.not_found
         - command.not_found
         - command.not_cancellable
+        - app_user.not_found
+        - chat.session_not_found
+        - brand.not_found
+        - brand.content_rejected
+        - credential.not_found
+        - credential.name_taken
+        - agent.not_found
+        - agent.content_rejected
+        - agent.voice_unavailable
 
     Role:
       type: string
@@ -2038,7 +2879,7 @@ components:
           $ref: '#/components/schemas/Account'
     Account:
       type: object
-      required: [id, username, role, status, created_at]
+      required: [id, username, role, status, created_at, grants, permissions]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2065,6 +2906,17 @@ components:
         created_at:
           type: string
           format: date-time
+        grants:
+          type: array
+          description: Permissions granted to the account on its own.
+          items:
+            $ref: '#/components/schemas/GrantablePermission'
+        permissions:
+          type: array
+          description: Everything the account may do, by its role and its grants, sorted.
+          items:
+            type: string
+
     NewAccount:
       type: object
       required: [username, password, role]
@@ -2088,6 +2940,15 @@ components:
         status:
           type: string
           enum: [active, disabled]
+        grants:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/GrantablePermission'
+    GrantablePermission:
+      type: string
+      description: A permission that is granted to a single account.
+      enum: [conversation.read]
     AccountList:
       type: object
       required: [items, next_cursor]
@@ -2193,7 +3054,7 @@ components:
           $ref: '#/components/schemas/Account'
         permissions:
           type: array
-          description: Permission codes of the role, sorted. Clients ignore codes they do not know.
+          description: Permission codes of the account, by its role and its grants, sorted. Clients ignore codes they do not know.
           items:
             type: string
         tenant:
@@ -2444,3 +3305,39 @@ components:
       type: "object"
       required: ["device_ids"]
       properties: {"device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}, "minItems": 1, "maxItems": 100}}
+    DeviceCounts: {"type": "object", "required": ["total", "activated", "online", "added_last_7_days"], "properties": {"total": {"type": "integer"}, "activated": {"type": "integer"}, "online": {"type": "integer"}, "added_last_7_days": {"type": "integer"}}}
+    AlarmCounts: {"type": "object", "required": ["info", "warning", "critical"], "properties": {"info": {"type": "integer"}, "warning": {"type": "integer"}, "critical": {"type": "integer"}}}
+    CategoryFigures: {"type": "object", "required": ["category", "devices", "active_alarms"], "properties": {"category": {"type": "string"}, "devices": {"$ref": "#/components/schemas/DeviceCounts"}, "active_alarms": {"$ref": "#/components/schemas/AlarmCounts"}}}
+    ProductFigures: {"type": "object", "required": ["product_id", "name", "category", "devices", "active_alarms"], "properties": {"product_id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "category": {"type": "string"}, "devices": {"$ref": "#/components/schemas/DeviceCounts"}, "active_alarms": {"$ref": "#/components/schemas/AlarmCounts"}}}
+    Overview: {"type": "object", "required": ["devices", "active_alarms", "categories", "products"], "properties": {"devices": {"$ref": "#/components/schemas/DeviceCounts"}, "active_alarms": {"$ref": "#/components/schemas/AlarmCounts"}, "categories": {"type": "array", "items": {"$ref": "#/components/schemas/CategoryFigures"}}, "products": {"type": "array", "items": {"$ref": "#/components/schemas/ProductFigures"}}}}
+    AuditEntry: {"type": "object", "required": ["id", "created_at", "actor_type", "actor_id", "actor_name", "action", "target_type", "target_id", "outcome", "ip", "detail"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "created_at": {"type": "string", "format": "date-time"}, "actor_type": {"type": "string", "enum": ["admin", "user", "system"]}, "actor_id": {"type": "string"}, "actor_name": {"type": "string", "description": "User name of a console account of the tenant; empty for anybody else."}, "action": {"type": "string"}, "target_type": {"type": "string"}, "target_id": {"type": "string"}, "outcome": {"type": "string", "enum": ["success", "failure"]}, "ip": {"type": "string"}, "detail": {"type": "object"}}}
+    AuditList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEntry"}}, "next_cursor": {"type": "string"}}}
+    AppUser: {"type": "object", "required": ["id", "nickname", "phone", "email", "status", "locale", "country", "device_count", "disabled_at", "last_login_at", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "nickname": {"type": "string"}, "phone": {"type": ["string", "null"], "description": "Masked but for the last four characters, such as `*********1234`."}, "email": {"type": ["string", "null"], "description": "Masked, such as `p***@example.com`; a local part of one or two characters shows nothing."}, "status": {"type": "string", "enum": ["active", "disabled"]}, "locale": {"type": "string"}, "country": {"type": "string"}, "device_count": {"type": "integer"}, "disabled_at": {"type": ["string", "null"], "format": "date-time", "description": "Since when the account is disabled."}, "last_login_at": {"type": ["string", "null"], "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}}}
+    AppUserList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AppUser"}}, "next_cursor": {"type": "string"}}}
+    AppUserUpdate: {"type": "object", "required": ["status"], "properties": {"status": {"type": "string", "enum": ["active", "disabled"]}}, "additionalProperties": false}
+    AppUserLookup: {"type": "object", "description": "Exactly one of the two.", "properties": {"phone": {"type": "string", "minLength": 1, "maxLength": 254, "description": "The whole number, such as `+8613800000000`."}, "email": {"type": "string", "minLength": 1, "maxLength": 254}}, "additionalProperties": false, "minProperties": 1, "maxProperties": 1}
+    AppUserErasure: {"type": "object", "required": ["confirm_user_id"], "properties": {"confirm_user_id": {"type": "string", "description": "The id of the user, to show that they are the one meant."}}, "additionalProperties": false}
+    AppUserDevice: {"type": "object", "required": ["role", "device"], "properties": {"role": {"type": "string", "enum": ["owner", "member"]}, "device": {"$ref": "#/components/schemas/Device"}}}
+    AppUserDeviceList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AppUserDevice"}}, "next_cursor": {"type": "string"}}}
+    Conversation: {"type": "object", "required": ["id", "device_id", "device_name", "device_key", "user_id", "agent_id", "agent_name", "started_at", "ended_at", "turn_count"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "device_id": {"$ref": "#/components/schemas/Id"}, "device_name": {"type": "string"}, "device_key": {"type": "string"}, "user_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "agent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "agent_name": {"type": "string"}, "started_at": {"type": "string", "format": "date-time"}, "ended_at": {"type": ["string", "null"], "format": "date-time"}, "turn_count": {"type": "integer"}}}
+    ConversationList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Conversation"}}, "next_cursor": {"type": "string"}}}
+    Transcript: {"type": "object", "required": ["id", "role", "text", "emotion", "tool_name", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "role": {"type": "string", "enum": ["user", "assistant", "tool"]}, "text": {"type": "string", "description": "Empty for what a tool returned."}, "emotion": {"type": "string"}, "tool_name": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}}
+    TranscriptList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Transcript"}}, "next_cursor": {"type": "string"}}}
+    BrandText: {"type": "object", "required": [], "properties": {"name": {"type": "string"}, "activation_message": {"type": "string"}, "terms_url": {"type": "string"}, "privacy_url": {"type": "string"}, "support_url": {"type": "string"}}, "additionalProperties": false}
+    Region: {"type": "object", "required": ["code", "name", "api_base_url"], "properties": {"code": {"type": "string"}, "name": {"type": "string"}, "api_base_url": {"type": "string"}}, "additionalProperties": false}
+    BrandSettings: {"type": "object", "required": ["id", "app_key", "logo_url", "custom_domain", "name", "primary_color", "secondary_color", "dark_mode", "activation_message", "support_url", "privacy_url", "terms_url", "terms_version", "features", "login_methods", "default_locale", "supported_locales", "localized", "phone_calling_codes", "regions", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "app_key": {"type": "string"}, "logo_url": {"type": "string"}, "custom_domain": {"type": ["string", "null"]}, "name": {"type": "string"}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}, "updated_at": {"type": "string", "format": "date-time"}}}
+    BrandSettingsList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BrandSettings"}}, "next_cursor": {"type": "string"}}}
+    BrandUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}}, "additionalProperties": false, "minProperties": 1}
+    Credential: {"type": "object", "required": ["id", "kind", "provider", "name", "enabled", "is_default", "languages", "secret_set", "config_fields", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["asr", "llm", "tts"]}, "provider": {"type": "string"}, "name": {"type": "string"}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}, "secret_set": {"type": "boolean"}, "config_fields": {"type": "array", "items": {"type": "string"}, "description": "Names of the settings that are set. Their values are not returned."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
+    CredentialList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Credential"}}, "next_cursor": {"type": "string"}}}
+    NewCredential: {"type": "object", "required": ["kind", "provider", "name"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts"]}, "provider": {"type": "string", "minLength": 1, "maxLength": 32}, "name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}
+    CredentialUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false, "minProperties": 1}
+    AgentTemplate: {"type": "object", "required": ["id", "name", "avatar_url", "description", "persona_prompt", "greeting", "language", "voice_id", "memory_enabled", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "avatar_url": {"type": "string"}, "description": {"type": "string"}, "persona_prompt": {"type": "string"}, "greeting": {"type": "string"}, "language": {"type": "string"}, "voice_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "memory_enabled": {"type": "boolean"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
+    AgentTemplateList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AgentTemplate"}}, "next_cursor": {"type": "string"}}}
+    NewAgentTemplate: {"type": "object", "required": ["name", "persona_prompt"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 24}, "avatar_url": {"type": "string", "description": "An `https` address or empty."}, "description": {"type": "string", "minLength": 0, "maxLength": 100}, "persona_prompt": {"type": "string", "minLength": 1, "maxLength": 2000}, "greeting": {"type": "string", "minLength": 0, "maxLength": 200}, "language": {"type": "string"}, "memory_enabled": {"type": "boolean"}, "voice_id": {"type": "string", "description": "A preset voice; empty for the default voice."}}, "additionalProperties": false}
+    AgentTemplateUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 24}, "avatar_url": {"type": "string", "description": "An `https` address or empty."}, "description": {"type": "string", "minLength": 0, "maxLength": 100}, "persona_prompt": {"type": "string", "minLength": 1, "maxLength": 2000}, "greeting": {"type": "string", "minLength": 0, "maxLength": 200}, "language": {"type": "string"}, "memory_enabled": {"type": "boolean"}, "voice_id": {"type": "string", "description": "A preset voice; empty for the default voice."}}, "additionalProperties": false, "minProperties": 1}
+    PresetVoice: {"type": "object", "required": ["id", "name", "gender", "language", "sample_url", "tags"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "gender": {"type": "string", "enum": ["female", "male", "child", "neutral"]}, "language": {"type": "string"}, "sample_url": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}}
+    PresetVoiceList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/PresetVoice"}}, "next_cursor": {"type": "string"}}}
+    UsageAmount: {"type": "object", "required": ["kind", "quantity"], "properties": {"kind": {"type": "string"}, "quantity": {"type": "number"}}}
+    UsageDay: {"type": "object", "required": ["day", "usage"], "properties": {"day": {"type": "string", "format": "date"}, "usage": {"type": "array", "items": {"$ref": "#/components/schemas/UsageAmount"}}}}
+    Usage: {"type": "object", "required": ["from", "to", "timezone", "days", "totals"], "properties": {"from": {"type": "string", "format": "date"}, "to": {"type": "string", "format": "date"}, "timezone": {"type": "string"}, "days": {"type": "array", "items": {"$ref": "#/components/schemas/UsageDay"}}, "totals": {"type": "array", "items": {"$ref": "#/components/schemas/UsageAmount"}}}}

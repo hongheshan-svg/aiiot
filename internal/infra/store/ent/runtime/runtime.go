@@ -151,6 +151,12 @@ func init() {
 	adminuser.DefaultLocale = adminuserDescLocale.Default.(string)
 	// adminuser.LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
 	adminuser.LocaleValidator = adminuserDescLocale.Validators[0].(func(string) error)
+	// adminuserDescGrants is the schema descriptor for grants field.
+	adminuserDescGrants := adminuserFields[7].Descriptor()
+	// adminuser.DefaultGrants holds the default value on creation for the grants field.
+	adminuser.DefaultGrants = adminuserDescGrants.Default.([]string)
+	// adminuser.GrantsValidator is a validator for the "grants" field. It is called by the builders before save.
+	adminuser.GrantsValidator = adminuserDescGrants.Validators[0].(func([]string) error)
 	// adminuserDescID is the schema descriptor for id field.
 	adminuserDescID := adminuserMixinFields0[0].Descriptor()
 	// adminuser.DefaultID holds the default value on creation for the id field.

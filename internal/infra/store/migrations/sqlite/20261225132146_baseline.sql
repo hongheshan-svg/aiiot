@@ -25,7 +25,7 @@ CREATE INDEX `adminrefreshtoken_family_id` ON `admin_refresh_tokens` (`family_id
 -- Create index "adminrefreshtoken_expires_at" to table: "admin_refresh_tokens"
 CREATE INDEX `adminrefreshtoken_expires_at` ON `admin_refresh_tokens` (`expires_at`);
 -- Create "admin_users" table
-CREATE TABLE `admin_users` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `username` text NOT NULL, `email` text NULL, `password_hash` text NOT NULL, `role` text NOT NULL, `status` text NOT NULL DEFAULT ('active'), `locale` text NOT NULL DEFAULT (''), `last_login_at` datetime NULL, `tenant_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `admin_users_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `admin_users_platform_role` CHECK ((role = 'platform_admin') = (tenant_id IS NULL)));
+CREATE TABLE `admin_users` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `username` text NOT NULL, `email` text NULL, `password_hash` text NOT NULL, `role` text NOT NULL, `status` text NOT NULL DEFAULT ('active'), `locale` text NOT NULL DEFAULT (''), `last_login_at` datetime NULL, `grants` json NOT NULL, `tenant_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `admin_users_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `admin_users_platform_role` CHECK ((role = 'platform_admin') = (tenant_id IS NULL)));
 -- Create index "admin_users_username_key" to table: "admin_users"
 CREATE UNIQUE INDEX `admin_users_username_key` ON `admin_users` (`username`);
 -- Create index "admin_users_email_key" to table: "admin_users"
@@ -68,6 +68,10 @@ CREATE TABLE `audit_logs` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `
 CREATE UNIQUE INDEX `auditlog_tenant_id_id` ON `audit_logs` (`tenant_id`, `id`);
 -- Create index "auditlog_tenant_id_target_type_target_id_id" to table: "audit_logs"
 CREATE INDEX `auditlog_tenant_id_target_type_target_id_id` ON `audit_logs` (`tenant_id`, `target_type`, `target_id`, `id`);
+-- Create index "auditlog_tenant_id_action_created_at" to table: "audit_logs"
+CREATE INDEX `auditlog_tenant_id_action_created_at` ON `audit_logs` (`tenant_id`, `action`, `created_at`);
+-- Create index "auditlog_tenant_id_actor_id_created_at" to table: "audit_logs"
+CREATE INDEX `auditlog_tenant_id_actor_id_created_at` ON `audit_logs` (`tenant_id`, `actor_id`, `created_at`);
 -- Create "blob_deletions" table
 CREATE TABLE `blob_deletions` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `blob_key` text NOT NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `blob_deletions_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "blobdeletion_tenant_id_id" to table: "blob_deletions"
@@ -141,7 +145,7 @@ CREATE UNIQUE INDEX `device_shadows_device_id_key` ON `device_shadows` (`device_
 -- Create index "deviceshadow_tenant_id_id" to table: "device_shadows"
 CREATE UNIQUE INDEX `deviceshadow_tenant_id_id` ON `device_shadows` (`tenant_id`, `id`);
 -- Create "end_users" table
-CREATE TABLE `end_users` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `phone` text NULL, `email` text NULL, `password_hash` text NULL, `nickname` text NOT NULL DEFAULT (''), `avatar_url` text NOT NULL DEFAULT (''), `status` text NOT NULL DEFAULT ('active'), `locale` text NOT NULL DEFAULT (''), `country` text NOT NULL DEFAULT (''), `last_login_at` datetime NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `end_users_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `end_users_reachable` CHECK (status = 'deleted' OR phone IS NOT NULL OR email IS NOT NULL));
+CREATE TABLE `end_users` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `phone` text NULL, `email` text NULL, `password_hash` text NULL, `nickname` text NOT NULL DEFAULT (''), `avatar_url` text NOT NULL DEFAULT (''), `status` text NOT NULL DEFAULT ('active'), `locale` text NOT NULL DEFAULT (''), `country` text NOT NULL DEFAULT (''), `last_login_at` datetime NULL, `disabled_at` datetime NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `end_users_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `end_users_reachable` CHECK (status = 'deleted' OR phone IS NOT NULL OR email IS NOT NULL));
 -- Create index "enduser_tenant_id_id" to table: "end_users"
 CREATE UNIQUE INDEX `enduser_tenant_id_id` ON `end_users` (`tenant_id`, `id`);
 -- Create index "enduser_tenant_id_phone" to table: "end_users"

@@ -5,13 +5,17 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/api"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 )
 
 // appAPIOptions gives the app API the content moderation of the voice
-// capability: the texts that a parent enters are heard by the child too.
+// capability: the texts that a parent enters are heard by the child too. It
+// also gives it the sealing of vendor credentials, which the pipeline opens.
 func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 	dir := inf.Config.Voice.WordsDir
 	var keywords *moderation.Keywords
@@ -28,7 +32,10 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 	if err != nil {
 		return nil, fmt.Errorf("moderation: %w", err)
 	}
-	return []api.Option{api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
+	sealer := func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error) {
+		return credential.Seal(inf.Sealer, tenantID, credentialID, secret)
+	}
+	return []api.Option{api.WithCredentialSealer(sealer), api.WithCredentialCheck(credentialCheck(inf.Sealer)), api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
 		v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
 		return v.Blocked, err
 	})}, nil

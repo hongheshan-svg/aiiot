@@ -2106,6 +2106,8 @@ type AdminUserMutation struct {
 	status        *adminuser.Status
 	locale        *string
 	last_login_at *time.Time
+	grants        *[]string
+	appendgrants  []string
 	clearedFields map[string]struct{}
 	tenant        *uuid.UUID
 	clearedtenant bool
@@ -2617,6 +2619,57 @@ func (m *AdminUserMutation) ResetLastLoginAt() {
 	delete(m.clearedFields, adminuser.FieldLastLoginAt)
 }
 
+// SetGrants sets the "grants" field.
+func (m *AdminUserMutation) SetGrants(s []string) {
+	m.grants = &s
+	m.appendgrants = nil
+}
+
+// Grants returns the value of the "grants" field in the mutation.
+func (m *AdminUserMutation) Grants() (r []string, exists bool) {
+	v := m.grants
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGrants returns the old "grants" field's value of the AdminUser entity.
+// If the AdminUser object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AdminUserMutation) OldGrants(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGrants is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGrants requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGrants: %w", err)
+	}
+	return oldValue.Grants, nil
+}
+
+// AppendGrants adds s to the "grants" field.
+func (m *AdminUserMutation) AppendGrants(s []string) {
+	m.appendgrants = append(m.appendgrants, s...)
+}
+
+// AppendedGrants returns the list of values that were appended to the "grants" field in this mutation.
+func (m *AdminUserMutation) AppendedGrants() ([]string, bool) {
+	if len(m.appendgrants) == 0 {
+		return nil, false
+	}
+	return m.appendgrants, true
+}
+
+// ResetGrants resets all changes to the "grants" field.
+func (m *AdminUserMutation) ResetGrants() {
+	m.grants = nil
+	m.appendgrants = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *AdminUserMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -2678,7 +2731,7 @@ func (m *AdminUserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AdminUserMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, adminuser.FieldCreatedAt)
 	}
@@ -2709,6 +2762,9 @@ func (m *AdminUserMutation) Fields() []string {
 	if m.last_login_at != nil {
 		fields = append(fields, adminuser.FieldLastLoginAt)
 	}
+	if m.grants != nil {
+		fields = append(fields, adminuser.FieldGrants)
+	}
 	return fields
 }
 
@@ -2737,6 +2793,8 @@ func (m *AdminUserMutation) Field(name string) (ent.Value, bool) {
 		return m.Locale()
 	case adminuser.FieldLastLoginAt:
 		return m.LastLoginAt()
+	case adminuser.FieldGrants:
+		return m.Grants()
 	}
 	return nil, false
 }
@@ -2766,6 +2824,8 @@ func (m *AdminUserMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldLocale(ctx)
 	case adminuser.FieldLastLoginAt:
 		return m.OldLastLoginAt(ctx)
+	case adminuser.FieldGrants:
+		return m.OldGrants(ctx)
 	}
 	return nil, fmt.Errorf("unknown AdminUser field %s", name)
 }
@@ -2844,6 +2904,13 @@ func (m *AdminUserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLastLoginAt(v)
+		return nil
+	case adminuser.FieldGrants:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGrants(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AdminUser field %s", name)
@@ -2944,6 +3011,9 @@ func (m *AdminUserMutation) ResetField(name string) error {
 		return nil
 	case adminuser.FieldLastLoginAt:
 		m.ResetLastLoginAt()
+		return nil
+	case adminuser.FieldGrants:
+		m.ResetGrants()
 		return nil
 	}
 	return fmt.Errorf("unknown AdminUser field %s", name)
@@ -16590,6 +16660,7 @@ type EndUserMutation struct {
 	locale          *string
 	country         *string
 	last_login_at   *time.Time
+	disabled_at     *time.Time
 	clearedFields   map[string]struct{}
 	tenant          *uuid.UUID
 	clearedtenant   bool
@@ -17189,6 +17260,55 @@ func (m *EndUserMutation) ResetLastLoginAt() {
 	delete(m.clearedFields, enduser.FieldLastLoginAt)
 }
 
+// SetDisabledAt sets the "disabled_at" field.
+func (m *EndUserMutation) SetDisabledAt(t time.Time) {
+	m.disabled_at = &t
+}
+
+// DisabledAt returns the value of the "disabled_at" field in the mutation.
+func (m *EndUserMutation) DisabledAt() (r time.Time, exists bool) {
+	v := m.disabled_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDisabledAt returns the old "disabled_at" field's value of the EndUser entity.
+// If the EndUser object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EndUserMutation) OldDisabledAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDisabledAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDisabledAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDisabledAt: %w", err)
+	}
+	return oldValue.DisabledAt, nil
+}
+
+// ClearDisabledAt clears the value of the "disabled_at" field.
+func (m *EndUserMutation) ClearDisabledAt() {
+	m.disabled_at = nil
+	m.clearedFields[enduser.FieldDisabledAt] = struct{}{}
+}
+
+// DisabledAtCleared returns if the "disabled_at" field was cleared in this mutation.
+func (m *EndUserMutation) DisabledAtCleared() bool {
+	_, ok := m.clearedFields[enduser.FieldDisabledAt]
+	return ok
+}
+
+// ResetDisabledAt resets all changes to the "disabled_at" field.
+func (m *EndUserMutation) ResetDisabledAt() {
+	m.disabled_at = nil
+	delete(m.clearedFields, enduser.FieldDisabledAt)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *EndUserMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -17304,7 +17424,7 @@ func (m *EndUserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EndUserMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.created_at != nil {
 		fields = append(fields, enduser.FieldCreatedAt)
 	}
@@ -17341,6 +17461,9 @@ func (m *EndUserMutation) Fields() []string {
 	if m.last_login_at != nil {
 		fields = append(fields, enduser.FieldLastLoginAt)
 	}
+	if m.disabled_at != nil {
+		fields = append(fields, enduser.FieldDisabledAt)
+	}
 	return fields
 }
 
@@ -17373,6 +17496,8 @@ func (m *EndUserMutation) Field(name string) (ent.Value, bool) {
 		return m.Country()
 	case enduser.FieldLastLoginAt:
 		return m.LastLoginAt()
+	case enduser.FieldDisabledAt:
+		return m.DisabledAt()
 	}
 	return nil, false
 }
@@ -17406,6 +17531,8 @@ func (m *EndUserMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldCountry(ctx)
 	case enduser.FieldLastLoginAt:
 		return m.OldLastLoginAt(ctx)
+	case enduser.FieldDisabledAt:
+		return m.OldDisabledAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown EndUser field %s", name)
 }
@@ -17499,6 +17626,13 @@ func (m *EndUserMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetLastLoginAt(v)
 		return nil
+	case enduser.FieldDisabledAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDisabledAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown EndUser field %s", name)
 }
@@ -17541,6 +17675,9 @@ func (m *EndUserMutation) ClearedFields() []string {
 	if m.FieldCleared(enduser.FieldLastLoginAt) {
 		fields = append(fields, enduser.FieldLastLoginAt)
 	}
+	if m.FieldCleared(enduser.FieldDisabledAt) {
+		fields = append(fields, enduser.FieldDisabledAt)
+	}
 	return fields
 }
 
@@ -17566,6 +17703,9 @@ func (m *EndUserMutation) ClearField(name string) error {
 		return nil
 	case enduser.FieldLastLoginAt:
 		m.ClearLastLoginAt()
+		return nil
+	case enduser.FieldDisabledAt:
+		m.ClearDisabledAt()
 		return nil
 	}
 	return fmt.Errorf("unknown EndUser nullable field %s", name)
@@ -17610,6 +17750,9 @@ func (m *EndUserMutation) ResetField(name string) error {
 		return nil
 	case enduser.FieldLastLoginAt:
 		m.ResetLastLoginAt()
+		return nil
+	case enduser.FieldDisabledAt:
+		m.ResetDisabledAt()
 		return nil
 	}
 	return fmt.Errorf("unknown EndUser field %s", name)

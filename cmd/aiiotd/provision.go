@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
@@ -239,6 +240,38 @@ func checkCredential(ctx context.Context, kind, name string, settings map[string
 		return fmt.Errorf("--kind must be asr, llm or tts, not %q", kind)
 	}
 	return err
+}
+
+// standInSecret is a secret that any provider could take, to tell what is wrong.
+const standInSecret = "stand-in-secret"
+
+// credentialCheck is checkCredential for the console, which gets the field to
+// blame. The messages of the providers are dropped: they may quote what was
+// typed, and a secret may have been typed in the wrong place.
+func credentialCheck(sealer *crypto.Sealer) func(context.Context, adminapi.CredentialCheck) error {
+	return func(ctx context.Context, in adminapi.CredentialCheck) error {
+		var secret string
+		if in.Secret != nil {
+			secret = *in.Secret
+		} else if len(in.Sealed) > 0 {
+			var err error
+			if secret, err = credential.Open(sealer, in.TenantID, in.ID, in.Sealed); err != nil {
+				return err
+			}
+		}
+		err := checkCredential(ctx, in.Kind, in.Provider, in.Config, secret)
+		switch {
+		case err == nil:
+			return nil
+		case strings.Contains(err.Error(), "unknown driver "):
+			return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
+		case checkCredential(ctx, in.Kind, in.Provider, in.Config, standInSecret) != nil:
+			return &iam.Invalid{Field: "config", Reason: iam.InvalidFormat}
+		case secret == "":
+			return &iam.Invalid{Field: "secret", Reason: iam.Required}
+		}
+		return &iam.Invalid{Field: "secret", Reason: iam.InvalidFormat}
+	}
 }
 
 // set creates the credential of that kind and name, or updates it.

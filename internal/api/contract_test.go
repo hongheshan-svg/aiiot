@@ -127,6 +127,31 @@ var adminUnreachable = map[string][]int{
 	"PATCH /groups/{group_id}":                          {429, 503},
 	"DELETE /groups/{group_id}":                         {422, 429, 503},
 	"POST /groups/{group_id}/devices":                   {429, 503},
+	"GET /overview":                                     {429, 503},
+	"GET /audit-logs":                                   {429, 503},
+	"GET /app-users":                                    {429, 503},
+	"POST /app-users/lookup":                            {429, 503},
+	"GET /app-users/{user_id}":                          {429, 503},
+	"PATCH /app-users/{user_id}":                        {429, 503},
+	"GET /app-users/{user_id}/devices":                  {429, 503},
+	"POST /app-users/{user_id}/erase":                   {429, 503},
+	"GET /conversations":                                {429, 503},
+	"GET /conversations/{session_id}":                   {429, 503},
+	"GET /conversations/{session_id}/messages":          {429, 503},
+	"GET /brands":                                       {429, 503},
+	"GET /brands/{brand_id}":                            {429, 503},
+	"PATCH /brands/{brand_id}":                          {429, 503},
+	"GET /provider-credentials":                         {429, 503},
+	"POST /provider-credentials":                        {429},
+	"PATCH /provider-credentials/{credential_id}":       {429, 503},
+	"DELETE /provider-credentials/{credential_id}":      {429, 503},
+	"GET /agent-templates":                              {429, 503},
+	"POST /agent-templates":                             {429},
+	"GET /agent-templates/{agent_id}":                   {429, 503},
+	"PATCH /agent-templates/{agent_id}":                 {429, 503},
+	"DELETE /agent-templates/{agent_id}":                {429, 503},
+	"GET /voices":                                       {429, 503},
+	"GET /usage":                                        {429, 503},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first
@@ -256,6 +281,10 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, boss.do("PATCH", "/me", body{"locale": "en"}), 200, "")
 	expect(t, boss.do("GET", "/context", nil), 200, "")
 	expect(t, boss.do("PUT", "/me/password", body{"old_password": consolePassword, "new_password": consolePassword}), 204, "")
+
+	// So that conversations answer root as other operations do.
+	expect(t, root.do("PATCH", "/accounts/"+rootIn.Object("account")["id"].(string),
+		body{"grants": []string{"conversation.read"}}), 200, "")
 
 	signed := []struct{ method, path, body string }{
 		{"GET", "/me", ""}, {"PATCH", "/me", `{"locale":"en"}`}, {"PUT", "/me/password", `{}`}, {"GET", "/context", ""},

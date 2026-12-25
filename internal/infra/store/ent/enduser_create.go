@@ -183,6 +183,20 @@ func (_c *EndUserCreate) SetNillableLastLoginAt(v *time.Time) *EndUserCreate {
 	return _c
 }
 
+// SetDisabledAt sets the "disabled_at" field.
+func (_c *EndUserCreate) SetDisabledAt(v time.Time) *EndUserCreate {
+	_c.mutation.SetDisabledAt(v)
+	return _c
+}
+
+// SetNillableDisabledAt sets the "disabled_at" field if the given value is not nil.
+func (_c *EndUserCreate) SetNillableDisabledAt(v *time.Time) *EndUserCreate {
+	if v != nil {
+		_c.SetDisabledAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *EndUserCreate) SetID(v uuid.UUID) *EndUserCreate {
 	_c.mutation.SetID(v)
@@ -430,6 +444,10 @@ func (_c *EndUserCreate) createSpec() (*EndUser, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.LastLoginAt(); ok {
 		_spec.SetField(enduser.FieldLastLoginAt, field.TypeTime, value)
 		_node.LastLoginAt = &value
+	}
+	if value, ok := _c.mutation.DisabledAt(); ok {
+		_spec.SetField(enduser.FieldDisabledAt, field.TypeTime, value)
+		_node.DisabledAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

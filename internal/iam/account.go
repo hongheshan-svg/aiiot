@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -33,6 +34,14 @@ func inReach(ctx context.Context, q *ent.AdminUserQuery) *ent.AdminUserQuery {
 		q.Where(adminuser.TenantIDIsNil())
 	}
 	return q
+}
+
+// inReachUpdate is inReach for a change.
+func inReachUpdate(ctx context.Context, u *ent.AdminUserUpdate) *ent.AdminUserUpdate {
+	if _, bound := tenancy.Tenant(ctx); !bound {
+		u.Where(adminuser.TenantIDIsNil())
+	}
+	return u
 }
 
 // fits reports whether accounts of the role live in the reach of ctx: platform
@@ -108,6 +117,8 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in NewAccount)
 type AccountUpdate struct {
 	Role   *Role
 	Status *adminuser.Status
+	// Grants replaces the permissions granted to the account on its own.
+	Grants *[]Permission
 }
 
 // target loads an account that actor may manage.
@@ -126,16 +137,41 @@ func (s *Service) target(ctx context.Context, actor Actor, id uuid.UUID) (*ent.A
 	return a, nil
 }
 
-// UpdateAccount changes the role or status of another account. Both take effect
-// at its next request.
+// UpdateAccount changes the role, status or grants of an account. All take
+// effect at its next request.
+//
+// Grants have rules of their own: tenant administrators give and take them for
+// the accounts of their tenant, their own included, and platform
+// administrators for any account.
 func (s *Service) UpdateAccount(ctx context.Context, actor Actor, id uuid.UUID, in AccountUpdate) (*ent.AdminUser, error) {
+	if in.Grants != nil && actor.Role != PlatformAdmin && actor.Role != TenantAdmin {
+		return nil, ErrRoleNotAllowed
+	}
 	var out *ent.AdminUser
 	err := s.tx(ctx, func(ctx context.Context) error {
-		a, err := s.target(ctx, actor, id)
+		client := s.store.Client(ctx)
+		// The write first makes changes of one account's grants take turns, so
+		// that their audit entries say what really changed. Not with a change of
+		// status: keepAPlatformAdmin locks rows itself, and in another order the
+		// two would deadlock.
+		if in.Grants != nil && in.Status == nil {
+			if err := inReachUpdate(ctx, client.AdminUser.Update().Where(adminuser.ID(id))).
+				SetUpdatedAt(s.utc()).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var a *ent.AdminUser
+		var err error
+		if in.Role == nil && in.Status == nil && in.Grants != nil {
+			if a, err = inReach(ctx, client.AdminUser.Query()).Where(adminuser.ID(id)).Only(ctx); ent.IsNotFound(err) {
+				return ErrAccountNotFound
+			}
+		} else {
+			a, err = s.target(ctx, actor, id)
+		}
 		if err != nil {
 			return err
 		}
-		client := s.store.Client(ctx)
 		upd := client.AdminUser.UpdateOneID(a.ID)
 		detail := map[string]any{}
 		if in.Role != nil && *in.Role != a.Role {
@@ -158,6 +194,29 @@ func (s *Service) UpdateAccount(ctx context.Context, actor Actor, id uuid.UUID, 
 			upd.SetStatus(*in.Status)
 			detail["status"] = string(*in.Status)
 		}
+		var granted, revoked []string
+		if in.Grants != nil {
+			want := make([]string, 0, len(*in.Grants))
+			for _, p := range *in.Grants {
+				if !Grantable(p) {
+					return &Invalid{"grants", NotAllowed}
+				}
+				if !slices.Contains(want, string(p)) {
+					want = append(want, string(p))
+				}
+			}
+			for _, p := range want {
+				if !slices.Contains(a.Grants, p) {
+					granted = append(granted, p)
+				}
+			}
+			for _, p := range a.Grants {
+				if !slices.Contains(want, p) {
+					revoked = append(revoked, p)
+				}
+			}
+			upd.SetGrants(want)
+		}
 		if out, err = upd.Save(ctx); err != nil {
 			return err
 		}
@@ -166,9 +225,22 @@ func (s *Service) UpdateAccount(ctx context.Context, actor Actor, id uuid.UUID, 
 				return err
 			}
 		}
+		for action, list := range map[string][]string{"account.grant": granted, "account.revoke": revoked} {
+			for _, p := range list {
+				if err := s.Audit(ctx, actor.event(action, "admin_user", a.ID, map[string]any{"permission": p})); err != nil {
+					return err
+				}
+			}
+		}
+		if len(detail) == 0 && in.Grants != nil {
+			return nil
+		}
 		return s.Audit(ctx, actor.event("account.update", "admin_user", a.ID, detail))
 	})
 	if err != nil {
+		if v, ok := errors.AsType[*Invalid](err); ok {
+			return nil, v
+		}
 		if errors.Is(err, ErrAccountNotFound) || errors.Is(err, ErrSelfChange) || errors.Is(err, ErrRoleNotAllowed) || errors.Is(err, ErrLastPlatformAdmin) {
 			return nil, err
 		}
