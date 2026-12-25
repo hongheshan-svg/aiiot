@@ -2,9 +2,13 @@
 // A form per writable property and per service of the thing model.
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { PropertyReport, ThingModel, ThingProperty, ThingService } from '@/api/types'
+import type { DeviceService, PropertyReport, ThingModel, ThingProperty, ThingService, ValueFailure } from '@/api/types'
+import ServiceForm from '@/components/ServiceForm.vue'
 import { confirmDanger } from '@/lib/actions'
+import { commandErrorText } from '@/lib/commands'
+import { useFormat } from '@/lib/format'
 import { formatValue } from '@/lib/values'
+import '@/i18n/admin'
 
 const props = defineProps<{
   model: ThingModel
@@ -14,15 +18,22 @@ const props = defineProps<{
   busy?: boolean
   /** What the server refused, by property or service id. */
   refused?: Record<string, string>
+  /** By property id, why its last change was not applied. */
+  failed?: Record<string, ValueFailure>
+  /** Of one device: its services, discovered ones included. */
+  services?: DeviceService[]
+  discoveredAt?: string | null
+  /** By service id, what the device answered. */
+  answers?: Record<string, unknown>
 }>()
 const emit = defineEmits<{ write: [property: string, value: number | string | boolean]; invoke: [service: string, args: Record<string, unknown>] }>()
 const { t, locale } = useI18n()
 
 const writable = computed(() => props.model.properties.filter((p) => p.access === 'rw'))
-const services = computed(() => props.model.services)
+const services = computed<(ThingService & Partial<Pick<DeviceService, 'origin'>>)[]>(() => props.services ?? props.model.services)
+const fmt = useFormat()
 const draft = reactive<Record<string, string | number | boolean | undefined>>({})
 const problem = reactive<Record<string, string>>({})
-const argument = reactive<Record<string, string>>({})
 
 const bool = computed<[string, string]>(() => [t('common.on'), t('common.off')])
 const current = (p: ThingProperty) => formatValue(props.reports.find((r) => r.property_id === p.id), p, locale.value, bool.value)
@@ -51,26 +62,6 @@ async function send(p: ThingProperty) {
   emit('write', p.id, typedValue)
   draft[p.id] = undefined
 }
-
-async function invoke(s: ThingService) {
-  problem[s.id] = ''
-  const text = argument[s.id]?.trim() ?? ''
-  let args: unknown = {}
-  if (text) {
-    try {
-      args = JSON.parse(text)
-    } catch {
-      args = null
-    }
-    if (!args || typeof args !== 'object' || Array.isArray(args)) {
-      problem[s.id] = t('control.badJson')
-      return
-    }
-  }
-  const message = s.id === 'reboot' ? t('control.confirmReboot', { device: props.device }) : t('control.confirmInvoke', { name: s.name, device: props.device })
-  if (!(await confirmDanger(message, t('control.invoke')))) return
-  emit('invoke', s.id, args as Record<string, unknown>)
-}
 </script>
 
 <template>
@@ -81,6 +72,7 @@ async function invoke(s: ThingService) {
         <div class="label">
           <strong>{{ p.name }}</strong>
           <span class="small muted">{{ t('control.current', { value: busy ? '…' : current(p) }) }}</span>
+          <span v-if="failed?.[p.id]" class="tiny problem">{{ t('adm.tools.failed', { reason: commandErrorText(failed[p.id]!.code), time: fmt.relative(failed[p.id]!.at) }) }}</span>
         </div>
         <div class="field">
           <el-select v-if="p.type === 'bool'" v-model="draft[p.id]" :placeholder="t('control.newValue')" :aria-label="p.name">
@@ -101,17 +93,13 @@ async function invoke(s: ThingService) {
 
     <section v-if="services.length" class="card">
       <div class="card-head"><h2>{{ t('control.services') }}</h2></div>
-      <div v-for="s in services" :key="s.id" class="line">
-        <div class="label">
-          <strong>{{ s.name }}</strong>
-          <span class="tiny muted mono wrap-any">{{ s.id }}</span>
-        </div>
-        <div class="field">
-          <el-input v-if="s.input_schema" v-model="argument[s.id]" class="mono" :placeholder="t('control.arguments')" :aria-label="t('control.arguments')" />
-          <p v-if="problem[s.id] || refused?.[s.id]" class="problem small">{{ problem[s.id] || refused?.[s.id] }}</p>
-        </div>
-        <el-button :disabled="disabled" @click="invoke(s)">{{ t('control.invoke') }}</el-button>
-      </div>
+      <p v-if="discoveredAt !== undefined" class="small muted">
+        {{ discoveredAt ? t('adm.tools.discovered', { time: fmt.dateTime(discoveredAt) }) : t('adm.tools.never') }}
+      </p>
+      <ServiceForm
+        v-for="s in services" :key="s.id" class="line-service" :service="s" :device="device" :disabled="disabled" :refused="refused?.[s.id]"
+        :answer="answers?.[s.id]" @invoke="(service, args) => emit('invoke', service, args)"
+      />
     </section>
   </div>
 </template>
@@ -124,6 +112,7 @@ async function invoke(s: ThingService) {
   align-items: start;
   padding: var(--s-s) 0;
 }
+.line-service + .line-service,
 .line + .line {
   border-top: 1px solid var(--c-hairline);
 }

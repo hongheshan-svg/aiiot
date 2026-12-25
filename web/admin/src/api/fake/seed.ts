@@ -4,8 +4,6 @@ import type {
   Agent,
   Brand,
   CategoryInfo,
-  ChatMessage,
-  ChatSession,
   Device,
   DeviceGroup,
   Firmware,
@@ -37,8 +35,6 @@ export interface TenantData {
   firmware: Firmware[]
   commands: PendingCommand[]
   reports: Map<Id, PropertyReport[]>
-  sessions: Map<Id, ChatSession[]>
-  messages: Map<Id, ChatMessage[]>
   learning: Map<Id, LearningItem[]>
 }
 
@@ -65,15 +61,15 @@ const r = 'r' as const
 const models: Record<string, ThingModel> = {
   toy: {
     properties: [
-      { id: 'volume', name: tx('音量', 'Volume'), type: 'int', access: rw, min: 0, max: 100, unit: '%' },
-      { id: 'brightness', name: tx('屏幕亮度', 'Screen brightness'), type: 'int', access: rw, min: 0, max: 100, unit: '%' },
-      { id: 'battery', name: tx('电量', 'Battery'), type: 'int', access: r, min: 0, max: 100, unit: '%' },
+      { id: 'volume', name: tx('音量', 'Volume'), type: 'int', access: rw, min: 0, max: 100, unit: '%', read: { service: 'self.get_device_status', path: '/audio_speaker/volume' }, write: { service: 'self.audio_speaker.set_volume', argument: 'volume' } },
+      { id: 'brightness', name: tx('屏幕亮度', 'Screen brightness'), type: 'int', access: rw, min: 0, max: 100, unit: '%', read: { service: 'self.get_device_status', path: '/screen/brightness' }, write: { service: 'self.screen.set_brightness', argument: 'brightness' } },
+      { id: 'battery', name: tx('电量', 'Battery'), type: 'int', access: r, min: 0, max: 100, unit: '%', read: { service: 'self.get_device_status', path: '/battery/level' } },
     ],
     events: [{ id: 'low_battery', name: tx('电量低', 'Battery low') }],
     services: [
-      { id: 'self.audio_speaker.set_volume', name: tx('设置音量', 'Set volume'), source: 'mcp', input_schema: { type: 'object', properties: { volume: { type: 'integer' } } } },
-      { id: 'self.camera.take_photo', name: tx('拍一张照片', 'Take a photo'), source: 'mcp', input_schema: { type: 'object', properties: { question: { type: 'string' } } } },
-      { id: 'self.screen.set_theme', name: tx('切换屏幕主题', 'Change screen theme'), source: 'mcp', input_schema: { type: 'object', properties: { theme: { type: 'string' } } } },
+      { id: 'self.audio_speaker.set_volume', name: tx('设置音量', 'Set volume'), source: 'mcp' },
+      { id: 'self.screen.set_theme', name: tx('切换屏幕主题', 'Change screen theme'), source: 'mcp' },
+      { id: 'self.upgrade_firmware', name: tx('从指定地址升级固件', 'Upgrade firmware from an address'), source: 'mcp', hidden: true, user_only: true },
     ],
   },
   gateway: {
@@ -302,10 +298,10 @@ function reportsFor(d: Device, model: ThingModel, rand: () => number): PropertyR
   })
 }
 
-function empty(tenant: Tenant, brand: Brand): TenantData {
+export function empty(tenant: Tenant, brand: Brand): TenantData {
   return {
     tenant, brand, products: [], categories: [], alarms: [], groups: [], devices: [], agents: [], voices: [], llms: [], firmware: [],
-    commands: [], reports: new Map(), sessions: new Map(), messages: new Map(), learning: new Map(),
+    commands: [], reports: new Map(), learning: new Map(),
   }
 }
 
@@ -525,34 +521,6 @@ function mainTenant(): TenantData {
     { id: 'cmd-5', device_id: 'gw-1-m1', kind: 'set_property', args: [{ name: 'ct_ratio', value: '40' }], outcome: 'mismatch', created_at: ago(60 * 8), expires_at: ago(-60), },
     { id: 'cmd-6', device_id: 'toy-2', kind: 'set_property', args: [{ name: 'volume', value: '35' }], outcome: 'queued', created_at: ago(90), expires_at: ago(-60 * 22) },
   ]
-
-  data.sessions.set('toy-1', [
-    { id: 's-1', device_id: 'toy-1', agent_name: tx('故事熊', 'Story Bear'), started_at: ago(12), turn_count: 3, summary: tx('问为什么月亮会跟着走，然后要听恐龙故事。', 'Asked why the moon follows us, then wanted a dinosaur story.') },
-    { id: 's-2', device_id: 'toy-1', agent_name: tx('故事熊', 'Story Bear'), started_at: ago(60 * 20), turn_count: 2, summary: tx('睡前聊天，调小了音量。', 'Bedtime chat; turned the volume down.') },
-  ])
-  data.sessions.set('learn-1', [
-    { id: 's-3', device_id: 'learn-1', agent_name: tx('自然老师', 'Nature Teacher'), started_at: ago(30), turn_count: 2, summary: tx('拍了一片银杏叶，追问它为什么变黄。', 'Photographed a ginkgo leaf and asked why it turns yellow.') },
-  ])
-  const msg = (id: string, role: ChatMessage['role'], text: string, minutes: number, tool_name?: string): ChatMessage => ({ id, role, text, tool_name, created_at: ago(minutes) })
-  data.messages.set('s-1', [
-    msg('m1', 'user', tx('月亮为什么一直跟着我？', 'Why does the moon keep following me?'), 12),
-    msg('m2', 'assistant', tx('因为月亮离我们特别特别远。你走几步，看它的方向几乎没变，就像它在跟着你。', 'Because the moon is very, very far away. A few steps hardly change where you see it, so it seems to come along.'), 12),
-    msg('m3', 'user', tx('那我要听恐龙的故事。', 'Now I want a dinosaur story.'), 11),
-    msg('m4', 'assistant', tx('好呀！从前有一只很怕打喷嚏的小三角龙……', 'Sure! There was once a little triceratops who was afraid of sneezing…'), 11),
-    msg('m5', 'user', tx('小声一点。', 'Quieter, please.'), 10),
-    msg('m6', 'tool', 'volume: 40', 10, 'self.audio_speaker.set_volume'),
-    msg('m7', 'assistant', tx('好，我们小声讲。', 'Okay, in a small voice.'), 10),
-  ])
-  data.messages.set('s-2', [
-    msg('m8', 'user', tx('晚安。', 'Good night.'), 1200),
-    msg('m9', 'assistant', tx('晚安，做个好梦。', 'Good night, sweet dreams.'), 1200),
-  ])
-  data.messages.set('s-3', [
-    msg('m10', 'tool', tx('照片：银杏叶', 'Photo: ginkgo leaf'), 30, 'capture'),
-    msg('m11', 'assistant', tx('这是一片银杏叶，像一把小扇子。', 'This is a ginkgo leaf, shaped like a little fan.'), 30),
-    msg('m12', 'user', tx('它为什么是黄色的？', 'Why is it yellow?'), 29),
-    msg('m13', 'assistant', tx('秋天叶子里的绿色先退掉了，藏着的黄色就露出来了。', 'In autumn the green fades first, and the yellow that was hiding shows through.'), 29),
-  ])
 
   const items: [string, string, string, string, string, string, string, number][] = [
     ['银杏叶', 'Ginkgo leaf', '植物', 'Plants', '扇子形的叶子，秋天变黄。', 'A fan-shaped leaf that turns yellow in autumn.', 'ginkgo', 48],

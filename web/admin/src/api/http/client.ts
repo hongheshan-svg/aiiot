@@ -37,6 +37,10 @@ export type Request<K extends Operation> = {
   idempotent?: boolean
   /** A command for a device: sent once, whatever happens. */
   once?: boolean
+  /** The `Idempotency-Key` of one confirmed action, kept across its retries. */
+  key?: string
+  /** A platform administrator's own matters: no tenant is named. */
+  noTenant?: boolean
 } & Part<K, 'body'>
 
 interface Sent {
@@ -135,15 +139,15 @@ export class HttpClient {
 
   async request<K extends Operation>(operation: K, options: Request<K>): Promise<Operations[K]['response']> {
     const [method, template] = operation.split(' ') as [string, string]
-    const { path = {}, query, body, idempotent, once } = options as Request<K> & { body?: unknown; query?: object }
+    const { path = {}, query, body, idempotent, once, key, noTenant } = options as Request<K> & { body?: unknown; query?: object }
     const url = template.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name] ?? ''))
     const sent = this.build(method, url, (query ?? {}) as Record<string, unknown>, body)
-    if (idempotent || once) sent.headers['Idempotency-Key'] = idempotencyKey()
+    if (idempotent || once || key) sent.headers['Idempotency-Key'] = key ?? idempotencyKey()
 
     if (!this.access || this.now() >= this.expiresAt - EARLY_MS) await this.refresh()
     const used = this.access
     try {
-      return (await this.perform(this.authorised(sent, url))) as Operations[K]['response']
+      return (await this.perform(this.authorised(sent, url, noTenant))) as Operations[K]['response']
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
       if (e.code === 'auth.account_disabled') this.end()
@@ -155,7 +159,7 @@ export class HttpClient {
       }
       if (this.access === used) await this.refresh()
       try {
-        return (await this.perform(this.authorised(sent, url))) as Operations[K]['response']
+        return (await this.perform(this.authorised(sent, url, noTenant))) as Operations[K]['response']
       } catch (again) {
         if (again instanceof ApiError && again.status === 401) this.end()
         throw again
@@ -191,10 +195,10 @@ export class HttpClient {
     return { method, url: `${this.base}${path}${tail ? `?${tail}` : ''}`, body: body === undefined ? undefined : JSON.stringify(body), headers }
   }
 
-  private authorised(sent: Sent, path: string): Sent {
+  private authorised(sent: Sent, path: string, noTenant = false): Sent {
     const headers: Record<string, string> = { ...sent.headers, Authorization: `Bearer ${this.access}` }
     // The tenant list is the platform's own.
-    if (this.namesTenant && requestContext.tenantId && !path.startsWith('/tenants')) headers['X-Tenant-Id'] = requestContext.tenantId
+    if (this.namesTenant && !noTenant && requestContext.tenantId && !path.startsWith('/tenants')) headers['X-Tenant-Id'] = requestContext.tenantId
     return { ...sent, headers }
   }
 

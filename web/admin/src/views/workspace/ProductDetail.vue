@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
@@ -10,7 +10,7 @@ import ConsolePreview from '@/components/ConsolePreview.vue'
 import LineBadge from '@/components/LineBadge.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ThingModelEditor from '@/components/ThingModelEditor.vue'
-import { act } from '@/lib/actions'
+import { act, confirmDanger } from '@/lib/actions'
 import { useFormat } from '@/lib/format'
 import { useCurrentLine, useLineWords } from '@/lib/lines'
 import { linePath, productPath } from '@/lib/paths'
@@ -20,6 +20,8 @@ import { menuFor } from '@/workspaces/registry'
 import ProductBasic from './ProductBasic.vue'
 import ProtocolConfigView from './ProtocolConfigView.vue'
 import RawProtocolConfig from './RawProtocolConfig.vue'
+import type { AddedDefaults } from '@/api/services'
+import '@/i18n/admin'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -34,11 +36,12 @@ const { data, loading, error, reload } = useAsync(async () => {
   const product = await api.products.get(id)
   const home = session.lines.find((l) => l.categories.includes(product.category))
   if (home && home.id !== line.value?.id) await router.replace({ path: productPath(home.id, id), query: route.query })
-  const [products, agents] = await Promise.all([
+  const [products, catalog, agents] = await Promise.all([
     api.products.list(),
+    api.catalog.get(),
     product.capabilities.includes('voice') && api.features.agents ? api.agents.list() : Promise.resolve([]),
   ])
-  return { product, products, agents }
+  return { product, products, agents, hasDefaults: !!catalog.suggested?.[product.category] }
 })
 
 const tabs = computed(() => {
@@ -56,6 +59,14 @@ const active = computed(() => {
   return tabs.value.includes(wanted) ? wanted : 'basic'
 })
 const characters = computed(() => !!line.value && menuFor(line.value).some((e) => e.id === 'characters'))
+
+const added = ref<AddedDefaults>()
+const addedKinds = ['capabilities', 'properties', 'reads', 'writes', 'services'] as const
+const nothing = computed(() => !!added.value && addedKinds.every((k) => !added.value![k].length))
+async function applyDefaults() {
+  if (!(await confirmDanger(t('adm.defaults.confirm'), t('adm.defaults.button')))) return
+  if (await act(async () => (added.value = await api.products.applyDefaults(id)))) await reload()
+}
 
 async function saveModel(model: ThingModel, presentation?: Presentation) {
   if (await act(() => api.products.updateThingModel(id, model, presentation), t('common.saved'))) await reload()
@@ -81,6 +92,7 @@ async function save(patch: ProductPatch) {
         <router-link :to="{ path: linePath(line.id, 'devices'), query: { product: data.product.id } }">
           <el-button>{{ t('product.seeDevices', { n: fmt.number(data.product.device_count) }, data.product.device_count) }}</el-button>
         </router-link>
+        <el-button v-if="data.hasDefaults && session.can('product.manage')" @click="applyDefaults">{{ t('adm.defaults.button') }}</el-button>
       </PageHeader>
 
       <el-tabs :model-value="active" @tab-change="(tab: string | number) => router.replace({ query: { tab: String(tab) } })">
@@ -110,6 +122,17 @@ async function save(patch: ProductPatch) {
         <router-link v-if="characters" :to="linePath(line.id, 'characters')" class="manage">{{ t('product.manageCharacters') }}</router-link>
       </section>
     </template>
+    <el-dialog :model-value="!!added" :title="t('adm.defaults.title')" width="480" @close="added = undefined">
+      <p v-if="nothing">{{ t('adm.defaults.nothing') }}</p>
+      <dl v-else-if="added" class="facts">
+        <template v-for="kind in addedKinds" :key="kind">
+          <template v-if="added[kind].length">
+            <dt>{{ t(`adm.defaults.${kind}`) }}</dt>
+            <dd class="mono">{{ added[kind].join(', ') }}</dd>
+          </template>
+        </template>
+      </dl>
+    </el-dialog>
   </AsyncState>
 </template>
 

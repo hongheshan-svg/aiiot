@@ -12,9 +12,9 @@ const en: Messages = {
     loadMore: 'Load more',
   },
   nav: {
-    group: { hardware: 'Hardware', settings: 'Brand and settings', system: 'System' },
+    group: { hardware: 'Hardware', users: 'Users', settings: 'Brand and settings', system: 'System' },
     overview: 'Overview', products: 'Products', characters: 'Characters', onboarding: 'Add hardware', catalog: 'Protocols and capabilities', search: 'Find a device', brand: 'Branding', credentials: 'Vendor keys',
-    usage: 'Usage', admins: 'Accounts and roles', audit: 'Audit log', tenants: 'Tenants',
+    'app-users': 'App users', conversations: 'Conversations', agents: 'Characters', usage: 'Usage', admins: 'Accounts and roles', audit: 'Audit log', tenants: 'Tenants',
   },
   switcher: { label: 'Switch product line', all: 'All product lines', line: 'Product line', platform: 'Platform view', none: 'No product line yet' },
   header: { tenant: 'Switch tenant', language: 'Language', theme: 'Appearance', signOut: 'Sign out' },
@@ -32,12 +32,6 @@ const en: Messages = {
   },
   placeholder: {
     title: 'Not built yet', back: 'Back to home',
-    brand: 'Brand name, logo, colours, legal links and feature switches will be set here.',
-    credentials: 'Keys for speech recognition, language models and speech synthesis, with a connection test.',
-    usage: 'Recognition time, synthesised characters and model usage by day and by device.',
-    admins: 'Console accounts and role permissions will be managed here.',
-    audit: 'Who did what, and when.',
-    tenants: 'Tenants will be created and suspended here. The demo tenants can already be switched at the top.',
   },
   platform: {
     title: 'All product lines', subtitle: 'The figures that matter for each line, and what needs attention across them', find: 'Find a device by name or serial number', tailored: 'Tailored console',
@@ -210,6 +204,12 @@ const en: Messages = {
       no_reply: 'no reply was received',
       connection_lost: 'the connection was lost',
       platform_error: 'a platform error',
+      invalid_arguments: 'The device does not accept these arguments',
+      tool_failed: 'The device failed to carry it out',
+      expired: 'Waited too long for the device',
+      cancelled: 'Cancelled',
+      refused: 'Refused',
+      unknown: 'Outcome unknown',
       mismatch: 'the value read back differs',
       other: 'error code {code}',
     },
@@ -265,7 +265,7 @@ const en: Messages = {
     presentationNote: '“Shown as”, “Key” and “List” are presentation settings of the product, saved apart from the thing model.', widget: 'Shown as', widgets: { number: 'Number', gauge: 'Gauge', switch: 'Switch', state: 'State' }, key: 'Key', inList: 'List', keyLong: 'Key value (dashboard and device header)', listLong: 'Show in the device list', options: 'Options (comma separated)', addService: 'Add service', takesArguments: 'Takes arguments', confirmDeleteService: 'Delete the service “{name}”?',
     view: 'View', table: 'Tables', properties: 'Properties', events: 'Events', services: 'Services', addProperty: 'Add property',
     editProperty: 'Edit property', none: 'None', id: 'Identifier', name: 'Name', type: 'Type', unit: 'Unit', range: 'Range', access: 'Access',
-    min: 'Minimum', max: 'Maximum', source: 'Source', from: { mcp: 'Device', model: 'Console' },
+    min: 'Minimum', max: 'Maximum', source: 'Source', from: { mcp: 'Device tool', model: 'Console' },
     idRequired: 'Enter an identifier', idPattern: 'Start with a lower-case letter; use letters, digits and underscores', idTaken: 'This identifier is taken',
     nameRequired: 'Enter a name', notNumber: 'Enter a number', minMax: 'The maximum must be above the minimum', confirmDelete: 'Delete the property “{name}”? Its data is no longer shown.',
   },
@@ -370,6 +370,20 @@ const en: Messages = {
       not_found: 'Command not found',
       not_cancellable: 'This command can no longer be cancelled',
     },
+    app_user: {
+      not_found: 'No such app user',
+    },
+    chat: {
+      session_not_found: 'No such conversation that may be shown',
+    },
+    brand: {
+      not_found: 'No such brand',
+      content_rejected: 'The text did not pass moderation',
+    },
+    credential: {
+      not_found: 'No such credential',
+      name_taken: 'A credential of this kind has the name',
+    },
     field: {
       required: 'Required',
       too_short: 'Too short',
@@ -379,6 +393,7 @@ const en: Messages = {
       not_allowed: 'Not an allowed value',
       read_only: 'Read only',
       unknown: 'Not valid',
+      set_by_platform: 'Only a platform administrator may set this',
     },
     console: {
       network: 'Cannot reach the server. Check the connection.',
@@ -388,6 +403,9 @@ const en: Messages = {
       not_found: 'Not found. It may have been deleted.',
     },
     agent: {
+      not_found: 'No such character',
+      content_rejected: 'The text did not pass moderation',
+      voice_unavailable: 'This voice cannot be used',
       name_taken: 'A character with this name exists',
     },
     unknown: 'Something went wrong. Try again shortly.',

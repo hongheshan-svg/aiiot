@@ -16,8 +16,9 @@ import type {
   AlarmRuleInput,
   UpgradeStatus,
 } from '../types'
+import { accountOf } from './access'
 import { catalog } from './catalog'
-import { lazyScada } from '../lazyScada'
+import { lazyService } from '../lazyService'
 import { metrics, reportsOf, siteTree, summarise, summaryMap } from './insight'
 import { scenario } from './scenario'
 import { ago, random, seed, users, type TenantData } from './seed'
@@ -37,6 +38,9 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
   const SESSION_KEY = 'aiiot.admin.demo-user'
   const storage = typeof sessionStorage === 'undefined' ? undefined : sessionStorage
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`
+  const accounts = users.map((u) => accountOf(u, ago(60 * 24 * 200)))
+  let signedIn = ''
+  const me = () => accounts.find((a) => a.id === signedIn) ?? accounts[0]!
 
   function data(): TenantData {
     const found = tenants.find((t) => t.tenant.id === requestContext.tenantId)
@@ -139,7 +143,8 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     const id = newId('prd')
     const product: Product = {
       id, key: id, name, category: input.category, protocol: input.protocol, capabilities: input.capabilities,
-      provisioning: input.provisioning, require_proof: false, allow_plaintext_control: false, thing_model: input.thing_model, presentation: input.presentation,
+      provisioning: input.provisioning, require_proof: false, allow_plaintext_control: false, thing_model: input.thing_model ?? structuredClone(catalog.suggested?.[input.category] ?? { properties: [], events: [], services: [] }),
+      presentation: input.presentation,
       protocol_config: null, default_agent_id: null, board_types: [], status: 'active',
       check_in_url: `https://iot.example.com/d/${id}/${input.protocol}/check-in`, device_count: 0, created_at: ago(0),
     }
@@ -191,24 +196,28 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
 
   return {
     features: {
-      lineFigures: true, agents: true, conversations: true, collection: true, firmware: true, events: true,
+      lineFigures: true, agents: true, collection: true, firmware: true, events: true,
       removeDevices: true, importDevices: true, ownership: true, newKind: true, extendedFilters: true,
       deviceSorts: ['name', 'last_seen', 'last_conversation', 'learning_time'], sampleScreens: false,
     },
     // Loaded when a screen page first asks, to keep the rest of the console small.
-    scada: lazyScada(async () => (await import('./scada')).createFakeScada(tenants)),
+    scada: lazyService(async () => (await import('./scada')).createFakeScada(tenants)),
+    admin: lazyService(async () => (await import('./admin')).createFakeAdmin({ tenants, accounts, me, read, write })),
     auth: {
       async login(username, password) {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const user = users.find((u) => u.username === username.trim() || u.email === username.trim())
         if (!user || !password) throw new ApiError(422, 'auth.invalid_credentials')
         storage?.setItem(SESSION_KEY, user.username)
+        signedIn = user.id
         return { user: { ...user } }
       },
       logout: async () => storage?.removeItem(SESSION_KEY),
       async restore() {
         const user = users.find((u) => u.username === storage?.getItem(SESSION_KEY))
-        return user ? { user: { ...user } } : null
+        if (!user) return null
+        signedIn = user.id
+        return { user: { ...user } }
       },
       setLocale: async () => {},
       onExpired: () => {},
@@ -225,7 +234,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
               {
                 tenant: t.tenant,
                 brand: t.brand,
-                permissions: ['*'],
+                permissions: me().permissions,
                 capabilities: [...new Set<Capability>(t.products.flatMap((p) => p.capabilities))],
                 provisioning: [...new Set(t.products.map((p) => p.provisioning))],
                 categories: t.categories.flatMap((c) => {
@@ -289,6 +298,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             if (groups && !(d.group_id && groups.has(d.group_id))) return false
             if (query.parent_id && d.parent_id !== query.parent_id) return false
             if (query.include_sub_devices === false && d.parent_id) return false
+            if (query.behind_gateway && !d.parent_id) return false
             if (needle) {
               const text = [localize(d.name, requestContext.locale), d.serial_number, d.device_key, d.owner_label]
               if (!text.some((v) => v.toLowerCase().includes(needle))) return false
@@ -315,7 +325,10 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           const items = all.slice(start, start + limit)
           return { items, next_cursor: start + limit < all.length ? String(start + limit) : '', total: all.length }
         }),
-      get: (id) => read('devices.get', () => findDevice(id)),
+      async get(id) {
+        const { detailOf } = await import('./tools')
+        return read('devices.get', () => detailOf(findProduct(findDevice(id).product_id), findDevice(id)))
+      },
       groups: () =>
         read('devices.groups', () => {
           const t = data()
@@ -415,6 +428,10 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         return write('devices.import', () => ({ created, errors }))
       },
       properties: (id) => read('devices.properties', () => reportsOf(data(), findDevice(id))),
+      async data(id) {
+        const { failedOf } = await import('./tools')
+        return read('devices.data', () => ({ reports: reportsOf(data(), findDevice(id)), failed: failedOf(id) }))
+      },
       history: (id, propertyId, hours) =>
         read('devices.history', () => {
           const d = findDevice(id)
@@ -453,9 +470,11 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           return entry
         }),
       invoke: (id, serviceId, args) =>
-        write('devices.invoke', () =>
-          command(findDevice(id), 'invoke_service', Object.entries(args).map(([name, v]) => ({ name, value: JSON.stringify(v) })), serviceId),
-        ),
+        write('devices.invoke', () => {
+          const entry = command(findDevice(id), 'invoke_service', Object.entries(args).map(([name, v]) => ({ name, value: JSON.stringify(v) })), serviceId)
+          if (serviceId === 'self.get_device_status' && entry.outcome === 'applied') entry.result = { audio_speaker: { volume: 60 }, screen: { brightness: 75 }, battery: { level: 82 } }
+          return entry
+        }),
       cancelCommand: (_deviceId, commandId) =>
         write('devices.cancelCommand', () => {
           const t = data()
@@ -491,8 +510,6 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             entry.outcome = 'queued'
           }
         }),
-      sessions: (id) => read('devices.sessions', () => listOf(data().sessions.get(id) ?? [])),
-      messages: (sessionId) => read('devices.messages', () => data().messages.get(sessionId) ?? []),
       learningItems: (id) => read('devices.learningItems', () => listOf(data().learning.get(id) ?? [])),
       removeLearningItem: (itemId) =>
         write('devices.removeLearningItem', () => {
@@ -509,6 +526,15 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           fillReports(product)
           return product
         }),
+      async applyDefaults(id) {
+        const tools = await import('./tools')
+        return write('products.applyDefaults', () => {
+          const product = findProduct(id)
+          const added = tools.applyDefaults(product, catalog.suggested?.[product.category])
+          fillReports(product)
+          return added
+        })
+      },
       updatePresentation: (id, presentation) =>
         write('products.updatePresentation', () => Object.assign(findProduct(id), { presentation })),
       update: (id, { protocol_config, ...patch }) =>

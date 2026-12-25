@@ -18,10 +18,18 @@ export const alarmsEntry: MenuEntry = {
   visible: (l) => l.capabilities.includes('telemetry'),
 }
 export const firmwareEntry: MenuEntry = { id: 'firmware', icon: 'power', visible: (l) => l.capabilities.includes('ota') }
-export const appUsersEntry: MenuEntry = { id: 'app-users', icon: 'user', visible: (l) => l.provisioning.includes('activation_code') }
+export const appUsersEntry: MenuEntry = {
+  id: 'app-users',
+  icon: 'user',
+  permission: 'app_user.read',
+  page: () => import('@/views/admin/AppUsers.vue'),
+  visible: (l) => l.provisioning.includes('activation_code'),
+}
+export const conversationsEntry: MenuEntry = { id: 'conversations', icon: 'chat', page: () => import('@/views/admin/Conversations.vue') }
 export const charactersEntry: MenuEntry = {
   id: 'characters',
   icon: 'sparkle',
-  page: () => import('@/views/characters/CharacterList.vue'),
+  permission: 'agent.read',
+  page: () => import('@/views/characters/CharactersPage.vue'),
   visible: (l) => l.capabilities.includes('voice'),
 }

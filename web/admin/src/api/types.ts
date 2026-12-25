@@ -79,6 +79,9 @@ export interface ThingProperty {
   max?: number
   step?: number
   options?: ThingOption[]
+  /** For a device that offers tools: where the value is read and how it is set. */
+  read?: { service: string; path?: string }
+  write?: { service: string; argument: string }
 }
 
 export interface ThingOption {
@@ -97,6 +100,21 @@ export interface ThingService {
   source?: 'mcp' | 'model'
   description?: string
   input_schema?: Record<string, unknown>
+  /** Kept from end users and from a model that acts for them. */
+  hidden?: boolean
+  /** Kept from language models: a person has to ask for it. */
+  user_only?: boolean
+}
+
+/** A service of one device: what its product declares and what it reported. */
+export interface DeviceService extends ThingService {
+  origin: 'declared' | 'discovered' | 'both'
+}
+
+/** Why the last change of a property was given up. */
+export interface ValueFailure {
+  code: string
+  at: string
 }
 
 export interface ThingModel {
@@ -169,7 +187,8 @@ export interface NewProduct {
   protocol: string
   capabilities: Capability[]
   provisioning: ProvisioningMode
-  thing_model: ThingModel
+  /** Left out: the server gives the product the category's defaults. */
+  thing_model?: ThingModel
   presentation: Presentation
 }
 
@@ -236,6 +255,9 @@ export interface Device {
   /** Masked phone of the owner, for devices bound by an app user. */
   owner_label: string
   child_count: number
+  /** Of one device read on its own: its services and when it last listed its tools. */
+  services?: DeviceService[]
+  tools_discovered_at?: string | null
 }
 
 export interface DeviceQuery {
@@ -246,6 +268,7 @@ export interface DeviceQuery {
   group_id?: Id
   parent_id?: Id
   include_sub_devices?: boolean
+  behind_gateway?: boolean
   /** Gap: the kinds of hardware to list, one product line. */
   categories?: string[]
   /** Gap: the filters and orders the product lines need. */
@@ -381,6 +404,8 @@ export interface Catalog {
   capabilities: CapabilityPlugin[]
   /** With the API: the kinds a product can be of. The fake backend takes any. */
   kinds?: CatalogKind[]
+  /** The thing model a new product of a category starts with, where there is one. */
+  suggested?: Record<string, ThingModel>
 }
 
 export interface Page<T> {
@@ -423,23 +448,8 @@ export interface PendingCommand {
   error_code?: string
   created_at: string
   expires_at: string
-}
-
-export interface ChatSession {
-  id: Id
-  device_id: Id
-  agent_name: string
-  started_at: string
-  turn_count: number
-  summary: string
-}
-
-export interface ChatMessage {
-  id: Id
-  role: 'user' | 'assistant' | 'tool'
-  text: string
-  tool_name?: string
-  created_at: string
+  /** What the device answered; shown as text. */
+  result?: unknown
 }
 
 export interface LearningItem {
