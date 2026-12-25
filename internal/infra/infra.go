@@ -35,7 +35,7 @@ type Infra struct {
 
 // openers are the constructors Open uses, replaceable in tests.
 type openers struct {
-	store func(context.Context, config.Store, string) (*store.Store, error)
+	store func(context.Context, config.Store, driver.Env) (*store.Store, error)
 	bus   func(context.Context, config.Bus, bus.Env) (bus.Bus, error)
 	kv    func(context.Context, config.KV, kv.Env) (kv.Store, error)
 	blob  func(context.Context, config.Blob, blob.Env) (blob.Store, error)
@@ -85,7 +85,7 @@ func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err err
 		}
 	}
 
-	if inf.Store, err = o.store(ctx, cfg.Store, cfg.DataDir); err != nil {
+	if inf.Store, err = o.store(ctx, cfg.Store, env("store")); err != nil {
 		return nil, fmt.Errorf("infra: open store: %w", err)
 	}
 	if inf.Bus, err = o.bus(ctx, cfg.Bus, env("bus")); err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -96,7 +97,7 @@ func (b *Bus) Subscribe(subject string, h bus.Handler, opts ...bus.SubOption) (b
 
 // deliver queues the message for plain subscribers and returns how many got
 // it. Callers hold mu.
-func (b *Bus) deliver(subject string, data []byte, respond func([]byte) error) int {
+func (b *Bus) deliver(subject string, header map[string]string, data []byte, respond func([]byte) error) int {
 	var targets []*subscription
 	groups := map[string][]*subscription{}
 	for _, s := range b.subs {
@@ -113,7 +114,7 @@ func (b *Bus) deliver(subject string, data []byte, respond func([]byte) error) i
 		b.rr[g]++
 	}
 	for _, s := range targets {
-		s.queue = append(s.queue, bus.NewMsg(subject, nil, bytes.Clone(data), respond))
+		s.queue = append(s.queue, bus.NewMsg(subject, maps.Clone(header), bytes.Clone(data), respond))
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -124,8 +125,11 @@ func (b *Bus) deliver(subject string, data []byte, respond func([]byte) error) i
 
 // begin validates a publish and takes mu, which the caller releases if err is
 // nil.
-func (b *Bus) begin(ctx context.Context, subject string) error {
+func (b *Bus) begin(ctx context.Context, subject string, o bus.PubOptions) error {
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := o.Validate(); err != nil {
 		return err
 	}
 	if err := checkSubject(subject, false); err != nil {
@@ -140,23 +144,25 @@ func (b *Bus) begin(ctx context.Context, subject string) error {
 }
 
 // Publish implements bus.Bus.
-func (b *Bus) Publish(ctx context.Context, subject string, data []byte) error {
-	if err := b.begin(ctx, subject); err != nil {
+func (b *Bus) Publish(ctx context.Context, subject string, data []byte, opts ...bus.PubOption) error {
+	o := bus.NewPubOptions(opts...)
+	if err := b.begin(ctx, subject, o); err != nil {
 		return err
 	}
 	defer b.mu.Unlock()
-	b.capture(subject, data)
-	b.deliver(subject, data, nil)
+	b.capture(subject, o.Header, data, "")
+	b.deliver(subject, o.Header, data, nil)
 	return nil
 }
 
 // Request implements bus.Bus.
-func (b *Bus) Request(ctx context.Context, subject string, data []byte) (*bus.Msg, error) {
-	if err := b.begin(ctx, subject); err != nil {
+func (b *Bus) Request(ctx context.Context, subject string, data []byte, opts ...bus.PubOption) (*bus.Msg, error) {
+	o := bus.NewPubOptions(opts...)
+	if err := b.begin(ctx, subject, o); err != nil {
 		return nil, err
 	}
 	reply := make(chan []byte, 1)
-	n := b.deliver(subject, data, func(d []byte) error {
+	n := b.deliver(subject, o.Header, data, func(d []byte) error {
 		select {
 		case reply <- bytes.Clone(d):
 		default: // a later answer, ignored
@@ -179,6 +185,7 @@ func (b *Bus) Request(ctx context.Context, subject string, data []byte) (*bus.Ms
 
 type stored struct {
 	subject string
+	header  map[string]string
 	data    []byte
 	at      time.Time
 	dropped bool // evicted by a stream limit
@@ -189,6 +196,21 @@ type stream struct {
 	msgs     []*stored
 	bytes    int64
 	durables map[string]*durable
+	ids      map[string]time.Time // when each message ID was stored
+}
+
+// duplicate reports whether id was stored within the duplicate window and
+// remembers it otherwise. Callers hold mu.
+func (s *stream) duplicate(id string) bool {
+	if id == "" {
+		return false
+	}
+	maps.DeleteFunc(s.ids, func(_ string, at time.Time) bool { return time.Since(at) >= s.cfg.DedupWindow() })
+	if _, ok := s.ids[id]; ok {
+		return true
+	}
+	s.ids[id] = time.Now()
+	return false
 }
 
 // trim enforces the stream limits. Callers hold mu.
@@ -214,9 +236,12 @@ type delivery struct {
 
 // durable is the position of one durable name, shared by all its consumers.
 type durable struct {
+	filter  string // empty: everything
 	pending []*delivery
 	changed chan struct{} // closed and replaced when pending grows
 }
+
+func (d *durable) wants(m *stored) bool { return d.filter == "" || matches(d.filter, m.subject) }
 
 func (d *durable) add(items ...*delivery) {
 	d.pending = append(d.pending, items...)
@@ -227,7 +252,7 @@ func (d *durable) add(items ...*delivery) {
 // take removes the first due delivery. Without one it returns how long until
 // the next is due, or a negative duration when nothing is pending.
 func (d *durable) take() (*delivery, time.Duration) {
-	d.pending = slices.DeleteFunc(d.pending, func(p *delivery) bool { return p.msg.dropped })
+	d.pending = slices.DeleteFunc(d.pending, func(p *delivery) bool { return p.msg.dropped || !d.wants(p.msg) })
 	wait := time.Duration(-1)
 	for i, p := range d.pending {
 		until := time.Until(p.notBefore)
@@ -281,23 +306,28 @@ func (b *Bus) EnsureStream(ctx context.Context, cfg bus.StreamConfig) error {
 		s.trim()
 		return nil
 	}
-	b.streams[cfg.Name] = &stream{cfg: cfg, durables: map[string]*durable{}}
+	b.streams[cfg.Name] = &stream{cfg: cfg, durables: map[string]*durable{}, ids: map[string]time.Time{}}
 	return nil
 }
 
-// capture stores the message in the stream covering subject, if there is one.
-// Callers hold mu.
-func (b *Bus) capture(subject string, data []byte) bool {
+// capture stores the message in the stream covering subject, unless id is a
+// duplicate there, and reports whether there is such a stream. Callers hold mu.
+func (b *Bus) capture(subject string, header map[string]string, data []byte, id string) bool {
 	for _, s := range b.streams {
 		if !slices.ContainsFunc(s.cfg.Subjects, func(p string) bool { return matches(p, subject) }) {
 			continue
 		}
-		m := &stored{subject: subject, data: bytes.Clone(data), at: time.Now()}
+		if s.duplicate(id) {
+			return true
+		}
+		m := &stored{subject: subject, header: maps.Clone(header), data: bytes.Clone(data), at: time.Now()}
 		s.msgs = append(s.msgs, m)
 		s.bytes += int64(len(data))
 		s.trim()
 		for _, d := range s.durables {
-			d.add(&delivery{msg: m})
+			if d.wants(m) {
+				d.add(&delivery{msg: m})
+			}
 		}
 		return true
 	}
@@ -305,15 +335,16 @@ func (b *Bus) capture(subject string, data []byte) bool {
 }
 
 // PublishDurable implements bus.Bus.
-func (b *Bus) PublishDurable(ctx context.Context, subject string, data []byte) error {
-	if err := b.begin(ctx, subject); err != nil {
+func (b *Bus) PublishDurable(ctx context.Context, subject string, data []byte, opts ...bus.PubOption) error {
+	o := bus.NewPubOptions(opts...)
+	if err := b.begin(ctx, subject, o); err != nil {
 		return err
 	}
 	defer b.mu.Unlock()
-	if !b.capture(subject, data) {
+	if !b.capture(subject, o.Header, data, o.MsgID) {
 		return fmt.Errorf("%w for subject %q", bus.ErrNoStream, subject)
 	}
-	b.deliver(subject, data, nil)
+	b.deliver(subject, o.Header, data, nil)
 	return nil
 }
 
@@ -331,6 +362,11 @@ func (b *Bus) Consume(ctx context.Context, streamName, durableName string, h bus
 		return nil, err
 	}
 	o := bus.NewConsumeOptions(opts...)
+	if o.FilterSubject != "" {
+		if err := checkSubject(o.FilterSubject, true); err != nil {
+			return nil, err
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -348,6 +384,7 @@ func (b *Bus) Consume(ctx context.Context, streamName, durableName string, h bus
 		}
 		s.durables[durableName] = d
 	}
+	d.filter = o.FilterSubject
 	cctx, cancel := context.WithCancel(b.ctx)
 	for range o.Concurrency {
 		b.wg.Add(1)
@@ -379,7 +416,7 @@ func (b *Bus) consume(ctx context.Context, s *stream, d *durable, h bus.DurableH
 		}
 
 		hctx, cancel := context.WithTimeout(ctx, o.AckWait)
-		err := h(hctx, bus.NewMsg(item.msg.subject, nil, bytes.Clone(item.msg.data), nil))
+		err := h(hctx, bus.NewMsg(item.msg.subject, maps.Clone(item.msg.header), bytes.Clone(item.msg.data), nil))
 		cancel()
 		item.attempts++
 		if err == nil || o.MaxDeliver > 0 && item.attempts >= o.MaxDeliver {

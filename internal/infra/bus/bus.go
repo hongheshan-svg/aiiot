@@ -10,6 +10,8 @@ package bus
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -26,11 +28,16 @@ var (
 	// ErrNoStream is returned by PublishDurable when no stream captures the
 	// subject, and by Consume when the stream does not exist.
 	ErrNoStream = errors.New("bus: no such stream")
+	// ErrInvalidHeader is returned by the publish methods for a header that
+	// PubOptions.Validate rejects.
+	ErrInvalidHeader = errors.New("bus: invalid header")
 	// ErrClosed is returned by operations on a closed Bus.
 	ErrClosed = errors.New("bus: closed")
 )
 
-// Msg is a received message. The receiver owns it and may keep it.
+// Msg is a received message. The receiver owns it and may keep it. Header holds
+// exactly what the publisher set with WithHeader, and is nil without any;
+// headers a driver uses internally are not shown.
 type Msg struct {
 	Subject string
 	Header  map[string]string
@@ -78,6 +85,83 @@ type StreamConfig struct {
 	Subjects []string
 	MaxAge   time.Duration
 	MaxBytes int64
+	// DuplicateWindow is how long the stream remembers message IDs (see
+	// WithMsgID). Drivers use the value resolved by DedupWindow.
+	DuplicateWindow time.Duration
+}
+
+// DefaultDuplicateWindow applies when StreamConfig.DuplicateWindow is zero.
+const DefaultDuplicateWindow = 2 * time.Minute
+
+// DedupWindow resolves DuplicateWindow: the default when unset, and never more
+// than MaxAge, which NATS does not accept.
+func (c StreamConfig) DedupWindow() time.Duration {
+	w := c.DuplicateWindow
+	if w <= 0 {
+		w = DefaultDuplicateWindow
+	}
+	if c.MaxAge > 0 {
+		w = min(w, c.MaxAge)
+	}
+	return w
+}
+
+// PubOptions is the resolved form of PubOption, for drivers.
+type PubOptions struct {
+	Header map[string]string
+	MsgID  string
+}
+
+// PubOption customizes Publish, Request and PublishDurable.
+type PubOption func(*PubOptions)
+
+// WithHeader adds a header, which the receiver finds in Msg.Header. Keys are
+// case-sensitive; setting one again replaces it. See PubOptions.Validate for
+// what is allowed.
+func WithHeader(key, value string) PubOption {
+	return func(o *PubOptions) {
+		if o.Header == nil {
+			o.Header = map[string]string{}
+		}
+		o.Header[key] = value
+	}
+}
+
+// WithMsgID makes PublishDurable idempotent: if the stream already stored a
+// message with this ID within its duplicate window, the call succeeds without
+// storing another. Current plain subscribers may still see the repetition.
+// Publish and Request ignore the ID.
+func WithMsgID(id string) PubOption {
+	return func(o *PubOptions) { o.MsgID = id }
+}
+
+// NewPubOptions resolves opts over the defaults.
+func NewPubOptions(opts ...PubOption) PubOptions {
+	var o PubOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
+// Validate returns ErrInvalidHeader unless every key is made of letters,
+// digits, "-", "_" and "." without the reserved prefix "Nats-", and every value
+// and the message ID is free of line breaks and surrounding white space.
+// Drivers call it before publishing.
+func (o PubOptions) Validate() error {
+	badValue := func(v string) bool { return strings.ContainsAny(v, "\r\n") || strings.TrimSpace(v) != v }
+	for k, v := range o.Header {
+		badKey := k == "" || strings.HasPrefix(strings.ToLower(k), "nats-") || strings.ContainsFunc(k, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.'
+		})
+		if badKey || badValue(v) {
+			return fmt.Errorf("%w: %q", ErrInvalidHeader, k)
+		}
+	}
+	if badValue(o.MsgID) {
+		return fmt.Errorf("%w: message ID", ErrInvalidHeader)
+	}
+	return nil
 }
 
 // SubOptions is the resolved form of SubOption, for drivers.
@@ -104,9 +188,10 @@ func NewSubOptions(opts ...SubOption) SubOptions {
 
 // ConsumeOptions is the resolved form of ConsumeOption, for drivers.
 type ConsumeOptions struct {
-	MaxDeliver  int
-	AckWait     time.Duration
-	Concurrency int
+	MaxDeliver    int
+	AckWait       time.Duration
+	Concurrency   int
+	FilterSubject string // empty: everything in the stream
 }
 
 // ConsumeOption customizes Consume.
@@ -133,6 +218,13 @@ func WithConcurrency(n int) ConsumeOption {
 	return func(o *ConsumeOptions) { o.Concurrency = max(n, 1) }
 }
 
+// WithFilterSubject delivers only messages whose subject matches, wildcards
+// allowed. The filter belongs to the durable name, so all its consumers must
+// pass the same one; a later Consume with another filter replaces it.
+func WithFilterSubject(subject string) ConsumeOption {
+	return func(o *ConsumeOptions) { o.FilterSubject = subject }
+}
+
 // NewConsumeOptions resolves opts over the defaults.
 func NewConsumeOptions(opts ...ConsumeOption) ConsumeOptions {
 	o := ConsumeOptions{AckWait: 30 * time.Second, Concurrency: 1}
@@ -146,20 +238,20 @@ func NewConsumeOptions(opts ...ConsumeOption) ConsumeOptions {
 type Bus interface {
 	// Publish sends a plain message to current subscribers. Streams that cover
 	// the subject capture it too, but without confirmation.
-	Publish(ctx context.Context, subject string, data []byte) error
+	Publish(ctx context.Context, subject string, data []byte, opts ...PubOption) error
 	// Subscribe registers h. Once it returns, messages published afterwards by
 	// any node are delivered.
 	Subscribe(subject string, h Handler, opts ...SubOption) (Subscription, error)
 	// Request publishes and waits for the first answer until ctx ends, in which
 	// case the error matches ctx.Err().
-	Request(ctx context.Context, subject string, data []byte) (*Msg, error)
+	Request(ctx context.Context, subject string, data []byte, opts ...PubOption) (*Msg, error)
 	// EnsureStream creates the stream or updates it to cfg. It is idempotent and
 	// may run on several nodes at once. Streams must not overlap in subjects.
 	EnsureStream(ctx context.Context, cfg StreamConfig) error
 	// PublishDurable returns once a stream has stored the message. Current plain
 	// subscribers of the subject receive it as well.
-	PublishDurable(ctx context.Context, subject string, data []byte) error
-	// Consume delivers the stream to h, starting with the oldest retained message
+	PublishDurable(ctx context.Context, subject string, data []byte, opts ...PubOption) error
+	// Consume delivers the stream, or the part WithFilterSubject selects, to h, starting with the oldest retained message
 	// when the durable name is new. Consumers sharing a durable name, on any
 	// node, share the messages. ctx only bounds the setup; stop with
 	// Unsubscribe. Stream and durable names must not contain ".", "*", ">",

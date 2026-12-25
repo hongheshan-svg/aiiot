@@ -56,6 +56,7 @@ type Config struct {
 	Node     Node     `yaml:"node"`
 	DataDir  string   `yaml:"data_dir"`
 	HTTP     HTTP     `yaml:"http"`
+	Ops      Ops      `yaml:"ops"`
 	Store    Store    `yaml:"store"`
 	Bus      Bus      `yaml:"bus"`
 	KV       KV       `yaml:"kv"`
@@ -79,6 +80,13 @@ type HTTP struct {
 	PublicURL string `yaml:"public_url"`
 }
 
+// Ops configures the listener for metrics, health and node details. It has no
+// authentication and must not be reachable from outside.
+type Ops struct {
+	// Listen is host:port; empty disables the listener.
+	Listen string `yaml:"listen"`
+}
+
 // Store selects the relational database.
 type Store struct {
 	Driver string `yaml:"driver"`
@@ -88,9 +96,27 @@ type Store struct {
 // Bus selects the message bus.
 type Bus struct {
 	Driver string `yaml:"driver"`
-	// URLs are the NATS servers; credentials go in the user info part.
+	// URLs are the NATS servers, for the nats driver. Credentials go either in
+	// the user info part or in NATS.CredentialsFile.
 	URLs     []DSN       `yaml:"urls"`
+	NATS     BusNATSCfg  `yaml:"nats"`
 	Embedded BusEmbedCfg `yaml:"embedded"`
+}
+
+// BusNATSCfg configures how the nats driver connects.
+type BusNATSCfg struct {
+	// CredentialsFile is a NATS .creds file (user JWT and NKey seed).
+	CredentialsFile string  `yaml:"credentials_file"`
+	TLS             NATSTLS `yaml:"tls"`
+}
+
+// NATSTLS names PEM files. Setting any of them requires TLS.
+type NATSTLS struct {
+	// CAFile verifies the server instead of the system roots.
+	CAFile string `yaml:"ca_file"`
+	// CertFile and KeyFile are the client certificate; set both or neither.
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
 }
 
 // BusEmbedCfg configures the in-process NATS server.
@@ -104,13 +130,16 @@ type KV struct {
 	Redis  Redis  `yaml:"redis"`
 }
 
-// Redis configures the redis kv driver.
+// Redis configures the redis kv driver. Addrs and MasterName pick the topology:
+// with MasterName, Addrs are the Sentinels; without it, one address is a single
+// node and several are the seeds of a Redis Cluster.
 type Redis struct {
-	Addr     string `yaml:"addr"`
-	Username string `yaml:"username"`
-	Password Secret `yaml:"password"`
-	DB       int    `yaml:"db"`
-	TLS      bool   `yaml:"tls"`
+	Addrs      []string `yaml:"addrs"`
+	MasterName string   `yaml:"master_name"`
+	Username   string   `yaml:"username"`
+	Password   Secret   `yaml:"password"`
+	DB         int      `yaml:"db"`
+	TLS        bool     `yaml:"tls"`
 }
 
 // Blob selects the object store.
@@ -128,13 +157,16 @@ type BlobLocalCfg struct {
 // S3 configures the S3-compatible blob driver.
 type S3 struct {
 	// Endpoint is host[:port] without a scheme; UseSSL picks http or https.
-	Endpoint  string `yaml:"endpoint"`
-	Region    string `yaml:"region"`
-	Bucket    string `yaml:"bucket"`
-	AccessKey Secret `yaml:"access_key"`
-	SecretKey Secret `yaml:"secret_key"`
-	UseSSL    bool   `yaml:"use_ssl"`
-	PathStyle bool   `yaml:"path_style"`
+	Endpoint string `yaml:"endpoint"`
+	// PublicEndpoint is http(s)://host[:port], the address under which devices
+	// reach the same storage. Signed URLs use it instead of Endpoint when set.
+	PublicEndpoint string `yaml:"public_endpoint"`
+	Region         string `yaml:"region"`
+	Bucket         string `yaml:"bucket"`
+	AccessKey      Secret `yaml:"access_key"`
+	SecretKey      Secret `yaml:"secret_key"`
+	UseSSL         bool   `yaml:"use_ssl"`
+	PathStyle      bool   `yaml:"path_style"`
 }
 
 // Security holds the root secrets.
@@ -243,6 +275,17 @@ func (c *Config) Distributed() bool {
 	return c.Mode == ModeCluster || !slices.Equal(c.Roles, []string{RoleAll})
 }
 
+// sameListener reports whether two host:port addresses cannot both be bound.
+func sameListener(a, b string) bool {
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil || portA != portB || portA == "0" {
+		return false
+	}
+	wildcard := func(h string) bool { return h == "" || h == "0.0.0.0" || h == "::" }
+	return hostA == hostB || wildcard(hostA) || wildcard(hostB)
+}
+
 var nodeIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // Validate checks the configuration and reports every problem it finds, each
@@ -275,6 +318,13 @@ func (c *Config) Validate() error {
 	if _, _, err := net.SplitHostPort(c.HTTP.Listen); err != nil {
 		fail("http.listen: %q is not host:port", c.HTTP.Listen)
 	}
+	if c.Ops.Listen != "" {
+		if _, _, err := net.SplitHostPort(c.Ops.Listen); err != nil {
+			fail("ops.listen: %q is not host:port (empty disables the listener)", c.Ops.Listen)
+		} else if sameListener(c.HTTP.Listen, c.Ops.Listen) {
+			fail("ops.listen: %q collides with http.listen %q; use another port", c.Ops.Listen, c.HTTP.Listen)
+		}
+	}
 	if u, err := url.Parse(c.HTTP.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
 		u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		fail("http.public_url: must be a plain http(s)://host[:port][/path] URL")
@@ -288,12 +338,34 @@ func (c *Config) Validate() error {
 	if c.Store.Driver == StorePostgres && c.Store.DSN == "" {
 		fail("store.dsn: required by the postgres driver")
 	}
-	if c.Bus.Driver == BusNATS && (len(c.Bus.URLs) == 0 || slices.Contains(c.Bus.URLs, "")) {
-		fail("bus.urls: the nats driver needs at least one server URL and no empty entries")
+	if c.Bus.Driver == BusNATS {
+		if len(c.Bus.URLs) == 0 {
+			fail("bus.urls: the nats driver needs at least one server URL")
+		}
+		for i, d := range c.Bus.URLs { // named by position: the value may hold credentials
+			u, err := url.Parse(d.Reveal())
+			if err != nil || u.Host == "" || !slices.Contains([]string{"nats", "tls", "ws", "wss"}, u.Scheme) {
+				fail("bus.urls[%d]: must be a nats://, tls://, ws:// or wss:// URL with a host", i)
+			} else if u.User != nil && c.Bus.NATS.CredentialsFile != "" {
+				fail("bus.nats.credentials_file: cannot be combined with credentials in bus.urls[%d]", i)
+			}
+		}
+		if t := c.Bus.NATS.TLS; (t.CertFile == "") != (t.KeyFile == "") {
+			fail("bus.nats.tls: cert_file and key_file must be set together")
+		}
 	}
 	if c.KV.Driver == KVRedis {
-		if c.KV.Redis.Addr == "" {
-			fail("kv.redis.addr: required by the redis driver")
+		r := c.KV.Redis
+		if len(r.Addrs) == 0 {
+			fail("kv.redis.addrs: the redis driver needs at least one address")
+		}
+		for i, a := range r.Addrs {
+			if host, port, err := net.SplitHostPort(a); err != nil || host == "" || port == "" {
+				fail("kv.redis.addrs[%d]: must be host:port", i)
+			}
+		}
+		if len(r.Addrs) > 1 && r.MasterName == "" && r.DB != 0 {
+			fail("kv.redis.db: must be 0 with several addrs and no master_name, because Redis Cluster has only database 0")
 		}
 		if c.KV.Redis.DB < 0 {
 			fail("kv.redis.db: must not be negative")
@@ -305,6 +377,13 @@ func (c *Config) Validate() error {
 		}
 		if c.Blob.S3.Bucket == "" {
 			fail("blob.s3.bucket: required by the s3 driver")
+		}
+		if p := c.Blob.S3.PublicEndpoint; p != "" {
+			// A path would not be covered by the signature the storage checks.
+			u, err := url.Parse(p)
+			if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.Scheme+"://"+u.Host != p {
+				fail("blob.s3.public_endpoint: must be exactly http(s)://host[:port], without a path or trailing slash")
+			}
 		}
 	}
 

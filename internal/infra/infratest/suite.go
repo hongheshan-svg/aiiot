@@ -139,6 +139,47 @@ func KVSuite(t *testing.T, open func(t *testing.T) kv.Store) {
 		require.NoError(t, err)
 		require.True(t, ok)
 	})
+	run("CompareAndExpire", func(t *testing.T, ctx context.Context, s kv.Store, key string) {
+		ok, err := s.CompareAndExpire(ctx, key, nil, time.Second)
+		require.NoError(t, err)
+		require.False(t, ok)
+		require.NoError(t, s.Set(ctx, key, []byte("a"), short))
+		ok, err = s.CompareAndExpire(ctx, key, []byte("b"), time.Hour) // must not extend
+		require.NoError(t, err)
+		require.False(t, ok)
+		gone(t, ctx, s, key)
+		require.NoError(t, s.Set(ctx, key, []byte("a"), short))
+		ok, err = s.CompareAndExpire(ctx, key, []byte("a"), time.Hour)
+		require.NoError(t, err)
+		require.True(t, ok)
+		time.Sleep(2 * short)
+		got, err := s.Get(ctx, key)
+		require.NoError(t, err)
+		require.Equal(t, "a", string(got))
+		for _, ttl := range []time.Duration{0, -1} {
+			_, err = s.CompareAndExpire(ctx, key, []byte("a"), ttl)
+			require.ErrorIs(t, err, kv.ErrInvalidTTL)
+		}
+		ok, err = s.CompareAndExpire(ctx, key, []byte("a"), 1) // rounds up to 1ms
+		require.NoError(t, err)
+		require.True(t, ok)
+		gone(t, ctx, s, key)
+	})
+	run("Lock", func(t *testing.T, ctx context.Context, s kv.Store, key string) {
+		lock, err := kv.Lock(ctx, s, key, short)
+		require.NoError(t, err)
+		require.NoError(t, lock.Refresh(ctx, time.Hour))
+		time.Sleep(2 * short)
+		_, err = kv.Lock(ctx, s, key, time.Hour)
+		require.ErrorIs(t, err, kv.ErrLocked)
+		require.NoError(t, lock.Refresh(ctx, short))
+		gone(t, ctx, s, key)
+		require.ErrorIs(t, lock.Refresh(ctx, time.Hour), kv.ErrLockLost)
+		next, err := kv.Lock(ctx, s, key, time.Hour)
+		require.NoError(t, err)
+		require.ErrorIs(t, lock.Unlock(ctx), kv.ErrLockLost)
+		require.NoError(t, next.Unlock(ctx))
+	})
 	run("Ping", func(t *testing.T, ctx context.Context, s kv.Store, _ string) { require.NoError(t, s.Ping(ctx)) })
 }
 
@@ -290,6 +331,91 @@ func BusSuite(t *testing.T, open func(t *testing.T) bus.Bus) {
 		defer cancel()
 		_, err = b.Request(short, p+".silent", nil)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+	run("Headers", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
+		require.NoError(t, b.EnsureStream(ctx, bus.StreamConfig{Name: p, Subjects: []string{p + ".durable"}}))
+		got := make(chan *bus.Msg, 10)
+		_, err := b.Subscribe(p+".plain", func(m *bus.Msg) {
+			got <- m
+			_ = m.Respond(nil) // ErrNoReply for the plain publishes
+		})
+		require.NoError(t, err)
+		_, err = b.Consume(ctx, p, "d", func(_ context.Context, m *bus.Msg) error { got <- m; return nil })
+		require.NoError(t, err)
+
+		opts := []bus.PubOption{bus.WithHeader("Trace-Id", "old"), bus.WithHeader("Trace-Id", "t 1"),
+			bus.WithHeader("lower_case.key", "é"), bus.WithMsgID("id")}
+		want := map[string]string{"Trace-Id": "t 1", "lower_case.key": "é"}
+		require.NoError(t, b.Publish(ctx, p+".plain", nil, opts...))
+		require.Equal(t, want, receive(t, got).Header)
+		_, err = b.Request(ctx, p+".plain", nil, opts...)
+		require.NoError(t, err)
+		require.Equal(t, want, receive(t, got).Header)
+		require.NoError(t, b.PublishDurable(ctx, p+".durable", nil, opts...))
+		require.Equal(t, want, receive(t, got).Header, "the message ID is not shown")
+		require.NoError(t, b.Publish(ctx, p+".plain", nil))
+		require.Nil(t, receive(t, got).Header)
+
+		for _, bad := range []bus.PubOption{bus.WithHeader("", "v"), bus.WithHeader("a b", "v"),
+			bus.WithHeader("Nats-Msg-Id", "v"), bus.WithHeader("k", "a\r\nb"), bus.WithHeader("k", " v"), bus.WithMsgID("a\nb")} {
+			require.ErrorIs(t, b.Publish(ctx, p+".plain", nil, bad), bus.ErrInvalidHeader)
+			require.ErrorIs(t, b.PublishDurable(ctx, p+".durable", nil, bad), bus.ErrInvalidHeader)
+			_, err = b.Request(ctx, p+".plain", nil, bad)
+			require.ErrorIs(t, err, bus.ErrInvalidHeader)
+		}
+	})
+	run("Deduplication", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
+		const window = 500 * time.Millisecond
+		require.NoError(t, b.EnsureStream(ctx, bus.StreamConfig{Name: p, Subjects: []string{p + ".*"}, DuplicateWindow: window}))
+		got := make(chan string, 100)
+		_, err := b.Consume(ctx, p, "d", func(_ context.Context, m *bus.Msg) error { got <- string(m.Data); return nil })
+		require.NoError(t, err)
+		start := time.Now()
+		require.NoError(t, b.PublishDurable(ctx, p+".a", []byte("first"), bus.WithMsgID("1")))
+		require.NoError(t, b.PublishDurable(ctx, p+".b", []byte("repeat"), bus.WithMsgID("1"))) // even on another subject
+		if time.Since(start) >= window {
+			t.Skip("too slow to publish within the duplicate window")
+		}
+		require.NoError(t, b.PublishDurable(ctx, p+".a", []byte("second"), bus.WithMsgID("2")))
+		require.NoError(t, b.PublishDurable(ctx, p+".a", []byte("no id")))
+		require.NoError(t, b.PublishDurable(ctx, p+".a", []byte("no id")))
+		// A plain publish is captured whatever its ID says.
+		require.NoError(t, b.Publish(ctx, p+".a", []byte("plain"), bus.WithMsgID("1")))
+		for _, want := range []string{"first", "second", "no id", "no id", "plain"} {
+			require.Equal(t, want, receive(t, got))
+		}
+		// Servers may forget IDs lazily, so allow several windows.
+		require.Eventually(t, func() bool {
+			require.NoError(t, b.PublishDurable(ctx, p+".a", []byte("later"), bus.WithMsgID("1")))
+			select {
+			case m := <-got:
+				return m == "later"
+			case <-time.After(100 * time.Millisecond):
+				return false
+			}
+		}, 10*time.Second, window)
+	})
+	run("FilterSubject", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
+		require.NoError(t, b.EnsureStream(ctx, bus.StreamConfig{Name: p, Subjects: []string{p + ".>"}}))
+		require.NoError(t, b.PublishDurable(ctx, p+".a.1", []byte("a1"))) // stored before the consumers exist
+		consume := func(durable, filter string) <-chan string {
+			ch := make(chan string, 100)
+			_, err := b.Consume(ctx, p, durable, func(_ context.Context, m *bus.Msg) error { ch <- string(m.Data); return nil },
+				bus.WithFilterSubject(p+filter))
+			require.NoError(t, err)
+			return ch
+		}
+		as, bs := consume("as", ".a.*"), consume("bs", ".b.1")
+		for _, s := range []string{"b.1", "b.2", "a.2", "b.1"} {
+			require.NoError(t, b.PublishDurable(ctx, p+"."+s, []byte(strings.ReplaceAll(s, ".", ""))))
+		}
+		require.Equal(t, "a1", receive(t, as))
+		require.Equal(t, "a2", receive(t, as))
+		require.Equal(t, "b1", receive(t, bs))
+		require.Equal(t, "b1", receive(t, bs))
+		time.Sleep(100 * time.Millisecond)
+		require.Empty(t, as)
+		require.Empty(t, bs)
 	})
 	run("Durable", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
 		require.ErrorIs(t, b.PublishDurable(ctx, p+".x", nil), bus.ErrNoStream)

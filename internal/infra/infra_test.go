@@ -11,6 +11,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -49,7 +50,11 @@ func testConfig(t *testing.T) *config.Config {
 
 func testOpeners(t *testing.T, closed *[]string) openers {
 	return openers{
-		store: func(context.Context, config.Store, string) (*store.Store, error) { return &store.Store{}, nil },
+		store: func(_ context.Context, _ config.Store, env driver.Env) (*store.Store, error) {
+			require.NotNil(t, env.Logger)
+			require.NotEmpty(t, env.DataDir)
+			return &store.Store{}, nil
+		},
 		bus: func(_ context.Context, _ config.Bus, env bus.Env) (bus.Bus, error) {
 			require.NotNil(t, env.Logger)
 			require.Len(t, env.SigningKey, 32)

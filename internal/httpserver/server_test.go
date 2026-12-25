@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -42,42 +43,64 @@ func newTestServer(t *testing.T, logs io.Writer) (*Server, *infra.Infra) {
 	return s, inf
 }
 
-func get(s *Server, path string, header ...string) *httptest.ResponseRecorder {
+// handler gives tests one way to call either server.
+func (l *listener) handler() http.Handler { return l.srv.Handler }
+
+func get(s interface{ handler() http.Handler }, path string, header ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	if len(header) == 2 {
 		r.Header.Set(header[0], header[1])
 	}
 	w := httptest.NewRecorder()
-	s.Router().ServeHTTP(w, r)
+	s.handler().ServeHTTP(w, r)
 	return w
 }
 
 func TestHealthAndReady(t *testing.T) {
 	var logs bytes.Buffer
 	s, inf := newTestServer(t, &logs)
-	w := get(s, "/healthz")
-	require.Equal(t, http.StatusOK, w.Code)
-	require.JSONEq(t, `{"status":"ok"}`, w.Body.String())
-	w = get(s, "/readyz")
-	require.Equal(t, http.StatusOK, w.Code)
-	require.JSONEq(t, `{"status":"ok"}`, w.Body.String())
+	o := NewOps(inf, NewMetrics())
+	for _, h := range []interface{ handler() http.Handler }{s, o} {
+		for _, path := range []string{"/healthz", "/readyz"} {
+			w := get(h, path)
+			require.Equal(t, http.StatusOK, w.Code)
+			require.JSONEq(t, `{"status":"ok"}`, w.Body.String())
+		}
+	}
 
 	inf.KV = brokenKV{infratest.NewKV()}
-	w = get(s, "/readyz")
+	w := get(s, "/readyz")
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+	require.JSONEq(t, `{"status":"unavailable"}`, w.Body.String(), "the public body has no details")
+	w = get(o, "/readyz")
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.JSONEq(t, `{"status":"unavailable","failing":["kv"]}`, w.Body.String())
 	require.Contains(t, logs.String(), "192.0.2.1", "the reason is logged, not returned")
 	require.Equal(t, http.StatusOK, get(s, "/healthz").Code)
 }
 
-func TestSystemInfoAndOpenAPI(t *testing.T) {
-	s, _ := newTestServer(t, io.Discard)
-	w := get(s, "/api/v1/system/info")
+func TestOpsInfoAndMetrics(t *testing.T) {
+	s, inf := newTestServer(t, io.Discard)
+	o := NewOps(inf, NewMetrics())
+	w := get(o, "/info")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `{"version":"dev","commit":"unknown","mode":"standalone","roles":["all"],"node_id":"n1"}`, w.Body.String())
+	w = get(o, "/metrics")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), "go_goroutines")
+	require.Contains(t, w.Body.String(), "aiiot_build_info{")
 
-	w = get(s, "/api/openapi.json")
+	for _, path := range []string{"/metrics", "/info", "/api/v1/system/info"} {
+		require.Equal(t, http.StatusNotFound, get(s, path).Code, "%s must not be public", path)
+	}
+}
+
+func TestOpenAPI(t *testing.T) {
+	s, _ := newTestServer(t, io.Discard)
+	huma.Get(s.API(), "/v1/ping", func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+	require.Equal(t, http.StatusNoContent, get(s, "/api/v1/ping").Code)
+	w := get(s, "/api/openapi.json")
 	require.Equal(t, http.StatusOK, w.Code)
 	var doc struct {
 		Servers []struct{ URL string }
@@ -85,15 +108,7 @@ func TestSystemInfoAndOpenAPI(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &doc))
 	require.Equal(t, "/api", doc.Servers[0].URL)
-	require.Contains(t, doc.Paths, "/v1/system/info")
-}
-
-func TestMetrics(t *testing.T) {
-	s, _ := newTestServer(t, io.Discard)
-	w := get(s, "/metrics")
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Contains(t, w.Body.String(), "go_goroutines")
-	require.Contains(t, w.Body.String(), "aiiot_build_info{")
+	require.Contains(t, doc.Paths, "/v1/ping")
 }
 
 func TestBlobRoutes(t *testing.T) {

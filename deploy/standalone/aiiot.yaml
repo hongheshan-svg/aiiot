@@ -17,6 +17,11 @@ http:
   # reach, such as http://192.0.2.10:8080.
   public_url: "http://127.0.0.1:8080"
 
+# Metrics, health details and node info, without authentication. Keep it off
+# public networks. listen: "" disables it (only possible here in the file).
+ops:
+  listen: "127.0.0.1:9090"
+
 store:
   driver: sqlite        # sqlite | postgres
   dsn: ""               # empty: <data_dir>/aiiot.db

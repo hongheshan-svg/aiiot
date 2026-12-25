@@ -147,6 +147,22 @@ func (s *KV) CompareAndDelete(_ context.Context, key string, expect []byte) (boo
 	return true, nil
 }
 
+// CompareAndExpire implements kv.Store.
+func (s *KV) CompareAndExpire(_ context.Context, key string, expect []byte, ttl time.Duration) (bool, error) {
+	if ttl <= 0 {
+		return false, kv.ErrInvalidTTL
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.live(key)
+	if !ok || !bytes.Equal(e.val, expect) {
+		return false, nil
+	}
+	e.expires = deadline(ttl)
+	s.m[key] = e
+	return true, nil
+}
+
 // Ping implements kv.Store.
 func (s *KV) Ping(context.Context) error { return nil }
 

@@ -58,12 +58,14 @@ func TestServeRolesFlag(t *testing.T) {
 }
 
 func TestRunNode(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	addr := l.Addr().String()
-	require.NoError(t, l.Close())
-
-	cfg, err := config.Load("", config.WithEnviron([]string{"AIIOT_HTTP__LISTEN=" + addr}))
+	freeAddr := func() string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		defer func() { require.NoError(t, l.Close()) }()
+		return l.Addr().String()
+	}
+	addr, ops := freeAddr(), freeAddr()
+	cfg, err := config.Load("", config.WithEnviron([]string{"AIIOT_HTTP__LISTEN=" + addr, "AIIOT_OPS__LISTEN=" + ops}))
 	require.NoError(t, err)
 	inf := &infra.Infra{
 		Config: cfg,
@@ -75,15 +77,17 @@ func TestRunNode(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- runNode(ctx, inf) }()
-	require.Eventually(t, func() bool {
-		resp, err := http.Get("http://" + addr + "/readyz")
-		if err != nil {
-			return false
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		return resp.StatusCode == http.StatusOK
-	}, 5*time.Second, 10*time.Millisecond)
+	for _, url := range []string{"http://" + addr + "/readyz", "http://" + ops + "/metrics"} {
+		require.Eventually(t, func() bool {
+			resp, err := http.Get(url)
+			if err != nil {
+				return false
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			return resp.StatusCode == http.StatusOK
+		}, 5*time.Second, 10*time.Millisecond)
+	}
 	cancel()
 	require.NoError(t, <-done)
 	require.NoError(t, inf.Close())

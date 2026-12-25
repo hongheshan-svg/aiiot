@@ -16,11 +16,11 @@ import (
 // constructed; the HTTP server starts after all roles and stops before them.
 type Host struct {
 	Infra *infra.Infra
-	// Router is the root of the HTTP server.
+	// Router is the root of the public HTTP server.
 	Router chi.Router
 	// API is the OpenAPI-documented API; its paths are relative to /api.
 	API huma.API
-	// Metrics is the registry behind /metrics.
+	// Metrics is the registry behind /metrics on the ops listener.
 	Metrics prometheus.Registerer
 }
 

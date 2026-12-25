@@ -21,6 +21,12 @@ http:
   listen: ":8080"
   public_url: "https://iot.example.com"   # the load balancer
 
+# Metrics, health details and node info, WITHOUT authentication. It listens on
+# all interfaces so that Prometheus can scrape it: the port must only be
+# reachable from a private network, never through the public load balancer.
+ops:
+  listen: ":9090"
+
 store:
   driver: postgres
   dsn: ""               # required: set AIIOT_STORE__DSN
@@ -31,22 +37,33 @@ bus:
     - nats://nats-1:4222
     - nats://nats-2:4222
     - nats://nats-3:4222
+  nats:                       # all optional
+    credentials_file: ""      # .creds file, instead of credentials in the URLs
+    tls:
+      ca_file: ""
+      cert_file: ""           # client certificate: set both or neither
+      key_file: ""
 
 kv:
   driver: redis
   redis:
-    addr: redis:6379
-    db: 0
+    # One address: a single node. Several: Redis Cluster. With master_name, the
+    # addresses are the Sentinels.
+    addrs: ["redis:6379"]
+    master_name: ""
+    db: 0               # must be 0 with Redis Cluster
     tls: false
 
 blob:
   driver: s3
   s3:
-    # Signed URLs point here, so devices must be able to reach it.
-    endpoint: s3.example.com
+    endpoint: minio:9000      # host[:port] as the nodes reach it
+    # As devices reach the same storage; signed URLs use it. The proxy in front
+    # must pass the Host header through. Empty: endpoint is used.
+    public_endpoint: "https://files.example.com"
     region: us-east-1
     bucket: aiiot
-    use_ssl: true
+    use_ssl: false      # for endpoint only
     path_style: true    # MinIO: true; Alibaba Cloud OSS: false
 
 log:

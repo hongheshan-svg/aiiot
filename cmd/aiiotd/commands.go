@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -71,6 +72,7 @@ func serve(ctx context.Context, cfg *config.Config) (err error) {
 
 // runNode runs the configured roles on an opened infrastructure until shutdown.
 func runNode(ctx context.Context, inf *infra.Infra) error {
+	metrics := httpserver.NewMetrics()
 	srv, err := httpserver.New(inf)
 	if err != nil {
 		return err
@@ -84,13 +86,17 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 		Infra:   inf,
 		Router:  srv.Router(),
 		API:     srv.API(),
-		Metrics: srv.Metrics(),
+		Metrics: metrics,
 	})
 	if err != nil {
 		return err
 	}
 	// Last to start and first to stop, so requests only arrive while roles run.
 	components = append(components, srv)
+	if inf.Config.Ops.Listen != "" {
+		// The other way round, so probes and metrics cover start and shutdown.
+		components = slices.Insert(components, 0, app.Component(httpserver.NewOps(inf, metrics)))
+	}
 	return app.New(inf.Log, app.DefaultShutdownTimeout, components...).Run(ctx)
 }
 

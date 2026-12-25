@@ -17,12 +17,12 @@ func TestLock(t *testing.T) {
 	ctx := context.Background()
 	s := infratest.NewKV()
 
-	unlock, err := kv.Lock(ctx, s, "k", time.Minute)
+	lock, err := kv.Lock(ctx, s, "k", time.Minute)
 	require.NoError(t, err)
 	_, err = kv.Lock(ctx, s, "k", time.Minute)
 	require.ErrorIs(t, err, kv.ErrLocked)
-	require.NoError(t, unlock(ctx))
-	require.ErrorIs(t, unlock(ctx), kv.ErrLockLost)
+	require.NoError(t, lock.Unlock(ctx))
+	require.ErrorIs(t, lock.Unlock(ctx), kv.ErrLockLost)
 
 	_, err = kv.Lock(ctx, s, "k", 0)
 	require.ErrorIs(t, err, kv.ErrInvalidTTL)
@@ -35,12 +35,27 @@ func TestLockExpiredHolderCannotReleaseSuccessor(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(20 * time.Millisecond)
 
-	unlock, err := kv.Lock(ctx, s, "k", time.Minute)
+	lock, err := kv.Lock(ctx, s, "k", time.Minute)
 	require.NoError(t, err)
-	require.ErrorIs(t, stale(ctx), kv.ErrLockLost)
+	require.ErrorIs(t, stale.Refresh(ctx, time.Millisecond), kv.ErrLockLost)
+	require.ErrorIs(t, stale.Unlock(ctx), kv.ErrLockLost)
 	_, err = kv.Lock(ctx, s, "k", time.Minute)
 	require.ErrorIs(t, err, kv.ErrLocked)
-	require.NoError(t, unlock(ctx))
+	require.NoError(t, lock.Unlock(ctx))
+}
+
+func TestLockRefresh(t *testing.T) {
+	ctx := context.Background()
+	s := infratest.NewKV()
+	lock, err := kv.Lock(ctx, s, "k", 200*time.Millisecond)
+	require.NoError(t, err)
+	require.ErrorIs(t, lock.Refresh(ctx, 0), kv.ErrInvalidTTL)
+	require.NoError(t, lock.Refresh(ctx, time.Minute))
+	time.Sleep(300 * time.Millisecond)
+	_, err = kv.Lock(ctx, s, "k", time.Minute)
+	require.ErrorIs(t, err, kv.ErrLocked, "held past the first ttl")
+	require.NoError(t, lock.Unlock(ctx))
+	require.ErrorIs(t, lock.Refresh(ctx, time.Minute), kv.ErrLockLost)
 }
 
 func TestLockIsExclusive(t *testing.T) {

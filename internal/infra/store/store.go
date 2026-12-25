@@ -14,8 +14,8 @@ type Store struct{}
 
 // Open connects to the configured database and applies pending migrations.
 // config.Load fills an empty sqlite DSN; for a hand-built cfg, an empty one
-// means <dataDir>/aiiot.db.
-func Open(_ context.Context, cfg config.Store, _ string) (*Store, error) {
+// means <env.DataDir>/aiiot.db.
+func Open(_ context.Context, cfg config.Store, _ driver.Env) (*Store, error) {
 	return nil, fmt.Errorf("store driver %q: %w", cfg.Driver, driver.ErrNotImplemented)
 }
 

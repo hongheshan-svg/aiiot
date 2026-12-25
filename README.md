@@ -23,6 +23,11 @@ bin/aiiotd config check --config deploy/standalone/aiiot.yaml   # 校验并打�
 
 配置示例：[单机](deploy/standalone/aiiot.yaml)、[集群](deploy/cluster/aiiot.yaml)。任何配置项都能用环境变量覆盖，例如 `AIIOT_STORE__DSN`。
 
+## 监听端口
+
+- `http.listen`（默认 `:8080`）：面向设备、App 与后台。`/healthz`、`/readyz` 只返回状态；接口文档在 `/api/openapi.json`。
+- `ops.listen`（默认 `127.0.0.1:9090`，在配置文件里留空则关闭）：运维专用，提供 `/metrics`、`/healthz`、`/readyz`（列出故障组件）和 `/info`。没有鉴权，只能放在内网。
+
 ## 文档
 
 架构、接口与里程碑见 [docs/plan-phase1.md](docs/plan-phase1.md)。

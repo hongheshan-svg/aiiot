@@ -1,5 +1,9 @@
-// Package kv is the key-value contract used for presence, sessions, counters
-// and locks.
+// Package kv is the key-value contract used for sessions, counters, short-lived
+// state and locks.
+//
+// It offers point lookups only, on purpose: there is no scan, list or key
+// pattern, and none should be added. Anything that has to be listed or counted,
+// such as online devices, belongs in the database.
 package kv
 
 import (
@@ -18,12 +22,13 @@ var (
 	// ErrNotInteger is returned by Incr when the value is not a decimal int64
 	// or the result would overflow.
 	ErrNotInteger = errors.New("kv: value is not an integer or out of range")
-	// ErrInvalidTTL reports a negative TTL, or a zero one passed to Lock.
+	// ErrInvalidTTL reports a negative TTL, or a zero one where a TTL is
+	// mandatory.
 	ErrInvalidTTL = errors.New("kv: invalid ttl")
 )
 
 // Store is implemented by every kv driver and is safe for concurrent use. Each
-// method is atomic.
+// method is atomic, except that Delete is only atomic per key.
 //
 // TTLs have millisecond resolution; a shorter positive one is rounded up. Zero
 // means no expiry and a negative one is rejected with ErrInvalidTTL. Callers
@@ -46,6 +51,9 @@ type Store interface {
 	// CompareAndDelete deletes the key if its value equals expect and reports
 	// whether it did. A missing key gives false.
 	CompareAndDelete(ctx context.Context, key string, expect []byte) (bool, error)
+	// CompareAndExpire replaces the TTL if the key's value equals expect and
+	// reports whether it did. ttl must be positive. A missing key gives false.
+	CompareAndExpire(ctx context.Context, key string, expect []byte, ttl time.Duration) (bool, error)
 	// Ping checks that the store is usable.
 	Ping(ctx context.Context) error
 	// Close releases the store.

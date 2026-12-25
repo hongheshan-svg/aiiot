@@ -37,7 +37,7 @@ func clusterEnv(extra ...string) []string {
 		"AIIOT_MODE=cluster",
 		"AIIOT_STORE__DSN=postgres://u@db/aiiot",
 		"AIIOT_BUS__URLS=nats://a:4222, nats://b:4222",
-		"AIIOT_KV__REDIS__ADDR=redis:6379",
+		"AIIOT_KV__REDIS__ADDRS=redis:6379",
 		"AIIOT_BLOB__S3__ENDPOINT=minio:9000",
 		"AIIOT_BLOB__S3__BUCKET=aiiot",
 		"AIIOT_SECURITY__MASTER_KEY=" + testKey(1),
@@ -51,6 +51,7 @@ func TestDefaultsStandalone(t *testing.T) {
 	require.Equal(t, ModeStandalone, c.Mode)
 	require.Equal(t, []string{RoleAll}, c.Roles)
 	require.Equal(t, ":8080", c.HTTP.Listen)
+	require.Equal(t, "127.0.0.1:9090", c.Ops.Listen)
 	require.Equal(t, StoreSQLite, c.Store.Driver)
 	require.Equal(t, BusEmbedded, c.Bus.Driver)
 	require.Equal(t, KVMemory, c.KV.Driver)
@@ -116,7 +117,17 @@ func TestLoadRejects(t *testing.T) {
 		"bad log format":   {yaml: "log: { format: xml }", want: "log.format:"},
 		"postgres dsn":     {yaml: "store: { driver: postgres }", want: "store.dsn:"},
 		"nats urls":        {yaml: "bus: { driver: nats }", want: "bus.urls:"},
-		"redis addr":       {yaml: "kv: { driver: redis }", want: "kv.redis.addr:"},
+		"nats url scheme":  {yaml: "bus: { driver: nats, urls: ['nats://a:1', 'b:4222'] }", want: "bus.urls[1]:"},
+		"nats two creds":   {yaml: "bus: { driver: nats, urls: ['nats://c2hvcnQ=@a:1'], nats: { credentials_file: x } }", want: "bus.nats.credentials_file:"},
+		"nats half cert":   {yaml: "bus: { driver: nats, urls: ['tls://a:1'], nats: { tls: { cert_file: x } } }", want: "bus.nats.tls:"},
+		"redis addrs":      {yaml: "kv: { driver: redis }", want: "kv.redis.addrs:"},
+		"old redis addr":   {yaml: "kv: { redis: { addr: 'a:1' } }", want: "invalid keys: addr"},
+		"redis bad addr":   {yaml: "kv: { driver: redis, redis: { addrs: ['a:1', b] } }", want: "kv.redis.addrs[1]:"},
+		"redis cluster db": {yaml: "kv: { driver: redis, redis: { addrs: ['a:1', 'b:1'], db: 1 } }", want: "kv.redis.db:"},
+		"ops listen":       {yaml: "ops: { listen: nope }", want: "ops.listen:"},
+		"ops collision":    {yaml: "ops: { listen: '127.0.0.1:8080' }", want: "ops.listen:"},
+		"s3 public scheme": {yaml: "blob: { driver: s3, s3: { public_endpoint: 'cdn:9000' } }", want: "blob.s3.public_endpoint:"},
+		"s3 public path":   {yaml: "blob: { driver: s3, s3: { public_endpoint: 'https://cdn/x' } }", want: "blob.s3.public_endpoint:"},
 		"s3 bucket":        {yaml: "blob: { driver: s3 }", want: "blob.s3.bucket:"},
 		"s3 endpoint":      {yaml: "blob: { driver: s3, s3: { endpoint: 'http://x' } }", want: "blob.s3.endpoint:"},
 		"short master key": {yaml: "security: { master_key: c2hvcnQ= }", want: "security.master_key"},
@@ -130,6 +141,26 @@ func TestLoadRejects(t *testing.T) {
 	}
 	_, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestConnectionSettings(t *testing.T) {
+	c, err := load(t, "ops: { listen: '' }", clusterEnv(
+		"AIIOT_BUS__NATS__CREDENTIALS_FILE=/run/nats.creds",
+		"AIIOT_BUS__NATS__TLS__CA_FILE=/run/ca.pem",
+		"AIIOT_BUS__NATS__TLS__CERT_FILE=/run/cert.pem",
+		"AIIOT_BUS__NATS__TLS__KEY_FILE=/run/key.pem",
+		"AIIOT_KV__REDIS__ADDRS=s1:26379,s2:26379",
+		"AIIOT_KV__REDIS__MASTER_NAME=main",
+		"AIIOT_KV__REDIS__DB=1", // allowed with Sentinel
+		"AIIOT_BLOB__S3__PUBLIC_ENDPOINT=https://files.example.com",
+	)...)
+	require.NoError(t, err)
+	require.Empty(t, c.Ops.Listen, "an empty value in the file disables the listener")
+	require.Equal(t, "/run/nats.creds", c.Bus.NATS.CredentialsFile)
+	require.Equal(t, NATSTLS{CAFile: "/run/ca.pem", CertFile: "/run/cert.pem", KeyFile: "/run/key.pem"}, c.Bus.NATS.TLS)
+	require.Equal(t, []string{"s1:26379", "s2:26379"}, c.KV.Redis.Addrs)
+	require.Equal(t, "main", c.KV.Redis.MasterName)
+	require.Equal(t, "https://files.example.com", c.Blob.S3.PublicEndpoint)
 }
 
 func TestInProcessDriversRejectedWhenDistributed(t *testing.T) {
