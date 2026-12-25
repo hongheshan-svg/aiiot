@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/api"
+	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
@@ -265,6 +266,8 @@ type Env struct {
 	// Bus carries what the two APIs send to devices; Blob holds uploads and recordings.
 	Bus  *infratest.Bus
 	Blob *infratest.Blob
+	// Sealer is the node's, to open what the APIs have sealed.
+	Sealer *crypto.Sealer
 
 	log     logBuffer
 	mu      sync.Mutex
@@ -285,6 +288,12 @@ type Options struct {
 	// everything, for tests that are about something else. product.NewPlugins
 	// is what a server has.
 	DevicePlugins func(product.Checker) device.Plugins
+	// SealCredential makes what seals the secrets of vendor credentials; nil
+	// leaves the server without. The capability that does it for a server is
+	// not for this package to import, so tests pass it in.
+	SealCredential func(*crypto.Sealer) func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)
+	// CheckCredential checks vendor credentials; nil leaves the server without.
+	CheckCredential func(context.Context, adminapi.CredentialCheck) error
 }
 
 // Refused is a word that the content moderation of an Env refuses.
@@ -319,7 +328,13 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	if o.DevicePlugins != nil {
 		plugins = o.DevicePlugins(product.Checker{Config: cfg, Store: s, Log: log})
 	}
+	var seal func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)
+	if o.SealCredential != nil {
+		seal = o.SealCredential(sealer)
+	}
+	e.Sealer = sealer
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
+		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil

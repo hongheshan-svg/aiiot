@@ -138,6 +138,12 @@ func (_c *AdminUserCreate) SetNillableLastLoginAt(v *time.Time) *AdminUserCreate
 	return _c
 }
 
+// SetGrants sets the "grants" field.
+func (_c *AdminUserCreate) SetGrants(v []string) *AdminUserCreate {
+	_c.mutation.SetGrants(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *AdminUserCreate) SetID(v uuid.UUID) *AdminUserCreate {
 	_c.mutation.SetID(v)
@@ -216,6 +222,10 @@ func (_c *AdminUserCreate) defaults() error {
 		v := adminuser.DefaultLocale
 		_c.mutation.SetLocale(v)
 	}
+	if _, ok := _c.mutation.Grants(); !ok {
+		v := adminuser.DefaultGrants
+		_c.mutation.SetGrants(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if adminuser.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized adminuser.DefaultID (forgotten import ent/runtime?)")
@@ -277,6 +287,14 @@ func (_c *AdminUserCreate) check() error {
 	if v, ok := _c.mutation.Locale(); ok {
 		if err := adminuser.LocaleValidator(v); err != nil {
 			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Grants(); !ok {
+		return &ValidationError{Name: "grants", err: errors.New(`ent: missing required field "AdminUser.grants"`)}
+	}
+	if v, ok := _c.mutation.Grants(); ok {
+		if err := adminuser.GrantsValidator(v); err != nil {
+			return &ValidationError{Name: "grants", err: fmt.Errorf(`ent: validator failed for field "AdminUser.grants": %w`, err)}
 		}
 	}
 	return nil
@@ -349,6 +367,10 @@ func (_c *AdminUserCreate) createSpec() (*AdminUser, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.LastLoginAt(); ok {
 		_spec.SetField(adminuser.FieldLastLoginAt, field.TypeTime, value)
 		_node.LastLoginAt = &value
+	}
+	if value, ok := _c.mutation.Grants(); ok {
+		_spec.SetField(adminuser.FieldGrants, field.TypeJSON, value)
+		_node.Grants = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

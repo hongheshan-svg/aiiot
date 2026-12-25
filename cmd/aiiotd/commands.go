@@ -16,6 +16,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 	"github.com/hongheshan-svg/aiiot/internal/product"
 	"github.com/hongheshan-svg/aiiot/internal/version"
 	"github.com/hongheshan-svg/aiiot/internal/worker"
@@ -70,6 +71,8 @@ func serve(ctx context.Context, cfg *config.Config) (err error) {
 	}
 	defer func() { err = errors.Join(err, inf.Close()) }()
 	slog.SetDefault(inf.Log)
+	// The demo build is for trying things out against local servers.
+	egress.SetAllowPrivate(cfg.Voice.AllowPrivateVendorAddresses || demo != nil)
 	inf.Log.Info("starting aiiotd", "version", version.Version, "commit", version.Commit, "config", cfg)
 	if demo != nil {
 		inf.Log.Warn("demo build: it has fake vendors and must not be used in production")

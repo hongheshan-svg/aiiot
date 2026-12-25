@@ -34,6 +34,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // Name is the registry name of this provider.
@@ -77,6 +78,8 @@ type Config struct {
 	// standard sources. It cannot be set from stored settings, so that a
 	// tenant's empty key never spends the operator's account.
 	UseEnvironmentCredentials bool `json:"-"`
+	// Egress guards the connection; nil means egress.Default.
+	Egress *egress.Guard `json:"-"`
 }
 
 // String implements fmt.Stringer without the key.
@@ -143,9 +146,16 @@ func New(cfg Config, logger *slog.Logger) (*Provider, error) {
 	if cfg.Fallback != nil {
 		p.fallback = *cfg.Fallback
 	}
-	opts := []option.RequestOption{option.WithMaxRetries(cfg.MaxRetries)}
+	opts := []option.RequestOption{
+		option.WithMaxRetries(cfg.MaxRetries),
+		option.WithHTTPClient(cfg.Egress.Or().Client()),
+	}
+	// With a key of its own, which every stored credential has, the client
+	// takes nothing from the server's environment: the SDK would otherwise add
+	// ANTHROPIC_CUSTOM_HEADERS, which may hold secrets, to a request for an
+	// address the tenant chose, and take ANTHROPIC_BASE_URL.
 	if cfg.APIKey != "" {
-		opts = append(opts, option.WithAPIKey(cfg.APIKey))
+		opts = append(opts, option.WithoutEnvironmentDefaults(), option.WithAPIKey(cfg.APIKey))
 	}
 	if cfg.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(cfg.BaseURL))
@@ -267,6 +277,13 @@ func (p *Provider) params(req llm.Request, names wire.Names) (sdk.BetaMessageNew
 	return params, nil
 }
 
+// thinking passes on that the model is thinking, and nothing of what it thinks.
+func thinking(req llm.Request) {
+	if req.OnThinking != nil {
+		req.OnThinking()
+	}
+}
+
 // Stream implements llm.Provider.
 func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(string) error) (*llm.Response, error) {
 	names := wire.NewNames(req.Tools)
@@ -302,12 +319,18 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		case "message_stop":
 			stopped = true
 		case "content_block_start":
-			if event.ContentBlock.Type == "text" {
+			switch event.ContentBlock.Type {
+			case "text":
 				delta = event.ContentBlock.Text
+			case "thinking", "redacted_thinking":
+				thinking(req)
 			}
 		case "content_block_delta":
-			if event.Delta.Type == "text_delta" {
+			switch event.Delta.Type {
+			case "text_delta":
 				delta = event.Delta.Text
+			case "thinking_delta", "signature_delta":
+				thinking(req)
 			}
 		}
 		if err := w.Deliver(onText, delta); err != nil {

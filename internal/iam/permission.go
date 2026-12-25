@@ -3,6 +3,7 @@ package iam
 import (
 	"slices"
 
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
 )
 
@@ -44,6 +45,8 @@ const (
 	AgentManage      Permission = "agent.manage"
 	AppUserRead      Permission = "app_user.read"
 	AppUserManage    Permission = "app_user.manage"
+	// AppUserErase is to delete an app user and everything of theirs.
+	AppUserErase Permission = "app_user.erase"
 	// DeviceControl is to send commands to devices: writes and service calls.
 	DeviceControl Permission = "device.control"
 	AlarmRead     Permission = "alarm.read"
@@ -52,14 +55,22 @@ const (
 	GroupRead   Permission = "group.read"
 	GroupManage Permission = "group.manage"
 	UsageRead   Permission = "usage.read"
-	AuditRead   Permission = "audit.read"
+	// ConversationRead opens what people, mostly children, have said to their
+	// devices. No role has it: an account holds it only when it was granted to
+	// that account.
+	ConversationRead Permission = "conversation.read"
+	AuditRead        Permission = "audit.read"
 )
 
 var (
 	viewing = []Permission{BrandRead, ProductRead, DeviceRead, AlarmRead, GroupRead, FirmwareRead, AgentRead, UsageRead}
 	running = []Permission{ProductManage, DeviceManage, DeviceControl, AlarmManage, GroupManage,
 		FirmwareManage, AgentManage, AppUserRead, AppUserManage}
-	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead}
+	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead, AppUserErase}
+
+	// grantable is the closed set of permissions that are granted to an account
+	// on its own. The schema of AdminUser accepts no others.
+	grantable = []Permission{ConversationRead}
 
 	// rolePermissions is the whole authorisation table.
 	rolePermissions = map[Role][]Permission{
@@ -73,8 +84,30 @@ var (
 // Allows reports whether the role has the permission.
 func Allows(r Role, p Permission) bool { return slices.Contains(rolePermissions[r], p) }
 
+// Grantable reports whether p can be granted to a single account.
+func Grantable(p Permission) bool { return slices.Contains(grantable, p) }
+
 // Known reports whether p is one of the codes above.
-func Known(p Permission) bool { return Allows(PlatformAdmin, p) }
+func Known(p Permission) bool { return Allows(PlatformAdmin, p) || Grantable(p) }
+
+// AccountAllows reports whether the account has the permission, by its role or
+// by a grant of its own. a must have been read for the request at hand, so that
+// a revoked grant ends at once.
+func AccountAllows(a *ent.AdminUser, p Permission) bool {
+	return Allows(a.Role, p) || Grantable(p) && slices.Contains(a.Grants, string(p))
+}
+
+// Effective lists what the account may do, sorted.
+func Effective(a *ent.AdminUser) []Permission {
+	out := Permissions(a.Role)
+	for _, g := range a.Grants {
+		if p := Permission(g); Grantable(p) && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
 
 // Permissions lists the codes of a role, sorted.
 func Permissions(r Role) []Permission {

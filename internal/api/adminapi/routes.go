@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -39,6 +40,30 @@ type Deps struct {
 	// DevicePlugins checks what is entered about devices, as for the operator
 	// commands. Without it nothing can be registered or put behind a gateway.
 	DevicePlugins device.Plugins
+	// Moderator checks the texts of characters, which a child will meet.
+	// Without one, the operations that take such texts fail.
+	Moderator func(ctx context.Context, text, language string) (blocked bool, err error)
+	// SealSecret seals the secret of a vendor credential for its row. The
+	// capability that reads it provides it; without one no secret can be set.
+	SealSecret func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)
+	// CheckCredential checks a vendor credential as the operator command does,
+	// without calling the vendor. A refusal is an *iam.Invalid of "provider",
+	// "config" or "secret". Without it no credential can be created or changed
+	// in a way that matters.
+	CheckCredential func(context.Context, CredentialCheck) error
+	// Now is the clock of the API, nil for time.Now.
+	Now func() time.Time
+}
+
+// CredentialCheck is a vendor credential as it is about to be stored.
+type CredentialCheck struct {
+	TenantID, ID   uuid.UUID
+	Kind, Provider string
+	Config         map[string]any
+	// Secret is the one in the request. nil means that the stored one, Sealed,
+	// stays; whoever checks opens it.
+	Secret *string
+	Sealed []byte
 }
 
 // Call is one request of a signed-in console account.
@@ -151,7 +176,7 @@ func (rt *Routes) add(method, pattern string, need iam.Permission, sc scope, h H
 		if named != "" && a.Role != iam.PlatformAdmin {
 			return rest.Response{}, rest.E(http.StatusForbidden, "admin.tenant_header_not_allowed")
 		}
-		if need != "" && !iam.Allows(a.Role, need) {
+		if need != "" && !iam.AccountAllows(a, need) {
 			return rest.Response{}, rest.E(http.StatusForbidden, "admin.permission_denied")
 		}
 		c := &Call{Request: r, Account: a, Session: claims.Session}

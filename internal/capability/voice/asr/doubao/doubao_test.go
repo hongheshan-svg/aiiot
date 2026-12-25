@@ -26,6 +26,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 const testToken = "test-token-value"
@@ -124,7 +125,9 @@ func open(t *testing.T, ctx context.Context, cfg Config) asr.Session {
 	return s
 }
 
-func endpoint(url string) Config { return Config{Config: volc.Config{Endpoint: url}} }
+func endpoint(url string) Config {
+	return Config{Config: volc.Config{Endpoint: url, Egress: egress.AllowingPrivate()}}
+}
 
 func waitClosed(t *testing.T, closed chan struct{}) {
 	t.Helper()
@@ -358,7 +361,7 @@ func TestConfig(t *testing.T) {
 }
 
 func TestAPIKey(t *testing.T) {
-	p, err := New(Config{Config: volc.Config{Secret: "new-console-key", Endpoint: headerServer(t)}}, nil)
+	p, err := New(Config{Config: volc.Config{Secret: "new-console-key", Endpoint: headerServer(t), Egress: egress.AllowingPrivate()}}, nil)
 	require.NoError(t, err)
 	_, err = p.Open(t.Context(), asr.Options{})
 	require.ErrorIs(t, err, provider.ErrAuth)

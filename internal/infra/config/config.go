@@ -371,6 +371,14 @@ type Voice struct {
 	// ReplyTimeout is the longest silence of the model or the synthesiser
 	// before the toy apologises.
 	ReplyTimeout time.Duration `yaml:"reply_timeout"`
+	// ThinkingTimeout is how long a model that shows it is reasoning may keep
+	// the child waiting for its next words. It never shortens ReplyTimeout.
+	ThinkingTimeout time.Duration `yaml:"thinking_timeout"`
+	// AllowPrivateVendorAddresses lets the vendor clients connect to addresses
+	// that are not publicly routable, such as a model server in the same
+	// network, and through the proxy of the environment. Any tenant that can
+	// set a vendor address then can make the server call hosts of its network.
+	AllowPrivateVendorAddresses bool `yaml:"allow_private_vendor_addresses"`
 	// ToolTimeout bounds one tool call.
 	ToolTimeout time.Duration `yaml:"tool_timeout"`
 	// SpeakerTimeout is how long a reply that depends on who is speaking waits
@@ -405,6 +413,7 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 		{"max_utterance", v.MaxUtterance, 5 * time.Second},
 		{"recognition_timeout", v.RecognitionTimeout, 500 * time.Millisecond},
 		{"reply_timeout", v.ReplyTimeout, time.Second},
+		{"thinking_timeout", v.ThinkingTimeout, time.Second},
 		{"tool_timeout", v.ToolTimeout, time.Second},
 		{"speaker_timeout", v.SpeakerTimeout, 100 * time.Millisecond},
 		{"playout_lead", v.PlayoutLead, 20 * time.Millisecond},

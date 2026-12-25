@@ -39,6 +39,10 @@ type accountBody struct {
 	Locale      *string    `json:"locale"`
 	LastLoginAt *time.Time `json:"last_login_at"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Grants are the permissions the account holds on its own; Permissions is
+	// all it may do, those of the role included.
+	Grants      []string         `json:"grants"`
+	Permissions []iam.Permission `json:"permissions"`
 }
 
 func nullable(s string) *string {
@@ -50,7 +54,8 @@ func nullable(s string) *string {
 
 func accountView(a *ent.AdminUser) accountBody {
 	out := accountBody{ID: a.ID, TenantID: a.TenantID, Username: a.Username, Email: a.Email, Role: string(a.Role),
-		Status: string(a.Status), Locale: nullable(a.Locale), CreatedAt: a.CreatedAt.UTC()}
+		Status: string(a.Status), Locale: nullable(a.Locale), CreatedAt: a.CreatedAt.UTC(),
+		Grants: append([]string{}, a.Grants...), Permissions: iam.Effective(a)}
 	if a.LastLoginAt != nil {
 		t := a.LastLoginAt.UTC()
 		out.LastLoginAt = &t

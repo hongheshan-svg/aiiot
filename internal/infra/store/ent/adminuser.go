@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -39,6 +40,8 @@ type AdminUser struct {
 	Locale string `json:"locale,omitempty"`
 	// LastLoginAt holds the value of the "last_login_at" field.
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	// Permissions this account holds on its own, which no role includes.
+	Grants []string `json:"grants,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AdminUserQuery when eager-loading is set.
 	Edges        AdminUserEdges `json:"edges"`
@@ -72,6 +75,8 @@ func (*AdminUser) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case adminuser.FieldTenantID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case adminuser.FieldGrants:
+			values[i] = new([]byte)
 		case adminuser.FieldUsername, adminuser.FieldEmail, adminuser.FieldPasswordHash, adminuser.FieldRole, adminuser.FieldStatus, adminuser.FieldLocale:
 			values[i] = new(sql.NullString)
 		case adminuser.FieldCreatedAt, adminuser.FieldUpdatedAt, adminuser.FieldLastLoginAt:
@@ -162,6 +167,14 @@ func (_m *AdminUser) assignValues(columns []string, values []any) error {
 				_m.LastLoginAt = new(time.Time)
 				*_m.LastLoginAt = value.Time
 			}
+		case adminuser.FieldGrants:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field grants", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Grants); err != nil {
+					return fmt.Errorf("unmarshal field grants: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -237,6 +250,9 @@ func (_m *AdminUser) String() string {
 		builder.WriteString("last_login_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("grants=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Grants))
 	builder.WriteByte(')')
 	return builder.String()
 }

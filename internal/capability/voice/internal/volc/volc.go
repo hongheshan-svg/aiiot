@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // Provider is the provider name in errors and registries.
@@ -59,6 +60,9 @@ type Config struct {
 	Endpoint          string `json:"endpoint,omitempty"`
 	ConnectTimeoutMS  int    `json:"connect_timeout_ms,omitempty"`
 	ResponseTimeoutMS int    `json:"response_timeout_ms,omitempty"`
+	// Egress guards the connection; nil means egress.Default. It cannot be set
+	// from stored settings.
+	Egress *egress.Guard `json:"-"`
 }
 
 // Prepare validates c and fills in the defaults.
@@ -135,7 +139,7 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 
 	dctx, cancel := context.WithTimeout(ctx, c.ConnectTimeout())
 	defer cancel()
-	conn, resp, err := websocket.Dial(dctx, c.Endpoint, &websocket.DialOptions{HTTPHeader: h})
+	conn, resp, err := websocket.Dial(dctx, c.Endpoint, &websocket.DialOptions{HTTPClient: c.Egress.Or().Client(), HTTPHeader: h})
 	var logID string
 	if resp != nil {
 		logID = resp.Header.Get("X-Tt-Logid")
@@ -149,6 +153,8 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 	}
 	e := &provider.Error{Kind: provider.KindUnavailable, Provider: Provider, LogID: logID, Message: "connect failed"}
 	switch {
+	case egress.Refused(err):
+		e.Kind, e.Err = provider.KindInvalidRequest, err
 	case resp != nil && resp.StatusCode != http.StatusSwitchingProtocols:
 		var body []byte
 		if resp.Body != nil {
