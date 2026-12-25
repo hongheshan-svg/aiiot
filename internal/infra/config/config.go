@@ -46,6 +46,7 @@ const (
 	KVRedis       = "redis"
 	BlobLocal     = "local"
 	BlobS3        = "s3"
+	TSDBStore     = "store"
 )
 
 // Config is the effective configuration of one aiiotd process. Credentials are
@@ -62,6 +63,7 @@ type Config struct {
 	Bus      Bus      `yaml:"bus"`
 	KV       KV       `yaml:"kv"`
 	Blob     Blob     `yaml:"blob"`
+	TSDB     TSDB     `yaml:"tsdb"`
 	Gateway  Gateway  `yaml:"gateway"`
 	Voice    Voice    `yaml:"voice"`
 	Security Security `yaml:"security"`
@@ -162,6 +164,12 @@ type Blob struct {
 	Driver string       `yaml:"driver"`
 	Local  BlobLocalCfg `yaml:"local"`
 	S3     S3           `yaml:"s3"`
+}
+
+// TSDB selects the time series database.
+type TSDB struct {
+	// Driver "store" keeps the samples in the relational database.
+	Driver string `yaml:"driver"`
 }
 
 // BlobLocalCfg configures the local directory blob driver.
@@ -381,6 +389,7 @@ func (c *Config) normalize() {
 			*p = v
 		}
 	}
+	def(&c.TSDB.Driver, TSDBStore)
 	if c.Mode == ModeCluster {
 		def(&c.Store.Driver, StorePostgres)
 		def(&c.Bus.Driver, BusNATS)
@@ -472,6 +481,7 @@ func (c *Config) Validate() error {
 	oneOf("bus.driver", c.Bus.Driver, BusEmbedded, BusNATS)
 	oneOf("kv.driver", c.KV.Driver, KVMemory, KVRedis)
 	oneOf("blob.driver", c.Blob.Driver, BlobLocal, BlobS3)
+	oneOf("tsdb.driver", c.TSDB.Driver, TSDBStore)
 
 	if c.Store.Driver == StorePostgres && c.Store.DSN == "" {
 		fail("store.dsn: required by the postgres driver")

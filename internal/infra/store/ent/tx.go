@@ -20,6 +20,10 @@ type Tx struct {
 	AdminUser *AdminUserClient
 	// Agent is the client for interacting with the Agent builders.
 	Agent *AgentClient
+	// Alarm is the client for interacting with the Alarm builders.
+	Alarm *AlarmClient
+	// AlarmRule is the client for interacting with the AlarmRule builders.
+	AlarmRule *AlarmRuleClient
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
 	// Brand is the client for interacting with the Brand builders.
@@ -52,6 +56,12 @@ type Tx struct {
 	ProviderCredential *ProviderCredentialClient
 	// RefreshToken is the client for interacting with the RefreshToken builders.
 	RefreshToken *RefreshTokenClient
+	// TelemetrySample is the client for interacting with the TelemetrySample builders.
+	TelemetrySample *TelemetrySampleClient
+	// TelemetrySeries is the client for interacting with the TelemetrySeries builders.
+	TelemetrySeries *TelemetrySeriesClient
+	// TelemetryState is the client for interacting with the TelemetryState builders.
+	TelemetryState *TelemetryStateClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
 	// UsageRecord is the client for interacting with the UsageRecord builders.
@@ -197,6 +207,8 @@ func (tx *Tx) init() {
 	tx.AdminRefreshToken = NewAdminRefreshTokenClient(tx.config)
 	tx.AdminUser = NewAdminUserClient(tx.config)
 	tx.Agent = NewAgentClient(tx.config)
+	tx.Alarm = NewAlarmClient(tx.config)
+	tx.AlarmRule = NewAlarmRuleClient(tx.config)
 	tx.AuditLog = NewAuditLogClient(tx.config)
 	tx.Brand = NewBrandClient(tx.config)
 	tx.ChatMessage = NewChatMessageClient(tx.config)
@@ -213,6 +225,9 @@ func (tx *Tx) init() {
 	tx.Product = NewProductClient(tx.config)
 	tx.ProviderCredential = NewProviderCredentialClient(tx.config)
 	tx.RefreshToken = NewRefreshTokenClient(tx.config)
+	tx.TelemetrySample = NewTelemetrySampleClient(tx.config)
+	tx.TelemetrySeries = NewTelemetrySeriesClient(tx.config)
+	tx.TelemetryState = NewTelemetryStateClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
 	tx.UsageRecord = NewUsageRecordClient(tx.config)
 	tx.Voice = NewVoiceClient(tx.config)

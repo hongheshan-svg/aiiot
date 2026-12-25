@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 type spyBus struct {
@@ -66,6 +67,10 @@ func testOpeners(t *testing.T, closed *[]string) openers {
 		},
 		blob: func(context.Context, config.Blob, blob.Env) (blob.Store, error) {
 			return infratest.NewBlob("http://x"), nil
+		},
+		tsdb: func(_ context.Context, _ config.TSDB, env tsdb.Env) (tsdb.Store, error) {
+			require.NotNil(t, env.Store)
+			return nil, nil
 		},
 	}
 }

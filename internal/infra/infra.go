@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // Infra is the opened infrastructure. Open sets every field; tests may build
@@ -30,6 +31,7 @@ type Infra struct {
 	Bus    bus.Bus
 	KV     kv.Store
 	Blob   blob.Store
+	TSDB   tsdb.Store
 	Sealer *crypto.Sealer
 }
 
@@ -39,12 +41,13 @@ type openers struct {
 	bus   func(context.Context, config.Bus, bus.Env) (bus.Bus, error)
 	kv    func(context.Context, config.KV, kv.Env) (kv.Store, error)
 	blob  func(context.Context, config.Blob, blob.Env) (blob.Store, error)
+	tsdb  func(context.Context, config.TSDB, tsdb.Env) (tsdb.Store, error)
 }
 
-// Open opens every part in order: sealer, store, bus, kv, blob. When one fails
+// Open opens every part in order: sealer, store, bus, kv, blob, tsdb. When one fails
 // it closes those already open. cfg must have been through Load and Prepare.
 func Open(ctx context.Context, cfg *config.Config) (*Infra, error) {
-	return open(ctx, cfg, openers{store: store.Open, bus: bus.Open, kv: kv.Open, blob: blob.Open})
+	return open(ctx, cfg, openers{store: store.Open, bus: bus.Open, kv: kv.Open, blob: blob.Open, tsdb: tsdb.Open})
 }
 
 func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err error) {
@@ -100,6 +103,9 @@ func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err err
 	if inf.Blob, err = o.blob(ctx, cfg.Blob, env("blob")); err != nil {
 		return nil, fmt.Errorf("infra: open blob: %w", err)
 	}
+	if inf.TSDB, err = o.tsdb(ctx, cfg.TSDB, tsdb.Env{Env: env("tsdb"), Store: inf.Store}); err != nil {
+		return nil, fmt.Errorf("infra: open tsdb: %w", err)
+	}
 	return inf, nil
 }
 
@@ -123,6 +129,9 @@ func (i *Infra) components() []component {
 	}
 	if i.Blob != nil {
 		cs = append(cs, component{"blob", i.Blob.Ping, i.Blob.Close})
+	}
+	if i.TSDB != nil {
+		cs = append(cs, component{"tsdb", i.TSDB.Ping, i.TSDB.Close})
 	}
 	return cs
 }

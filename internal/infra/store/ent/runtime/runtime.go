@@ -12,6 +12,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
@@ -28,6 +30,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
@@ -198,6 +203,78 @@ func init() {
 	agentDescID := agentMixinFields0[0].Descriptor()
 	// agent.DefaultID holds the default value on creation for the id field.
 	agent.DefaultID = agentDescID.Default.(func() uuid.UUID)
+	alarmMixin := schema.Alarm{}.Mixin()
+	alarmMixinHooks1 := alarmMixin[1].Hooks()
+	alarm.Hooks[0] = alarmMixinHooks1[0]
+	alarmMixinInters1 := alarmMixin[1].Interceptors()
+	alarm.Interceptors[0] = alarmMixinInters1[0]
+	alarmMixinFields0 := alarmMixin[0].Fields()
+	_ = alarmMixinFields0
+	alarmFields := schema.Alarm{}.Fields()
+	_ = alarmFields
+	// alarmDescCreatedAt is the schema descriptor for created_at field.
+	alarmDescCreatedAt := alarmMixinFields0[1].Descriptor()
+	// alarm.DefaultCreatedAt holds the default value on creation for the created_at field.
+	alarm.DefaultCreatedAt = alarmDescCreatedAt.Default.(func() time.Time)
+	// alarmDescUpdatedAt is the schema descriptor for updated_at field.
+	alarmDescUpdatedAt := alarmMixinFields0[2].Descriptor()
+	// alarm.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	alarm.DefaultUpdatedAt = alarmDescUpdatedAt.Default.(func() time.Time)
+	// alarm.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	alarm.UpdateDefaultUpdatedAt = alarmDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// alarmDescProperty is the schema descriptor for property field.
+	alarmDescProperty := alarmFields[2].Descriptor()
+	// alarm.PropertyValidator is a validator for the "property" field. It is called by the builders before save.
+	alarm.PropertyValidator = alarmDescProperty.Validators[0].(func(string) error)
+	// alarmDescActive is the schema descriptor for active field.
+	alarmDescActive := alarmFields[4].Descriptor()
+	// alarm.DefaultActive holds the default value on creation for the active field.
+	alarm.DefaultActive = alarmDescActive.Default.(bool)
+	// alarmDescCount is the schema descriptor for count field.
+	alarmDescCount := alarmFields[7].Descriptor()
+	// alarm.DefaultCount holds the default value on creation for the count field.
+	alarm.DefaultCount = alarmDescCount.Default.(int)
+	// alarm.CountValidator is a validator for the "count" field. It is called by the builders before save.
+	alarm.CountValidator = alarmDescCount.Validators[0].(func(int) error)
+	// alarmDescAcknowledgedBy is the schema descriptor for acknowledged_by field.
+	alarmDescAcknowledgedBy := alarmFields[11].Descriptor()
+	// alarm.DefaultAcknowledgedBy holds the default value on creation for the acknowledged_by field.
+	alarm.DefaultAcknowledgedBy = alarmDescAcknowledgedBy.Default.(string)
+	// alarmDescID is the schema descriptor for id field.
+	alarmDescID := alarmMixinFields0[0].Descriptor()
+	// alarm.DefaultID holds the default value on creation for the id field.
+	alarm.DefaultID = alarmDescID.Default.(func() uuid.UUID)
+	alarmruleMixin := schema.AlarmRule{}.Mixin()
+	alarmruleMixinHooks1 := alarmruleMixin[1].Hooks()
+	alarmrule.Hooks[0] = alarmruleMixinHooks1[0]
+	alarmruleMixinInters1 := alarmruleMixin[1].Interceptors()
+	alarmrule.Interceptors[0] = alarmruleMixinInters1[0]
+	alarmruleMixinFields0 := alarmruleMixin[0].Fields()
+	_ = alarmruleMixinFields0
+	alarmruleFields := schema.AlarmRule{}.Fields()
+	_ = alarmruleFields
+	// alarmruleDescCreatedAt is the schema descriptor for created_at field.
+	alarmruleDescCreatedAt := alarmruleMixinFields0[1].Descriptor()
+	// alarmrule.DefaultCreatedAt holds the default value on creation for the created_at field.
+	alarmrule.DefaultCreatedAt = alarmruleDescCreatedAt.Default.(func() time.Time)
+	// alarmruleDescUpdatedAt is the schema descriptor for updated_at field.
+	alarmruleDescUpdatedAt := alarmruleMixinFields0[2].Descriptor()
+	// alarmrule.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	alarmrule.DefaultUpdatedAt = alarmruleDescUpdatedAt.Default.(func() time.Time)
+	// alarmrule.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	alarmrule.UpdateDefaultUpdatedAt = alarmruleDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// alarmruleDescProperty is the schema descriptor for property field.
+	alarmruleDescProperty := alarmruleFields[2].Descriptor()
+	// alarmrule.PropertyValidator is a validator for the "property" field. It is called by the builders before save.
+	alarmrule.PropertyValidator = alarmruleDescProperty.Validators[0].(func(string) error)
+	// alarmruleDescEnabled is the schema descriptor for enabled field.
+	alarmruleDescEnabled := alarmruleFields[7].Descriptor()
+	// alarmrule.DefaultEnabled holds the default value on creation for the enabled field.
+	alarmrule.DefaultEnabled = alarmruleDescEnabled.Default.(bool)
+	// alarmruleDescID is the schema descriptor for id field.
+	alarmruleDescID := alarmruleMixinFields0[0].Descriptor()
+	// alarmrule.DefaultID holds the default value on creation for the id field.
+	alarmrule.DefaultID = alarmruleDescID.Default.(func() uuid.UUID)
 	auditlogMixin := schema.AuditLog{}.Mixin()
 	auditlogMixinHooks1 := auditlogMixin[1].Hooks()
 	auditlog.Hooks[0] = auditlogMixinHooks1[0]
@@ -956,6 +1033,57 @@ func init() {
 	refreshtokenDescID := refreshtokenMixinFields0[0].Descriptor()
 	// refreshtoken.DefaultID holds the default value on creation for the id field.
 	refreshtoken.DefaultID = refreshtokenDescID.Default.(func() uuid.UUID)
+	telemetrysampleMixin := schema.TelemetrySample{}.Mixin()
+	telemetrysampleMixinHooks0 := telemetrysampleMixin[0].Hooks()
+	telemetrysample.Hooks[0] = telemetrysampleMixinHooks0[0]
+	telemetrysampleMixinInters0 := telemetrysampleMixin[0].Interceptors()
+	telemetrysample.Interceptors[0] = telemetrysampleMixinInters0[0]
+	telemetrysampleFields := schema.TelemetrySample{}.Fields()
+	_ = telemetrysampleFields
+	// telemetrysampleDescQuality is the schema descriptor for quality field.
+	telemetrysampleDescQuality := telemetrysampleFields[4].Descriptor()
+	// telemetrysample.DefaultQuality holds the default value on creation for the quality field.
+	telemetrysample.DefaultQuality = telemetrysampleDescQuality.Default.(string)
+	telemetryseriesMixin := schema.TelemetrySeries{}.Mixin()
+	telemetryseriesMixinHooks0 := telemetryseriesMixin[0].Hooks()
+	telemetryseries.Hooks[0] = telemetryseriesMixinHooks0[0]
+	telemetryseriesMixinInters0 := telemetryseriesMixin[0].Interceptors()
+	telemetryseries.Interceptors[0] = telemetryseriesMixinInters0[0]
+	telemetryseriesFields := schema.TelemetrySeries{}.Fields()
+	_ = telemetryseriesFields
+	// telemetryseriesDescProperty is the schema descriptor for property field.
+	telemetryseriesDescProperty := telemetryseriesFields[1].Descriptor()
+	// telemetryseries.PropertyValidator is a validator for the "property" field. It is called by the builders before save.
+	telemetryseries.PropertyValidator = telemetryseriesDescProperty.Validators[0].(func(string) error)
+	telemetrystateMixin := schema.TelemetryState{}.Mixin()
+	telemetrystateMixinHooks1 := telemetrystateMixin[1].Hooks()
+	telemetrystate.Hooks[0] = telemetrystateMixinHooks1[0]
+	telemetrystateMixinInters1 := telemetrystateMixin[1].Interceptors()
+	telemetrystate.Interceptors[0] = telemetrystateMixinInters1[0]
+	telemetrystateMixinFields0 := telemetrystateMixin[0].Fields()
+	_ = telemetrystateMixinFields0
+	telemetrystateFields := schema.TelemetryState{}.Fields()
+	_ = telemetrystateFields
+	// telemetrystateDescCreatedAt is the schema descriptor for created_at field.
+	telemetrystateDescCreatedAt := telemetrystateMixinFields0[1].Descriptor()
+	// telemetrystate.DefaultCreatedAt holds the default value on creation for the created_at field.
+	telemetrystate.DefaultCreatedAt = telemetrystateDescCreatedAt.Default.(func() time.Time)
+	// telemetrystateDescUpdatedAt is the schema descriptor for updated_at field.
+	telemetrystateDescUpdatedAt := telemetrystateMixinFields0[2].Descriptor()
+	// telemetrystate.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	telemetrystate.DefaultUpdatedAt = telemetrystateDescUpdatedAt.Default.(func() time.Time)
+	// telemetrystate.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	telemetrystate.UpdateDefaultUpdatedAt = telemetrystateDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// telemetrystateDescVersion is the schema descriptor for version field.
+	telemetrystateDescVersion := telemetrystateFields[2].Descriptor()
+	// telemetrystate.DefaultVersion holds the default value on creation for the version field.
+	telemetrystate.DefaultVersion = telemetrystateDescVersion.Default.(int64)
+	// telemetrystate.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	telemetrystate.VersionValidator = telemetrystateDescVersion.Validators[0].(func(int64) error)
+	// telemetrystateDescID is the schema descriptor for id field.
+	telemetrystateDescID := telemetrystateMixinFields0[0].Descriptor()
+	// telemetrystate.DefaultID holds the default value on creation for the id field.
+	telemetrystate.DefaultID = telemetrystateDescID.Default.(func() uuid.UUID)
 	tenantMixin := schema.Tenant{}.Mixin()
 	tenantHooks := schema.Tenant{}.Hooks()
 	tenant.Hooks[0] = tenantHooks[0]

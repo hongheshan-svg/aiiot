@@ -85,6 +85,8 @@ type productSpec struct {
 	// Empty and nil take the category's defaults.
 	protocol, provisioning string
 	capabilities           []string
+	// model, if set, replaces the category's thing model.
+	model json.RawMessage
 }
 
 // newProductKey returns a random key that is safe in a URL.
@@ -139,8 +141,8 @@ func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, 
 		create := c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(p.category).
 			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetProvisioning(p.provisioning).
 			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof)
-		if kind.ThingModel != nil {
-			create.SetThingModel(kind.ThingModel)
+		if model := cmp.Or(string(p.model), string(kind.ThingModel)); model != "" {
+			create.SetThingModel(json.RawMessage(model))
 		}
 		if out, err = create.Save(ctx); err != nil || agent == nil {
 			return err
@@ -399,8 +401,13 @@ func group(use, short string, commands ...*cobra.Command) *cobra.Command {
 func newProductCmd() *cobra.Command {
 	o := &operator{}
 	p := productSpec{}
+	var createModel, setModel thingModelFlag
 	create := o.tenantCommand("create", "Create a product; prints its product key", cobra.NoArgs,
 		func(ctx context.Context, _ []string) error {
+			var err error
+			if p.model, err = createModel.read(); err != nil {
+				return err
+			}
 			product, err := p.create(ctx, o.store)
 			if err != nil {
 				return err
@@ -418,6 +425,7 @@ func newProductCmd() *cobra.Command {
 	f.StringVar(&p.agent, "agent", "", "id of the default character")
 	f.BoolVar(&p.isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	f.BoolVar(&p.requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	createModel.flags(create)
 	mustSet(create, "name")
 
 	so := &operator{}
@@ -432,6 +440,10 @@ func newProductCmd() *cobra.Command {
 				return err
 			}
 			protocolJSON, err := config.read()
+			if err != nil {
+				return err
+			}
+			model, err := setModel.read()
 			if err != nil {
 				return err
 			}
@@ -459,6 +471,9 @@ func newProductCmd() *cobra.Command {
 					}
 					u.SetProtocolConfig(protocolJSON)
 				}
+				if model != nil {
+					u.SetThingModel(model)
+				}
 				if set.Flags().Changed("require-proof") {
 					u.SetRequireProof(requireProof)
 				}
@@ -484,6 +499,7 @@ func newProductCmd() *cobra.Command {
 	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	set.Flags().BoolVar(&requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
 	config.flags(set)
+	setModel.flags(set)
 	return group("product", "Manage products", create, set)
 }
 

@@ -42,6 +42,26 @@ CREATE INDEX `agent_tenant_id_owner_user_id_id` ON `agents` (`tenant_id`, `owner
 CREATE INDEX `agent_voice_id` ON `agents` (`voice_id`);
 -- Create index "agent_llm_profile_id" to table: "agents"
 CREATE INDEX `agent_llm_profile_id` ON `agents` (`llm_profile_id`);
+-- Create "alarms" table
+CREATE TABLE `alarms` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `property` text NOT NULL, `severity` text NOT NULL, `active` bool NOT NULL DEFAULT (true), `first_at` datetime NOT NULL, `last_at` datetime NOT NULL, `count` integer NOT NULL DEFAULT (1), `value` real NOT NULL, `cleared_at` datetime NULL, `acknowledged_at` datetime NULL, `acknowledged_by` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, `rule_id` uuid NULL, `device_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `alarms_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `alarms_alarm_rules_rule` FOREIGN KEY (`tenant_id`, `rule_id`) REFERENCES `alarm_rules` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `alarms_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
+-- Create index "alarm_tenant_id_id" to table: "alarms"
+CREATE UNIQUE INDEX `alarm_tenant_id_id` ON `alarms` (`tenant_id`, `id`);
+-- Create index "alarm_one_active" to table: "alarms"
+CREATE UNIQUE INDEX `alarm_one_active` ON `alarms` (`rule_id`, `device_id`, `property`) WHERE active;
+-- Create index "alarm_rule_id" to table: "alarms"
+CREATE INDEX `alarm_rule_id` ON `alarms` (`rule_id`);
+-- Create index "alarm_device_id" to table: "alarms"
+CREATE INDEX `alarm_device_id` ON `alarms` (`device_id`);
+-- Create index "alarm_tenant_id_active_id" to table: "alarms"
+CREATE INDEX `alarm_tenant_id_active_id` ON `alarms` (`tenant_id`, `active`, `id`);
+-- Create "alarm_rules" table
+CREATE TABLE `alarm_rules` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `property` text NOT NULL, `comparison` text NOT NULL, `threshold` real NOT NULL, `clear_threshold` real NOT NULL, `severity` text NOT NULL DEFAULT ('warning'), `enabled` bool NOT NULL DEFAULT (true), `tenant_id` uuid NOT NULL, `product_id` uuid NOT NULL, `device_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `alarm_rules_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `alarm_rules_products_product` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `alarm_rules_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
+-- Create index "alarmrule_tenant_id_id" to table: "alarm_rules"
+CREATE UNIQUE INDEX `alarmrule_tenant_id_id` ON `alarm_rules` (`tenant_id`, `id`);
+-- Create index "alarmrule_product_id" to table: "alarm_rules"
+CREATE INDEX `alarmrule_product_id` ON `alarm_rules` (`product_id`);
+-- Create index "alarmrule_device_id" to table: "alarm_rules"
+CREATE INDEX `alarmrule_device_id` ON `alarm_rules` (`device_id`);
 -- Create "audit_logs" table
 CREATE TABLE `audit_logs` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `actor_type` text NOT NULL, `actor_id` text NOT NULL DEFAULT (''), `action` text NOT NULL, `target_type` text NOT NULL DEFAULT (''), `target_id` text NOT NULL DEFAULT (''), `detail` json NULL, `ip` text NOT NULL DEFAULT (''), `tenant_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `audit_logs_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "auditlog_tenant_id_id" to table: "audit_logs"
@@ -178,6 +198,22 @@ CREATE INDEX `refreshtoken_user_id` ON `refresh_tokens` (`user_id`);
 CREATE INDEX `refreshtoken_family_id` ON `refresh_tokens` (`family_id`);
 -- Create index "refreshtoken_expires_at" to table: "refresh_tokens"
 CREATE INDEX `refreshtoken_expires_at` ON `refresh_tokens` (`expires_at`);
+-- Create "telemetry_samples" table
+CREATE TABLE `telemetry_samples` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `at_ms` integer NOT NULL, `value` real NULL, `text` text NULL, `quality` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, `series_id` integer NOT NULL, CONSTRAINT `telemetry_samples_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `telemetry_samples_telemetry_series_series` FOREIGN KEY (`tenant_id`, `series_id`) REFERENCES `telemetry_series` (`tenant_id`, `id`) ON DELETE NO ACTION);
+-- Create index "telemetrysample_series_id_at_ms" to table: "telemetry_samples"
+CREATE UNIQUE INDEX `telemetrysample_series_id_at_ms` ON `telemetry_samples` (`series_id`, `at_ms`);
+-- Create "telemetry_series" table
+CREATE TABLE `telemetry_series` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `device_id` uuid NOT NULL, `property` text NOT NULL, `tenant_id` uuid NOT NULL, CONSTRAINT `telemetry_series_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
+-- Create index "telemetryseries_tenant_id_id" to table: "telemetry_series"
+CREATE UNIQUE INDEX `telemetryseries_tenant_id_id` ON `telemetry_series` (`tenant_id`, `id`);
+-- Create index "telemetryseries_tenant_id_device_id_property" to table: "telemetry_series"
+CREATE UNIQUE INDEX `telemetryseries_tenant_id_device_id_property` ON `telemetry_series` (`tenant_id`, `device_id`, `property`);
+-- Create "telemetry_states" table
+CREATE TABLE `telemetry_states` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `properties` json NOT NULL, `version` integer NOT NULL DEFAULT (0), `tenant_id` uuid NOT NULL, `device_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `telemetry_states_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `telemetry_states_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
+-- Create index "telemetrystate_tenant_id_id" to table: "telemetry_states"
+CREATE UNIQUE INDEX `telemetrystate_tenant_id_id` ON `telemetry_states` (`tenant_id`, `id`);
+-- Create index "telemetrystate_device_id" to table: "telemetry_states"
+CREATE UNIQUE INDEX `telemetrystate_device_id` ON `telemetry_states` (`device_id`);
 -- Create "tenants" table
 CREATE TABLE `tenants` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `name` text NOT NULL, `slug` text NOT NULL, `status` text NOT NULL DEFAULT ('active'), `timezone` text NOT NULL DEFAULT ('Asia/Shanghai'), `default_locale` text NOT NULL DEFAULT ('zh-CN'), PRIMARY KEY (`id`));
 -- Create index "tenants_slug_key" to table: "tenants"

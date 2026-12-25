@@ -72,6 +72,9 @@ blob:
     use_ssl: false      # for endpoint only
     path_style: true    # MinIO: true; Alibaba Cloud OSS: false
 
+tsdb:                   # time series of device readings
+  driver: store         # store: in the database above
+
 gateway:                # limits of device connections, per node
   max_connections: 20000
   handshake_timeout: 10s

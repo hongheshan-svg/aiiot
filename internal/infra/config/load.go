@@ -57,6 +57,7 @@ func defaults() map[string]any {
 		"blob.s3.secret_key":                  "",
 		"blob.s3.use_ssl":                     true,
 		"blob.s3.path_style":                  true,
+		"tsdb.driver":                         "",
 		"gateway.max_connections":             20000,
 		"gateway.handshake_timeout":           "10s",
 		"gateway.idle_timeout":                "2m",

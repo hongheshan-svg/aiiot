@@ -40,6 +40,9 @@ blob:
   local:
     dir: ""             # empty: <data_dir>/blobs
 
+tsdb:                   # time series of device readings
+  driver: store         # store: in the database above
+
 gateway:                # limits of device connections, per node
   max_connections: 20000
   handshake_timeout: 10s

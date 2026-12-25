@@ -4,6 +4,7 @@ package main
 // adapters register themselves. Apart from plugins_demo.go, this is the only place that imports
 // them.
 import (
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/telemetry"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/doubao"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/anthropic"
@@ -16,4 +17,5 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/bus/natsbus"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/memkv"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/rediskv"
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )
