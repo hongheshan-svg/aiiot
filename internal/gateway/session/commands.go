@@ -101,7 +101,7 @@ func (s *session) waitingCommand(id uuid.UUID) (*ent.PendingCommand, error) {
 	cmd, err := s.r.store.Client(ctx).PendingCommand.Query().
 		Where(pendingcommand.ID(id), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 		WithDevice(func(q *ent.DeviceQuery) {
-			q.Select(entdevice.FieldID, entdevice.FieldParentID, entdevice.FieldAddress)
+			q.Select(entdevice.FieldID, entdevice.FieldParentID, entdevice.FieldAddress, entdevice.FieldCredentialEpoch)
 		}).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil
@@ -116,6 +116,9 @@ func (s *session) deliverCommand(id uuid.UUID) error {
 	}
 	if !cmd.ExpiresAt.After(time.Now()) {
 		return s.stored(func(ctx context.Context) error {
+			if err := downlink.Withdraw(ctx, s.r.store, cmd); err != nil {
+				return err
+			}
 			return s.r.store.Client(ctx).PendingCommand.Update().
 				Where(pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 				SetStatus(pendingcommand.StatusExpired).SetFinishedAt(time.Now()).Exec(ctx)
@@ -134,11 +137,60 @@ func (s *session) deliverCommand(id uuid.UUID) error {
 	}
 	resp := downlink.Response{Code: downlink.CodeFailed}
 	if m, err := commandMessage(cmd); err == nil {
-		resp = s.answer(m, downlink.CommandTimeout)
+		again := false
+		if resp, again = s.attempt(m, downlink.CommandTimeout); again {
+			if back, err := s.putBack(cmd); back || err != nil {
+				return err
+			}
+		}
 	} else { // it must not stand in the way of the others
 		s.log.Warn("malformed command", "command", cmd.ID.String(), "error", err)
 	}
-	return s.stored(func(ctx context.Context) error { return s.finishCommand(ctx, cmd.ID, resp) })
+	err = s.stored(func(ctx context.Context) error {
+		if resp.Reply == nil || resp.Reply.Error != nil {
+			// First, so that nobody finds the command failed and its values still
+			// desired. If this node dies in between, the sweep does it again.
+			if err := downlink.Withdraw(ctx, s.r.store, cmd); err != nil {
+				return err
+			}
+		}
+		return s.finishCommand(ctx, cmd.ID, resp)
+	})
+	if err == nil && cmd.Kind == pendingcommand.KindPropertySet {
+		s.flushes.Go(func() { s.settle(cmd.DeviceID) })
+	}
+	return err
+}
+
+// putBack has a claimed command of which nothing was sent wait again: for the
+// next look at the waiting commands, or the next connection. It is false if the
+// device has been reset for another owner meanwhile, who must not get it.
+func (s *session) putBack(cmd *ent.PendingCommand) (bool, error) {
+	n := 0
+	err := s.stored(func(ctx context.Context) (err error) {
+		n, err = s.r.store.Client(ctx).PendingCommand.Update().Where(
+			pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusDelivered),
+			pendingcommand.HasDeviceWith(entdevice.CredentialEpoch(cmd.Edges.Device.CredentialEpoch)),
+		).SetStatus(pendingcommand.StatusPending).ClearDeliveredAt().Save(ctx)
+		return err
+	})
+	return n == 1, err
+}
+
+// settleDelay leaves the value that a device reports after a change time to be
+// stored.
+const settleDelay = 2 * time.Second
+
+// settle clears the desired values of a device that it has confirmed. They are
+// not shown any more, but would be again once the device changes by itself.
+func (s *session) settle(device uuid.UUID) {
+	select {
+	case <-time.After(settleDelay):
+	case <-s.ctx.Done():
+	}
+	if err := s.stored(func(ctx context.Context) error { return downlink.Settle(ctx, s.r.store, device) }); err != nil {
+		s.log.Warn("could not clear confirmed values", "error", err)
+	}
 }
 
 // commandMessage is the command as it goes to the device.

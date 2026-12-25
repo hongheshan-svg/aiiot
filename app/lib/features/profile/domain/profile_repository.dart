@@ -8,8 +8,9 @@ abstract interface class ProfileRepository {
   Future<User> get();
 
   /// Changes only the given fields. An empty [avatarUrl] removes the avatar;
-  /// a new one comes from `core/uploads/image_uploader.dart`.
-  Future<User> update({String? nickname, String? avatarUrl});
+  /// a new one comes from `core/uploads/image_uploader.dart`. [locale] is the
+  /// language of the text messages and mail the server sends.
+  Future<User> update({String? nickname, String? avatarUrl, String? locale});
 
   /// Irreversible.
   Future<void> deleteAccount();

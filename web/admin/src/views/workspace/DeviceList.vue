@@ -18,7 +18,9 @@ import { devicePath } from '@/lib/paths'
 import { toTree } from '@/lib/tree'
 import { useAsync } from '@/lib/useAsync'
 import type { Line, ListContext, ListRow } from '@/workspaces/types'
+import { useSession } from '@/stores/session'
 import AddDevices from './AddDevices.vue'
+import GroupsDialog from './GroupsDialog.vue'
 
 const props = defineProps<{ line: Line }>()
 const { t } = useI18n()
@@ -27,13 +29,17 @@ const words = useLineWords()
 const route = useRoute()
 const router = useRouter()
 const definition = props.line.module.list
+const session = useSession()
+const sorts = definition.sorts.filter((s) => api.features.deviceSorts.includes(s))
+const manage = computed(() => session.can('device.manage'))
+const grouping = ref(false)
 
 const filters = reactive<Record<string, string | boolean>>(
   Object.fromEntries(definition.filters.map((f) => [f.id, f.options ? String(route.query[f.id] ?? '') : false])),
 )
 const search = ref('')
 const product = ref(typeof route.query.product === 'string' ? route.query.product : '')
-const sort = ref<DeviceSort | undefined>(definition.sorts[0])
+const sort = ref<DeviceSort | undefined>(sorts[0])
 const limit = ref(20)
 /** Cursors of the pages passed, for going back: the API pages by cursor. */
 const cursors = ref<string[]>([''])
@@ -42,7 +48,7 @@ const side = useAsync(async () => {
   const [products, groups, agents, metrics] = await Promise.all([
     api.products.list(),
     api.devices.groups(),
-    props.line.capabilities.includes('voice') ? api.agents.list() : Promise.resolve([]),
+    props.line.capabilities.includes('voice') && api.features.agents ? api.agents.list() : Promise.resolve([]),
     api.lines.metrics(props.line.categories),
   ])
   return { products: products.filter((p) => props.line.categories.includes(p.category)), groups, agents, metrics }
@@ -164,7 +170,7 @@ const adding = ref(false)
 const moving = ref(false)
 const moveTo = ref('')
 const canUpgrade = computed(() => selected.value.some((r) => r.product?.capabilities.includes('ota')))
-const canAdd = computed(() => side.data.value?.products.some((p) => p.provisioning === 'pre_registered') ?? false)
+const canAdd = computed(() => manage.value && (side.data.value?.products.some((p) => p.provisioning === 'pre_registered') ?? false))
 
 async function done() {
   table.value?.clearSelection()
@@ -211,6 +217,7 @@ function retry() {
 
 <template>
   <PageHeader :title="t(`ws.${line.module.id}.menu.devices`)">
+    <el-button v-if="session.can('group.manage')" @click="grouping = true">{{ t('groups.manage') }}</el-button>
     <el-button v-if="canAdd" type="primary" @click="adding = true">
       <AppIcon name="plus" :size="14" class="lead" />{{ t('devices.add') }}
     </el-button>
@@ -235,8 +242,8 @@ function retry() {
       </template>
       <el-button v-if="filtered" link type="primary" @click="clearFilters">{{ t('common.clearFilters') }}</el-button>
       <span class="spacer" />
-      <el-select v-if="definition.sorts.length > 1" v-model="sort" class="select" :aria-label="t('list.sort')">
-        <el-option v-for="s in definition.sorts" :key="s" :value="s" :label="t(`list.sorts.${s}`)" />
+      <el-select v-if="sorts.length > 1" v-model="sort" class="select" :aria-label="t('list.sort')">
+        <el-option v-for="s in sorts" :key="s" :value="s" :label="t(`list.sorts.${s}`)" />
       </el-select>
       <template v-if="definition.tree">
         <el-button @click="expand(true)">{{ t('ws.industrial.list.expand') }}</el-button>
@@ -250,8 +257,8 @@ function retry() {
       <el-button v-if="groups.length" size="small" @click="moving = true">{{ t('devices.bulk.move') }}</el-button>
       <el-button size="small" @click="bulk('enable')">{{ t('devices.bulk.enable') }}</el-button>
       <el-button size="small" @click="bulk('disable')">{{ t('devices.bulk.disable') }}</el-button>
-      <el-button v-if="canUpgrade" size="small" @click="bulk('upgrade')">{{ t('devices.bulk.upgrade') }}</el-button>
-      <el-button size="small" type="danger" plain @click="bulk('remove')">{{ t('devices.bulk.remove') }}</el-button>
+      <el-button v-if="canUpgrade && api.features.firmware" size="small" @click="bulk('upgrade')">{{ t('devices.bulk.upgrade') }}</el-button>
+      <el-button v-if="api.features.removeDevices" size="small" type="danger" plain @click="bulk('remove')">{{ t('devices.bulk.remove') }}</el-button>
     </div>
 
     <AsyncState
@@ -276,7 +283,7 @@ function retry() {
         @selection-change="(v: ListRow[]) => (selected = v)"
         @row-click="rowClick"
       >
-        <el-table-column v-if="!definition.tree" type="selection" width="40" />
+        <el-table-column v-if="!definition.tree && manage" type="selection" width="40" />
         <el-table-column v-for="c in columns" :key="c.id" :label="c.literal ? c.label : t(c.label)" :min-width="c.minWidth">
           <template #default="{ row }">
             <component :is="definition.cell" :column="c.id" :row="row" />
@@ -298,7 +305,8 @@ function retry() {
     </AsyncState>
   </section>
 
-  <AddDevices v-if="adding" :products="context.products" :groups="groups" @close="adding = false" @added="done" />
+  <AddDevices v-if="adding" :line="line" :products="context.products" :groups="groups" @close="adding = false" @added="done" />
+  <GroupsDialog v-if="grouping" :groups="groups" @close="grouping = false" @changed="done" />
 
   <el-dialog v-model="moving" :title="t('devices.bulk.move')" width="420">
     <el-tree-select v-model="moveTo" :data="groupTree" node-key="id" :props="{ label: 'name' }" check-strictly default-expand-all clearable :placeholder="t('devices.noGroup')" style="width: 100%" />

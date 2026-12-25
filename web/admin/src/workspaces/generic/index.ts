@@ -1,7 +1,7 @@
 // The console of a kind of hardware nobody has written a module for: everything
 // in it follows from the thing model and its presentation hints.
 import { lineColumns } from '@/derive/model'
-import { charactersEntry, dashboardEntry, devicesEntry, appUsersEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
+import { alarmsEntry, charactersEntry, dashboardEntry, devicesEntry, appUsersEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
 import type { Workspace } from '../types'
 import ListCell from './ListCell.vue'
 
@@ -11,9 +11,10 @@ export const generic: Workspace = {
   id: 'generic',
   order: 1000,
   categories: [],
+  fromApi: true,
   icon: 'chip',
   tone: 'slate',
-  menu: [dashboardEntry, devicesEntry(), screensEntry, productsEntry, charactersEntry, appUsersEntry, firmwareEntry],
+  menu: [dashboardEntry, devicesEntry(), alarmsEntry, screensEntry, productsEntry, charactersEntry, appUsersEntry, firmwareEntry],
   dashboard: () => import('./Dashboard.vue'),
   list: {
     columns: ({ products }) => [

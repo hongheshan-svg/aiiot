@@ -28,6 +28,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
@@ -74,6 +75,7 @@ const (
 	TypeDevice              = "Device"
 	TypeDeviceBinding       = "DeviceBinding"
 	TypeDeviceGroup         = "DeviceGroup"
+	TypeDeviceManifest      = "DeviceManifest"
 	TypeDeviceShadow        = "DeviceShadow"
 	TypeEndUser             = "EndUser"
 	TypeFamilyMember        = "FamilyMember"
@@ -15849,6 +15851,670 @@ func (m *DeviceGroupMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceGroup edge %s", name)
+}
+
+// DeviceManifestMutation represents an operation that mutates the DeviceManifest nodes in the graph.
+type DeviceManifestMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	created_at     *time.Time
+	updated_at     *time.Time
+	services       *[]core.ServiceSpec
+	appendservices []core.ServiceSpec
+	clearedFields  map[string]struct{}
+	tenant         *uuid.UUID
+	clearedtenant  bool
+	device         *uuid.UUID
+	cleareddevice  bool
+	done           bool
+	oldValue       func(context.Context) (*DeviceManifest, error)
+	predicates     []predicate.DeviceManifest
+}
+
+var _ ent.Mutation = (*DeviceManifestMutation)(nil)
+
+// devicemanifestOption allows management of the mutation configuration using functional options.
+type devicemanifestOption func(*DeviceManifestMutation)
+
+// newDeviceManifestMutation creates new mutation for the DeviceManifest entity.
+func newDeviceManifestMutation(c config, op Op, opts ...devicemanifestOption) *DeviceManifestMutation {
+	m := &DeviceManifestMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDeviceManifest,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDeviceManifestID sets the ID field of the mutation.
+func withDeviceManifestID(id uuid.UUID) devicemanifestOption {
+	return func(m *DeviceManifestMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DeviceManifest
+		)
+		m.oldValue = func(ctx context.Context) (*DeviceManifest, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DeviceManifest.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDeviceManifest sets the old DeviceManifest of the mutation.
+func withDeviceManifest(node *DeviceManifest) devicemanifestOption {
+	return func(m *DeviceManifestMutation) {
+		m.oldValue = func(context.Context) (*DeviceManifest, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DeviceManifestMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DeviceManifestMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of DeviceManifest entities.
+func (m *DeviceManifestMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DeviceManifestMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DeviceManifestMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DeviceManifest.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DeviceManifestMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DeviceManifestMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DeviceManifestMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *DeviceManifestMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *DeviceManifestMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *DeviceManifestMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *DeviceManifestMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *DeviceManifestMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *DeviceManifestMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *DeviceManifestMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *DeviceManifestMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *DeviceManifestMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetServices sets the "services" field.
+func (m *DeviceManifestMutation) SetServices(cs []core.ServiceSpec) {
+	m.services = &cs
+	m.appendservices = nil
+}
+
+// Services returns the value of the "services" field in the mutation.
+func (m *DeviceManifestMutation) Services() (r []core.ServiceSpec, exists bool) {
+	v := m.services
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldServices returns the old "services" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldServices(ctx context.Context) (v []core.ServiceSpec, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldServices is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldServices requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldServices: %w", err)
+	}
+	return oldValue.Services, nil
+}
+
+// AppendServices adds cs to the "services" field.
+func (m *DeviceManifestMutation) AppendServices(cs []core.ServiceSpec) {
+	m.appendservices = append(m.appendservices, cs...)
+}
+
+// AppendedServices returns the list of values that were appended to the "services" field in this mutation.
+func (m *DeviceManifestMutation) AppendedServices() ([]core.ServiceSpec, bool) {
+	if len(m.appendservices) == 0 {
+		return nil, false
+	}
+	return m.appendservices, true
+}
+
+// ResetServices resets all changes to the "services" field.
+func (m *DeviceManifestMutation) ResetServices() {
+	m.services = nil
+	m.appendservices = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *DeviceManifestMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[devicemanifest.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *DeviceManifestMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *DeviceManifestMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *DeviceManifestMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *DeviceManifestMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[devicemanifest.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *DeviceManifestMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *DeviceManifestMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *DeviceManifestMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// Where appends a list predicates to the DeviceManifestMutation builder.
+func (m *DeviceManifestMutation) Where(ps ...predicate.DeviceManifest) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DeviceManifestMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DeviceManifestMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DeviceManifest, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DeviceManifestMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DeviceManifestMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DeviceManifest).
+func (m *DeviceManifestMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DeviceManifestMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, devicemanifest.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, devicemanifest.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, devicemanifest.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, devicemanifest.FieldDeviceID)
+	}
+	if m.services != nil {
+		fields = append(fields, devicemanifest.FieldServices)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DeviceManifestMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case devicemanifest.FieldCreatedAt:
+		return m.CreatedAt()
+	case devicemanifest.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case devicemanifest.FieldTenantID:
+		return m.TenantID()
+	case devicemanifest.FieldDeviceID:
+		return m.DeviceID()
+	case devicemanifest.FieldServices:
+		return m.Services()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DeviceManifestMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case devicemanifest.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case devicemanifest.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case devicemanifest.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case devicemanifest.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case devicemanifest.FieldServices:
+		return m.OldServices(ctx)
+	}
+	return nil, fmt.Errorf("unknown DeviceManifest field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DeviceManifestMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case devicemanifest.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case devicemanifest.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case devicemanifest.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case devicemanifest.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case devicemanifest.FieldServices:
+		v, ok := value.([]core.ServiceSpec)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetServices(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceManifest field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DeviceManifestMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DeviceManifestMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DeviceManifestMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown DeviceManifest numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DeviceManifestMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DeviceManifestMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DeviceManifestMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown DeviceManifest nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DeviceManifestMutation) ResetField(name string) error {
+	switch name {
+	case devicemanifest.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case devicemanifest.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case devicemanifest.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case devicemanifest.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case devicemanifest.FieldServices:
+		m.ResetServices()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceManifest field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DeviceManifestMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, devicemanifest.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, devicemanifest.EdgeDevice)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DeviceManifestMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case devicemanifest.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case devicemanifest.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DeviceManifestMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DeviceManifestMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DeviceManifestMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, devicemanifest.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, devicemanifest.EdgeDevice)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DeviceManifestMutation) EdgeCleared(name string) bool {
+	switch name {
+	case devicemanifest.EdgeTenant:
+		return m.clearedtenant
+	case devicemanifest.EdgeDevice:
+		return m.cleareddevice
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DeviceManifestMutation) ClearEdge(name string) error {
+	switch name {
+	case devicemanifest.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case devicemanifest.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceManifest unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DeviceManifestMutation) ResetEdge(name string) error {
+	switch name {
+	case devicemanifest.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case devicemanifest.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceManifest edge %s", name)
 }
 
 // DeviceShadowMutation represents an operation that mutates the DeviceShadow nodes in the graph.

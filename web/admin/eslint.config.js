@@ -8,6 +8,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/essential'],
+  { files: ['tool/**/*.mjs'], languageOptions: { globals: globals.node } },
   {
     files: ['**/*.{ts,vue}'],
     languageOptions: {

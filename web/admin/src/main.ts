@@ -4,7 +4,7 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import { setScenario } from '@/api/fake/scenario'
-import { backend } from '@/api'
+import { api, backend } from '@/api'
 import App from './App.vue'
 import { i18n } from './i18n'
 import { router } from './router'
@@ -26,7 +26,13 @@ async function start(): Promise<void> {
   }
   const app = createApp(App).use(createPinia()).use(i18n).use(ElementPlus)
   applyTheme()
-  await useSession().restore()
+  const session = useSession()
+  api.auth.onExpired(() => {
+    session.expire()
+    const from = router.currentRoute.value
+    if (from.path !== '/login' && !from.meta.public) void router.push({ path: '/login', query: { next: from.fullPath } })
+  })
+  await session.restore()
   app.use(router).mount('#app')
 }
 

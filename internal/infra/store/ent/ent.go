@@ -26,6 +26,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
@@ -119,6 +120,7 @@ func checkColumn(t, c string) error {
 			device.Table:              device.ValidColumn,
 			devicebinding.Table:       devicebinding.ValidColumn,
 			devicegroup.Table:         devicegroup.ValidColumn,
+			devicemanifest.Table:      devicemanifest.ValidColumn,
 			deviceshadow.Table:        deviceshadow.ValidColumn,
 			enduser.Table:             enduser.ValidColumn,
 			familymember.Table:        familymember.ValidColumn,

@@ -187,7 +187,9 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
           children: [
             ListRow(
               title: strings.language,
-              value: languageName(agent.language),
+              value: agent.language.isEmpty
+                  ? strings.followsToy
+                  : languageName(agent.language),
             ),
             ListRow(
               title: strings.voice,

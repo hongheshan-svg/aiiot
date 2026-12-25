@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import { productPath } from '@/lib/paths'
 import type { Point, Product, ProtocolConfig } from '@/api/types'
 
-const props = defineProps<{ product: Product; config: ProtocolConfig; products: Product[] }>()
+const props = defineProps<{ product: Product; config: Exclude<ProtocolConfig, { kind: 'raw' }>; products: Product[] }>()
 const { t } = useI18n()
 const route = useRoute()
 const path = (id: string) => ({ path: productPath(String(route.params.line), id), query: { tab: 'protocol' } })

@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
 import KeyReadings from '@/components/KeyReadings.vue'
 import { keyProperties, mainSwitch } from '@/derive/model'
-import { act, confirmDanger } from '@/lib/actions'
+import { confirmDanger } from '@/lib/actions'
+import { sendCommand } from '@/lib/commands'
+import { useSession } from '@/stores/session'
 import { useFormat } from '@/lib/format'
 import type { HeaderProps } from '../types'
 
 const props = defineProps<HeaderProps>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
+const session = useSession()
 const fmt = useFormat()
 
 const shown = computed(() => keyProperties(props.product).filter((p) => p.widget !== 'switch'))
@@ -26,11 +28,8 @@ async function flip() {
   const next = !closed.value
   const action = t(next ? 'ws.industrial.instrument.close' : 'ws.industrial.instrument.trip')
   if (!(await confirmDanger(t('ws.industrial.instrument.confirmSwitch', { action, device: props.device.name }), action))) return
-  let queued = false
-  if (await act(async () => (queued = (await api.devices.setProperty(props.device.id, relay.value!.id, String(next))).state === 'queued'))) {
-    ElMessage.success(t(queued ? 'control.queued' : 'control.done'))
-    emit('changed')
-  }
+  await sendCommand(() => api.devices.setProperty(props.device.id, relay.value!.id, next))
+  emit('changed')
 }
 </script>
 
@@ -51,7 +50,7 @@ async function flip() {
           <AppIcon name="power" :size="22" />
           {{ closed === true ? t('ws.industrial.instrument.closed') : closed === false ? t('ws.industrial.instrument.open') : '—' }}
         </strong>
-        <el-button type="danger" plain :disabled="preview || device.status !== 'active'" @click="flip">
+        <el-button type="danger" plain :disabled="preview || device.status === 'disabled' || !session.can('device.control')" @click="flip">
           {{ t(closed ? 'ws.industrial.instrument.trip' : 'ws.industrial.instrument.close') }}
         </el-button>
       </section>

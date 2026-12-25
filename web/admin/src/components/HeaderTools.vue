@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { backend } from '@/api'
+import { api, backend } from '@/api'
 import { scenario, setScenario, type Scenario } from '@/api/fake/scenario'
 import { locales, setLocale, type Locale } from '@/i18n'
 import { useSession } from '@/stores/session'
@@ -21,6 +21,8 @@ const themes: { id: ThemeChoice; icon: string }[] = [
 
 async function language(tag: Locale) {
   setLocale(tag)
+  // Kept with the account for the next sign-in; the page does not wait for it.
+  if (session.user) void api.auth.setLocale(tag).catch(() => {})
   await session.refresh()
 }
 

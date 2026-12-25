@@ -45,6 +45,12 @@ func Uncertain(code string) bool {
 	return false
 }
 
+// ErrNotReady is returned for a request that waits for something the device has
+// yet to do, such as saying what it offers, when that has not happened in time.
+// Nothing has been sent, so the request may be made again later. The reason is
+// wrapped beside it.
+var ErrNotReady = errors.New("core: the device is not ready for this yet, and nothing was sent")
+
 // ErrUnsupported is returned by a session for a message that its protocol, or
 // this device, has no way to express.
 var ErrUnsupported = errors.New("core: message not supported by the device protocol")
@@ -149,6 +155,12 @@ type ServiceReply struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	// Error is set when the device received the request but could not do it.
 	Error *ServiceError `json:"error,omitempty"`
+}
+
+// SetResult is the Result of the reply to a PropertySet: the values that the
+// device has taken. Beside an Error it says how far the device got.
+type SetResult struct {
+	Values map[string]json.RawMessage `json:"values"`
 }
 
 // ServiceError is a failure reported by the device itself, or the platform's

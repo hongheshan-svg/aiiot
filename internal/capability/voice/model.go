@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 )
@@ -31,6 +32,13 @@ const (
 	maxToolResult = 8 << 10
 	// listTimeout bounds Tools.List, which is supposed to answer from memory.
 	listTimeout = 500 * time.Millisecond
+
+	// What the model is offered goes into every request, so it is bounded: the
+	// number of tools, the description of each, and the names, descriptions and
+	// schemas together, in bytes.
+	maxOfferedTools    = 32
+	maxToolDescription = 512
+	maxOfferedBytes    = 16 << 10
 )
 
 // errBlocked ends the model's turn when it says something unsuitable.
@@ -251,7 +259,32 @@ func (t *turn) listTools(ctx context.Context, p *profile) []Tool {
 	if t.who == nil { // nobody can be known to be an adult
 		tools = slices.DeleteFunc(slices.Clone(tools), func(x Tool) bool { return x.AdultOnly })
 	}
+	tools, left := offer(tools)
+	if len(left) > 0 && t.c.leftOut.CompareAndSwap(false, true) {
+		t.c.log.Warn("the model is not offered all tools", "offered", len(tools), "left_out", len(left),
+			"names", left[:min(len(left), 10)])
+	}
 	return tools
+}
+
+// offer returns the tools that the model gets, in the form that vendors take,
+// and the names of the others: those whose arguments are not an object, for
+// which a vendor would refuse the whole request, and those that exceed the
+// limits. The earlier ones in the list go first.
+func offer(tools []Tool) (offered []Tool, left []string) {
+	total := 0
+	for _, x := range tools {
+		schema, ok := device.ObjectSchema(x.InputSchema)
+		x.InputSchema, x.Description = schema, truncate(x.Description, maxToolDescription)
+		size := len(x.Name) + len(x.Description) + len(schema)
+		if !ok || len(offered) == maxOfferedTools || total+size > maxOfferedBytes {
+			left = append(left, truncate(x.Name, 64))
+			continue
+		}
+		total += size
+		offered = append(offered, x)
+	}
+	return offered, left
 }
 
 // runTools runs the calls of one model turn at the same time. The results are

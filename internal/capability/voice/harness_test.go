@@ -57,6 +57,9 @@ type fakeSession struct {
 	media core.MediaParams
 	end   context.CancelFunc
 
+	services []core.ServiceSpec
+	call     func(context.Context, core.ServiceCall) (core.ServiceReply, error)
+
 	mu     sync.Mutex
 	log    []sent
 	closed core.CloseReason
@@ -86,13 +89,18 @@ func (s *fakeSession) DiscardMedia() int {
 	return s.gateway
 }
 
-func (s *fakeSession) Call(context.Context, core.ServiceCall) (core.ServiceReply, error) {
+func (s *fakeSession) Call(ctx context.Context, c core.ServiceCall) (core.ServiceReply, error) {
+	if s.call != nil {
+		return s.call(ctx, c)
+	}
 	return core.ServiceReply{}, errors.New("no services")
 }
 
 func (s *fakeSession) SetProperties(context.Context, core.PropertySet) (core.ServiceReply, error) {
 	return core.ServiceReply{}, core.ErrUnsupported
 }
+
+func (s *fakeSession) Services() []core.ServiceSpec { return s.services }
 
 func (s *fakeSession) Sub(string) (core.DeviceRef, bool) { return core.DeviceRef{}, false }
 func (s *fakeSession) SubDevice(string) (core.DeviceRef, *core.Product, bool) {

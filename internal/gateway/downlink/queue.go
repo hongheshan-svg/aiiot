@@ -99,19 +99,32 @@ func Enqueue(ctx context.Context, s *store.Store, device uuid.UUID, cmd Command)
 
 // SweepCommands marks waiting commands that have expired, and fails those that
 // were claimed by a node that died before it could record the outcome. It returns
-// how many it changed. It is for a periodic job: ctx is bound to a tenant, or a
+// how many it changed. What they were to set is not desired any more. It is for a periodic job: ctx is bound to a tenant, or a
 // bypass to sweep all of them. Sessions never deliver an expired command, whether
 // it has been swept or not.
 func SweepCommands(ctx context.Context, s *store.Store) (int, error) {
 	now := time.Now()
+	expiring := pendingcommand.And(pendingcommand.StatusEQ(pendingcommand.StatusPending), pendingcommand.ExpiresAtLTE(now))
+	lost := pendingcommand.And(pendingcommand.StatusEQ(pendingcommand.StatusDelivered),
+		pendingcommand.DeliveredAtLTE(now.Add(-abandonedAfter)))
+	ending, err := s.Client(ctx).PendingCommand.Query().
+		Where(pendingcommand.KindEQ(pendingcommand.KindPropertySet), pendingcommand.Or(expiring, lost)).All(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("downlink: sweep commands: %w", err)
+	}
+	for _, cmd := range ending {
+		if err := Withdraw(ctx, s, cmd); err != nil {
+			return 0, fmt.Errorf("downlink: sweep commands: %w", err)
+		}
+	}
 	expired, err := s.Client(ctx).PendingCommand.Update().
-		Where(pendingcommand.StatusEQ(pendingcommand.StatusPending), pendingcommand.ExpiresAtLTE(now)).
+		Where(expiring).
 		SetStatus(pendingcommand.StatusExpired).SetFinishedAt(now).Save(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("downlink: sweep commands: %w", err)
 	}
 	abandoned, err := s.Client(ctx).PendingCommand.Update().
-		Where(pendingcommand.StatusEQ(pendingcommand.StatusDelivered), pendingcommand.DeliveredAtLTE(now.Add(-abandonedAfter))).
+		Where(lost).
 		SetStatus(pendingcommand.StatusFailed).SetErrorCode(core.CodeConnectionLost).SetError(ReasonLost).SetFinishedAt(now).Save(ctx)
 	if err != nil {
 		return expired, fmt.Errorf("downlink: sweep commands: %w", err)

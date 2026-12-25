@@ -49,7 +49,8 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
   final _greeting = TextEditingController();
   final _scroll = ScrollController();
 
-  String _language = baseAgentLanguages.first;
+  /// Empty follows the language the toy reports.
+  String _language = '';
 
   /// Empty for the default voice.
   String _voiceId = '';
@@ -186,6 +187,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
     final strings = AgentsStrings.of(context);
     final voices = ref.read(voicesProvider(null)).value ?? const [];
     final languages = <String>{
+      '',
       ...baseAgentLanguages,
       for (final voice in voices) voice.language,
       _language,
@@ -197,7 +199,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
         children: [
           for (final language in languages)
             ListRow(
-              title: languageName(language),
+              title: language.isEmpty
+                  ? strings.followsToy
+                  : languageName(language),
               selected: language == _language,
               onTap: () => Navigator.of(context).pop(language),
             ),
@@ -206,7 +210,8 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
     );
     if (chosen == null || chosen == _language || !mounted) return;
     final voice = voices.where((v) => v.id == _voiceId).firstOrNull;
-    final reset = voice != null && voice.language != chosen;
+    final reset =
+        voice != null && chosen.isNotEmpty && voice.language != chosen;
     setState(() {
       _language = chosen;
       if (reset) _voiceId = '';
@@ -509,7 +514,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             children: [
               ListRow(
                 title: strings.language,
-                value: languageName(_language),
+                value: _language.isEmpty
+                    ? strings.followsToy
+                    : languageName(_language),
                 onTap: _busy ? null : () => unawaited(_chooseLanguage()),
               ),
               ListRow(

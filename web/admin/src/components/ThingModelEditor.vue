@@ -8,8 +8,9 @@ import type { Presentation, PropertyHint, ThingModel, ThingProperty, ThingServic
 import { shownProperties, widgetsFor } from '@/derive/model'
 import { confirmDanger } from '@/lib/actions'
 
-const props = defineProps<{ model: ThingModel; presentation: Presentation }>()
-const emit = defineEmits<{ save: [model: ThingModel]; present: [presentation: Presentation] }>()
+const props = defineProps<{ model: ThingModel; presentation: Presentation; readonly?: boolean }>()
+// A new model and the settings that go with it are one change, saved as one.
+const emit = defineEmits<{ save: [model: ThingModel, presentation?: Presentation]; present: [presentation: Presentation] }>()
 const { t } = useI18n()
 
 const view = ref<'table' | 'json'>('table')
@@ -52,7 +53,7 @@ function edit(index: number) {
   const hint = shown.value[index]
   Object.assign(draft, {
     id: p?.id ?? '', name: p?.name ?? '', type: p?.type ?? 'int', access: p?.access ?? 'r', unit: p?.unit ?? '',
-    min: p?.min?.toString() ?? '', max: p?.max?.toString() ?? '', options: p?.options?.join(', ') ?? '',
+    min: p?.min?.toString() ?? '', max: p?.max?.toString() ?? '', options: p?.options?.map((o) => o.value).join(', ') ?? '',
     key: hint?.key ?? true, list: hint?.list ?? true,
   })
   editing.value = index
@@ -66,15 +67,17 @@ async function apply() {
     property.min = number(draft.min)
     property.max = number(draft.max)
   }
-  if (draft.type === 'enum') property.options = draft.options.split(',').map((o) => o.trim()).filter(Boolean)
+  if (draft.type === 'enum') {
+    const named = new Map(props.model.properties[editing.value!]?.options?.map((o) => [o.value, o.name]))
+    property.options = draft.options.split(',').map((o) => o.trim()).filter(Boolean).map((value) => ({ value, name: named.get(value) }))
+  }
   const properties = [...props.model.properties]
   const index = editing.value!
   if (index === -1) properties.push(property)
   else properties[index] = property
   const settings = Object.fromEntries(shown.value.map((p) => [p.id, { key: p.key, list: p.list, widget: p.widget, aggregate: p.aggregate }]))
   editing.value = null
-  emit('save', { ...props.model, properties })
-  emit('present', { ...settings, [property.id]: { ...settings[property.id], key: draft.key, list: draft.list } })
+  emit('save', { ...props.model, properties }, { ...settings, [property.id]: { ...settings[property.id], key: draft.key, list: draft.list } })
 }
 
 async function remove(p: ThingProperty) {
@@ -123,7 +126,7 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
       <section class="card">
         <div class="card-head">
           <h2>{{ t('model.properties') }}</h2>
-          <el-button type="primary" @click="edit(-1)">{{ t('model.addProperty') }}</el-button>
+          <el-button v-if="!readonly" type="primary" @click="edit(-1)">{{ t('model.addProperty') }}</el-button>
         </div>
         <p class="small muted note">{{ t('model.presentationNote') }}</p>
         <el-table :data="shown" :empty-text="t('model.none')">
@@ -135,18 +138,18 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
           </el-table-column>
           <el-table-column :label="t('model.widget')" min-width="112">
             <template #default="{ row }">
-              <el-select :model-value="row.widget" size="small" :aria-label="`${t('model.widget')}: ${row.name}`" @change="(v: Widget) => present(row.id, { widget: v })">
+              <el-select :model-value="row.widget" :disabled="readonly" size="small" :aria-label="`${t('model.widget')}: ${row.name}`" @change="(v: Widget) => present(row.id, { widget: v })">
                 <el-option v-for="w in widgetsFor(row as ThingProperty)" :key="w" :value="w" :label="t(`model.widgets.${w}`)" />
               </el-select>
             </template>
           </el-table-column>
           <el-table-column :label="t('model.key')" width="62" align="center">
-            <template #default="{ row }"><el-checkbox :model-value="row.key" :aria-label="`${t('model.key')}: ${row.name}`" @change="(v: unknown) => present(row.id, { key: !!v })" /></template>
+            <template #default="{ row }"><el-checkbox :model-value="row.key" :disabled="readonly" :aria-label="`${t('model.key')}: ${row.name}`" @change="(v: unknown) => present(row.id, { key: !!v })" /></template>
           </el-table-column>
           <el-table-column :label="t('model.inList')" width="62" align="center">
-            <template #default="{ row }"><el-checkbox :model-value="row.list" :aria-label="`${t('model.inList')}: ${row.name}`" @change="(v: unknown) => present(row.id, { list: !!v })" /></template>
+            <template #default="{ row }"><el-checkbox :model-value="row.list" :disabled="readonly" :aria-label="`${t('model.inList')}: ${row.name}`" @change="(v: unknown) => present(row.id, { list: !!v })" /></template>
           </el-table-column>
-          <el-table-column width="96" align="right">
+          <el-table-column v-if="!readonly" width="96" align="right">
             <template #default="{ row, $index }">
               <el-button link type="primary" @click="edit($index)">{{ t('common.edit') }}</el-button>
               <el-button link type="danger" @click="remove(row as ThingProperty)">{{ t('common.delete') }}</el-button>
@@ -157,7 +160,7 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
       <section class="card">
         <div class="card-head">
           <h2>{{ t('model.services') }}</h2>
-          <el-button @click="newService">{{ t('model.addService') }}</el-button>
+          <el-button v-if="!readonly" @click="newService">{{ t('model.addService') }}</el-button>
         </div>
         <el-table :data="model.services" :empty-text="t('model.none')">
           <el-table-column :label="t('model.name')" min-width="160">
@@ -168,7 +171,7 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
           </el-table-column>
           <el-table-column width="80" align="right">
             <template #default="{ row }">
-              <el-button v-if="row.source !== 'mcp'" link type="danger" @click="removeService(row as ThingService)">{{ t('common.delete') }}</el-button>
+              <el-button v-if="row.source !== 'mcp' && !readonly" link type="danger" @click="removeService(row as ThingService)">{{ t('common.delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>

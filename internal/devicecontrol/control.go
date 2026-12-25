@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,10 @@ const (
 	// DefaultCallTimeout is how long a service call waits for its answer.
 	DefaultCallTimeout = 10 * time.Second
 	shadowAttempts     = 10
+	// outcomeWait is how long SetProperties waits for a connected device to take
+	// the values and report them. The caller gets its answer after it anyway.
+	outcomeWait = 2 * time.Second
+	outcomePoll = 100 * time.Millisecond
 )
 
 // Errors that callers may test with errors.Is.
@@ -84,6 +89,16 @@ func Model(d *ent.Device) (core.ThingModel, error) {
 	return core.ParseThingModel(d.Edges.Product.ThingModel)
 }
 
+// Services are the services of a device that its users have: those of its
+// product and those the device reported, without the hidden ones.
+func (c *Control) Services(ctx context.Context, d *ent.Device) ([]core.ServiceSpec, error) {
+	model, err := device.Model(ctx, c.store, d)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(model.Services), func(s core.ServiceSpec) bool { return s.Hidden }), nil
+}
+
 // Shadow is the property values of a device.
 type Shadow struct {
 	Reported, Desired map[string]json.RawMessage
@@ -118,7 +133,10 @@ func view(row *ent.DeviceShadow) Shadow {
 
 // SetProperties stores new desired values and has them sent to the device, now
 // or when it connects. Every refused value is an *iam.Invalid in the error, and
-// then nothing is stored. device.ErrNotBound means that the user has stopped
+// then nothing is stored. If the device is connected, SetProperties waits a
+// moment for the outcome: a value that the device has taken is then a reported
+// one in the Shadow, and one that could not be set is not desired any more. An
+// outcome that comes later shows in Control.Shadow. device.ErrNotBound means that the user has stopped
 // being bound to the device meanwhile.
 func (c *Control) SetProperties(ctx context.Context, userID uuid.UUID, d *ent.Device, values map[string]json.RawMessage) (Shadow, error) {
 	if d.Status == entdevice.StatusDisabled {
@@ -139,13 +157,15 @@ func (c *Control) SetProperties(ctx context.Context, userID uuid.UUID, d *ent.De
 	// The shadow and the command are written together, one writer of a device
 	// at a time, so that they agree.
 	var shadow Shadow
+	var command uuid.UUID
 	for attempt := 0; ; attempt++ {
 		err = c.devices.WhileBound(ctx, userID, d.ID, false, func(ctx context.Context) error {
 			var err error
 			if shadow, err = c.desire(ctx, d.ID, values); err != nil {
 				return err
 			}
-			return c.queue(ctx, userID, d.ID, values)
+			command, err = c.queue(ctx, userID, d.ID, values)
+			return err
 		})
 		// Telemetry may have created the shadow in between, which ends the
 		// transaction.
@@ -157,8 +177,43 @@ func (c *Control) SetProperties(ctx context.Context, userID uuid.UUID, d *ent.De
 		return Shadow{}, err
 	}
 	// If the session cannot be told, the command waits for the next connection.
-	_ = c.client.NotifyPending(ctx, d.ID)
-	return shadow, nil
+	if c.client.NotifyPending(ctx, d.ID) != nil {
+		return shadow, nil
+	}
+	return c.outcome(ctx, d, command, values, shadow), nil
+}
+
+// outcome waits for the end of a command that a session has been told of, and
+// for the device to report values if it has taken them, and returns the shadow
+// then. After outcomeWait, or if anything fails, it returns the latest it has.
+func (c *Control) outcome(ctx context.Context, d *ent.Device, command uuid.UUID, values map[string]json.RawMessage, latest Shadow) Shadow {
+	ctx, cancel := context.WithTimeout(ctx, outcomeWait)
+	defer cancel()
+	tick := time.NewTicker(outcomePoll)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return latest
+		case <-tick.C:
+		}
+		cmd, err := c.store.Client(ctx).PendingCommand.Get(ctx, command)
+		if err != nil {
+			return latest
+		}
+		if cmd.Status == pendingcommand.StatusPending || cmd.Status == pendingcommand.StatusDelivered {
+			continue
+		}
+		now, err := c.Shadow(ctx, d)
+		if err != nil {
+			return latest
+		}
+		latest = now
+		waiting := func(id string) bool { _, ok := latest.Desired[id]; return ok }
+		if cmd.Status != pendingcommand.StatusSucceeded || !slices.ContainsFunc(slices.Collect(maps.Keys(values)), waiting) {
+			return latest
+		}
+	}
 }
 
 // desire merges values into the desired part of the shadow, taking turns with
@@ -198,13 +253,13 @@ func (c *Control) desire(ctx context.Context, deviceID uuid.UUID, values map[str
 // queue stores the command that takes values to a device, inside the
 // transaction of SetProperties. Property changes that still wait are folded into
 // it, newest value first, so that they do not pile up.
-func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values map[string]json.RawMessage) error {
+func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values map[string]json.RawMessage) (uuid.UUID, error) {
 	db := c.store.Client(ctx)
 	waiting, err := db.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
 		pendingcommand.KindEQ(pendingcommand.KindPropertySet), pendingcommand.StatusEQ(pendingcommand.StatusPending),
 		pendingcommand.ExpiresAtGT(time.Now())).Order(pendingcommand.ByID()).All(ctx)
 	if err != nil {
-		return fmt.Errorf("devicecontrol: read waiting commands: %w", err)
+		return uuid.Nil, fmt.Errorf("devicecontrol: read waiting commands: %w", err)
 	}
 	merged := map[string]json.RawMessage{}
 	for _, cmd := range waiting {
@@ -212,7 +267,7 @@ func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values 
 			Where(pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 			SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(time.Now()).Save(ctx)
 		if err != nil {
-			return fmt.Errorf("devicecontrol: replace a waiting command: %w", err)
+			return uuid.Nil, fmt.Errorf("devicecontrol: replace a waiting command: %w", err)
 		}
 		var old map[string]json.RawMessage
 		// One that a session has just claimed is on its way.
@@ -221,24 +276,25 @@ func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values 
 		}
 	}
 	maps.Copy(merged, values)
-	_, err = downlink.Enqueue(ctx, c.store, deviceID, downlink.Command{
+	id, err := downlink.Enqueue(ctx, c.store, deviceID, downlink.Command{
 		Message: core.PropertySet{Values: merged}, TTL: propertyTTL, CreatedBy: "app:" + userID.String(),
 	})
 	if err != nil {
-		return fmt.Errorf("devicecontrol: queue: %w", err)
+		return uuid.Nil, fmt.Errorf("devicecontrol: queue: %w", err)
 	}
-	return nil
+	return id, nil
 }
 
-// Invoke calls a service of a device and returns its result. Arguments that the
+// Invoke calls a service of a device and returns its result. A hidden service is
+// ErrServiceNotFound, as one that does not exist. Arguments that the
 // service's input schema refuses are *iam.Invalid errors.
 func (c *Control) Invoke(ctx context.Context, d *ent.Device, service string, arguments json.RawMessage) (json.RawMessage, error) {
-	model, err := Model(d)
+	model, err := device.Model(ctx, c.store, d)
 	if err != nil {
 		return nil, err
 	}
 	spec, ok := model.Service(service)
-	if !ok {
+	if !ok || spec.Hidden {
 		return nil, ErrServiceNotFound
 	}
 	if err := device.CheckServiceArguments(spec, arguments); err != nil {
@@ -282,7 +338,7 @@ func result(spec core.ServiceSpec, raw json.RawMessage) json.RawMessage {
 		return json.RawMessage("null")
 	}
 	var text string
-	if spec.Source == "mcp" && json.Unmarshal(raw, &text) == nil && json.Valid([]byte(text)) {
+	if spec.Source == core.SourceMCP && json.Unmarshal(raw, &text) == nil && json.Valid([]byte(text)) {
 		return json.RawMessage(text)
 	}
 	return raw

@@ -23,11 +23,14 @@ interface Stored {
 }
 
 export interface FakeScadaOptions {
+  /** Which seeded tenant to show, when the signed-in one is not a seeded one. */
+  tenant?: () => string
   tick?: number
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 }
 
 export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions = {}): ScadaService {
+  const tenantId = options.tenant ?? (() => requestContext.tenantId)
   const storage = options.storage ?? (typeof localStorage === 'undefined' ? undefined : localStorage)
   const tick = options.tick ?? 1000
   const conditions: DemoConditions = { permission: 'operate', nextResult: 'ok', encrypted: true, optIn: false, offline: false, stalled: false }
@@ -43,7 +46,7 @@ export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions
   const stored = (tenant: string): Stored => all()[tenant] ?? { screens: [], removed: [], shares: [] }
   const keep = (tenant: string, value: Stored) => storage?.setItem(STORAGE_KEY, JSON.stringify({ ...all(), [tenant]: value }))
 
-  function data(id = requestContext.tenantId): TenantData {
+  function data(id = tenantId()): TenantData {
     const found = tenants.find((t) => t.tenant.id === id)
     if (!found) throw new ApiError(401, 'auth.unauthorized')
     return found
@@ -208,7 +211,7 @@ export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions
     const names = new Map(site.devices.map((d) => [d.id, speak(d.name)]))
     const found: LiveAlarm[] = t.alarms
       .filter((a) => names.has(a.device_id) && !a.acknowledged)
-      .map((a) => ({ id: a.id, deviceId: a.device_id, deviceName: names.get(a.device_id)!, title: speak(a.title), level: a.level, since: Date.parse(a.started_at) }))
+      .map((a) => ({ id: a.id, deviceId: a.device_id, deviceName: names.get(a.device_id)!, title: speak(a.title), level: a.level === 'critical' ? ('critical' as const) : ('warning' as const), since: Date.parse(a.started_at) }))
     const add = (id: string, key: string, title: string, level: LiveAlarm['level']) =>
       found.push({ id: `${id}-${key}`, deviceId: id, deviceName: names.get(id)!, title: speak(title), level, since: Date.parse(ago(4)) })
     for (const d of site.devices) {
@@ -408,7 +411,7 @@ export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions
     },
 
     async subscribe(siteId, onFrame, onCommands, shareToken) {
-      let tenant = requestContext.tenantId
+      let tenant = tenantId()
       let only: Set<string> | null = null
       if (shareToken) {
         const opened = openShare(shareToken)
@@ -435,7 +438,7 @@ export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions
     },
 
     async control(input) {
-      const tenant = requestContext.tenantId
+      const tenant = tenantId()
       const t = data()
       const site = speak(siteOf(t, input.siteId))
       const target = site.devices.find((d) => d.id === input.deviceId)
@@ -496,7 +499,7 @@ export function createFakeScada(tenants: TenantData[], options: FakeScadaOptions
       const back = conditions.offline && patch.offline === false
       Object.assign(conditions, patch)
       // A queued command goes out once, when the device is reachable again.
-      if (back) for (const c of commands.filter((c) => c.phase === 'queued' && !isFinal(c.phase))) deliver(requestContext.tenantId, c, 'ok')
+      if (back) for (const c of commands.filter((c) => c.phase === 'queued' && !isFinal(c.phase))) deliver(tenantId(), c, 'ok')
       return { ...conditions }
     },
   }

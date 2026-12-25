@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
@@ -116,8 +117,8 @@ type Unbinding struct {
 
 // Unbind removes the device from the account of a user. A member loses their own
 // binding only. When the owner leaves, the device is reset: every binding, its
-// conversations, name, character, shadow, latest values, unused activation code
-// and waiting commands go, its tokens are revoked and it is inactive again (a
+// conversations, name, character, shadow, latest values, reported services,
+// unused activation code and waiting commands go, its tokens are revoked and it is inactive again (a
 // disabled device stays disabled). ent's not-found error means that the device
 // is not the user's.
 func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out Unbinding, err error) {
@@ -166,6 +167,10 @@ func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out 
 			return err
 		}
 		if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		// The next owner's device says again what it offers.
+		if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
 			return err
 		}
 		if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {

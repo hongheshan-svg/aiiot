@@ -360,3 +360,55 @@ bin/aiiotd-demo device confirm <激活码>
 ```
 
 端到端测试 `make e2e` 用的就是演示版。
+
+## 真实厂商试跑
+
+拿到厂商凭据后，一条命令跑通整条链路，并逐项说明哪里行、哪里不行。脚本会自己构建、建一套临时数据、启动服务、用模拟器扮演玩具，结束后停掉启动的进程。前提同第 1 节，另需 `curl`。
+
+### 凭据文件
+
+默认 `~/.config/aiiot/real.env`，也可以作为第一个参数给出，或用环境变量 `AIIOT_REAL_ENV` 指定。每行 `名称=值`，`#` 开头是注释，**不要加引号**（引号会算作值的一部分）。脚本只解析、不执行文件内容。权限必须是 600，否则拒绝运行：
+
+```sh
+mkdir -p ~/.config/aiiot && touch ~/.config/aiiot/real.env && chmod 600 ~/.config/aiiot/real.env
+```
+
+| 名称 | 说明 |
+| --- | --- |
+| `AIIOT_REAL_DOUBAO_API_KEY` | 语音新版控制台：只需这一个密钥 |
+| `AIIOT_REAL_DOUBAO_APP_ID`、`AIIOT_REAL_DOUBAO_ACCESS_TOKEN` | 语音旧版控制台：两个一起给。给了 `API_KEY` 时对话用 `API_KEY` |
+| `AIIOT_REAL_DOUBAO_ASR_RESOURCE_ID`、`AIIOT_REAL_DOUBAO_TTS_RESOURCE_ID`、`AIIOT_REAL_DOUBAO_VOICE` | 可选 |
+| `AIIOT_REAL_LLM_BASE_URL` | OpenAI 兼容接口的根地址 |
+| `AIIOT_REAL_LLM_MODEL` | 模型或接入点 ID |
+| `AIIOT_REAL_LLM_API_KEY` | 大模型密钥 |
+| `AIIOT_REAL_LLM_EXTRA_BODY` | 可选。一行内的 JSON 对象，写进模型凭据的 `extra_body`，即随请求发给厂商的额外字段。不按密钥处理，不要在里面放密钥 |
+
+默认会先“思考”再回答的模型，可能超过回复超时（默认 10 秒），玩具只会道歉。这时用 `AIIOT_REAL_LLM_EXTRA_BODY` 关掉思考。字段名和取值由厂商决定，以厂商文档为准；下面这种写法与仓库里适配器测试用的一致，火山方舟等是否接受请对照其文档：
+
+```
+AIIOT_REAL_LLM_EXTRA_BODY={"thinking":{"type":"disabled"}}
+```
+
+大模型的联网测试不带这个字段，它只影响对话链路。
+
+### 运行
+
+```sh
+make real-trial                                   # 用默认凭据文件
+tool/real-trial.sh /path/to/real.env              # 指定凭据文件
+tool/real-trial.sh --wav question.wav             # 用自己的录音（16 位 PCM WAV）
+make real-trial ARGS=--fake                       # 演示版假厂商，只检查脚本本身
+tool/real-trial.sh --keep-running                 # 结束后服务继续运行，供真机联调
+```
+
+macOS 上默认用 `say` 生成一句中文（没有中文系统语音时用英文）；其他系统要用 `--wav` 给录音，并用 `--lang` 说明语言（默认 `zh-CN`）。聆听模式默认 `auto`（由识别服务判断说完），可用 `--mode manual` 对比。
+
+依次执行：适配器的联网测试；构建并初始化；生成语音；启动服务；玩具激活和连接；一轮对话（识别文字、回答文字、回答音频和各阶段耗时）；一轮在播放 1 秒后打断的对话；最后给出识别、大模型、合成三家各自的结论。每一项是 `passed`、`FAILED`（附厂商的报错和排查方向）或 `skipped`（附原因）。有失败时退出码非 0；参数或凭据文件有问题时退出码为 2。
+
+识别和合成的联网测试只读旧版控制台的 `APP_ID` 与 `ACCESS_TOKEN`，只给 `API_KEY` 时跳过。大模型的联网测试要求模型支持工具调用。
+
+### 产物与安全
+
+运行结束会打印运行目录（在系统临时目录下），里面有服务日志、模拟器事件和回答音频 `turn1-reply.wav`，可以播放试听。日志里的密钥在落盘前替换为 `***`；含加密凭据和主密钥的数据目录在结束时删除。
+
+用了 `--keep-running` 时数据目录保留，脚本会打印停止命令、删除命令、真机要填的 OTA 地址和确认激活码的命令。此时设备端口监听所有网卡（地址可用 `--device-host` 指定），试完请及时停掉。

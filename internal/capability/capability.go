@@ -91,6 +91,30 @@ type ServiceHandler interface {
 	CallService(ctx context.Context, call core.ServiceCall) (reply core.ServiceReply, handled bool, err error)
 }
 
+// PropertyHandler is implemented by handlers that set properties themselves, as
+// the MCP capability does for those that the thing model backs with a tool. A
+// property goes to the first handler that backs it, and to the protocol, in the
+// core.PropertySet, if none does.
+type PropertyHandler interface {
+	// Backs reports whether the handler sets the property of the device at
+	// address sub, or of the connected device if sub is empty. It answers from
+	// memory.
+	Backs(sub, property string) bool
+	// SetProperties sets the values, all of which Backs has claimed, with the
+	// rules of ServiceHandler.CallService. The Result of the reply is
+	// a core.SetResult, also beside an Error.
+	SetProperties(ctx context.Context, set core.PropertySet) (core.ServiceReply, error)
+}
+
+// ServiceSource is implemented by handlers that find out from the connected
+// device what services it offers.
+type ServiceSource interface {
+	// DiscoveredServices returns the complete list; known is false until there is
+	// one. It answers from memory. The handler has checked every input schema
+	// with device.CheckDeviceSchema.
+	DiscoveredServices() (list []core.ServiceSpec, known bool)
+}
+
 // ErrBusy is returned by Session.Report when too many reports wait.
 var ErrBusy = errors.New("capability: too many reports are waiting")
 
@@ -126,9 +150,16 @@ type Session interface {
 	// until ctx ends. Do not call it from Handle, which would block the reply,
 	// or from Attach.
 	Call(ctx context.Context, call core.ServiceCall) (core.ServiceReply, error)
+	// Services returns the services of the connected device as far as they are
+	// known at the moment: those its product declares together with those it has
+	// reported, see core.ThingModel.WithDiscovered. Hidden and user-only ones are
+	// among them; leave them out where they do not belong. The list is shared:
+	// treat it as read-only.
+	Services() []core.ServiceSpec
 	// SetProperties asks the device to change properties and waits for its
-	// answer, with the rules of Call. It always goes to the protocol. Whether the
-	// thing model lets them be written is for the caller to check.
+	// answer, with the rules of Call. A PropertyHandler, or else the protocol,
+	// sets them. Whether the thing model lets them be written is for the caller
+	// to check.
 	SetProperties(ctx context.Context, set core.PropertySet) (core.ServiceReply, error)
 	// Sub returns the device behind this one at address, as in the Sub of a
 	// message. It is false for an address without a usable device. Messages whose
@@ -140,7 +171,8 @@ type Session interface {
 	SubDevice(address string) (core.DeviceRef, *core.Product, bool)
 	// Report hands the session a fact that the capability has found out in place
 	// of the device: a core.Presence with a Sub, saying whether a device behind
-	// this one answers. Handlers then see it as if the device had sent it. It
+	// this one answers, or a core.PropertyReport with values it has read.
+	// Handlers, its own included, then see it as if the device had sent it. It
 	// does not block. The error is core.ErrUnsupported for any other message,
 	// ErrBusy, or matches transport.ErrClosed when the session ends.
 	Report(m core.Message) error

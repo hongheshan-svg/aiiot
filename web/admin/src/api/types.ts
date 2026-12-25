@@ -1,6 +1,7 @@
-// Shapes of the admin API, modelled on docs/domain-model.md and section 13 of
-// docs/plan-phase1.md. JSON names are snake_case, times are RFC 3339 in UTC.
-// Fields marked "gap" are not in the domain model yet.
+// The console's own shapes. What the admin API sends is generated from its
+// contract into `http/contract.ts` and mapped onto these in `http/map.ts`. They
+// also cover what only the fake backend offers so far; JSON names are
+// snake_case, times are RFC 3339 in UTC.
 
 export type Id = string
 
@@ -40,6 +41,8 @@ export interface TenantContext {
   brand: Brand
   capabilities: Capability[]
   provisioning: ProvisioningMode[]
+  /** Permission codes of the signed-in role; what is not here is not offered. */
+  permissions: string[]
   /** Gap: the kinds of hardware the tenant has products of. */
   categories: CategoryInfo[]
 }
@@ -75,7 +78,12 @@ export interface ThingProperty {
   min?: number
   max?: number
   step?: number
-  options?: string[]
+  options?: ThingOption[]
+}
+
+export interface ThingOption {
+  value: string
+  name?: string
 }
 
 export interface ThingEvent {
@@ -87,6 +95,7 @@ export interface ThingService {
   id: string
   name: string
   source?: 'mcp' | 'model'
+  description?: string
   input_schema?: Record<string, unknown>
 }
 
@@ -131,6 +140,8 @@ export interface LinkSettings {
 export type ProtocolConfig =
   | { kind: 'link'; version: number; link: LinkSettings }
   | { kind: 'point_table'; version: number; groups: PointGroup[] }
+  /** What the API stores: the adapter alone knows its shape. */
+  | { kind: 'raw'; value: Record<string, unknown> }
 
 export type Widget = 'number' | 'gauge' | 'switch' | 'state'
 
@@ -172,6 +183,10 @@ export interface Product {
   capabilities: Capability[]
   provisioning: ProvisioningMode
   require_proof: boolean
+  /** Writes and service calls also go out over unencrypted connections. */
+  allow_plaintext_control: boolean
+  /** What to set in the devices, when the adapter says. */
+  connection?: { name: string; value: string }[]
   thing_model: ThingModel
   presentation: Presentation
   protocol_config: ProtocolConfig | null
@@ -188,6 +203,8 @@ export interface DeviceGroup {
   id: Id
   parent_id: Id | null
   name: string
+  kind?: string
+  child_count?: number
   device_count: number
 }
 
@@ -201,6 +218,8 @@ export interface Device {
   name: string
   status: DeviceStatus
   online: boolean
+  /** Of the current connection, for a sub-device its gateway's; null while offline or unknown. */
+  link_encrypted: boolean | null
   /** Sub-devices only: does it answer on its gateway's bus. */
   answering: boolean | null
   last_seen_at: string | null
@@ -250,7 +269,7 @@ export type DeviceSort = 'name' | 'last_seen' | 'last_conversation' | 'learning_
 export interface DeviceSummary {
   values: Record<string, PropertyReport>
   active_alarms: number
-  alarm_level: Alarm['level'] | null
+  alarm_level: AlarmLevel | null
   /** Voice devices. */
   talking?: boolean
   conversations_today?: number
@@ -319,30 +338,49 @@ export type Media = 'audio' | 'video' | 'image'
 /** Gap: what the installed protocol adapters can do. */
 export interface ProtocolAdapter {
   id: string
-  transports: Transport[]
-  opened_by: 'device' | 'platform'
-  media: Media[]
-  sub_devices: boolean
-  /** Devices connect only while in use, so being offline is normal. */
-  on_demand: boolean
-  config: ('activation' | 'link' | 'point_table' | 'credentials' | 'topics')[]
-  capabilities: Capability[]
-  provisioning: ProvisioningMode[]
-  state: 'built' | 'building'
+  /** The server's display name, when it has one. */
+  name?: string
+  /** Everything below is in the fake catalogue only; the API says less. */
+  details?: {
+    transports: Transport[]
+    opened_by: 'device' | 'platform'
+    media: Media[]
+    sub_devices: boolean
+    /** Devices connect only while in use, so being offline is normal. */
+    on_demand: boolean
+    config: ('activation' | 'link' | 'point_table' | 'credentials' | 'topics')[]
+    capabilities: Capability[]
+    provisioning: ProvisioningMode[]
+    state: 'built' | 'building'
+  }
 }
 
 /** Gap: the installed capability plugins. */
 export interface CapabilityPlugin {
   id: Capability
-  requires_media: Media[]
-  requires_sub_devices: boolean
-  requires: Capability[]
-  state: 'built' | 'building'
+  name?: string
+  details?: {
+    requires_media: Media[]
+    requires_sub_devices: boolean
+    requires: Capability[]
+    state: 'built' | 'building'
+  }
+}
+
+/** What a new product of a kind of hardware starts with, as the server knows it. */
+export interface CatalogKind {
+  key: string
+  name: string
+  protocol: string | null
+  capabilities: Capability[]
+  provisioning: ProvisioningMode
 }
 
 export interface Catalog {
   protocols: ProtocolAdapter[]
   capabilities: CapabilityPlugin[]
+  /** With the API: the kinds a product can be of. The fake backend takes any. */
+  kinds?: CatalogKind[]
 }
 
 export interface Page<T> {
@@ -370,18 +408,21 @@ export interface HistorySample {
   quality: Quality
 }
 
-export type CommandState = 'queued' | 'sent' | 'succeeded' | 'failed' | 'expired'
+/** How a command went, as the platform reports it. */
+export type CommandOutcome = 'applied' | 'mismatch' | 'queued' | 'refused' | 'unknown' | 'expired' | 'cancelled'
 
 export interface PendingCommand {
   id: Id
   device_id: Id
   kind: 'set_property' | 'invoke_service'
-  target: string
-  argument: string
-  state: CommandState
+  /** The service, for a service call. */
+  service?: string
+  /** Properties written, or arguments of a call; a null value is not shown by the server. */
+  args: { name: string; value: string | null }[]
+  outcome: CommandOutcome
+  error_code?: string
   created_at: string
   expires_at: string
-  error?: string
 }
 
 export interface ChatSession {
@@ -440,16 +481,36 @@ export interface DeviceEvent {
   detail: string
 }
 
+export type AlarmLevel = 'critical' | 'warning' | 'info'
+
 export interface Alarm {
   id: Id
   device_id: Id
   device_name: string
   category: string
   title: string
-  level: 'critical' | 'warning'
+  level: AlarmLevel
+  active: boolean
   started_at: string
   acknowledged: boolean
 }
+
+export type Comparison = '>' | '>=' | '<' | '<='
+
+export interface AlarmRule {
+  id: Id
+  product_id: Id
+  /** Null: every device of the product. */
+  device_id: Id | null
+  property: string
+  comparison: Comparison
+  threshold: number
+  clear_threshold: number
+  severity: AlarmLevel
+  enabled: boolean
+}
+
+export type AlarmRuleInput = Omit<AlarmRule, 'id' | 'clear_threshold'> & { clear_threshold: number | null }
 
 export interface Voice {
   id: Id
@@ -484,6 +545,11 @@ export type AgentInput = Omit<Agent, 'id' | 'is_template' | 'default_for'>
 
 export interface NewDevice {
   product_id: Id
+  /** How the device identifies itself; the serial number when left out. */
+  device_key?: string
+  /** Behind a gateway: which one, and the address there. */
+  parent_id?: Id | null
+  address?: string
   serial_number: string
   name: string
   group_id: Id | null

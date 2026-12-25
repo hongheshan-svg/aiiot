@@ -507,19 +507,19 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			model, err := devicecontrol.Model(b.Edges.Device)
+			services, err := d.svc.control.Services(c.Context(), b.Edges.Device)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			// The services are in the model in their order; a cursor holds the
+			// The services come in a fixed order; a cursor holds the
 			// position, counted from one.
 			from := 0
 			for i := range 4 {
 				from = from<<8 | int(p.After[12+i])
 			}
-			from = max(0, min(from, len(model.Services)))
+			from = max(0, min(from, len(services)))
 			rows := make([]int, 0, p.Fetch())
-			for i := from; i < len(model.Services) && len(rows) < p.Fetch(); i++ {
+			for i := from; i < len(services) && len(rows) < p.Fetch(); i++ {
 				rows = append(rows, i)
 			}
 			position := func(i int) (id uuid.UUID) {
@@ -528,7 +528,7 @@ func init() {
 				return id
 			}
 			out, err := rest.Paginate(p, rows, position, func(i int) thingService {
-				s := model.Services[i]
+				s := services[i]
 				name := s.Name
 				if name == "" {
 					name = s.ID

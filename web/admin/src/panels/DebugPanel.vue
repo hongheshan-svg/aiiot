@@ -42,15 +42,16 @@ const problem = ref('')
 async function call() {
   problem.value = ''
   output.value = ''
+  let parsed: Record<string, unknown>
   try {
-    JSON.parse(args.value || '{}')
+    parsed = JSON.parse(args.value || '{}')
   } catch {
     problem.value = t('control.badJson')
     return
   }
   await act(async () => {
-    const command = await api.devices.invoke(props.device.id, tool.value, args.value)
-    output.value = JSON.stringify({ target: command.target, state: command.state, created_at: command.created_at }, null, 2)
+    const command = await api.devices.invoke(props.device.id, tool.value, parsed)
+    output.value = JSON.stringify({ target: command.service, outcome: command.outcome, created_at: command.created_at }, null, 2)
   })
 }
 </script>

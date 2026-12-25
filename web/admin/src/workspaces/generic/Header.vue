@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
 import KeyReadings from '@/components/KeyReadings.vue'
 import { keyProperties, mainSwitch } from '@/derive/model'
-import { act, confirmDanger } from '@/lib/actions'
+import { confirmDanger } from '@/lib/actions'
+import { sendCommand } from '@/lib/commands'
+import { useSession } from '@/stores/session'
 import type { HeaderProps } from '../types'
 
 const props = defineProps<HeaderProps>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
+const session = useSession()
 
 const toggle = computed(() => mainSwitch(props.product))
 const shown = computed(() => keyProperties(props.product).filter((p) => p.id !== toggle.value?.id))
@@ -20,11 +22,8 @@ async function flip() {
   const next = !on.value
   const value = t(next ? 'common.on' : 'common.off')
   if (!(await confirmDanger(t('ws.generic.confirmSwitch', { device: props.device.name, name: toggle.value!.name, value }), t('control.send')))) return
-  let queued = false
-  if (await act(async () => (queued = (await api.devices.setProperty(props.device.id, toggle.value!.id, String(next))).state === 'queued'))) {
-    ElMessage.success(t(queued ? 'control.queued' : 'control.done'))
-    emit('changed')
-  }
+  await sendCommand(() => api.devices.setProperty(props.device.id, toggle.value!.id, next))
+  emit('changed')
 }
 </script>
 
@@ -33,7 +32,7 @@ async function flip() {
     <div v-if="toggle" class="toggle">
       <span class="small muted">{{ toggle.name }}</span>
       <strong>{{ on === true ? t('common.on') : on === false ? t('common.off') : '—' }}</strong>
-      <el-button :disabled="preview || device.status !== 'active'" @click="flip">{{ t(on ? 'ws.generic.switchOff' : 'ws.generic.switchOn') }}</el-button>
+      <el-button :disabled="preview || device.status === 'disabled' || !session.can('device.control')" @click="flip">{{ t(on ? 'ws.generic.switchOff' : 'ws.generic.switchOn') }}</el-button>
     </div>
     <KeyReadings :properties="shown" :values="summary?.values ?? {}" />
   </section>
