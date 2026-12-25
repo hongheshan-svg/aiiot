@@ -30,7 +30,9 @@ type Capability interface {
 // Handler is a capability at work in one session.
 type Handler interface {
 	// Handle receives every message from the device, media frames included, in
-	// the order of arrival. Ignore the types that are not of interest. It must
+	// the order of arrival. Ignore the types that are not of interest, the media
+	// tracks it does not work with, and, unless it serves devices behind a
+	// gateway, messages with a Sub (see core.Message). It must
 	// return quickly and hand longer work to a goroutine: while it runs, nothing
 	// else from the device is seen, not even core.MediaAbort. It is not called
 	// after Close.
@@ -47,7 +49,9 @@ type Handler interface {
 // core.ServiceCall.
 type ServiceHandler interface {
 	// CallService may block until ctx ends and can run several times at once. A
-	// failure reported by the device belongs in ServiceReply.Error.
+	// failure reported by the device belongs in ServiceReply.Error. A call with a
+	// Sub is for a device behind the connected one: a handler that cannot reach
+	// that device must not take it.
 	CallService(ctx context.Context, call core.ServiceCall) (reply core.ServiceReply, handled bool, err error)
 }
 
@@ -62,7 +66,7 @@ type Session interface {
 	// "zh-CN"; empty means unknown. The language of the conversation belongs to
 	// the agent, not to the device.
 	Language() string
-	// Media returns the audio parameters. They are valid when core.MediaOpen
+	// Media returns the media parameters. They are valid when core.MediaOpen
 	// arrives; read them then, since some protocols negotiate them late. It is
 	// false while there is no media lane.
 	Media() (core.MediaParams, bool)

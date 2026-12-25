@@ -63,6 +63,9 @@ func (l Lane) String() string {
 type Frame struct {
 	Lane Lane
 	Data []byte
+	// Track is the track of a media frame, as in core.MediaFrame. No transport
+	// carries video yet: Conn.Send refuses other tracks than audio.
+	Track core.Track
 	// Timestamp and Lost have the meaning they have in core.MediaFrame. Only
 	// transports with their own media format, such as WebRTC, use them.
 	Timestamp time.Duration

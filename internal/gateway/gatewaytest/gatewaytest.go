@@ -177,11 +177,14 @@ func decode(f transport.Frame) (core.Message, error) {
 	if f.Data[0] == binaryMessage {
 		return core.Unmarshal(f.Data[1:])
 	}
-	return core.MediaFrame{Payload: f.Data[1:], Timestamp: f.Timestamp, Lost: f.Lost}, nil
+	return core.MediaFrame{Track: f.Track, Payload: f.Data[1:], Timestamp: f.Timestamp, Lost: f.Lost}, nil
 }
 
 func encode(m core.Message) (transport.Frame, error) {
 	if m, ok := m.(core.MediaFrame); ok {
+		if m.Track != core.TrackAudio { // the binary form has no track
+			return transport.Frame{}, core.ErrUnsupported
+		}
 		return transport.Frame{Lane: transport.Media, Data: append([]byte{binaryAudio}, m.Payload...), Timestamp: m.Timestamp}, nil
 	}
 	b, err := core.Marshal(m)
