@@ -1,0 +1,354 @@
+package xiaozhi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
+)
+
+const (
+	maxCheckInBody  = 64 << 10
+	maxActivateBody = 4 << 10
+)
+
+// otaResponse is what the firmware reads (main/ota.cc). There must never be an
+// mqtt member: even an empty one makes the device ignore websocket.
+type otaResponse struct {
+	ServerTime serverTime      `json:"server_time"`
+	Firmware   firmware        `json:"firmware"`
+	WebSocket  socketSettings  `json:"websocket"`
+	Activation *activationBody `json:"activation,omitempty"`
+}
+
+type serverTime struct {
+	Timestamp      int64 `json:"timestamp"`       // UTC, milliseconds
+	TimezoneOffset int   `json:"timezone_offset"` // minutes east of UTC
+}
+
+type firmware struct {
+	Version string `json:"version"`
+	URL     string `json:"url"` // empty: no upgrade
+}
+
+// socketSettings is persisted by the device. Token is always sent, because an
+// empty one clears a token the device still holds.
+type socketSettings struct {
+	URL     string `json:"url"`
+	Token   string `json:"token"`
+	Version int    `json:"version"`
+}
+
+type activationBody struct {
+	Code      string `json:"code,omitempty"`
+	Message   string `json:"message,omitempty"`
+	Challenge string `json:"challenge"`
+}
+
+// caller is an anonymous request that passed the rate limit and names a device
+// and a product.
+type caller struct {
+	ctx      context.Context // bound to the tenant
+	origin   origin
+	mac      string
+	clientID string
+	target   target
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v) // the device is gone if this fails
+}
+
+func refuse(w http.ResponseWriter, status int, message string) {
+	reply(w, status, map[string]string{"message": message})
+}
+
+func (a *adapter) fail(w http.ResponseWriter, what string, err error) {
+	a.log.Error(what, "error", err)
+	refuse(w, http.StatusInternalServerError, "internal error")
+}
+
+func (a *adapter) admit(w http.ResponseWriter, r *http.Request) (caller, bool) {
+	c := caller{ctx: r.Context(), origin: a.origin(r)}
+	n, err := a.kv.Incr(c.ctx, "xiaozhi:requests:"+c.origin.source(), 1, time.Minute)
+	if err != nil {
+		a.fail(w, "could not count a request", err)
+		return c, false
+	}
+	if n > int64(a.cfg.RequestsPerMinute) {
+		w.Header().Set("Retry-After", "60")
+		refuse(w, http.StatusTooManyRequests, "too many requests")
+		return c, false
+	}
+	var macOK, clientOK bool
+	c.mac, macOK = normalizeMAC(r.Header.Get("Device-Id"))
+	c.clientID, clientOK = normalizeClientID(r.Header.Get("Client-Id"))
+	if !macOK || !clientOK {
+		refuse(w, http.StatusBadRequest, "Device-Id must be a MAC address and Client-Id a UUID")
+		return c, false
+	}
+	c.ctx, c.target, err = a.resolve(c.ctx, chi.URLParam(r, "productKey"), c.origin.hostname())
+	if errors.Is(err, errNoProduct) {
+		refuse(w, http.StatusNotFound, "unknown product")
+		return c, false
+	}
+	if err != nil {
+		a.fail(w, "could not resolve the product", err)
+		return c, false
+	}
+	return c, true
+}
+
+// readJSON reads a bounded body into v; an empty one leaves v as it is.
+func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if _, big := errors.AsType[*http.MaxBytesError](err); big {
+		refuse(w, http.StatusRequestEntityTooLarge, "body too large")
+		return false
+	}
+	if err != nil || (len(b) > 0 && json.Unmarshal(b, v) != nil) {
+		refuse(w, http.StatusBadRequest, "malformed body")
+		return false
+	}
+	return true
+}
+
+func reproofKey(id uuid.UUID, clientID string) string {
+	return "xiaozhi:reproof:" + id.String() + ":" + clientID
+}
+
+func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.admit(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		UUID        string `json:"uuid"`
+		Application struct {
+			Version string `json:"version"`
+		} `json:"application"`
+		Board struct {
+			Type string `json:"type"`
+		} `json:"board"`
+	}
+	if !readJSON(w, r, maxCheckInBody, &body) {
+		return
+	}
+	if body.UUID != "" && !strings.EqualFold(body.UUID, c.clientID) {
+		refuse(w, http.StatusBadRequest, "uuid differs from Client-Id")
+		return
+	}
+	// The User-Agent is "board/version".
+	board, version, _ := strings.Cut(r.UserAgent(), "/")
+	if body.Board.Type != "" {
+		board = body.Board.Type
+	}
+	if body.Application.Version != "" {
+		version = body.Application.Version
+	}
+	url, ok := a.socketURL(c.origin)
+	if !ok {
+		refuse(w, http.StatusBadRequest, "malformed Host")
+		return
+	}
+	lang := core.ParseLanguage(r.Header.Get("Accept-Language"))
+	st, err := a.devices.CheckIn(c.ctx, c.target.product.ID, device.Report{
+		Key: c.mac, ClientID: c.clientID, FirmwareVersion: version, BoardType: board, Language: lang,
+		IP: c.origin.address(), Source: c.origin.source(),
+	})
+	if errors.Is(err, device.ErrRateLimited) {
+		w.Header().Set("Retry-After", "3600")
+		refuse(w, http.StatusTooManyRequests, "too many new devices")
+		return
+	}
+	if err != nil {
+		a.fail(w, "could not check a device in", err)
+		return
+	}
+
+	now := time.Now()
+	res := otaResponse{
+		ServerTime: serverTime{Timestamp: now.UnixMilli(), TimezoneOffset: offset(c.target.timezone, now)},
+		Firmware:   firmware{Version: st.Device.FirmwareVersion},
+		WebSocket:  socketSettings{URL: url, Version: a.cfg.ProtocolVersion},
+	}
+	switch st.State {
+	case device.StateActive:
+		res.WebSocket.Token, err = a.tokens.Issue(Name, core.DeviceRef{
+			TenantID: c.target.product.TenantID, ProductID: c.target.product.ID, DeviceID: st.Device.ID,
+			DeviceKey: st.Device.DeviceKey, ClientID: c.clientID, Language: st.Device.Language,
+			Epoch: core.Epoch(st.Device.CredentialEpoch),
+		}, a.cfg.TokenTTL)
+		if err != nil {
+			a.fail(w, "could not issue a device token", err)
+			return
+		}
+	case device.StatePending:
+		message := a.activationMessage(c.ctx, c.target, lang)
+		res.Activation = &activationBody{
+			Code: st.Activation.Code, Challenge: st.Activation.Challenge,
+			// The firmware only shows the message, and speaks the code.
+			Message: message + "\n" + st.Activation.Code,
+		}
+	case device.StateForeign:
+		// The firmware sends its proof to /activate only, and only for a
+		// challenge. Without a code there is nothing to bind.
+		if r.Header.Get("Activation-Version") == "2" && st.Device.SerialNumber != "" &&
+			r.Header.Get("Serial-Number") == st.Device.SerialNumber {
+			challenge := uuid.NewString()
+			if err := a.kv.Set(c.ctx, reproofKey(st.Device.ID, c.clientID), []byte(challenge), a.cfg.ActivationCodeTTL); err != nil {
+				a.fail(w, "could not store a challenge", err)
+				return
+			}
+			res.Activation = &activationBody{Challenge: challenge}
+		}
+		a.log.Info("check-in with another client id", "device", st.Device.ID.String())
+	case device.StateDisabled:
+	}
+	reply(w, http.StatusOK, res)
+}
+
+// offset is the offset of a time zone at t, in minutes east of UTC.
+func offset(zone string, t time.Time) int {
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return 0
+	}
+	_, seconds := t.In(loc).Zone()
+	return seconds / 60
+}
+
+// proof is the body of an activation request of version 2; version 1 sends {}.
+type proof struct {
+	Algorithm    string `json:"algorithm"`
+	SerialNumber string `json:"serial_number"`
+	Challenge    string `json:"challenge"`
+	HMAC         string `json:"hmac"`
+}
+
+func failureKey(source string) string { return "xiaozhi:activation-failures:" + source }
+
+// activate answers 200 once the device is activated and 202 while it waits.
+// Refusals count against the source, which bounds guessing.
+func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.admit(w, r)
+	if !ok {
+		return
+	}
+	failures := failureKey(c.origin.source())
+	if b, err := a.kv.Get(c.ctx, failures); err == nil {
+		if n, _ := strconv.Atoi(string(b)); n >= a.cfg.ActivationFailuresPer10m {
+			w.Header().Set("Retry-After", "600")
+			refuse(w, http.StatusTooManyRequests, "too many failed activations")
+			return
+		}
+	} else if !errors.Is(err, kv.ErrNotFound) {
+		a.fail(w, "could not read a counter", err)
+		return
+	}
+	var p proof
+	if !readJSON(w, r, maxActivateBody, &p) {
+		return
+	}
+	status, err := a.activation(c, r.Header.Get("Serial-Number"), p)
+	if err != nil {
+		a.fail(w, "could not handle an activation", err)
+		return
+	}
+	switch status {
+	case http.StatusOK:
+		refuse(w, status, "Device activated")
+	case http.StatusAccepted:
+		refuse(w, status, "Waiting for activation")
+	default:
+		if _, err := a.kv.Incr(c.ctx, failures, 1, 10*time.Minute); err != nil {
+			a.fail(w, "could not count a failed activation", err)
+			return
+		}
+		refuse(w, status, "activation refused")
+	}
+}
+
+// activation decides one activation request and returns its status.
+func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error) {
+	st, err := a.devices.Lookup(c.ctx, c.target.product.ID, c.mac, c.clientID)
+	if errors.Is(err, device.ErrUnknownDevice) {
+		return http.StatusNotFound, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if st.State == device.StateDisabled {
+		return http.StatusForbidden, nil
+	}
+	current := http.StatusAccepted
+	if st.State == device.StateActive {
+		current = http.StatusOK
+	}
+	// Firmware without a key sends no hmac, or an empty one.
+	if p.HMAC == "" {
+		if st.State == device.StateForeign {
+			return http.StatusNotFound, nil
+		}
+		return current, nil
+	}
+
+	if p.Algorithm != "hmac-sha256" || !device.ValidSerial(p.SerialNumber) ||
+		(serialHeader != "" && serialHeader != p.SerialNumber) {
+		return http.StatusBadRequest, nil
+	}
+	key, err := device.SerialKey(a.masterKey, c.target.product.Key, p.SerialNumber)
+	if err != nil {
+		return 0, err
+	}
+	valid := device.VerifyProof(key, p.Challenge, p.HMAC)
+
+	if st.State == device.StateForeign {
+		if !valid || p.SerialNumber != st.Device.SerialNumber {
+			return http.StatusForbidden, nil
+		}
+		// The challenge is good once.
+		ok, err := a.kv.CompareAndDelete(c.ctx, reproofKey(st.Device.ID, c.clientID), []byte(p.Challenge))
+		if err != nil || !ok {
+			return http.StatusForbidden, err
+		}
+		if err := a.devices.Reclaim(c.ctx, st.Device.ID, p.SerialNumber, c.clientID); err != nil {
+			return 0, fmt.Errorf("reclaim: %w", err)
+		}
+		a.log.Info("device took a new client id by proof of possession", "device", st.Device.ID.String())
+		return http.StatusOK, nil
+	}
+
+	issued := st.Activation != nil && st.Activation.Challenge == p.Challenge
+	switch {
+	case !valid:
+		if issued && st.State == device.StatePending {
+			// A device with a wrong key must not be activated by its code.
+			if err := a.devices.Withdraw(c.ctx, st.Device.ID, p.Challenge); err != nil {
+				return 0, err
+			}
+		}
+		a.log.Warn("wrong activation proof", "device", st.Device.ID.String())
+		return http.StatusForbidden, nil
+	case issued:
+		return current, a.devices.SetSerial(c.ctx, st.Device.ID, c.clientID, p.SerialNumber)
+	case st.State == device.StateActive:
+		return current, nil
+	}
+	return http.StatusConflict, nil // the code has been replaced meanwhile
+}

@@ -1,0 +1,517 @@
+// Package device is the device registry: the first check-in of an unknown
+// device, what a device reports about itself, activation codes and their
+// confirmation. It knows no device protocol, so that protocol adapters, the App
+// API and command-line tools share the same rules.
+//
+// Every method needs a context bound to the tenant (tenancy.WithTenant).
+//
+// A device key, such as a MAC address, is not a secret. The rules therefore tie
+// a device to the client id it showed when it was activated:
+//
+//   - While a device is inactive, whoever checks in last holds it: a check-in
+//     with another client id withdraws the code of the one before. A code that
+//     can be confirmed always belongs to the recorded client id.
+//   - An active device is only itself with the recorded client id. Another one
+//     changes nothing and gets no code; only proof of possession of the serial
+//     key (Reclaim) replaces the client id.
+//   - An active device never becomes inactive here.
+package device
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"math/big"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+)
+
+// Errors that callers may test with errors.Is.
+var (
+	// ErrUnknownDevice: there is no such device, or the client id is not its own.
+	ErrUnknownDevice = errors.New("device: unknown device")
+	// ErrRateLimited: the source has registered too many devices.
+	ErrRateLimited = errors.New("device: too many registrations from this address")
+	// ErrCodeNotFound: no device waits for this code.
+	ErrCodeNotFound = errors.New("device: no such activation code")
+	// ErrCodeExpired: the code was right but is too old.
+	ErrCodeExpired = errors.New("device: activation code has expired")
+	// ErrAlreadyBound: the device of the code is no longer waiting.
+	ErrAlreadyBound = errors.New("device: already activated")
+	// ErrTooManyAttempts: the user has tried too many wrong codes.
+	ErrTooManyAttempts = errors.New("device: too many wrong activation codes")
+)
+
+// Defaults of Options.
+const (
+	DefaultCodeTTL              = 10 * time.Minute
+	DefaultRegistrationsPerHour = 30
+	DefaultConfirmFailures      = 10
+
+	registrationWindow = time.Hour
+	confirmWindow      = 10 * time.Minute
+	attempts           = 8
+)
+
+// Options are the limits of a Registry. Zero fields take the default.
+type Options struct {
+	// CodeTTL is how long an activation code can be confirmed.
+	CodeTTL time.Duration
+	// RegistrationsPerHour bounds the unknown devices one source may add.
+	RegistrationsPerHour int
+	// ConfirmFailures bounds the wrong codes one user may try in ten minutes.
+	ConfirmFailures int
+	// Now replaces time.Now in tests.
+	Now func() time.Time
+}
+
+// Registry is safe for concurrent use.
+type Registry struct {
+	store *store.Store
+	kv    kv.Store
+	opts  Options
+}
+
+// New returns a Registry.
+func New(s *store.Store, k kv.Store, o Options) *Registry {
+	if o.CodeTTL <= 0 {
+		o.CodeTTL = DefaultCodeTTL
+	}
+	if o.RegistrationsPerHour <= 0 {
+		o.RegistrationsPerHour = DefaultRegistrationsPerHour
+	}
+	if o.ConfirmFailures <= 0 {
+		o.ConfirmFailures = DefaultConfirmFailures
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return &Registry{store: s, kv: k, opts: o}
+}
+
+func (r *Registry) now() time.Time { return r.opts.Now().UTC().Truncate(time.Microsecond) }
+
+// Report is what a device says about itself when it checks in. Key and
+// ClientID are required; the caller validates their format for its protocol.
+// The other fields are cut to a bounded length, and empty ones leave the
+// recorded value as it is, except Language.
+type Report struct {
+	Key             string // unique within the product, such as the MAC
+	ClientID        string
+	FirmwareVersion string
+	BoardType       string
+	Language        string // canonical BCP 47 tag, see core.ParseLanguage
+	IP              string
+	// Source is who the registration limit counts, such as the client address.
+	Source string
+}
+
+// State is where a device stands towards the one who asks.
+type State string
+
+// The states.
+const (
+	// StateActive: activated, and the client id is its own.
+	StateActive State = "active"
+	// StatePending: waiting for somebody to confirm its code.
+	StatePending State = "pending"
+	// StateForeign: activated with another client id.
+	StateForeign State = "foreign"
+	// StateDisabled: the device has been disabled.
+	StateDisabled State = "disabled"
+)
+
+// Activation is an activation code with the challenge that goes with it. Both
+// are secrets of the device and its user: never log them.
+type Activation struct {
+	Code      string
+	Challenge string
+	ExpiresAt time.Time
+	Used      bool
+}
+
+// Status is a device and its state.
+type Status struct {
+	Device *ent.Device
+	State  State
+	// Activation is the code of a pending device. Lookup also returns the last
+	// one of an active device, with Used set; it is nil when there is none.
+	Activation *Activation
+}
+
+// CheckIn records a device's report, registers the device if it is unknown, and
+// makes sure that an inactive one has a code. A device that is disabled, or
+// active with another client id, is left untouched.
+func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report) (Status, error) {
+	if rep.Key == "" || rep.ClientID == "" || len(rep.Key) > maxIdentity || len(rep.ClientID) > maxIdentity {
+		return Status{}, errors.New("device: a report needs a device key and a client id of bounded length")
+	}
+	rep = rep.bounded()
+	counted := false
+	var last error
+	// A concurrent check-in, confirmation or code collision ends an attempt.
+	for range attempts {
+		d, err := r.find(ctx, productID, rep.Key)
+		switch {
+		case ent.IsNotFound(err):
+			if !counted {
+				if err := r.count(ctx, "register", rep.Source, registrationWindow, r.opts.RegistrationsPerHour); err != nil {
+					return Status{}, err
+				}
+				counted = true
+			}
+			create := r.store.Client(ctx).Device.Create().SetProductID(productID).SetDeviceKey(rep.Key).
+				SetClientID(rep.ClientID).SetStatus(entdevice.StatusInactive)
+			if err := create.Exec(ctx); err != nil && !store.IsDuplicate(err) {
+				return Status{}, fmt.Errorf("device: register: %w", err)
+			}
+			continue
+		case err != nil:
+			return Status{}, fmt.Errorf("device: find: %w", err)
+		}
+		switch {
+		case d.Status == entdevice.StatusDisabled:
+			return Status{Device: d, State: StateDisabled}, nil
+		case d.Status == entdevice.StatusActive && d.ClientID != rep.ClientID:
+			return Status{Device: d, State: StateForeign}, nil
+		}
+		st, err := r.record(ctx, d, rep)
+		if err == nil {
+			return st, nil
+		}
+		if !errors.Is(err, errChanged) && !store.IsDuplicate(err) {
+			return Status{}, fmt.Errorf("device: check in: %w", err)
+		}
+		last = err
+	}
+	return Status{}, fmt.Errorf("device: check in: gave up: %w", last)
+}
+
+var errChanged = errors.New("device: changed concurrently")
+
+// record writes the report of an active or inactive device d in one
+// transaction. The device row is always written first, here and in Confirm, so
+// that the two cannot deadlock.
+func (r *Registry) record(ctx context.Context, d *ent.Device, rep Report) (st Status, err error) {
+	now := r.now()
+	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		u := c.Device.Update().Where(entdevice.ID(d.ID), entdevice.StatusEQ(d.Status), entdevice.ClientID(d.ClientID)).
+			SetClientID(rep.ClientID).SetLanguage(rep.Language).SetLastSeenAt(now)
+		if rep.FirmwareVersion != "" {
+			u.SetFirmwareVersion(rep.FirmwareVersion)
+		}
+		if rep.BoardType != "" {
+			u.SetBoardType(rep.BoardType)
+		}
+		if rep.IP != "" {
+			u.SetIP(rep.IP)
+		}
+		changedClient := d.ClientID != rep.ClientID
+		if changedClient {
+			u.SetSerialNumber("") // proven by the client before
+		}
+		n, err := u.Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errChanged
+		}
+		st.Device, err = c.Device.Get(ctx, d.ID)
+		if err != nil {
+			return err
+		}
+		if d.Status == entdevice.StatusActive {
+			st.State = StateActive
+			return nil
+		}
+		st.State = StatePending
+		if !changedClient {
+			live, err := c.ActivationCode.Query().
+				// One that is about to expire is replaced: nobody could type it.
+				Where(activationcode.DeviceID(d.ID), activationcode.UsedAtIsNil(),
+					activationcode.ExpiresAtGT(now.Add(r.opts.CodeTTL/10))).
+				Only(ctx)
+			if err == nil {
+				st.Activation = activation(live)
+				return nil
+			}
+			if !ent.IsNotFound(err) {
+				return err
+			}
+		}
+		st.Activation, err = r.issue(ctx, c, d.ID, now)
+		return err
+	})
+	return st, err
+}
+
+// issue replaces the unused code of a device. A collision with the live code of
+// another device is a duplicate error, after which the caller starts over.
+func (r *Registry) issue(ctx context.Context, c *ent.Client, id uuid.UUID, now time.Time) (*Activation, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return nil, err
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+	if _, err := c.ActivationCode.Delete().Where(activationcode.UsedAtIsNil(), activationcode.Or(
+		activationcode.DeviceID(id),
+		activationcode.And(activationcode.Code(code), activationcode.ExpiresAtLTE(now)),
+	)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	row, err := c.ActivationCode.Create().SetDeviceID(id).SetCode(code).SetChallenge(uuid.NewString()).
+		SetExpiresAt(now.Add(r.opts.CodeTTL)).Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return activation(row), nil
+}
+
+func activation(a *ent.ActivationCode) *Activation {
+	return &Activation{Code: a.Code, Challenge: a.Challenge, ExpiresAt: a.ExpiresAt, Used: a.UsedAt != nil}
+}
+
+// Lookup returns the state of a device towards a client id without writing.
+func (r *Registry) Lookup(ctx context.Context, productID uuid.UUID, key, clientID string) (Status, error) {
+	d, err := r.find(ctx, productID, key)
+	if ent.IsNotFound(err) {
+		return Status{}, ErrUnknownDevice
+	}
+	if err != nil {
+		return Status{}, fmt.Errorf("device: find: %w", err)
+	}
+	st := Status{Device: d}
+	switch {
+	case d.Status == entdevice.StatusDisabled:
+		st.State = StateDisabled
+		return st, nil
+	case d.ClientID != clientID:
+		st.State = StateForeign
+		return st, nil
+	case d.Status == entdevice.StatusActive:
+		st.State = StateActive
+	default:
+		st.State = StatePending
+	}
+	row, err := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.DeviceID(d.ID)).
+		Order(ent.Desc(activationcode.FieldCreatedAt, activationcode.FieldID)).First(ctx)
+	switch {
+	case ent.IsNotFound(err):
+	case err != nil:
+		return Status{}, fmt.Errorf("device: activation code: %w", err)
+	case st.State == StateActive || (row.UsedAt == nil && row.ExpiresAt.After(r.now())):
+		st.Activation = activation(row)
+	}
+	return st, nil
+}
+
+// Confirm activates the device that waits for code. With a userID, as from the
+// App, that user becomes the owner and wrong codes are counted against them;
+// without one, as from a command-line tool, the device is activated unowned.
+func (r *Registry) Confirm(ctx context.Context, code string, userID *uuid.UUID) (*ent.Device, error) {
+	if _, ok := tenancy.Tenant(ctx); !ok {
+		// Codes are only unique within a tenant.
+		return nil, errors.New("device: confirm needs a context bound to a tenant")
+	}
+	if userID == nil {
+		return r.confirm(ctx, strings.TrimSpace(code), nil)
+	}
+	// The attempt is counted before it is made, so that guesses made at the
+	// same time cannot pass the limit together.
+	tenant, _ := tenancy.Tenant(ctx)
+	guesses := "device:confirm:" + tenant.String() + ":" + userID.String()
+	n, err := r.kv.Incr(ctx, guesses, 1, confirmWindow)
+	if err != nil {
+		return nil, fmt.Errorf("device: count attempt: %w", err)
+	}
+	if n > int64(r.opts.ConfirmFailures) {
+		return nil, ErrTooManyAttempts
+	}
+	d, err := r.confirm(ctx, strings.TrimSpace(code), userID)
+	if !errors.Is(err, ErrCodeNotFound) { // only wrong codes count
+		// Best effort: a count that stays too high only limits this user.
+		_, _ = r.kv.Incr(ctx, guesses, -1, confirmWindow)
+	}
+	return d, err
+}
+
+func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) (d *ent.Device, err error) {
+	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
+		return nil, ErrCodeNotFound
+	}
+	now := r.now()
+	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		row, err := c.ActivationCode.Query().Where(activationcode.Code(code), activationcode.UsedAtIsNil()).Only(ctx)
+		if ent.IsNotFound(err) {
+			used, err := c.ActivationCode.Query().
+				Where(activationcode.Code(code), activationcode.UsedAtNotNil(), activationcode.ExpiresAtGT(now)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if used {
+				return ErrAlreadyBound
+			}
+			return ErrCodeNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !row.ExpiresAt.After(now) {
+			return ErrCodeExpired
+		}
+		// Device before code: the lock order of record.
+		n, err := c.Device.Update().Where(entdevice.ID(row.DeviceID), entdevice.StatusEQ(entdevice.StatusInactive)).
+			SetStatus(entdevice.StatusActive).SetActivatedAt(now).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrAlreadyBound
+		}
+		u := c.ActivationCode.Update().
+			Where(activationcode.ID(row.ID), activationcode.UsedAtIsNil(), activationcode.ExpiresAtGT(now)).SetUsedAt(now)
+		if userID != nil {
+			u.SetUsedBy(*userID)
+		}
+		if n, err = u.Save(ctx); err != nil {
+			return err
+		}
+		if n != 1 { // withdrawn in the meantime
+			return ErrCodeNotFound
+		}
+		if userID != nil {
+			owned, err := c.DeviceBinding.Query().
+				Where(devicebinding.DeviceID(row.DeviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if owned {
+				return ErrAlreadyBound
+			}
+			if err := c.DeviceBinding.Create().SetDeviceID(row.DeviceID).SetUserID(*userID).
+				SetRole(devicebinding.RoleOwner).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		d, err = c.Device.Get(ctx, row.DeviceID)
+		return err
+	})
+	switch {
+	case err == nil:
+		return d, nil
+	case errors.Is(err, ErrCodeNotFound), errors.Is(err, ErrCodeExpired), errors.Is(err, ErrAlreadyBound):
+		return nil, err
+	}
+	return nil, fmt.Errorf("device: confirm: %w", err)
+}
+
+// SetSerial records the serial number that the client of a device has proven to
+// hold the key of. It does nothing when the client id has changed since, or
+// another serial number is already recorded for an active device.
+func (r *Registry) SetSerial(ctx context.Context, id uuid.UUID, clientID, serial string) error {
+	err := r.store.Client(ctx).Device.Update().Where(
+		entdevice.ID(id), entdevice.ClientID(clientID),
+		entdevice.Or(entdevice.StatusEQ(entdevice.StatusInactive), entdevice.SerialNumber("")),
+	).SetSerialNumber(serial).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("device: set serial number: %w", err)
+	}
+	return nil
+}
+
+// Withdraw deletes the unused code with that challenge, for a device whose
+// proof was wrong: it can then not be confirmed.
+func (r *Registry) Withdraw(ctx context.Context, id uuid.UUID, challenge string) error {
+	_, err := r.store.Client(ctx).ActivationCode.Delete().Where(
+		activationcode.DeviceID(id), activationcode.Challenge(challenge), activationcode.UsedAtIsNil()).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("device: withdraw code: %w", err)
+	}
+	return nil
+}
+
+// Reclaim gives an active device a new client id, after the caller has verified
+// that it holds the key of serial, which must be the recorded one. It raises
+// the credential epoch, which revokes the tokens of the client before.
+func (r *Registry) Reclaim(ctx context.Context, id uuid.UUID, serial, clientID string) error {
+	if serial == "" || clientID == "" {
+		return ErrUnknownDevice
+	}
+	n, err := r.store.Client(ctx).Device.Update().Where(
+		entdevice.ID(id), entdevice.StatusEQ(entdevice.StatusActive), entdevice.SerialNumber(serial),
+	).SetClientID(clientID).AddCredentialEpoch(1).Save(ctx)
+	if err != nil {
+		return fmt.Errorf("device: reclaim: %w", err)
+	}
+	if n != 1 {
+		return ErrUnknownDevice
+	}
+	return nil
+}
+
+func (r *Registry) find(ctx context.Context, productID uuid.UUID, key string) (*ent.Device, error) {
+	return r.store.Client(ctx).Device.Query().
+		Where(entdevice.ProductID(productID), entdevice.DeviceKey(key)).Only(ctx)
+}
+
+// count adds one to a windowed counter and refuses above limit.
+func (r *Registry) count(ctx context.Context, what, who string, window time.Duration, limit int) error {
+	n, err := r.kv.Incr(ctx, "device:"+what+":"+who, 1, window)
+	if err != nil {
+		return fmt.Errorf("device: count %s: %w", what, err)
+	}
+	if n > int64(limit) {
+		return ErrRateLimited
+	}
+	return nil
+}
+
+// Limits of reported values, in bytes.
+const (
+	maxVersion = 64
+	maxBoard   = 64
+	maxIP      = 45
+	maxTag     = 35
+	// A key or client id over this is refused rather than cut.
+	maxIdentity = 128
+)
+
+func (r Report) bounded() Report {
+	r.FirmwareVersion = clean(r.FirmwareVersion, maxVersion)
+	r.BoardType = clean(r.BoardType, maxBoard)
+	r.IP = clean(r.IP, maxIP)
+	if len(r.Language) > maxTag || core.ParseLanguage(r.Language) != r.Language {
+		r.Language = "" // unknown
+	}
+	return r
+}
+
+// clean drops control characters and invalid UTF-8, and cuts to max bytes.
+func clean(s string, max int) string {
+	s = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) || c == utf8.RuneError {
+			return -1
+		}
+		return c
+	}, strings.ToValidUTF8(s, ""))
+	for len(s) > max {
+		_, n := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-n]
+	}
+	return s
+}

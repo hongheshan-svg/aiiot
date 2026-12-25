@@ -63,7 +63,9 @@ type Config struct {
 	KV       KV       `yaml:"kv"`
 	Blob     Blob     `yaml:"blob"`
 	Gateway  Gateway  `yaml:"gateway"`
+	Voice    Voice    `yaml:"voice"`
 	Security Security `yaml:"security"`
+	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
 	Log      Log      `yaml:"log"`
 }
 
@@ -232,6 +234,76 @@ func (g Gateway) validate(fail func(format string, a ...any)) {
 		if n.v < n.min {
 			fail("gateway.%s: %d is less than %d", n.key, n.v, n.min)
 		}
+	}
+}
+
+// Voice tunes conversations. Vendors, voices and personas are not here: they
+// belong to the tenants, in the database.
+type Voice struct {
+	// EndSilence ends an utterance when the vendor recognises only whole
+	// utterances and so cannot tell where one ends.
+	EndSilence time.Duration `yaml:"end_silence"`
+	// FallbackSilence ends one when a vendor that normally does so has not.
+	FallbackSilence time.Duration `yaml:"fallback_silence"`
+	// MaxUtterance ends one in any case.
+	MaxUtterance time.Duration `yaml:"max_utterance"`
+	// RecognitionTimeout is the wait for the text after the end of speech.
+	RecognitionTimeout time.Duration `yaml:"recognition_timeout"`
+	// ReplyTimeout is the longest silence of the model or the synthesiser
+	// before the toy apologises.
+	ReplyTimeout time.Duration `yaml:"reply_timeout"`
+	// ToolTimeout bounds one tool call.
+	ToolTimeout time.Duration `yaml:"tool_timeout"`
+	// SpeakerTimeout is how long a reply that depends on who is speaking waits
+	// to find out.
+	SpeakerTimeout time.Duration `yaml:"speaker_timeout"`
+	// PlayoutLead is how much audio is sent ahead of its time. It hides network
+	// jitter, and is what a device may still play after an interruption.
+	PlayoutLead time.Duration `yaml:"playout_lead"`
+	// GreetingDelay is how long a new connection must be quiet before the agent
+	// says its greeting.
+	GreetingDelay time.Duration `yaml:"greeting_delay"`
+	// IdleHangup ends the connection of a device that keeps listening while
+	// nobody talks, because recognition is billed by time; 0 disables it.
+	IdleHangup time.Duration `yaml:"idle_hangup"`
+	// SettingsMaxAge is how old the settings of a running conversation may get
+	// before they are read again.
+	SettingsMaxAge time.Duration `yaml:"settings_max_age"`
+	// MemoryTurns is how many turns the model sees word for word. Older ones
+	// are summarised.
+	MemoryTurns int `yaml:"memory_turns"`
+	// WordsDir holds lists of blocked words, added to the built-in ones.
+	WordsDir string `yaml:"words_dir"`
+}
+
+func (v Voice) validate(fail func(format string, a ...any)) {
+	for _, d := range []struct {
+		key    string
+		v, min time.Duration
+	}{
+		{"end_silence", v.EndSilence, 200 * time.Millisecond},
+		{"fallback_silence", v.FallbackSilence, v.EndSilence},
+		{"max_utterance", v.MaxUtterance, 5 * time.Second},
+		{"recognition_timeout", v.RecognitionTimeout, 500 * time.Millisecond},
+		{"reply_timeout", v.ReplyTimeout, time.Second},
+		{"tool_timeout", v.ToolTimeout, time.Second},
+		{"speaker_timeout", v.SpeakerTimeout, 100 * time.Millisecond},
+		{"playout_lead", v.PlayoutLead, 20 * time.Millisecond},
+		{"greeting_delay", v.GreetingDelay, 500 * time.Millisecond},
+		{"settings_max_age", v.SettingsMaxAge, time.Second},
+	} {
+		if d.v < d.min { // a bare number would be nanoseconds
+			fail("voice.%s: %s is too short; use at least %s, with a unit", d.key, d.v, d.min)
+		}
+	}
+	if v.PlayoutLead > 2*time.Second {
+		fail("voice.playout_lead: %s is more than devices buffer; use at most 2s", v.PlayoutLead)
+	}
+	if v.IdleHangup != 0 && v.IdleHangup < 10*time.Second {
+		fail("voice.idle_hangup: %s is too short; use at least 10s, or 0 to disable it", v.IdleHangup)
+	}
+	if v.MemoryTurns < 2 {
+		fail("voice.memory_turns: %d is less than 2", v.MemoryTurns)
 	}
 }
 
@@ -463,6 +535,8 @@ func (c *Config) Validate() error {
 	}
 
 	c.Gateway.validate(fail)
+	c.Voice.validate(fail)
+	c.Xiaozhi.validate(fail)
 
 	if c.Distributed() {
 		where := "in cluster mode"

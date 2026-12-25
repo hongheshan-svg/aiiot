@@ -83,6 +83,38 @@ gateway:                # limits of device connections, per node
   media_queue: 64       # waiting audio frames before the oldest is dropped
   presence_interval: 3m # how often last_seen_at is written
 
+voice:                  # conversations; vendors, voices and personas are in the database
+  end_silence: 900ms    # ends an utterance if the vendor only recognises whole ones
+  fallback_silence: 2s  # ends one if the vendor should have but did not
+  max_utterance: 30s
+  recognition_timeout: 3s # wait for the text after the end of speech
+  reply_timeout: 10s    # silence of the model or synthesiser before an apology
+  tool_timeout: 10s
+  speaker_timeout: 1500ms # wait for who is speaking, only where the answer depends on it
+  playout_lead: 240ms   # audio sent ahead; also what a device may still play when interrupted
+  greeting_delay: 2s    # quiet time before the agent's greeting on a new connection
+  idle_hangup: 1m       # disconnect a listening device nobody talks to; 0: never
+  settings_max_age: 30s # how soon a changed agent or credential reaches a running conversation
+  memory_turns: 20      # turns the model sees word for word; older ones are summarised
+  words_dir: ""         # more blocked words: <language>.txt or all.txt
+
+xiaozhi:                # devices with the stock xiaozhi firmware
+  # Devices check in at <base>/d/<product key>/xiaozhi/ota/. This product takes
+  # those that use <base>/xiaozhi/ota/; empty refuses them.
+  default_product: ""
+  token_ttl: 8760h      # the firmware fetches a token only when it boots
+  protocol_version: 1   # binary audio framing: 1, 2 or 3
+  sample_rate: 24000    # of the audio sent to devices
+  frame_duration: 60ms
+  activation_code_ttl: 10m
+  # Reverse proxies whose X-Forwarded-For, -Proto and -Host are believed, as
+  # addresses or CIDR ranges. Devices are given http.public_url, unless that is
+  # a loopback address: then the address they called.
+  trusted_proxies: []
+  requests_per_minute: 300        # per source address, on check-in and activation
+  registrations_per_hour: 30      # unknown devices one source may add
+  activation_failures_per_10m: 60
+
 log:
   level: info
   format: json

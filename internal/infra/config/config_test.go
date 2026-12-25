@@ -311,6 +311,25 @@ func TestRegion(t *testing.T) {
 	require.Equal(t, "eu", c.Node.Region)
 }
 
+func TestVoice(t *testing.T) {
+	c, err := load(t, "voice: { idle_hangup: 0s, memory_turns: 5 }", "AIIOT_VOICE__PLAYOUT_LEAD=300ms")
+	require.NoError(t, err)
+	require.Zero(t, c.Voice.IdleHangup)
+	require.Equal(t, 5, c.Voice.MemoryTurns)
+	require.Equal(t, 300*time.Millisecond, c.Voice.PlayoutLead)
+	require.Equal(t, 900*time.Millisecond, c.Voice.EndSilence)
+	for yaml, want := range map[string]string{
+		"end_silence: 900":        "voice.end_silence:", // nanoseconds
+		"fallback_silence: 300ms": "voice.fallback_silence:",
+		"playout_lead: 5s":        "voice.playout_lead:",
+		"idle_hangup: 1s":         "voice.idle_hangup:",
+		"memory_turns: 0":         "voice.memory_turns:",
+	} {
+		_, err := load(t, "voice: { "+yaml+" }")
+		require.ErrorContains(t, err, want)
+	}
+}
+
 func TestGateway(t *testing.T) {
 	c, err := load(t, "gateway: { idle_timeout: 90s, media_queue: 5 }", "AIIOT_GATEWAY__PING_INTERVAL=1m30s")
 	require.NoError(t, err)
