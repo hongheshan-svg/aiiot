@@ -80,6 +80,33 @@ bin/aiiotd credential set --kind llm --provider openai_compat --name ark --defau
 
 其他可选项（`max_tokens_field`、`extra_body`、`omit_stream_options` 等）见 `internal/capability/voice/llm/openaicompat` 的 `Config`。
 
+**会思考的模型**：有些模型先推理、后回答。推理内容不会被念出来，不会存进对话记录，也不会写进日志。模型在 `voice.reply_timeout`（默认 10s）内没有任何动静，玩具就道歉；看到它在推理时放宽到 `voice.thinking_timeout`（默认 20s，从孩子最后一次听到话算起）。超过后和超时一样处理。想让回答快一些，可以用 `extra_body` 等设置关掉或压低思考。
+
+### 4.3 厂商地址必须是公网地址
+
+`base_url`、`endpoint` 由租户设置，因此服务端在建立连接时检查解析出来的实际地址：回环、私有网段、链路本地（含云主机元数据地址）、运营商级 NAT、组播等非公网地址一律拒绝；本机任一网卡上的地址（即使是公网地址）同样拒绝；端口只允许 443。重定向不跟随，也不使用 `HTTPS_PROXY` / `HTTP_PROXY`（经代理时地址由代理解析，无法检查）。
+
+两项设置在此基础上收紧或放宽（环境变量 `AIIOT_VOICE__BLOCKED_VENDOR_NETWORKS`、`AIIOT_VOICE__EXTRA_VENDOR_PORTS`，逗号分隔）：
+
+```yaml
+voice:
+  blocked_vendor_networks: []  # 默认空。另外拒绝的网段或地址
+  extra_vendor_ports: []       # 默认空。443 之外允许的端口，如 [8443]
+```
+
+服务端只知道本机网卡上的地址。能通到本机或内网、却不在网卡上的地址（云主机经 NAT 映射的公网地址、负载均衡地址、使用公网段或全球单播 IPv6 的内网、自建 NAT64 前缀）需要写进 `blocked_vendor_networks`。
+
+厂商的响应也有大小上限，超过即结束该次请求并记录是哪一项：模型每次回复整个响应 16 MiB、单个事件 1 MiB、文字与工具参数各 256 KiB、工具调用 64 个；识别单条消息 1 MiB、单个连接 16 MiB；合成单条消息 4 MiB、单次回复音频 10 分钟（按请求的采样率折算，连接另留八分之一加 1 MiB 的帧开销）；错误响应体 64 KiB。推理内容只在一轮对话的工具调用往返中原样带回厂商（有些厂商要求如此），不播报、不保存、不写日志，每轮最多保留 1 MiB。
+
+模型服务器在自己的内网、必须经代理访问厂商，或本机装了返回假地址（常见为 `198.18.0.0/15`）的透明代理时，在配置里打开：
+
+```yaml
+voice:
+  allow_private_vendor_addresses: true   # 或环境变量 AIIOT_VOICE__ALLOW_PRIVATE_VENDOR_ADDRESSES=true
+```
+
+打开后不再检查地址和端口（上面两项随之失效），并使用环境变量里的代理；所有能设置厂商地址的租户管理员都能借此让服务端访问内网，只在信任他们时打开。演示构建（`-tags=demo`）总是打开。识别与合成的 `endpoint` 不论是否打开，明文 `ws` 都只允许回环地址。
+
 `credential set` 只检查设置是否完整，不会调用厂商；密钥填错要到第一次对话时才会在服务日志里报出来。
 
 ## 5. 启动
@@ -383,7 +410,7 @@ mkdir -p ~/.config/aiiot && touch ~/.config/aiiot/real.env && chmod 600 ~/.confi
 | `AIIOT_REAL_LLM_API_KEY` | 大模型密钥 |
 | `AIIOT_REAL_LLM_EXTRA_BODY` | 可选。一行内的 JSON 对象，写进模型凭据的 `extra_body`，即随请求发给厂商的额外字段。不按密钥处理，不要在里面放密钥 |
 
-默认会先“思考”再回答的模型，可能超过回复超时（默认 10 秒），玩具只会道歉。这时用 `AIIOT_REAL_LLM_EXTRA_BODY` 关掉思考。字段名和取值由厂商决定，以厂商文档为准；下面这种写法与仓库里适配器测试用的一致，火山方舟等是否接受请对照其文档：
+默认会先“思考”再回答的模型，可能超过 `voice.thinking_timeout`（默认 20 秒），或者推理用完了回答的 token 上限（模型凭据设置里的 `max_tokens`，默认 1024），玩具只会道歉。可以用 `AIIOT_REAL_LLM_EXTRA_BODY` 关掉思考。字段名和取值由厂商决定，以厂商文档为准；下面这种写法与仓库里适配器测试用的一致，火山方舟等是否接受请对照其文档：
 
 ```
 AIIOT_REAL_LLM_EXTRA_BODY={"thinking":{"type":"disabled"}}
@@ -405,7 +432,9 @@ macOS 上默认用 `say` 生成一句中文（没有中文系统语音时用英�
 
 依次执行：适配器的联网测试；构建并初始化；生成语音；启动服务；玩具激活和连接；一轮对话（识别文字、回答文字、回答音频和各阶段耗时）；一轮在播放 1 秒后打断的对话；最后给出识别、大模型、合成三家各自的结论。每一项是 `passed`、`FAILED`（附厂商的报错和排查方向）或 `skipped`（附原因）。有失败时退出码非 0；参数或凭据文件有问题时退出码为 2。
 
-识别和合成的联网测试只读旧版控制台的 `APP_ID` 与 `ACCESS_TOKEN`，只给 `API_KEY` 时跳过。大模型的联网测试要求模型支持工具调用。
+识别和合成的联网测试接受新版控制台的 `API_KEY`，或旧版的 `APP_ID` 与 `ACCESS_TOKEN`（两者都给时用 `API_KEY`）。大模型的联网测试要求模型支持工具调用。
+
+启动服务前，脚本按服务端的规则检查厂商域名解析出的地址和端口（沿用环境里的 `AIIOT_VOICE__BLOCKED_VENDOR_NETWORKS` 与 `AIIOT_VOICE__EXTRA_VENDOR_PORTS`）；端口或网段被拒直接失败。如果不是公网地址（开发机上开着 fake-IP 模式的代理时常见），脚本会提示，并让本次试用的服务允许私有地址（见 4.3），结尾的汇总里会再次说明：这种情况下通过，不代表地址检查和厂商能一起工作。加 `--strict-egress` 则改为直接失败。
 
 ### 产物与安全
 

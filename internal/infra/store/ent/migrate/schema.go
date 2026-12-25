@@ -155,6 +155,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "locale", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
+		{Name: "grants", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// AdminUsersTable holds the schema information for the "admin_users" table.
@@ -165,7 +166,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "admin_users_tenants_tenant",
-				Columns:    []*schema.Column{AdminUsersColumns[10]},
+				Columns:    []*schema.Column{AdminUsersColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -174,7 +175,7 @@ var (
 			{
 				Name:    "adminuser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AdminUsersColumns[10], AdminUsersColumns[0]},
+				Columns: []*schema.Column{AdminUsersColumns[11], AdminUsersColumns[0]},
 			},
 		},
 	}
@@ -188,6 +189,7 @@ var (
 		{Name: "description", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "persona_prompt", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "greeting", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "wake_reply", Type: field.TypeBool, Default: true},
 		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "memory_enabled", Type: field.TypeBool, Default: true},
 		{Name: "is_template", Type: field.TypeBool, Default: false},
@@ -204,25 +206,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agents_tenants_tenant",
-				Columns:    []*schema.Column{AgentsColumns[11]},
+				Columns:    []*schema.Column{AgentsColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agents_end_users_owner",
-				Columns:    []*schema.Column{AgentsColumns[12]},
+				Columns:    []*schema.Column{AgentsColumns[13]},
 				RefColumns: []*schema.Column{EndUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agents_voices_voice",
-				Columns:    []*schema.Column{AgentsColumns[13]},
+				Columns:    []*schema.Column{AgentsColumns[14]},
 				RefColumns: []*schema.Column{VoicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agents_provider_credentials_llm_profile",
-				Columns:    []*schema.Column{AgentsColumns[14]},
+				Columns:    []*schema.Column{AgentsColumns[15]},
 				RefColumns: []*schema.Column{ProviderCredentialsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -231,22 +233,22 @@ var (
 			{
 				Name:    "agent_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AgentsColumns[11], AgentsColumns[0]},
+				Columns: []*schema.Column{AgentsColumns[12], AgentsColumns[0]},
 			},
 			{
 				Name:    "agent_tenant_id_owner_user_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[11], AgentsColumns[12], AgentsColumns[0]},
+				Columns: []*schema.Column{AgentsColumns[12], AgentsColumns[13], AgentsColumns[0]},
 			},
 			{
 				Name:    "agent_voice_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[13]},
+				Columns: []*schema.Column{AgentsColumns[14]},
 			},
 			{
 				Name:    "agent_llm_profile_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[14]},
+				Columns: []*schema.Column{AgentsColumns[15]},
 			},
 		},
 	}
@@ -421,6 +423,16 @@ var (
 				Name:    "auditlog_tenant_id_target_type_target_id_id",
 				Unique:  false,
 				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[6], AuditLogsColumns[7], AuditLogsColumns[0]},
+			},
+			{
+				Name:    "auditlog_tenant_id_action_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[5], AuditLogsColumns[1]},
+			},
+			{
+				Name:    "auditlog_tenant_id_actor_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[4], AuditLogsColumns[1]},
 			},
 		},
 	}
@@ -847,6 +859,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "services", Type: field.TypeJSON},
+		{Name: "discovered_at", Type: field.TypeTime},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 	}
@@ -858,13 +871,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "device_manifests_tenants_tenant",
-				Columns:    []*schema.Column{DeviceManifestsColumns[4]},
+				Columns:    []*schema.Column{DeviceManifestsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "device_manifests_devices_device",
-				Columns:    []*schema.Column{DeviceManifestsColumns[5]},
+				Columns:    []*schema.Column{DeviceManifestsColumns[6]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -873,12 +886,12 @@ var (
 			{
 				Name:    "devicemanifest_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceManifestsColumns[4], DeviceManifestsColumns[0]},
+				Columns: []*schema.Column{DeviceManifestsColumns[5], DeviceManifestsColumns[0]},
 			},
 			{
 				Name:    "devicemanifest_device_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceManifestsColumns[5]},
+				Columns: []*schema.Column{DeviceManifestsColumns[6]},
 			},
 		},
 	}
@@ -889,6 +902,7 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "reported", Type: field.TypeJSON},
 		{Name: "desired", Type: field.TypeJSON},
+		{Name: "failed", Type: field.TypeJSON},
 		{Name: "version", Type: field.TypeInt64, Default: 0},
 		{Name: "device_id", Type: field.TypeUUID, Unique: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
@@ -901,13 +915,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "device_shadows_devices_shadow",
-				Columns:    []*schema.Column{DeviceShadowsColumns[6]},
+				Columns:    []*schema.Column{DeviceShadowsColumns[7]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "device_shadows_tenants_tenant",
-				Columns:    []*schema.Column{DeviceShadowsColumns[7]},
+				Columns:    []*schema.Column{DeviceShadowsColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -916,7 +930,7 @@ var (
 			{
 				Name:    "deviceshadow_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceShadowsColumns[7], DeviceShadowsColumns[0]},
+				Columns: []*schema.Column{DeviceShadowsColumns[8], DeviceShadowsColumns[0]},
 			},
 		},
 	}
@@ -934,6 +948,7 @@ var (
 		{Name: "locale", Type: field.TypeString, Default: ""},
 		{Name: "country", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
+		{Name: "disabled_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// EndUsersTable holds the schema information for the "end_users" table.
@@ -944,7 +959,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "end_users_tenants_tenant",
-				Columns:    []*schema.Column{EndUsersColumns[12]},
+				Columns:    []*schema.Column{EndUsersColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -953,17 +968,17 @@ var (
 			{
 				Name:    "enduser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[0]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[0]},
 			},
 			{
 				Name:    "enduser_tenant_id_phone",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[3]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[3]},
 			},
 			{
 				Name:    "enduser_tenant_id_email",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[4]},
+				Columns: []*schema.Column{EndUsersColumns[13], EndUsersColumns[4]},
 			},
 		},
 	}

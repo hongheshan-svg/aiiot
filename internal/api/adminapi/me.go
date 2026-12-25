@@ -91,7 +91,7 @@ func init() {
 		rt.Self(http.MethodGet, "/context", func(c *Call) (rest.Response, error) {
 			out := contextBody{
 				Account:           accountView(c.Account),
-				Permissions:       iam.Permissions(c.Account.Role),
+				Permissions:       iam.Effective(c.Account),
 				Categories:        []categoryBody{},
 				ProvisioningModes: []string{category.ProvisioningActivationCode, category.ProvisioningPreregistered},
 			}

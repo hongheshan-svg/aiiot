@@ -87,7 +87,9 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 	fs.IntVar(&sc.Turns, "turns", 1, "conversation turns; 0 only connects")
 	fs.DurationVar(&sc.AbortAfter, "abort-after", 0, "abort each reply this long after tts start")
 	fs.BoolVar(&o.noAbortReason, "abort-button", false, "abort as a button press: no reason, no new listen/start")
-	fs.StringVar(&sc.WakeWord, "wake-word", "", "send listen/detect with this text before the first turn")
+	fs.StringVar(&sc.WakeWord, "wake-word", "", "wake with this text before the first turn: listen/detect, "+
+		"then in the modes auto and realtime listen/start")
+	fs.BoolVar(&sc.AwaitAck, "await-ack", false, "wait for the answer to the wake word before the first turn (auto or realtime)")
 	fs.DurationVar(&sc.Linger, "linger", 0, "stay connected afterwards, serving MCP calls")
 	fs.IntVar(&o.extraTools, "extra-tools", 0, "additional MCP tools without effect; about eight fill a page of tools/list")
 	fs.StringVar(&o.expect, "expect", "tts,audio", "what each turn must receive: any of stt,llm,tts,audio")
@@ -230,6 +232,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	if o.cfg.Scenario.Speech, err = loadSpeech(o.wav); err != nil {
 		fmt.Fprintln(stderr, "aiiot-sim:", err)
 		return exitUsage
+	}
+	if o.cfg.Scenario.WakeWord != "" {
+		// Stands for the wake word: half a second of the speech.
+		o.cfg.Scenario.WakeAudio = o.cfg.Scenario.Speech[:min(len(o.cfg.Scenario.Speech), 8000)]
 	}
 
 	var mu sync.Mutex // serializes both outputs across devices

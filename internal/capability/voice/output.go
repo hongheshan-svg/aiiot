@@ -177,6 +177,13 @@ func (o *output) stop() (opened bool) {
 	return o.opened
 }
 
+// playing reports whether the device has been told to play.
+func (o *output) playing() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.opened
+}
+
 // close ends the output after the last frame.
 func (o *output) close() (opened bool) {
 	o.mu.Lock()

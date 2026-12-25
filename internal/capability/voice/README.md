@@ -65,10 +65,14 @@ realtime 下的插话要求识别出足够清楚的文字（两个汉字或一�
 
 - **提前量** `playout_lead`（默认 240 毫秒，不超过 8 帧，这是固件的缓冲上限）：越大越抗抖动，打断后多放的也越多。
 - **缓冲**：待播音频加上已送出未返回的文字约 10 秒时，暂停送下一句。合成结果始终立即收下，不按播放速度读。
-- **超时**：模型或合成 `reply_timeout` 内没有动静就道歉；尚未出声时可重试的错误会自动重试一次。识别连续失败 3 次则断开连接。
+- **超时**：模型或合成 `reply_timeout`（默认 10 秒）内没有动静就道歉。模型表明自己在推理时，等它下一句话的时间放宽到 `thinking_timeout`（默认 20 秒，从最后一次收到文字或提问算起，不会短于 `reply_timeout`，每次模型请求单独计算）；推理内容不播报、不保存、不写日志。尚未出声时可重试的错误会自动重试一次，超时不重试模型。识别连续失败 3 次则断开连接。
 - **没人说话**：开麦 `idle_hangup` 后断开。
 
 全部参数见配置的 `voice` 段。
+
+## 厂商连接的限制
+
+所有厂商连接经 `internal/infra/egress`：只连公网地址，拒绝本机网卡地址与 `voice.blocked_vendor_networks`（默认空）列出的网段，端口只允许 443 和 `voice.extra_vendor_ports`（默认空）；`voice.allow_private_vendor_addresses`（默认 false）关闭全部检查。响应大小有上限（见 `docs/quickstart.md` 4.3）。新增适配器时用 `egress.WithLimits` 设置自己的上限；引入能联网的依赖须按 `test/arch/egress_test.go` 的提示登记。
 
 ## 配置何时生效
 

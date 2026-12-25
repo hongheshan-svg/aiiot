@@ -88,8 +88,14 @@ type deviceDetail struct {
 type shadowBody struct {
 	Reported  map[string]jsontext.Value `json:"reported"`
 	Desired   map[string]jsontext.Value `json:"desired"`
+	Failed    map[string]failedChange   `json:"failed,omitempty"`
 	Version   int64                     `json:"version"`
 	UpdatedAt time.Time                 `json:"updated_at"`
+}
+
+type failedChange struct {
+	Code string    `json:"code"`
+	At   time.Time `json:"at"`
 }
 
 type thingService struct {
@@ -240,9 +246,9 @@ func number(n json.Number) jsontext.Value {
 	return nil
 }
 
-func properties(model core.ThingModel) []thingProperty {
+func properties(list []core.Property) []thingProperty {
 	out := []thingProperty{}
-	for _, p := range model.Properties {
+	for _, p := range list {
 		view := thingProperty{ID: p.ID, Name: p.Name, Type: string(p.Type), Access: string(p.Access),
 			Min: number(p.Min), Max: number(p.Max), Step: number(p.Step), Unit: nullable(p.Unit)}
 		if view.Name == "" {
@@ -268,7 +274,11 @@ func shadowView(s devicecontrol.Shadow) shadowBody {
 		}
 		return out
 	}
-	return shadowBody{Reported: values(s.Reported), Desired: values(s.Desired), Version: s.Version,
+	failed := map[string]failedChange{}
+	for id, f := range s.Failed {
+		failed[id] = failedChange{Code: f.Code, At: f.At}
+	}
+	return shadowBody{Reported: values(s.Reported), Desired: values(s.Desired), Failed: failed, Version: s.Version,
 		UpdatedAt: s.UpdatedAt.UTC()}
 }
 
@@ -383,11 +393,11 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			model, err := devicecontrol.Model(b.Edges.Device)
+			list, err := d.svc.control.Properties(c.Context(), b.Edges.Device)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			return rest.OK(deviceDetail{deviceBody: view, Properties: properties(model)})
+			return rest.OK(deviceDetail{deviceBody: view, Properties: properties(list)})
 		}
 
 		rt.User(http.MethodGet, "/devices/{device_id}", func(c *UserCall) (rest.Response, error) {

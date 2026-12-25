@@ -99,10 +99,19 @@ type archive struct {
 	store *store.Store
 	// dropped holds, by chat id, the first turn that was dropped.
 	dropped *sync.Map
+	// withheld holds the ids of the chats of which a turn was not stored because
+	// the owner's account was disabled.
+	withheld *sync.Map
 }
 
 // NewArchive returns the Archive that uses the chat and usage tables.
-func NewArchive(s *store.Store) Archive { return archive{store: s, dropped: new(sync.Map)} }
+func NewArchive(s *store.Store) Archive {
+	return archive{store: s, dropped: new(sync.Map), withheld: new(sync.Map)}
+}
+
+// errOwnerDisabled: nothing said to the devices of a disabled account is stored.
+// It does not leave the archive: the toy keeps working.
+var errOwnerDisabled = errors.New("voice: the owner's account is disabled")
 
 // errOwnerGone: the account the conversation belongs to has been deleted, or
 // the device taken from it.
@@ -174,6 +183,10 @@ func (a archive) SaveTurn(ctx context.Context, c Chat, entries []Entry) error {
 		return nil
 	}
 	err := a.saveTurn(ctx, c, entries)
+	if errors.Is(err, errOwnerDisabled) {
+		a.withheld.Store(c.ID, true)
+		return nil
+	}
 	if store.IsBadReference(err) && c.Key.AgentID != uuid.Nil {
 		c.Key.AgentID = uuid.Nil // the agent was deleted during the conversation
 		err = a.saveTurn(ctx, c, entries)
@@ -203,6 +216,14 @@ func stillOwner(ctx context.Context, db *ent.Client, chat Chat) error {
 	}
 	err := iam.LockUser(ctx, db, k.UserID)
 	if errors.Is(err, iam.ErrTokenInvalid) {
+		// Only an active account can be locked.
+		disabled, err := iam.UserDisabled(ctx, db, k.UserID)
+		if err != nil {
+			return err
+		}
+		if disabled {
+			return errOwnerDisabled
+		}
 		return errOwnerGone
 	}
 	if err != nil {
@@ -266,6 +287,21 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 func (a archive) SaveSummary(ctx context.Context, c Chat, k MemoryKey, summary string) error {
 	if k.MemberID != uuid.Nil {
 		return nil
+	}
+	// A summary is made of what the conversation holds, which may include what
+	// was said while the account was disabled.
+	if _, ok := a.withheld.Load(c.ID); ok {
+		return nil
+	}
+	if k.UserID != uuid.Nil {
+		disabled, err := iam.UserDisabled(ctx, a.store.Client(ctx), k.UserID)
+		if err != nil {
+			return err
+		}
+		if disabled {
+			a.withheld.Store(c.ID, true)
+			return nil
+		}
 	}
 	return a.store.Client(ctx).ChatSession.Update().Where(chatsession.ID(c.ID)).SetSummary(summary).Exec(ctx)
 }

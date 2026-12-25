@@ -84,7 +84,12 @@ func (s *Service) signIn(ctx context.Context, u *ent.EndUser, action, method str
 	err := s.tx(ctx, func(ctx context.Context) error {
 		client := s.store.Client(ctx)
 		now := s.utc()
-		u, err := client.EndUser.UpdateOne(u).SetLastLoginAt(now).Save(ctx)
+		// Conditional, so that no session starts for an account that was
+		// disabled meanwhile.
+		u, err := client.EndUser.UpdateOne(u).Where(enduser.StatusEQ(enduser.StatusActive)).SetLastLoginAt(now).Save(ctx)
+		if ent.IsNotFound(err) {
+			return ErrAccountDisabled
+		}
 		if err != nil {
 			return err
 		}

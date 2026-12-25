@@ -70,6 +70,20 @@ func (_c *DeviceManifestCreate) SetServices(v []core.ServiceSpec) *DeviceManifes
 	return _c
 }
 
+// SetDiscoveredAt sets the "discovered_at" field.
+func (_c *DeviceManifestCreate) SetDiscoveredAt(v time.Time) *DeviceManifestCreate {
+	_c.mutation.SetDiscoveredAt(v)
+	return _c
+}
+
+// SetNillableDiscoveredAt sets the "discovered_at" field if the given value is not nil.
+func (_c *DeviceManifestCreate) SetNillableDiscoveredAt(v *time.Time) *DeviceManifestCreate {
+	if v != nil {
+		_c.SetDiscoveredAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *DeviceManifestCreate) SetID(v uuid.UUID) *DeviceManifestCreate {
 	_c.mutation.SetID(v)
@@ -149,6 +163,13 @@ func (_c *DeviceManifestCreate) defaults() error {
 		v := devicemanifest.DefaultServices
 		_c.mutation.SetServices(v)
 	}
+	if _, ok := _c.mutation.DiscoveredAt(); !ok {
+		if devicemanifest.DefaultDiscoveredAt == nil {
+			return fmt.Errorf("ent: uninitialized devicemanifest.DefaultDiscoveredAt (forgotten import ent/runtime?)")
+		}
+		v := devicemanifest.DefaultDiscoveredAt()
+		_c.mutation.SetDiscoveredAt(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if devicemanifest.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized devicemanifest.DefaultID (forgotten import ent/runtime?)")
@@ -175,6 +196,9 @@ func (_c *DeviceManifestCreate) check() error {
 	}
 	if _, ok := _c.mutation.Services(); !ok {
 		return &ValidationError{Name: "services", err: errors.New(`ent: missing required field "DeviceManifest.services"`)}
+	}
+	if _, ok := _c.mutation.DiscoveredAt(); !ok {
+		return &ValidationError{Name: "discovered_at", err: errors.New(`ent: missing required field "DeviceManifest.discovered_at"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "DeviceManifest.tenant"`)}
@@ -228,6 +252,10 @@ func (_c *DeviceManifestCreate) createSpec() (*DeviceManifest, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Services(); ok {
 		_spec.SetField(devicemanifest.FieldServices, field.TypeJSON, value)
 		_node.Services = value
+	}
+	if value, ok := _c.mutation.DiscoveredAt(); ok {
+		_spec.SetField(devicemanifest.FieldDiscoveredAt, field.TypeTime, value)
+		_node.DiscoveredAt = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 // DeviceShadowCreate is the builder for creating a DeviceShadow entity.
@@ -73,6 +74,12 @@ func (_c *DeviceShadowCreate) SetReported(v map[string]jsontext.Value) *DeviceSh
 // SetDesired sets the "desired" field.
 func (_c *DeviceShadowCreate) SetDesired(v map[string]jsontext.Value) *DeviceShadowCreate {
 	_c.mutation.SetDesired(v)
+	return _c
+}
+
+// SetFailed sets the "failed" field.
+func (_c *DeviceShadowCreate) SetFailed(v map[string]schema.FailedChange) *DeviceShadowCreate {
+	_c.mutation.SetFailed(v)
 	return _c
 }
 
@@ -173,6 +180,10 @@ func (_c *DeviceShadowCreate) defaults() error {
 		v := deviceshadow.DefaultDesired
 		_c.mutation.SetDesired(v)
 	}
+	if _, ok := _c.mutation.Failed(); !ok {
+		v := deviceshadow.DefaultFailed
+		_c.mutation.SetFailed(v)
+	}
 	if _, ok := _c.mutation.Version(); !ok {
 		v := deviceshadow.DefaultVersion
 		_c.mutation.SetVersion(v)
@@ -206,6 +217,9 @@ func (_c *DeviceShadowCreate) check() error {
 	}
 	if _, ok := _c.mutation.Desired(); !ok {
 		return &ValidationError{Name: "desired", err: errors.New(`ent: missing required field "DeviceShadow.desired"`)}
+	}
+	if _, ok := _c.mutation.Failed(); !ok {
+		return &ValidationError{Name: "failed", err: errors.New(`ent: missing required field "DeviceShadow.failed"`)}
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "DeviceShadow.version"`)}
@@ -271,6 +285,10 @@ func (_c *DeviceShadowCreate) createSpec() (*DeviceShadow, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Desired(); ok {
 		_spec.SetField(deviceshadow.FieldDesired, field.TypeJSON, value)
 		_node.Desired = value
+	}
+	if value, ok := _c.mutation.Failed(); ok {
+		_spec.SetField(deviceshadow.FieldFailed, field.TypeJSON, value)
+		_node.Failed = value
 	}
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(deviceshadow.FieldVersion, field.TypeInt64, value)

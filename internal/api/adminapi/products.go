@@ -312,6 +312,42 @@ func init() {
 	})
 }
 
+// appliedBody is the answer to applying the defaults of a category.
+type appliedBody struct {
+	Product productBody   `json:"product"`
+	Added   product.Added `json:"added"`
+}
+
+func init() {
+	register(func(rt *Routes, d *Deps) {
+		rt.Tenant(http.MethodPost, "/products/{product_id}/apply-category-defaults", iam.ProductManage, func(c *Call) (rest.Response, error) {
+			id, err := c.PathID("product_id", productNotFound)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			var p *ent.Product
+			var added product.Added
+			err = retried(product.Retryable, func() error {
+				return change(c, d, "product.apply_defaults", "product", func(ctx context.Context) (_ uuid.UUID, _ map[string]any, err error) {
+					p, added, err = checker(d).ApplyDefaults(ctx, id)
+					if err != nil {
+						return uuid.Nil, nil, refuse(rest.Visible(err, productNotFound))
+					}
+					return id, map[string]any{"added": added}, nil
+				})
+			})
+			if err != nil {
+				return rest.Response{}, err
+			}
+			out, err := oneProduct(c, d, p)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(appliedBody{Product: out, Added: added})
+		})
+	})
+}
+
 // changedMembers names the members of the body, for the audit log, without
 // their values, which may be large.
 func changedMembers(c *Call) map[string]any {

@@ -29,6 +29,7 @@ type metrics struct {
 	ends     *prometheus.CounterVec
 	failures *prometheus.CounterVec
 	lost     *prometheus.CounterVec
+	wake     prometheus.Counter
 }
 
 func newMetrics(r prometheus.Registerer) (*metrics, error) {
@@ -48,8 +49,10 @@ func newMetrics(r prometheus.Registerer) (*metrics, error) {
 		ends:     counter("utterances_total", "Utterances by what ended them.", "end"),
 		failures: counter("provider_errors_total", "Failures of vendors.", "kind", "provider", "error"),
 		lost:     counter("records_lost_total", "Records that could not be stored.", "kind"),
+		wake: prometheus.NewCounter(prometheus.CounterOpts(opts("wake_word_frames_dropped_total",
+			"Audio frames of a wake word, sent before the device listens, that were not heard."))),
 	}
-	for _, c := range []prometheus.Collector{m.stages, m.turns, m.ends, m.failures, m.lost} {
+	for _, c := range []prometheus.Collector{m.stages, m.turns, m.ends, m.failures, m.lost, m.wake} {
 		if err := r.Register(c); err != nil {
 			return nil, err
 		}

@@ -67,3 +67,49 @@ func TestArchiveOwnerGone(t *testing.T) {
 		require.Zero(t, w.c.ChatMessage.Query().CountX(w.ctx))
 	})
 }
+
+// Nothing said to the toy of a disabled account is stored, the toy is told
+// nothing of it, and what was withheld stays withheld.
+func TestArchiveOwnerDisabled(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w := newWorld(t, s)
+		a := voice.NewArchive(s)
+		user := w.c.EndUser.Create().SetEmail("mum@example.com").SaveX(w.ctx)
+		w.c.DeviceBinding.Create().SetDeviceID(w.ref.DeviceID).SetUserID(user.ID).
+			SetRole(devicebinding.RoleOwner).ExecX(w.ctx)
+		chat := func() voice.Chat {
+			return voice.Chat{ID: store.NewID(), Key: voice.MemoryKey{DeviceID: w.ref.DeviceID, UserID: user.ID},
+				StartedAt: time.Now().UTC()}
+		}
+		save := func(c voice.Chat, said string) []voice.Entry {
+			turn := []voice.Entry{{ID: store.NewID(), At: time.Now().UTC(), Role: chatmessage.RoleUser, Text: said}}
+			require.NoError(t, a.SaveTurn(w.ctx, c, turn))
+			return turn
+		}
+		status := func(v enduser.Status) { w.c.EndUser.UpdateOne(user).SetStatus(v).ExecX(w.ctx) }
+		stored := func() []string {
+			return w.c.ChatMessage.Query().Order(chatmessage.ByID()).Select(chatmessage.FieldText).StringsX(w.ctx)
+		}
+
+		ongoing := chat()
+		save(ongoing, "before")
+		status(enduser.StatusDisabled)
+		withheld := save(ongoing, "while")
+		fresh := chat()
+		save(fresh, "while, in a new chat")
+		require.NoError(t, a.SaveSummary(w.ctx, ongoing, ongoing.Key, "a summary with what was said"))
+		require.Equal(t, []string{"before"}, stored())
+		require.Equal(t, 1, w.c.ChatSession.Query().CountX(w.ctx))
+
+		status(enduser.StatusActive)
+		save(ongoing, "after")
+		save(fresh, "after, in the new chat")
+		require.Equal(t, []string{"before", "after", "after, in the new chat"}, stored())
+		// A summary of the conversation would bring the withheld turn back.
+		require.NoError(t, a.SaveSummary(w.ctx, ongoing, ongoing.Key, "a summary with what was said"))
+		for _, session := range w.c.ChatSession.Query().AllX(w.ctx) {
+			require.Empty(t, session.Summary)
+		}
+		require.NotContains(t, stored(), withheld[0].Text)
+	})
+}

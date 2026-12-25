@@ -152,6 +152,12 @@ func init() {
 	adminuser.DefaultLocale = adminuserDescLocale.Default.(string)
 	// adminuser.LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
 	adminuser.LocaleValidator = adminuserDescLocale.Validators[0].(func(string) error)
+	// adminuserDescGrants is the schema descriptor for grants field.
+	adminuserDescGrants := adminuserFields[7].Descriptor()
+	// adminuser.DefaultGrants holds the default value on creation for the grants field.
+	adminuser.DefaultGrants = adminuserDescGrants.Default.([]string)
+	// adminuser.GrantsValidator is a validator for the "grants" field. It is called by the builders before save.
+	adminuser.GrantsValidator = adminuserDescGrants.Validators[0].(func([]string) error)
 	// adminuserDescID is the schema descriptor for id field.
 	adminuserDescID := adminuserMixinFields0[0].Descriptor()
 	// adminuser.DefaultID holds the default value on creation for the id field.
@@ -195,18 +201,22 @@ func init() {
 	agentDescGreeting := agentFields[5].Descriptor()
 	// agent.DefaultGreeting holds the default value on creation for the greeting field.
 	agent.DefaultGreeting = agentDescGreeting.Default.(string)
+	// agentDescWakeReply is the schema descriptor for wake_reply field.
+	agentDescWakeReply := agentFields[6].Descriptor()
+	// agent.DefaultWakeReply holds the default value on creation for the wake_reply field.
+	agent.DefaultWakeReply = agentDescWakeReply.Default.(bool)
 	// agentDescLanguage is the schema descriptor for language field.
-	agentDescLanguage := agentFields[6].Descriptor()
+	agentDescLanguage := agentFields[7].Descriptor()
 	// agent.DefaultLanguage holds the default value on creation for the language field.
 	agent.DefaultLanguage = agentDescLanguage.Default.(string)
 	// agent.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	agent.LanguageValidator = agentDescLanguage.Validators[0].(func(string) error)
 	// agentDescMemoryEnabled is the schema descriptor for memory_enabled field.
-	agentDescMemoryEnabled := agentFields[9].Descriptor()
+	agentDescMemoryEnabled := agentFields[10].Descriptor()
 	// agent.DefaultMemoryEnabled holds the default value on creation for the memory_enabled field.
 	agent.DefaultMemoryEnabled = agentDescMemoryEnabled.Default.(bool)
 	// agentDescIsTemplate is the schema descriptor for is_template field.
-	agentDescIsTemplate := agentFields[10].Descriptor()
+	agentDescIsTemplate := agentFields[11].Descriptor()
 	// agent.DefaultIsTemplate holds the default value on creation for the is_template field.
 	agent.DefaultIsTemplate = agentDescIsTemplate.Default.(bool)
 	// agentDescID is the schema descriptor for id field.
@@ -696,6 +706,10 @@ func init() {
 	devicemanifestDescServices := devicemanifestFields[1].Descriptor()
 	// devicemanifest.DefaultServices holds the default value on creation for the services field.
 	devicemanifest.DefaultServices = devicemanifestDescServices.Default.([]core.ServiceSpec)
+	// devicemanifestDescDiscoveredAt is the schema descriptor for discovered_at field.
+	devicemanifestDescDiscoveredAt := devicemanifestFields[2].Descriptor()
+	// devicemanifest.DefaultDiscoveredAt holds the default value on creation for the discovered_at field.
+	devicemanifest.DefaultDiscoveredAt = devicemanifestDescDiscoveredAt.Default.(func() time.Time)
 	// devicemanifestDescID is the schema descriptor for id field.
 	devicemanifestDescID := devicemanifestMixinFields0[0].Descriptor()
 	// devicemanifest.DefaultID holds the default value on creation for the id field.
@@ -727,8 +741,12 @@ func init() {
 	deviceshadowDescDesired := deviceshadowFields[2].Descriptor()
 	// deviceshadow.DefaultDesired holds the default value on creation for the desired field.
 	deviceshadow.DefaultDesired = deviceshadowDescDesired.Default.(map[string]jsontext.Value)
+	// deviceshadowDescFailed is the schema descriptor for failed field.
+	deviceshadowDescFailed := deviceshadowFields[3].Descriptor()
+	// deviceshadow.DefaultFailed holds the default value on creation for the failed field.
+	deviceshadow.DefaultFailed = deviceshadowDescFailed.Default.(map[string]schema.FailedChange)
 	// deviceshadowDescVersion is the schema descriptor for version field.
-	deviceshadowDescVersion := deviceshadowFields[3].Descriptor()
+	deviceshadowDescVersion := deviceshadowFields[4].Descriptor()
 	// deviceshadow.DefaultVersion holds the default value on creation for the version field.
 	deviceshadow.DefaultVersion = deviceshadowDescVersion.Default.(int64)
 	// deviceshadow.VersionValidator is a validator for the "version" field. It is called by the builders before save.

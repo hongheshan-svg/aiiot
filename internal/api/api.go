@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/appapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
@@ -52,7 +54,25 @@ func WithDevicePlugins(p device.Plugins) Option {
 
 // WithModerator sets the content moderation of texts that a child will meet.
 func WithModerator(m func(ctx context.Context, text, language string) (blocked bool, err error)) Option {
-	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Moderator = m }
+	return func(d *appapi.Deps, a *adminapi.Deps) { d.Moderator, a.Moderator = m, m }
+}
+
+// WithCredentialSealer sets how the secrets of vendor credentials are sealed,
+// which is what the voice pipeline opens them with.
+func WithCredentialSealer(seal func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.SealSecret = seal }
+}
+
+// WithCredentialCheck sets how the console checks a vendor credential before
+// it stores it.
+func WithCredentialCheck(check func(context.Context, adminapi.CredentialCheck) error) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.CheckCredential = check }
+}
+
+// WithPublicVendorAddressesOnly says whether the server refuses vendor
+// addresses that are not public; without this option it is taken not to.
+func WithPublicVendorAddressesOnly(only bool) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.PublicAddressesOnly = only }
 }
 
 // WithProvided names optional features that the server can provide.
@@ -147,7 +167,7 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
 	app := &appapi.Deps{Infra: inf, IAM: accounts, Now: now}
-	admin := &adminapi.Deps{Infra: inf, IAM: accounts, TSDB: series,
+	admin := &adminapi.Deps{Infra: inf, IAM: accounts, TSDB: series, Now: now,
 		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store))}
 	for _, o := range opts {
 		o(app, admin)

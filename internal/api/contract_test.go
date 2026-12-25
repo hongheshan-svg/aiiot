@@ -23,8 +23,6 @@ import (
 // that adds one removes it here; the list only shrinks.
 var appNotImplemented = []string{
 	"DELETE /members/{member_id}/voiceprint",
-	"GET /devices/{device_id}/firmware",
-	"POST /devices/{device_id}/firmware/upgrade",
 	"POST /voices/clone",
 	"PUT /members/{member_id}/voiceprint",
 }
@@ -57,7 +55,7 @@ func TestOperationsMatchTheContracts(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"GET", "/devices/x/firmware", 404, "request.unknown_route"},
+		{"PUT", "/members/x/voiceprint", 404, "request.unknown_route"},
 		{"POST", "/voices/clone", 405, "request.method_not_allowed"},
 	} {
 		r := e.Do(apitest.Request{Method: q.method, Path: appBase + q.path, Unchecked: true,
@@ -98,11 +96,13 @@ var adminUnreachable = map[string][]int{
 	"PUT /accounts/{account_id}/password": {429, 503},
 	// The resources. What has no parameter and no body refuses nothing with 422,
 	// and only what creates something is kept from running twice.
-	"GET /catalog":                                      {422, 429, 503},
-	"GET /products":                                     {429, 503},
-	"POST /products":                                    {429},
-	"GET /products/{product_id}":                        {422, 429, 503},
-	"PATCH /products/{product_id}":                      {429, 503},
+	"GET /catalog":                 {422, 429, 503},
+	"GET /products":                {429, 503},
+	"POST /products":               {429},
+	"GET /products/{product_id}":   {422, 429, 503},
+	"PATCH /products/{product_id}": {429, 503},
+	// Nothing of it can be refused.
+	"POST /products/{product_id}/apply-category-defaults": {422, 429, 503},
 	"GET /devices":                                      {429, 503},
 	"POST /devices":                                     {429},
 	"GET /devices/{device_id}":                          {422, 429, 503},
@@ -127,6 +127,31 @@ var adminUnreachable = map[string][]int{
 	"PATCH /groups/{group_id}":                          {429, 503},
 	"DELETE /groups/{group_id}":                         {422, 429, 503},
 	"POST /groups/{group_id}/devices":                   {429, 503},
+	"GET /overview":                                     {429, 503},
+	"GET /audit-logs":                                   {429, 503},
+	"GET /app-users":                                    {429, 503},
+	"POST /app-users/lookup":                            {429, 503},
+	"GET /app-users/{user_id}":                          {429, 503},
+	"PATCH /app-users/{user_id}":                        {429, 503},
+	"GET /app-users/{user_id}/devices":                  {429, 503},
+	"POST /app-users/{user_id}/erase":                   {429, 503},
+	"GET /conversations":                                {429, 503},
+	"GET /conversations/{session_id}":                   {429, 503},
+	"GET /conversations/{session_id}/messages":          {429, 503},
+	"GET /brands":                                       {429, 503},
+	"GET /brands/{brand_id}":                            {429, 503},
+	"PATCH /brands/{brand_id}":                          {429, 503},
+	"GET /provider-credentials":                         {429, 503},
+	"POST /provider-credentials":                        {429},
+	"PATCH /provider-credentials/{credential_id}":       {429, 503},
+	"DELETE /provider-credentials/{credential_id}":      {429, 503},
+	"GET /agent-templates":                              {429, 503},
+	"POST /agent-templates":                             {429},
+	"GET /agent-templates/{agent_id}":                   {429, 503},
+	"PATCH /agent-templates/{agent_id}":                 {429, 503},
+	"DELETE /agent-templates/{agent_id}":                {429, 503},
+	"GET /voices":                                       {429, 503},
+	"GET /usage":                                        {429, 503},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first
@@ -256,6 +281,10 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, boss.do("PATCH", "/me", body{"locale": "en"}), 200, "")
 	expect(t, boss.do("GET", "/context", nil), 200, "")
 	expect(t, boss.do("PUT", "/me/password", body{"old_password": consolePassword, "new_password": consolePassword}), 204, "")
+
+	// So that conversations answer root as other operations do.
+	expect(t, root.do("PATCH", "/accounts/"+rootIn.Object("account")["id"].(string),
+		body{"grants": []string{"conversation.read"}}), 200, "")
 
 	signed := []struct{ method, path, body string }{
 		{"GET", "/me", ""}, {"PATCH", "/me", `{"locale":"en"}`}, {"PUT", "/me/password", `{}`}, {"GET", "/context", ""},

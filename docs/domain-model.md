@@ -56,7 +56,7 @@
 ### Device 设备
 `id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
-设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
+设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用，且受保护（见下文“换了客户端标识的设备”）；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
 
 #### 开通方式
 
@@ -99,18 +99,20 @@
 `code`（6 位数字）、`device_id`、`challenge`、`expires_at`（签发后 10 分钟）、`used_at`、`used_by`。
 
 ### DeviceShadow 设备影子
-`device_id`、`reported`（JSON）、`desired`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期或被清理时，它带的值随之删除；设备确认后也会清掉。
+`device_id`、`reported`（JSON）、`desired`（JSON）、`failed`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期、被撤销或被清理时，它带的值随之删除；设备确认后也会清掉。
+
+`failed` 按属性记下这次放弃的原因，每个属性至多一条：`command`（带这个值的指令）、`code`（原因代码，知道后填上）、`at`、`was`（当时上报的值）。代码从指令读出：指令记录的错误代码，或 `expired`（过期）、`cancelled`（运维撤销）、`refused`（设备拒绝而没有可记的代码）、`unknown`（指令已被清理）。再次写这个属性时删除；设备此后上报了与 `was` 不同的值，就不再给出。App 影子和后台的设备数据（`GET /devices/{id}/data`）都带它。
 
 ### DeviceManifest 设备上报的功能
-`device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
+`device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）、`discovered_at`（最近一次取到完整清单的时间，清单没变也更新）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
 
 ### Agent 角色（智能体）
-`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
+`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`wake_reply`（唤醒后是否应答，默认开；应答用开场白，没有开场白用一句短语。后台接口和命令行暂时还不能改）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
 
 ### 链路加密与控制
 
 - 每条设备连接都标记是否加密：WebSocket 在本进程终结 TLS，或受信代理（`xiaozhi.trusted_proxies`）用 `X-Forwarded-Proto` 声明 `https`/`wss` 时算加密，来自其他地址的该请求头忽略；DTU 在 TLS 监听上连入时算加密。标记写在 `Device.link_encrypted`（下挂设备记网关连接的值）。
-- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性仍返回 200 和影子，指令记为 `failed`，值从 `desired` 里消失。
+- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性仍返回 200 和影子，指令记为 `failed`，值从 `desired` 里消失，原因记在 `failed`。
 - 放开与否看**连接设备**的产品（网关下挂设备看网关的产品）的 `allow_plaintext_control`，每次控制时读库，改动立即生效。管理接口在产品上读写这个开关（需产品管理权限，写审计并记下新值），设备上给出 `link_encrypted`，只在设备在线时有意义，离线为 `null`。
 
 ### VoiceProductSetting / VoiceDeviceSetting 语音能力的设置
@@ -218,6 +220,19 @@
 **设备令牌的代号**
 
 设备令牌有效期长（固件只在开机时取一次），靠代号作废：签发时写入设备当前的 `credential_epoch`，连接时与库里的值不一致就按未认证拒绝；没有带代号的认证结果同样拒绝。解绑设备时代号加一，并让现有会话结束。
+
+**换了客户端标识的设备**
+
+擦除或整片重刷过的小智设备会带着新的 `client_id` 回来。要保护的是绑定：
+
+| 设备 | 另一个客户端标识签到时 |
+|---|---|
+| 未激活 | 以最后签到者为准：记下新标识，换发激活码（产品要求证明且别人已通过时仍要先证明） |
+| 已激活、没有任何绑定 | 直接接纳：换成新标识，`credential_epoch` 加一作废旧令牌 |
+| 已激活、有绑定 | `foreign`：不给令牌、不给激活码，什么都不改。指标 `aiiot_xiaozhi_foreign_client_checkins_total`，日志每台设备每 10 分钟至多一条，不含客户端标识 |
+| 已激活、没有绑定，但记有序列号、产品要求证明或为预登记、或挂在网关下 | 同样是 `foreign`：凭密钥证明取回（`Reclaim`），或由运维重置 |
+
+**运维重置**（`aiiotd device reset <设备号或 id> [--yes]`，`device.Registry.Reset`）：让设备回到“从未激活”。与 `owner` 解绑删除同样的内容（同一段代码），另外清掉客户端标识、删除全部激活码、`credential_epoch` 加一；设备行、产品、序列号、分组和名称保留，停用的仍停用。有绑定时不带 `--yes` 会拒绝，只列出数量。写审计 `device.reset`。之后任何客户端标识签到都拿到新激活码（预登记产品则由下一次连接直接激活）；正在进行的会话最迟在下次续期时结束。
 
 **唯一性**
 
@@ -344,7 +359,13 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 写属性：属性存在且可写；类型一致（布尔只接受 `true` / `false`，不接受 `0` / `1`）；不接受 `null` 和含 NUL 的字符串；数值按十进制精确比较范围和步长（步长从下限起算，没有下限从 0 起算），整数按整数形式保存；字符串至多 4 KiB，枚举须是选项之一；`json` 类型至多 16 KiB。
 - 调用服务：参数是 JSON 对象，至多 16 KiB，按服务的 `input_schema` 校验，从不加载外部引用。没有 `input_schema` 的服务只接受空对象；`input_schema` 无法使用（例如引用了外部地址）时该服务不接受任何调用。
 
+管理接口按**设备**的物模型检查（产品声明与设备上报合并），所以能调用设备上报的工具，包括 `hidden` 和 `user_only` 的：`hidden` 只对最终用户隐藏。
+
 运维命令 `device write` 对没有声明任何属性的产品不做检查，交给协议适配器。
+
+### 给已有产品补品类默认值
+
+品类默认值（能力、物模型）只在新建且没有给物模型的产品上抄入。已有产品用 `POST /products/{id}/apply-category-defaults`（`product.manage`）或 `aiiotd product set <key> --category-defaults` 补齐：加上缺少的能力、属性、服务（带标记），给同类型的已有属性补 `read`、`write`（`write` 只给 `rw`），产品里已经声明的内容不改；返回并记审计补了什么。规则在 `internal/product`。
 
 ### 接口语义
 
@@ -353,7 +374,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 错误体是 problem 文档，带稳定的 `code`（如 `device.offline`）、`request_id`，字段被拒时带 `errors[]`。每个操作可能返回的错误码列在契约的 `x-error-codes` 里。
 - `401` 只表示“令牌不可用”。验证码错、密码错是 `422`，所以客户端对任何需要登录的接口遇到 `401` 都可以放心刷新令牌后重试。
 - 调用者无权看到的资源一律 `404`，不用 `403`，不泄露是否存在。
-- 激活码：不存在 `404`，已过期 `410`，设备已被绑定 `409`。
+- 激活码：不存在 `404`，已过期 `410`，设备已被别人绑定 `409`。用过而仍在有效期内的激活码，由绑定它且仍是 `owner` 的人再次提交时，返回 201 和原来的设备，什么都不改。
 
 **账号**
 
@@ -429,13 +450,26 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 ## 管理后台接口（`/api/admin/v1`）
 
-唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组。
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量。
 
 - 下发指令先落库再投递，每条至多发送一次；结果为 `applied`、`mismatch`、`queued`、`refused`、`unknown`、`expired`、`cancelled`，由指令的状态和 `error_code` 得出。超时与断线一律是 `unknown`，不报失败、不重发。链路未加密被拒绝是 `refused`，代码 `link_not_encrypted`，同样不重发。必须带 `Idempotency-Key`。发送前写审计，入库后再写一条带指令 id（失败则记为失败），两条用 `attempt` 关联。服务调用的参数值可能是密钥：审计只记参数名，指令历史里值一律显示为 `[redacted]`（库里的待发指令仍是原值，会话要靠它下发）。服务的 `input_schema` 只能引用自身和内置的 JSON Schema 草案，否则保存产品时拒绝。
 
 - 平台管理员不属于任何租户，操作某个租户时每个请求带 `X-Tenant-Id` 指明；租户账号带这个头一律 403（`admin.tenant_header_not_allowed`），哪怕填的是自己的租户。
-- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）；`tenant_admin` 另管账号、品牌和厂商配置；`platform_admin` 另管租户。
+- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）；`tenant_admin` 另管账号、品牌和厂商配置，能查看审计日志，能按家长请求删除 App 用户（`app_user.erase`）；`platform_admin` 另管租户。
+- 单独授予的权限：`conversation.read`（看对话记录）**不属于任何角色**，只有单独授予给某个账号才有，平台管理员也一样。授权存在 `AdminUser.grants`，可授予的代码是封闭集合，目前只有这一个。`tenant_admin` 给本租户账号（包括自己）授予和收回，`platform_admin` 给任何账号；走 `PATCH /accounts/{id}`。权限不写进访问令牌，每个请求读账号，授予和收回立即生效。每次授予和收回各写一条审计（`account.grant` / `account.revoke`：谁、给谁、哪个权限）。`/me`、登录应答和 `/context` 给出含授权在内的实际权限。
 - 租户管理员只能管理本租户的 `operator` 和 `viewer`；平台管理员还能管理租户管理员和平台账号。没有人能改自己的角色、状态或用管理接口重置自己的密码；最后一个可用的平台管理员不能被停用。
+
+- 总览：设备总数、已激活（`activated_at` 非空）、在线、最近 7 天新增，以及按级别统计的未结束告警；按租户、品类、产品给出，全部在数据库里分组计数，不含任何品类特有的指标。
+- 审计日志只读一个租户的；平台管理员必须带 `X-Tenant-Id`。没有租户的平台级记录目前没有接口可读。
+- App 用户：手机号只显示末 4 位（不足 8 个字符显示末 2 位），邮箱显示首字符和域名（`@` 前只有 1、2 个字符时一个都不显示）；可按完整手机号或完整邮箱精确查找（`POST /app-users/lookup`，值放在请求体里，避免联系方式进入代理和访问日志；不写审计、不进日志），部分值查不到任何人；已注销的账号不出现。
+- 停用 App 用户（`disabled_at` 记开始时间）**做什么**：家长不能登录，访问令牌立即失效；停用和启用都作废全部刷新令牌（启用后要重新登录），停用期间不会建立新会话。**不做什么**：不解绑设备，不删数据，玩具照常对话。停用期间不保存对话文字和录音：语音能力在写入对话的同一事务里核对主人账号（`iam.UserDisabled`），停用时直接丢弃，不算错误；停用期间丢过内容的会话，之后也不再写摘要。用量照常记录。重新启用后，新的对话照常保存，停用期间的内容不会补记。
+- 按请求删除 App 用户：`POST /app-users/{user_id}/erase`，需要 `app_user.erase`、`Idempotency-Key`，并在请求体里重填用户 id。与 App 里“注销账号”是同一段删除代码（`internal/account`），停用中的账号也可删除。审计记操作人和用户 id、注明应用户请求，不含联系方式。
+- 对话记录：必须指定设备或用户；只显示当前 `owner` 名下的会话，解绑、易主和没有主人时的记录一概不显示。不返回摘要和录音，工具返回的文本置空。需要单独授予的 `conversation.read`。每次读取消息写一条审计 `conversation.read`（会话与读者），写不进审计就不返回内容。
+- 品牌：激活播报语及其各语言版本和角色模板一样经内容审核。可改名称、颜色、链接（仅 `https`）、激活播报语、语言、地区、区号、登录方式、协议版本和功能开关（`blufi`、`custom_agents`、`voice_clone`、`voiceprint`）。`logo_url`、`custom_domain`、`app_key` 只读：图片存储按 App 用户归属，不适合放品牌标志。
+- 厂商凭据：密钥只进不出，按行加密（`cmd/aiiotd` 注入语音能力的加密函数）；`config` 只返回字段名，不返回值；存有密钥时改 `config` 必须同时重填密钥（`config` 决定密钥发往哪里）；名字像密钥的 `config` 字段（任意层级）被拒绝；删除时引用它的角色改用默认配置。创建和修改时按运维命令同样的方式检查凭据（打开提供方，不连厂商），不通过则按字段拒绝；没有“连通性测试”。
+- 厂商服务地址：`config.base_url`、`config.endpoint`（按提供方解码方式匹配，不分大小写）决定服务器连到哪里。谁能设置取决于服务器配置 `voice.allow_private_vendor_addresses`：默认关闭，服务器在拨号时拒绝非公网地址，有 `credential.manage` 的账号（租户管理员也是）都能设置；打开后只有平台管理员能设置或修改，租户管理员发送会得到 `set_by_platform`，修改其他设置时已设的地址原样保留且看不到。能设置地址的人发送 `config` 是整体替换，不带地址即删除。填的地址必须是完整的 `https`（`endpoint` 为 `wss`）URL，明文 `http`/`ws` 只允许本机回环，不带用户信息、片段或空的 `?`。演示版允许私有地址，按打开处理。
+- 角色模板：只管理没有归属的角色，文本经内容审核，只能选启用的预置音色，头像只接受 `https` 地址。
+- 用量：按租户时区的自然日汇总，返回“种类 + 数量”；用量表目前只有语音的四列，其他品类的用量还记不进去。
 
 ### 尚未提供、已定去向的能力
 

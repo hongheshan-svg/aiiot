@@ -94,6 +94,13 @@ voice:                  # conversations; vendors, voices and personas are in the
   max_utterance: 30s
   recognition_timeout: 3s # wait for the text after the end of speech
   reply_timeout: 10s    # silence of the model or synthesiser before an apology
+  thinking_timeout: 20s # the same for a model that shows it is reasoning
+  # Vendor addresses must be public. true also allows private ones and uses
+  # HTTPS_PROXY; any tenant administrator can then reach your network.
+  allow_private_vendor_addresses: false
+  # While that is false, the server's own addresses are refused as well, and:
+  blocked_vendor_networks: [] # more CIDR ranges to refuse: public ones used inside, a NAT's public address, your NAT64 prefix
+  extra_vendor_ports: []      # ports vendors may use besides 443
   tool_timeout: 10s
   speaker_timeout: 1500ms # wait for who is speaking, only where the answer depends on it
   playout_lead: 240ms   # audio sent ahead; also what a device may still play when interrupted

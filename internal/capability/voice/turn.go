@@ -25,6 +25,7 @@ const (
 	turnAnswer   turnKind = iota // to an utterance
 	turnGreeting                 // the agent speaks first
 	turnTrouble                  // the utterance could not be recognised
+	turnWake                     // to a wake word; not a turn of the conversation
 )
 
 // The outcomes of turns, as metric labels.
@@ -191,8 +192,33 @@ func (t *turn) speak() error {
 		t.end(outcomeFailed, true)
 		t.say(phraseTrouble)
 		return nil
+	case turnWake:
+		return t.acknowledge()
 	}
 	return t.answer()
+}
+
+// acknowledge answers a wake word with the character's greeting, or a short
+// phrase in the language of the conversation. It asks no model.
+func (t *turn) acknowledge() error {
+	p, err := t.profile(t.ctx)
+	if err != nil {
+		return err
+	}
+	if p.QuietOnWake {
+		return nil
+	}
+	greeting := p.Greeting
+	if !text.Speakable(greeting) {
+		greeting = phraseAwake.say(p.Language)
+	}
+	var sp text.Splitter
+	var cl text.Cleaner
+	t.feel(greeting)
+	for _, s := range append(sp.Write(greeting), sp.Flush()...) {
+		t.out.say(cl.Clean(s), true)
+	}
+	return nil
 }
 
 // say speaks one of the platform's own sentences.
@@ -274,8 +300,8 @@ func (t *turn) settle(interrupted bool) {
 	}
 	c.metrics.turns.WithLabelValues(t.outcome).Inc()
 	c.log.Debug("turn ended", "outcome", t.outcome, "latency_ms", t.latency)
-	if p == nil {
-		return // there is no agent to remember it
+	if p == nil || t.kind == turnWake {
+		return // there is no agent to remember it, or nothing to remember
 	}
 	who := t.who.now()
 	member := uuid.Nil

@@ -54,6 +54,9 @@ const (
 	minEndMS          = 200
 )
 
+// A result is the text of one utterance, sent again whenever it changes.
+var limits = volc.Limits{Message: 1 << 20, Connection: 16 << 20}
+
 // Config is the settings of a ProviderCredential for this provider, with the
 // secret in volc.Config.Secret.
 type Config struct {
@@ -179,7 +182,7 @@ func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, err
 	h.Set("X-Api-Request-Id", id)
 	h.Set("X-Api-Connect-Id", id)
 	h.Set("X-Api-Sequence", "-1")
-	conn, logID, err := cfg.Dial(ctx, "X-Api-App-Key", h)
+	conn, logID, err := cfg.Dial(ctx, "X-Api-App-Key", h, limits)
 	if err != nil {
 		return nil, err
 	}
@@ -382,6 +385,9 @@ func (s *session) receive() error {
 	for {
 		typ, data, err := s.conn.Read(context.Background())
 		if err != nil {
+			if message, ok := limits.TooLarge(err); ok {
+				return s.failure(provider.KindBadResponse, message, nil)
+			}
 			switch {
 			case s.empty.Load():
 				s.stream.Emit(asr.Event{Type: asr.Final})

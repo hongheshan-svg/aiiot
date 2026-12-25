@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 // DeviceShadow is the model entity for the DeviceShadow schema.
@@ -34,6 +35,8 @@ type DeviceShadow struct {
 	Reported map[string]jsontext.Value `json:"reported,omitempty"`
 	// Desired holds the value of the "desired" field.
 	Desired map[string]jsontext.Value `json:"desired,omitempty"`
+	// Why a desired value was withdrawn, by property id.
+	Failed map[string]schema.FailedChange `json:"failed,omitempty"`
 	// Version holds the value of the "version" field.
 	Version int64 `json:"version,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -80,7 +83,7 @@ func (*DeviceShadow) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case deviceshadow.FieldReported, deviceshadow.FieldDesired:
+		case deviceshadow.FieldReported, deviceshadow.FieldDesired, deviceshadow.FieldFailed:
 			values[i] = new([]byte)
 		case deviceshadow.FieldVersion:
 			values[i] = new(sql.NullInt64)
@@ -147,6 +150,14 @@ func (_m *DeviceShadow) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.Desired); err != nil {
 					return fmt.Errorf("unmarshal field desired: %w", err)
+				}
+			}
+		case deviceshadow.FieldFailed:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field failed", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Failed); err != nil {
+					return fmt.Errorf("unmarshal field failed: %w", err)
 				}
 			}
 		case deviceshadow.FieldVersion:
@@ -218,6 +229,9 @@ func (_m *DeviceShadow) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("desired=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Desired))
+	builder.WriteString(", ")
+	builder.WriteString("failed=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Failed))
 	builder.WriteString(", ")
 	builder.WriteString("version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))

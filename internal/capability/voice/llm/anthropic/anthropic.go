@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
@@ -34,6 +35,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // Name is the registry name of this provider.
@@ -77,6 +79,8 @@ type Config struct {
 	// standard sources. It cannot be set from stored settings, so that a
 	// tenant's empty key never spends the operator's account.
 	UseEnvironmentCredentials bool `json:"-"`
+	// Egress guards the connection; nil means egress.Default.
+	Egress *egress.Guard `json:"-"`
 }
 
 // String implements fmt.Stringer without the key.
@@ -143,9 +147,16 @@ func New(cfg Config, logger *slog.Logger) (*Provider, error) {
 	if cfg.Fallback != nil {
 		p.fallback = *cfg.Fallback
 	}
-	opts := []option.RequestOption{option.WithMaxRetries(cfg.MaxRetries)}
+	opts := []option.RequestOption{
+		option.WithMaxRetries(cfg.MaxRetries),
+		option.WithHTTPClient(cfg.Egress.Or().Client()),
+	}
+	// With a key of its own, which every stored credential has, the client
+	// takes nothing from the server's environment: the SDK would otherwise add
+	// ANTHROPIC_CUSTOM_HEADERS, which may hold secrets, to a request for an
+	// address the tenant chose, and take ANTHROPIC_BASE_URL.
 	if cfg.APIKey != "" {
-		opts = append(opts, option.WithAPIKey(cfg.APIKey))
+		opts = append(opts, option.WithoutEnvironmentDefaults(), option.WithAPIKey(cfg.APIKey))
 	}
 	if cfg.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(cfg.BaseURL))
@@ -267,6 +278,44 @@ func (p *Provider) params(req llm.Request, names wire.Names) (sdk.BetaMessageNew
 	return params, nil
 }
 
+// sizes counts what a turn's message holds.
+type sizes struct{ blocks, text, arguments, thinking int }
+
+func (s *sizes) add(e sdk.BetaRawMessageStreamEventUnion) error {
+	switch e.Type {
+	case "content_block_start":
+		s.blocks++
+		s.text += len(e.ContentBlock.Text)
+		s.thinking += len(e.ContentBlock.Thinking) + len(e.ContentBlock.Signature) + len(e.ContentBlock.Data)
+		if e.ContentBlock.Type == "tool_use" {
+			s.arguments += len(e.ContentBlock.RawJSON())
+		}
+	case "content_block_delta":
+		s.text += len(e.Delta.Text)
+		s.arguments += len(e.Delta.PartialJSON)
+		s.thinking += len(e.Delta.Thinking) + len(e.Delta.Signature)
+	}
+	switch {
+	case s.blocks > wire.MaxCalls:
+		return wire.Exceeded(Name, "the number of content blocks", wire.MaxCalls, "blocks")
+	case s.text > wire.MaxText:
+		return wire.Exceeded(Name, "the text of the reply", wire.MaxText, "")
+	case s.arguments > wire.MaxArguments:
+		return wire.Exceeded(Name, "the data of the tool calls", wire.MaxArguments, "")
+	case s.thinking > wire.MaxReasoning:
+		// Its blocks are kept: the API wants them back unchanged in a tool loop.
+		return wire.Exceeded(Name, "the reasoning of the reply", wire.MaxReasoning, "")
+	}
+	return nil
+}
+
+// thinking passes on that the model is thinking, and nothing of what it thinks.
+func thinking(req llm.Request) {
+	if req.OnThinking != nil {
+		req.OnThinking()
+	}
+}
+
 // Stream implements llm.Provider.
 func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(string) error) (*llm.Response, error) {
 	names := wire.NewNames(req.Tools)
@@ -277,11 +326,16 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 
 	w := wire.NewWatch(ctx, Name, p.idle)
 	defer w.Stop()
-	stream := p.client.Beta.Messages.NewStreaming(w.Ctx, params)
+	// The SDK reads an error body itself and drops the reason it ended.
+	var exceeded atomic.Pointer[egress.LimitError]
+	limits := wire.Limits
+	limits.OnExceeded = func(e *egress.LimitError) { exceeded.Store(e) }
+	stream := p.client.Beta.Messages.NewStreaming(egress.WithLimits(w.Ctx, limits), params)
 	defer func() { _ = stream.Close() }()
 
 	var msg sdk.BetaMessage
 	started, stopped := false, false
+	var held sizes
 	// partial is what a failed turn still reports, for metering.
 	partial := func() *llm.Response {
 		if !started {
@@ -292,6 +346,10 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	for stream.Next() {
 		w.Kick()
 		event := stream.Current()
+		// Accumulate keeps what the events hold, so look at them first.
+		if err := held.add(event); err != nil {
+			return partial(), err
+		}
 		if err := msg.Accumulate(event); err != nil {
 			return partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: wire.Redact(err.Error(), p.cfg.APIKey)}
 		}
@@ -302,17 +360,31 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		case "message_stop":
 			stopped = true
 		case "content_block_start":
-			if event.ContentBlock.Type == "text" {
+			switch event.ContentBlock.Type {
+			case "text":
 				delta = event.ContentBlock.Text
+			case "thinking", "redacted_thinking":
+				thinking(req)
 			}
 		case "content_block_delta":
-			if event.Delta.Type == "text_delta" {
+			switch event.Delta.Type {
+			case "text_delta":
 				delta = event.Delta.Text
+			case "thinking_delta", "signature_delta":
+				thinking(req)
 			}
 		}
 		if err := w.Deliver(onText, delta); err != nil {
 			return partial(), err
 		}
+	}
+	if limit := exceeded.Load(); limit != nil {
+		e := &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Err: limit}
+		var apiErr *sdk.Error
+		if errors.As(stream.Err(), &apiErr) {
+			e.Status = apiErr.StatusCode
+		}
+		return partial(), e
 	}
 	if err := stream.Err(); err != nil {
 		return partial(), p.classify(w, err)

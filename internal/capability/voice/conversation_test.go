@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
@@ -858,6 +859,10 @@ func TestCatalogue(t *testing.T) {
 		for p, s := range catalogue[tag.String()] {
 			require.NotEmpty(t, s, "%s %d", tag, p)
 			rest, found, ok := scripted("Well. " + s)
+			if phrase(p) == phraseAwake {
+				require.False(t, ok, "it is never stored, so a model's words stay the model's")
+				continue
+			}
 			require.True(t, ok)
 			require.Equal(t, "Well.", rest)
 			require.Equal(t, phrase(p), found)
@@ -865,4 +870,105 @@ func TestCatalogue(t *testing.T) {
 	}
 	require.Equal(t, phraseTrouble.say("en-US"), phraseTrouble.say("fr-FR"))
 	require.Equal(t, phraseTrouble.say("zh-CN"), phraseTrouble.say("zh"))
+}
+
+// wake does what the firmware does when it hears its wake word: audio, detect,
+// and listening at once.
+func (b *bench) wake(mode core.ListenMode) {
+	for range 8 {
+		b.handle(core.MediaFrame{Payload: voiced})
+	}
+	b.handle(core.WakeWord{Text: "hi there"})
+	b.open(mode)
+}
+
+func TestWakeWord(t *testing.T) {
+	awake := phraseAwake.say("en-US")
+	for name, tt := range map[string]struct {
+		change func(v *SettingsValue)
+		want   string
+	}{
+		"phrase":   {func(*SettingsValue) {}, awake},
+		"greeting": {func(v *SettingsValue) { v.Greeting = "Hi, I am Momo!" }, "Hi, I am Momo!"},
+		"language": {func(v *SettingsValue) { v.Language = "zh-CN" }, phraseAwake.say("zh-CN")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := newBench(t, asrfake.New(asrfake.Say(""), asrfake.Say("Hello Momo")), llmfake.New(llmfake.Text("Hello!")), nil)
+				b.settings.set(tt.change)
+				b.connect()
+				b.wake(core.ListenAuto)
+				b.quiet(wakeQuiet - 2*frame)
+				require.Zero(t, b.count(isStart), "not before it has been quiet")
+				b.quiet(4 * frame)
+				b.stopped(1)
+				require.Equal(t, "face: neutral\nstart\nassistant: "+tt.want+"\nstop\n", b.script())
+				require.Empty(t, b.llm.Requests())
+				require.EqualValues(t, 8, b.counted("aiiot_voice_wake_word_frames_dropped_total"))
+
+				b.open(core.ListenAuto)
+				b.say()
+				b.stopped(2)
+				require.Len(t, b.llm.Requests()[0].Messages, 1, "the answer to the wake word is not remembered")
+				b.close()
+				require.Equal(t, []string{"Hello!"}, b.archive.texts(chatmessage.RoleAssistant), "nor stored")
+			})
+		})
+	}
+	t.Run("switched off", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, asrfake.New(asrfake.Say("")), llmfake.New(), nil)
+			b.settings.set(func(v *SettingsValue) { v.QuietOnWake, v.Greeting = true, "Hi!" })
+			b.connect()
+			b.wake(core.ListenAuto)
+			b.quiet(3 * time.Second)
+			require.Empty(t, b.script())
+			b.close()
+		})
+	})
+	t.Run("the question follows at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, asrfake.New(asrfake.Say("Hello Momo")), llmfake.New(llmfake.Text("Hello!")), nil)
+			b.connect()
+			b.wake(core.ListenAuto)
+			b.quiet(wakeQuiet - 3*frame) // it starts just before the answer is due
+			b.say()
+			b.stopped(1)
+			require.NotContains(t, b.script(), awake)
+			require.Contains(t, b.script(), "assistant: Hello!")
+			b.close()
+		})
+	})
+	t.Run("abort", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, asrfake.New(asrfake.Say(""), asrfake.Say("Hello Momo")), llmfake.New(llmfake.Text("Hello!")), nil)
+			b.settings.set(func(v *SettingsValue) { v.Greeting = story })
+			b.connect()
+			b.wake(core.ListenAuto)
+			b.quiet(wakeQuiet + 2*frame)
+			b.started(1)
+			b.handle(core.MediaAbort{Reason: "wake_word_detected"})
+			b.stopped(1)
+			b.open(core.ListenAuto)
+			b.say()
+			b.stopped(2)
+			require.Contains(t, b.script(), "assistant: Hello!")
+			b.wellFormed()
+			b.close()
+		})
+	})
+}
+
+// counted is the value of a counter without labels.
+func (b *bench) counted(name string) float64 {
+	b.t.Helper()
+	families, err := b.d.Metrics.(*prometheus.Registry).Gather()
+	require.NoError(b.t, err)
+	for _, f := range families {
+		if f.GetName() == name {
+			return f.GetMetric()[0].GetCounter().GetValue()
+		}
+	}
+	b.t.Fatalf("there is no metric %s", name)
+	return 0
 }

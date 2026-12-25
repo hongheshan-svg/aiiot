@@ -28,6 +28,10 @@ const (
 	// bargeInWidth is how much recognised text does (text.Width): two Chinese
 	// characters or a short English word. Less may be a cough.
 	bargeInWidth = 4
+	// wakeQuiet is how long a woken device must be quiet before the wake word
+	// is answered. Somebody who goes straight on to the question is not to be
+	// talked over: the firmware stops recording when it plays.
+	wakeQuiet = time.Second
 	// maxFailures is how often in a row recognition may fail before the
 	// connection is given up, so that a broken vendor does not make the toy
 	// apologise forever.
@@ -79,6 +83,9 @@ type conversation struct {
 	activity   time.Time
 	greetAt    time.Time // zero when there is nothing to greet
 	greeted    bool
+	waking     bool      // what greetAt is waiting to do is to answer a wake word
+	woken      bool      // a wake word arrived; the device has not listened since
+	closed     int       // frames that arrived while the device was not listening
 	hangupAt   time.Time // zero unless the connection is to be ended
 }
 
@@ -154,6 +161,8 @@ func (c *conversation) Handle(_ context.Context, m core.Message) {
 		}
 	case core.MediaAbort:
 		c.post(c.onAbort)
+	case core.WakeWord:
+		c.post(c.onWakeWord)
 	}
 }
 
@@ -254,6 +263,11 @@ func (c *conversation) tick(now time.Time) time.Time {
 		if u := c.utterance; u == nil || u.heard() {
 			c.greetAt = time.Time{}
 		} else if earliest(c.greetAt) {
+			// Somebody may just be starting to speak.
+			if c.waking && u != nil && u.voice.Voiced() > 0 && u.voice.Silence() < earlyPause {
+				c.greetAt = now.Add(realVoice)
+				return now
+			}
 			c.greet()
 			return now
 		}
@@ -285,16 +299,45 @@ func (c *conversation) onOpen(mode core.ListenMode) {
 	if c.decoder != nil {
 		_ = c.decoder.Reset()
 	}
-	if !c.greeted && mode != core.ListenManual {
-		c.greetAt = c.activity.Add(c.cfg.GreetingDelay)
+	switch {
+	case c.woken && mode != core.ListenManual:
+		c.answerWake()
+	case !c.greeted && mode != core.ListenManual:
+		c.greetAt, c.waking = c.activity.Add(c.cfg.GreetingDelay), false
 	}
-	c.greeted = true
+	c.woken, c.greeted, c.closed = false, true, 0
 	c.listen(nil)
+}
+
+// onWakeWord: the device has heard its wake word. The firmware then waits for
+// nothing: it starts to listen at once, and only after that can it be answered,
+// because listening again would cut the answer off.
+func (c *conversation) onWakeWord() {
+	// What came since the device last listened was the wake word itself. It is
+	// dropped on purpose: there is nothing to do with the words that woke the
+	// toy, and recognised they would be taken for a question.
+	c.metrics.wake.Add(float64(c.closed))
+	c.closed = 0
+	if c.micOpen {
+		if c.mode != core.ListenManual && c.turn == nil {
+			c.answerWake()
+		}
+		return
+	}
+	c.woken = true
+}
+
+// answerWake has the wake word answered once it has been quiet for a moment.
+func (c *conversation) answerWake() {
+	c.greetAt, c.waking = time.Now().Add(wakeQuiet), true
 }
 
 func (c *conversation) onFrame(f core.MediaFrame) {
 	u := c.utterance
 	if !c.micOpen || u == nil {
+		if !c.micOpen {
+			c.closed++
+		}
 		return
 	}
 	pcm := c.decode(f)
@@ -302,6 +345,11 @@ func (c *conversation) onFrame(f core.MediaFrame) {
 		return
 	}
 	u.hear(pcm, time.Now())
+	// An answer to a wake word that is not audible yet gives way to the first
+	// sound: once the device plays, it no longer hears.
+	if t := c.turn; t != nil && t.kind == turnWake && !t.out.playing() && u.voice.Voiced() >= realVoice {
+		c.interrupt()
+	}
 	if c.turn != nil && u.ended.IsZero() && (!c.vendorLive || u.err != nil) && u.voice.Run() >= bargeInVoice {
 		c.interrupt()
 	}
@@ -488,6 +536,11 @@ func (c *conversation) start(t *turn) {
 
 func (c *conversation) greet() {
 	c.greetAt = time.Time{}
+	if c.waking {
+		c.waking = false
+		c.start(c.newTurn(turnWake, "", time.Time{}, nil))
+		return
+	}
 	if p := c.loader.peek(); p != nil && text.Speakable(p.Greeting) {
 		c.start(c.newTurn(turnGreeting, "", time.Time{}, nil))
 	}

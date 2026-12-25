@@ -25,6 +25,8 @@ func (Agent) Fields() []ent.Field {
 		field.Text("description").Default(""),
 		field.Text("persona_prompt").Default(""),
 		field.Text("greeting").Default(""),
+		field.Bool("wake_reply").Default(true).
+			Comment("Whether a wake word is answered, with the greeting or else a short phrase."),
 		field.String("language").Default("").Validate(optional(locale)).
 			Comment("Language of the conversation; empty follows the device, then the tenant."),
 		field.UUID("voice_id", uuid.UUID{}).Optional().Nillable(),

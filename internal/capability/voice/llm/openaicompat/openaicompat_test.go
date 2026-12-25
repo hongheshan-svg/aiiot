@@ -19,6 +19,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 const testKey = "test-key-not-real"
@@ -66,7 +67,7 @@ func (s *server) request(i int) seen {
 
 func newProvider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
 	t.Helper()
-	cfg := Config{APIKey: testKey, BaseURL: s.URL + "/api/v3/", Model: "test-model"}
+	cfg := Config{APIKey: testKey, BaseURL: s.URL + "/api/v3/", Model: "test-model", Egress: egress.AllowingPrivate()}
 	for _, f := range edit {
 		f(&cfg)
 	}
@@ -352,7 +353,7 @@ func TestErrors(t *testing.T) {
 	}
 
 	t.Run("connection refused", func(t *testing.T) {
-		p, err := New(Config{BaseURL: "http://127.0.0.1:1", Model: "m"}, nil)
+		p, err := New(Config{BaseURL: "http://127.0.0.1:1", Model: "m", Egress: egress.AllowingPrivate()}, nil)
 		require.NoError(t, err)
 		_, err = p.Stream(context.Background(), ask("x"), nil)
 		require.ErrorIs(t, err, provider.ErrUnavailable)
@@ -376,7 +377,7 @@ func TestLive(t *testing.T) {
 	if base == "" || key == "" || model == "" {
 		t.Skip("set AIIOT_TEST_OPENAI_BASE_URL, _API_KEY and _MODEL to call a real server")
 	}
-	p, err := New(Config{BaseURL: base, APIKey: key, Model: model}, nil)
+	p, err := New(Config{BaseURL: base, APIKey: key, Model: model, Egress: egress.AllowingPrivate()}, nil)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
