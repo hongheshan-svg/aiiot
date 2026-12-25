@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -379,6 +380,13 @@ type Voice struct {
 	// network, and through the proxy of the environment. Any tenant that can
 	// set a vendor address then can make the server call hosts of its network.
 	AllowPrivateVendorAddresses bool `yaml:"allow_private_vendor_addresses"`
+	// BlockedVendorNetworks are addresses or CIDR ranges that the vendor
+	// clients do not connect to, besides those that are not public and those of
+	// this host: a public range used inside, the public address of a NAT, a
+	// NAT64 prefix of your own.
+	BlockedVendorNetworks []string `yaml:"blocked_vendor_networks"`
+	// ExtraVendorPorts are ports the vendor clients may use besides 443.
+	ExtraVendorPorts []int `yaml:"extra_vendor_ports"`
 	// ToolTimeout bounds one tool call.
 	ToolTimeout time.Duration `yaml:"tool_timeout"`
 	// SpeakerTimeout is how long a reply that depends on who is speaking waits
@@ -424,6 +432,14 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 			fail("voice.%s: %s is too short; use at least %s, with a unit", d.key, d.v, d.min)
 		}
 	}
+	if _, err := v.BlockedVendorPrefixes(); err != nil {
+		fail("voice.blocked_vendor_networks: %v", err)
+	}
+	for _, p := range v.ExtraVendorPorts {
+		if p < 1 || p > 65535 {
+			fail("voice.extra_vendor_ports: %d is not a port", p)
+		}
+	}
 	if v.PlayoutLead > 2*time.Second {
 		fail("voice.playout_lead: %s is more than devices buffer; use at most 2s", v.PlayoutLead)
 	}
@@ -433,6 +449,28 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 	if v.MemoryTurns < 2 {
 		fail("voice.memory_turns: %d is less than 2", v.MemoryTurns)
 	}
+}
+
+// BlockedVendorPrefixes parses BlockedVendorNetworks. An address stands for
+// itself alone.
+func (v Voice) BlockedVendorPrefixes() ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, s := range v.BlockedVendorNetworks {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, aerr := netip.ParseAddr(s)
+			if aerr != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%q is not an address or a CIDR range", s)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		// An IPv4-mapped range is meant as the IPv4 one, which is what is matched.
+		if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+			p = netip.PrefixFrom(a.Unmap(), p.Bits()-96)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // Security holds the root secrets.

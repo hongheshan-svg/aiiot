@@ -36,10 +36,7 @@ const Name = "openai_compat"
 // DefaultMaxTokens is the default reply limit; spoken replies are short.
 const DefaultMaxTokens = 1024
 
-const (
-	maxLine      = 4 << 20
-	maxErrorBody = 64 << 10
-)
+const maxErrorBody = 64 << 10
 
 // Config configures the provider. The JSON fields are the credential's
 // non-sensitive settings.
@@ -283,12 +280,14 @@ type turn struct {
 	model                   string
 	text, reasoning         strings.Builder
 	calls                   []*pending
+	arguments               int // bytes of the ids, names and arguments of calls
 	finish                  string
 	refused, done, received bool
 	usage                   llm.Usage
 }
 
 func (t *turn) addCall(d callDelta) {
+	t.arguments += len(d.ID) + len(d.Function.Name) + len(d.Function.Arguments)
 	var c *pending
 	for _, have := range t.calls {
 		switch {
@@ -335,6 +334,20 @@ func (t *turn) partial() *llm.Response {
 	return &llm.Response{Model: t.model, Usage: t.usage}
 }
 
+// source remembers why reading ended.
+type source struct {
+	r   io.Reader
+	err error
+}
+
+func (s *source) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if err != nil {
+		s.err = err
+	}
+	return n, err
+}
+
 // Stream implements llm.Provider.
 func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(string) error) (*llm.Response, error) {
 	names := wire.NewNames(req.Tools)
@@ -344,7 +357,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	}
 	w := wire.NewWatch(ctx, Name, p.idle)
 	defer w.Stop()
-	httpReq, err := http.NewRequestWithContext(w.Ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(egress.WithLimits(w.Ctx, wire.Limits), http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, &provider.Error{Kind: provider.KindInvalidRequest, Provider: Name, Err: err}
 	}
@@ -361,6 +374,14 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	w.Kick()
 
 	t := &turn{model: p.cfg.Model}
+	// The turn's earlier rounds are in the request with their reasoning, which
+	// counts towards the same limit.
+	replayed := 0
+	for _, m := range req.Messages {
+		if r, ok := m.Replay.(*replay); ok {
+			replayed += len(r.message.ReasoningContent)
+		}
+	}
 	// A JSON body instead of a stream is an error report.
 	if res.StatusCode != http.StatusOK || strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
 		raw, err := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
@@ -370,8 +391,9 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		return p.failure(t, res.StatusCode, raw)
 	}
 
-	lines := bufio.NewScanner(res.Body)
-	lines.Buffer(nil, maxLine)
+	source := &source{r: res.Body}
+	lines := bufio.NewScanner(source)
+	lines.Buffer(nil, wire.MaxEvent)
 	for !t.done && lines.Scan() {
 		// Keep-alive comments count as signs of life.
 		w.Kick()
@@ -389,6 +411,10 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		}
 		var c chunk
 		if err := json.Unmarshal(data, &c); err != nil {
+			// The scanner gives the line that a limit cut off before the error.
+			if errors.Is(source.err, egress.ErrTooLarge) {
+				return t.partial(), w.Transport(source.err)
+			}
 			return t.partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: "a chunk is not valid JSON"}
 		}
 		if len(c.Error) > 0 && string(c.Error) != "null" {
@@ -410,18 +436,30 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 				continue
 			}
 			d := choice.Delta
-			// Reasoning is a sign of life, and nothing else: it is kept in
-			// memory for the tool loop, never spoken, stored or logged.
+			// Reasoning is a sign of life. It is kept in memory for the tool
+			// loop, and never spoken, stored or logged.
 			if d.ReasoningContent != "" && req.OnThinking != nil {
 				req.OnThinking()
+			}
+			if replayed+t.reasoning.Len()+len(d.ReasoningContent) > wire.MaxReasoning {
+				return t.partial(), wire.Exceeded(Name, "the reasoning of the turn", wire.MaxReasoning, "")
 			}
 			t.reasoning.WriteString(d.ReasoningContent)
 			t.refused = t.refused || d.Refusal != ""
 			for _, call := range d.ToolCalls {
 				t.addCall(call)
+				if t.arguments > wire.MaxArguments {
+					return t.partial(), wire.Exceeded(Name, "the data of the tool calls", wire.MaxArguments, "")
+				}
+				if len(t.calls) > wire.MaxCalls {
+					return t.partial(), wire.Exceeded(Name, "the number of tool calls", wire.MaxCalls, "calls")
+				}
 			}
 			if choice.FinishReason != "" {
 				t.finish = choice.FinishReason
+			}
+			if t.text.Len()+len(d.Content) > wire.MaxText {
+				return t.partial(), wire.Exceeded(Name, "the text of the reply", wire.MaxText, "")
 			}
 			t.text.WriteString(d.Content)
 			if err := w.Deliver(onText, d.Content); err != nil {
@@ -435,6 +473,9 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	// Once the reason is in, a broken connection only loses the usage.
 	if !t.done && t.finish == "" {
 		if err := lines.Err(); err != nil {
+			if errors.Is(err, bufio.ErrTooLong) {
+				return t.partial(), wire.Exceeded(Name, "a line of the stream", wire.MaxEvent, "")
+			}
 			return t.partial(), w.Transport(err)
 		}
 		return t.partial(), &provider.Error{Kind: provider.KindUnavailable, Provider: Name, Message: "the stream ended early"}

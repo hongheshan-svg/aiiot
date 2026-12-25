@@ -34,7 +34,6 @@ const Provider = "doubao"
 const (
 	defaultConnectTimeout  = 5 * time.Second
 	defaultResponseTimeout = 10 * time.Second
-	maxMessage             = 16 << 20
 )
 
 // Secret is the secret of a ProviderCredential: the access token of the old
@@ -124,7 +123,7 @@ func (c *Config) Redact(s string) string {
 // Dial opens the WebSocket. The documents name the old-console application id
 // header differently: X-Api-App-Key for recognition and X-Api-App-Id for
 // synthesis, hence appIDHeader. It returns the vendor's log id.
-func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header) (*websocket.Conn, string, error) {
+func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header, lim Limits) (*websocket.Conn, string, error) {
 	h := extra.Clone()
 	if h == nil {
 		h = http.Header{}
@@ -137,7 +136,7 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 	}
 	h.Set("X-Api-Resource-Id", c.ResourceID)
 
-	dctx, cancel := context.WithTimeout(ctx, c.ConnectTimeout())
+	dctx, cancel := context.WithTimeout(egress.WithLimits(ctx, egress.Limits{Response: lim.Connection}), c.ConnectTimeout())
 	defer cancel()
 	conn, resp, err := websocket.Dial(dctx, c.Endpoint, &websocket.DialOptions{HTTPClient: c.Egress.Or().Client(), HTTPHeader: h})
 	var logID string
@@ -145,7 +144,7 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 		logID = resp.Header.Get("X-Tt-Logid")
 	}
 	if err == nil {
-		conn.SetReadLimit(maxMessage)
+		conn.SetReadLimit(lim.Message)
 		return conn, logID, nil
 	}
 	if cerr := ctx.Err(); cerr != nil {
@@ -173,6 +172,22 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 		e.Err = err
 	}
 	return nil, "", e
+}
+
+// Limits bound what a connection may bring: one message, also after
+// decompression, and everything together.
+type Limits struct{ Message, Connection int64 }
+
+// TooLarge reports whether a read failed because of a limit, and says which.
+func (l Limits) TooLarge(err error) (string, bool) {
+	var limit *egress.LimitError
+	switch {
+	case errors.As(err, &limit):
+		return limit.Error(), true
+	case errors.Is(err, websocket.ErrMessageTooBig):
+		return (&egress.LimitError{What: "a message", Limit: l.Message}).Error(), true
+	}
+	return "", false
 }
 
 // messageKind recognises the documented messages that share a generic code.
@@ -211,15 +226,15 @@ func (c *Config) Failure(code int, message, logID string) *provider.Error {
 	return e
 }
 
-// Gunzip decompresses a payload, refusing absurd sizes.
-func Gunzip(b []byte) ([]byte, error) {
+// Gunzip decompresses a payload of at most limit bytes.
+func Gunzip(b []byte, limit int64) ([]byte, error) {
 	r, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
-	out, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
-	if err == nil && len(out) > maxMessage {
-		err = errors.New("doubao: payload too large")
+	out, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err == nil && int64(len(out)) > limit {
+		out, err = nil, &egress.LimitError{What: "a decompressed message", Limit: limit}
 	}
 	return out, err
 }

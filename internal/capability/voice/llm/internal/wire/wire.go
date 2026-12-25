@@ -15,6 +15,26 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
+// What one model turn may hold. A spoken reply is a few sentences; the stream is
+// far larger, with its framing and the reasoning of a model that thinks.
+const (
+	MaxStream    = 16 << 20 // bytes of the whole response
+	MaxEvent     = 1 << 20  // bytes of one event of the stream
+	MaxText      = 256 << 10
+	MaxArguments = 256 << 10 // of all tool calls of a turn together
+	MaxCalls     = 64
+	MaxReasoning = 1 << 20 // kept of a turn's reasoning, to be replayed in its tool loop
+)
+
+// Limits are the limits of a model request.
+var Limits = egress.Limits{Response: MaxStream, Event: MaxEvent}
+
+// Exceeded is the error for one of the limits above. unit is what limit
+// counts; empty means bytes.
+func Exceeded(name, what string, limit int, unit string) error {
+	return &provider.Error{Kind: provider.KindBadResponse, Provider: name, Err: &egress.LimitError{What: what, Limit: int64(limit), Unit: unit}}
+}
+
 // DefaultIdleTimeout bounds the silence tolerated from a vendor.
 const DefaultIdleTimeout = 30 * time.Second
 
@@ -91,6 +111,8 @@ func (w *Watch) Transport(err error) error {
 	switch {
 	case egress.Refused(err):
 		kind = provider.KindInvalidRequest
+	case errors.Is(err, egress.ErrTooLarge):
+		kind = provider.KindBadResponse
 	case errors.As(err, &netErr) && netErr.Timeout():
 		kind = provider.KindTimeout
 	case errors.As(err, &syntax), errors.As(err, &typ):

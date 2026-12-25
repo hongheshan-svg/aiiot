@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
@@ -277,6 +278,37 @@ func (p *Provider) params(req llm.Request, names wire.Names) (sdk.BetaMessageNew
 	return params, nil
 }
 
+// sizes counts what a turn's message holds.
+type sizes struct{ blocks, text, arguments, thinking int }
+
+func (s *sizes) add(e sdk.BetaRawMessageStreamEventUnion) error {
+	switch e.Type {
+	case "content_block_start":
+		s.blocks++
+		s.text += len(e.ContentBlock.Text)
+		s.thinking += len(e.ContentBlock.Thinking) + len(e.ContentBlock.Signature) + len(e.ContentBlock.Data)
+		if e.ContentBlock.Type == "tool_use" {
+			s.arguments += len(e.ContentBlock.RawJSON())
+		}
+	case "content_block_delta":
+		s.text += len(e.Delta.Text)
+		s.arguments += len(e.Delta.PartialJSON)
+		s.thinking += len(e.Delta.Thinking) + len(e.Delta.Signature)
+	}
+	switch {
+	case s.blocks > wire.MaxCalls:
+		return wire.Exceeded(Name, "the number of content blocks", wire.MaxCalls, "blocks")
+	case s.text > wire.MaxText:
+		return wire.Exceeded(Name, "the text of the reply", wire.MaxText, "")
+	case s.arguments > wire.MaxArguments:
+		return wire.Exceeded(Name, "the data of the tool calls", wire.MaxArguments, "")
+	case s.thinking > wire.MaxReasoning:
+		// Its blocks are kept: the API wants them back unchanged in a tool loop.
+		return wire.Exceeded(Name, "the reasoning of the reply", wire.MaxReasoning, "")
+	}
+	return nil
+}
+
 // thinking passes on that the model is thinking, and nothing of what it thinks.
 func thinking(req llm.Request) {
 	if req.OnThinking != nil {
@@ -294,11 +326,16 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 
 	w := wire.NewWatch(ctx, Name, p.idle)
 	defer w.Stop()
-	stream := p.client.Beta.Messages.NewStreaming(w.Ctx, params)
+	// The SDK reads an error body itself and drops the reason it ended.
+	var exceeded atomic.Pointer[egress.LimitError]
+	limits := wire.Limits
+	limits.OnExceeded = func(e *egress.LimitError) { exceeded.Store(e) }
+	stream := p.client.Beta.Messages.NewStreaming(egress.WithLimits(w.Ctx, limits), params)
 	defer func() { _ = stream.Close() }()
 
 	var msg sdk.BetaMessage
 	started, stopped := false, false
+	var held sizes
 	// partial is what a failed turn still reports, for metering.
 	partial := func() *llm.Response {
 		if !started {
@@ -309,6 +346,10 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	for stream.Next() {
 		w.Kick()
 		event := stream.Current()
+		// Accumulate keeps what the events hold, so look at them first.
+		if err := held.add(event); err != nil {
+			return partial(), err
+		}
 		if err := msg.Accumulate(event); err != nil {
 			return partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: wire.Redact(err.Error(), p.cfg.APIKey)}
 		}
@@ -336,6 +377,14 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		if err := w.Deliver(onText, delta); err != nil {
 			return partial(), err
 		}
+	}
+	if limit := exceeded.Load(); limit != nil {
+		e := &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Err: limit}
+		var apiErr *sdk.Error
+		if errors.As(stream.Err(), &apiErr) {
+			e.Status = apiErr.StatusCode
+		}
+		return partial(), e
 	}
 	if err := stream.Err(); err != nil {
 		return partial(), p.classify(w, err)

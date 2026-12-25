@@ -70,6 +70,10 @@ realtime 下的插话要求识别出足够清楚的文字（两个汉字或一�
 
 全部参数见配置的 `voice` 段。
 
+## 厂商连接的限制
+
+所有厂商连接经 `internal/infra/egress`：只连公网地址，拒绝本机网卡地址与 `voice.blocked_vendor_networks`（默认空）列出的网段，端口只允许 443 和 `voice.extra_vendor_ports`（默认空）；`voice.allow_private_vendor_addresses`（默认 false）关闭全部检查。响应大小有上限（见 `docs/quickstart.md` 4.3）。新增适配器时用 `egress.WithLimits` 设置自己的上限；引入能联网的依赖须按 `test/arch/egress_test.go` 的提示登记。
+
 ## 配置何时生效
 
 配置在每次开始聆听时检查，超过 `settings_max_age`（默认 30 秒）就在后台重读，不让当前这句等待。所以改了智能体、音色或密钥后，正在通话的设备在下一两轮生效（识别比模型晚一轮，因为识别先开始）；新连接立即生效。

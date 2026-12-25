@@ -78,10 +78,16 @@ fi
 
 root=$(cd "$(dirname "$0")/.." && pwd) || die "cannot find the repository"
 
-# A server or test started here must not pick up the caller's configuration.
+# A server or test started here must not pick up the caller's configuration,
+# except the rules that narrow or widen where vendors may be: the server and the
+# address check below apply the same ones.
+blocked_networks=${AIIOT_VOICE__BLOCKED_VENDOR_NETWORKS:-}
+extra_ports=${AIIOT_VOICE__EXTRA_VENDOR_PORTS:-}
 for name in $(env | sed -n 's/^\(AIIOT_[A-Za-z0-9_]*\)=.*/\1/p'); do
 	unset "$name"
 done
+[ -z "$blocked_networks" ] || export AIIOT_VOICE__BLOCKED_VENDOR_NETWORKS="$blocked_networks"
+[ -z "$extra_ports" ] || export AIIOT_VOICE__EXTRA_VENDOR_PORTS="$extra_ports"
 
 # ---- credentials ---------------------------------------------------------
 
@@ -403,13 +409,19 @@ if [ "$fake" = 0 ]; then
 	heading "vendor addresses"
 	# The Doubao host is the default of both speech adapters.
 	if ! hosts=$(cd "$root" && EGRESS_URLS="wss://openspeech.bytedance.com $llm_url" \
+		EGRESS_BLOCKED_NETWORKS="$blocked_networks" EGRESS_EXTRA_PORTS="$extra_ports" \
 		go run ./tool/egresscheck 2>"$run/egresscheck.log"); then
 		report FAILED "vendor addresses" "the check could not run"
 		excerpt "$run/egresscheck.log"
 		finish
 	fi
+	refused=$(printf '%s\n' "$hosts" | sed -n 's/^refused //p' | tr '\n' ';')
+	if [ -n "$refused" ]; then
+		report FAILED "vendor addresses" "the server would refuse to call: $refused"
+		finish
+	fi
 	if [ -z "$hosts" ]; then
-		report passed "vendor addresses" "none is non-public; the server guards its calls"
+		report passed "vendor addresses" "the server's address and port rules refuse none"
 	else
 		why="not public: $(printf '%s' "$hosts" | tr '\n' ';'). Typical of a local proxy in fake-IP mode on a development machine."
 		advice="A production server must resolve vendors to public addresses, or set voice.allow_private_vendor_addresses deliberately."

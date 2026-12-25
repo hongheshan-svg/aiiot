@@ -76,6 +76,8 @@ func defaults() map[string]any {
 		"voice.reply_timeout":                  "10s",
 		"voice.thinking_timeout":               "20s",
 		"voice.allow_private_vendor_addresses": false,
+		"voice.blocked_vendor_networks":        []string{},
+		"voice.extra_vendor_ports":             []string{}, // a list in the environment
 		"voice.tool_timeout":                   "10s",
 		"voice.speaker_timeout":                "1500ms",
 		"voice.playout_lead":                   "240ms",
