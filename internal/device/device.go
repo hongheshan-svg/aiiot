@@ -12,9 +12,14 @@
 //   - While a device is inactive, whoever checks in last holds it: a check-in
 //     with another client id withdraws the code of the one before. A code that
 //     can be confirmed always belongs to the recorded client id.
-//   - An active device is only itself with the recorded client id. Another one
-//     changes nothing and gets no code; only proof of possession of the serial
-//     key (Reclaim) replaces the client id.
+//   - What is protected is a binding. A device that somebody is bound to is
+//     only itself with the recorded client id: another one changes nothing and
+//     gets no code; only proof of possession of the serial key (Reclaim)
+//     replaces the client id, or an operator forgets the activation (Reset).
+//   - An active device that nobody is bound to takes a new client id as it
+//     comes, unless something else protects it: a serial number on record, a
+//     product that requires proof or is preregistered, or a place behind a
+//     gateway.
 //   - An active device never becomes inactive here.
 //   - A product can require proof of possession. Its inactive devices get a code
 //     only once the recorded client id has proven to hold the key of a serial
@@ -188,11 +193,15 @@ type Status struct {
 	// Activation is the code of a pending device. Lookup also returns the last
 	// one of an active device, with Used set; it is nil when there is none.
 	Activation *Activation
+	// Bound says, of a StateForeign device from CheckIn, that somebody is bound
+	// to it.
+	Bound bool
 }
 
 // CheckIn records a device's report, registers the device if it is unknown, and
 // makes sure that an inactive one has a code. A device that is disabled, or
-// active with another client id, is left untouched. On a preregistered product
+// active with another client id and protected (see the package comment), is
+// left untouched. On a preregistered product
 // an unknown device is StateUnregistered and an inactive one StateRegistered,
 // and nothing is written for either.
 func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report) (Status, error) {
@@ -235,7 +244,18 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 		case policy.preregistered && d.Status == entdevice.StatusInactive:
 			return Status{Device: d, State: StateRegistered}, nil
 		case d.Status == entdevice.StatusActive && d.ClientID != rep.ClientID:
-			return Status{Device: d, State: StateForeign}, nil
+			bound, err := r.store.Client(ctx).DeviceBinding.Query().Where(devicebinding.DeviceID(d.ID)).Exist(ctx)
+			if err != nil {
+				return Status{}, fmt.Errorf("device: binding: %w", err)
+			}
+			if bound || policy.preregistered || policy.requireProof || d.SerialNumber != "" || d.ParentID != nil {
+				return Status{Device: d, State: StateForeign, Bound: bound}, nil
+			}
+			if err := r.adopt(ctx, d, rep.ClientID); err != nil {
+				return Status{}, fmt.Errorf("device: adopt client: %w", err)
+			}
+			last = errChanged
+			continue // read it again and record the report
 		}
 		unproven := policy.requireProof && d.Status == entdevice.StatusInactive &&
 			(d.ClientID != rep.ClientID || d.SerialNumber == "")
@@ -256,6 +276,16 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 
 var errChanged = errors.New("device: changed concurrently")
 
+// adopt gives an active device that nobody is bound to a new client id and
+// revokes the tokens of the one before. It does nothing if the device has
+// changed or been bound in the meantime.
+func (r *Registry) adopt(ctx context.Context, d *ent.Device, clientID string) error {
+	return r.store.Client(ctx).Device.Update().Where(
+		entdevice.ID(d.ID), entdevice.StatusEQ(entdevice.StatusActive), entdevice.ClientID(d.ClientID),
+		entdevice.SerialNumber(""), entdevice.Not(entdevice.HasBindings()),
+	).SetClientID(clientID).AddCredentialEpoch(1).Exec(ctx)
+}
+
 // record writes the report of an active or inactive device d in one
 // transaction. The device row is always written first, here and in Confirm, so
 // that the two cannot deadlock. An unproven device gets no code and loses one it
@@ -275,7 +305,9 @@ func (r *Registry) record(ctx context.Context, d *ent.Device, rep Report, unprov
 			u.SetIP(rep.IP)
 		}
 		changedClient := d.ClientID != rep.ClientID
-		if changedClient {
+		// An empty client id is that of no client: the serial number of a device
+		// that has been reset stays.
+		if changedClient && d.ClientID != "" {
 			u.SetSerialNumber("") // proven by the client before
 		}
 		n, err := u.Save(ctx)

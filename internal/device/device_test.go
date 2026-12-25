@@ -216,9 +216,10 @@ func TestConfirmRacesCheckIn(t *testing.T) {
 			mine := report(fmt.Sprintf("02:00:00:00:02:%02x", i))
 			a := w.checkIn(t, mine)
 			theirs := report(mine.Key)
+			user := w.user(t) // a binding is what keeps the other client out
 			var confirmed, checked error
 			var wg sync.WaitGroup
-			wg.Go(func() { _, confirmed = w.r.Confirm(w.ctx, a.Activation.Code, nil) })
+			wg.Go(func() { _, confirmed = w.r.Confirm(w.ctx, a.Activation.Code, &user) })
 			wg.Go(func() { _, checked = w.r.CheckIn(w.ctx, w.product, theirs) })
 			wg.Wait()
 			require.NoError(t, checked)

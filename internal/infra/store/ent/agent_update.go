@@ -107,6 +107,20 @@ func (_u *AgentUpdate) SetNillableGreeting(v *string) *AgentUpdate {
 	return _u
 }
 
+// SetWakeReply sets the "wake_reply" field.
+func (_u *AgentUpdate) SetWakeReply(v bool) *AgentUpdate {
+	_u.mutation.SetWakeReply(v)
+	return _u
+}
+
+// SetNillableWakeReply sets the "wake_reply" field if the given value is not nil.
+func (_u *AgentUpdate) SetNillableWakeReply(v *bool) *AgentUpdate {
+	if v != nil {
+		_u.SetWakeReply(*v)
+	}
+	return _u
+}
+
 // SetLanguage sets the "language" field.
 func (_u *AgentUpdate) SetLanguage(v string) *AgentUpdate {
 	_u.mutation.SetLanguage(v)
@@ -292,6 +306,9 @@ func (_u *AgentUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Greeting(); ok {
 		_spec.SetField(agent.FieldGreeting, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.WakeReply(); ok {
+		_spec.SetField(agent.FieldWakeReply, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(agent.FieldLanguage, field.TypeString, value)
 	}
@@ -448,6 +465,20 @@ func (_u *AgentUpdateOne) SetGreeting(v string) *AgentUpdateOne {
 func (_u *AgentUpdateOne) SetNillableGreeting(v *string) *AgentUpdateOne {
 	if v != nil {
 		_u.SetGreeting(*v)
+	}
+	return _u
+}
+
+// SetWakeReply sets the "wake_reply" field.
+func (_u *AgentUpdateOne) SetWakeReply(v bool) *AgentUpdateOne {
+	_u.mutation.SetWakeReply(v)
+	return _u
+}
+
+// SetNillableWakeReply sets the "wake_reply" field if the given value is not nil.
+func (_u *AgentUpdateOne) SetNillableWakeReply(v *bool) *AgentUpdateOne {
+	if v != nil {
+		_u.SetWakeReply(*v)
 	}
 	return _u
 }
@@ -666,6 +697,9 @@ func (_u *AgentUpdateOne) sqlSave(ctx context.Context) (_node *Agent, err error)
 	}
 	if value, ok := _u.mutation.Greeting(); ok {
 		_spec.SetField(agent.FieldGreeting, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.WakeReply(); ok {
+		_spec.SetField(agent.FieldWakeReply, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(agent.FieldLanguage, field.TypeString, value)

@@ -201,18 +201,22 @@ func init() {
 	agentDescGreeting := agentFields[5].Descriptor()
 	// agent.DefaultGreeting holds the default value on creation for the greeting field.
 	agent.DefaultGreeting = agentDescGreeting.Default.(string)
+	// agentDescWakeReply is the schema descriptor for wake_reply field.
+	agentDescWakeReply := agentFields[6].Descriptor()
+	// agent.DefaultWakeReply holds the default value on creation for the wake_reply field.
+	agent.DefaultWakeReply = agentDescWakeReply.Default.(bool)
 	// agentDescLanguage is the schema descriptor for language field.
-	agentDescLanguage := agentFields[6].Descriptor()
+	agentDescLanguage := agentFields[7].Descriptor()
 	// agent.DefaultLanguage holds the default value on creation for the language field.
 	agent.DefaultLanguage = agentDescLanguage.Default.(string)
 	// agent.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	agent.LanguageValidator = agentDescLanguage.Validators[0].(func(string) error)
 	// agentDescMemoryEnabled is the schema descriptor for memory_enabled field.
-	agentDescMemoryEnabled := agentFields[9].Descriptor()
+	agentDescMemoryEnabled := agentFields[10].Descriptor()
 	// agent.DefaultMemoryEnabled holds the default value on creation for the memory_enabled field.
 	agent.DefaultMemoryEnabled = agentDescMemoryEnabled.Default.(bool)
 	// agentDescIsTemplate is the schema descriptor for is_template field.
-	agentDescIsTemplate := agentFields[10].Descriptor()
+	agentDescIsTemplate := agentFields[11].Descriptor()
 	// agent.DefaultIsTemplate holds the default value on creation for the is_template field.
 	agent.DefaultIsTemplate = agentDescIsTemplate.Default.(bool)
 	// agentDescID is the schema descriptor for id field.

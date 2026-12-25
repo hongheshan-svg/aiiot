@@ -53,6 +53,8 @@ type SettingsValue struct {
 	AgentName string
 	Persona   string
 	Greeting  string
+	// QuietOnWake: the character does not answer a wake word.
+	QuietOnWake bool
 	// Remember says whether anything is kept beyond the connection's own turns.
 	Remember bool
 	// Language of the conversation, a canonical BCP 47 tag.
@@ -139,6 +141,7 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 	if agent != nil {
 		v.AgentID, v.AgentName, v.Persona, v.Greeting = agent.ID, agent.Name, agent.PersonaPrompt, agent.Greeting
 		v.Remember = agent.MemoryEnabled
+		v.QuietOnWake = !agent.WakeReply
 		v.Language = core.ParseLanguage(agent.Language)
 		preferred, profile = agent.Edges.Voice, agent.Edges.LlmProfile
 	}

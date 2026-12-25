@@ -40,6 +40,8 @@ type Agent struct {
 	PersonaPrompt string `json:"persona_prompt,omitempty"`
 	// Greeting holds the value of the "greeting" field.
 	Greeting string `json:"greeting,omitempty"`
+	// Whether a wake word is answered, with the greeting or else a short phrase.
+	WakeReply bool `json:"wake_reply,omitempty"`
 	// Language of the conversation; empty follows the device, then the tenant.
 	Language string `json:"language,omitempty"`
 	// VoiceID holds the value of the "voice_id" field.
@@ -122,7 +124,7 @@ func (*Agent) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case agent.FieldOwnerUserID, agent.FieldVoiceID, agent.FieldLlmProfileID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case agent.FieldMemoryEnabled, agent.FieldIsTemplate:
+		case agent.FieldWakeReply, agent.FieldMemoryEnabled, agent.FieldIsTemplate:
 			values[i] = new(sql.NullBool)
 		case agent.FieldName, agent.FieldAvatarURL, agent.FieldDescription, agent.FieldPersonaPrompt, agent.FieldGreeting, agent.FieldLanguage:
 			values[i] = new(sql.NullString)
@@ -205,6 +207,12 @@ func (_m *Agent) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field greeting", values[i])
 			} else if value.Valid {
 				_m.Greeting = value.String
+			}
+		case agent.FieldWakeReply:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field wake_reply", values[i])
+			} else if value.Valid {
+				_m.WakeReply = value.Bool
 			}
 		case agent.FieldLanguage:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -322,6 +330,9 @@ func (_m *Agent) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("greeting=")
 	builder.WriteString(_m.Greeting)
+	builder.WriteString(", ")
+	builder.WriteString("wake_reply=")
+	builder.WriteString(fmt.Sprintf("%v", _m.WakeReply))
 	builder.WriteString(", ")
 	builder.WriteString("language=")
 	builder.WriteString(_m.Language)

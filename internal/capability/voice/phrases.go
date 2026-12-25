@@ -21,6 +21,9 @@ const (
 	phraseCare
 	// phraseWho: the device answers only people it knows and cannot tell now.
 	phraseWho
+	// phraseAwake answers a wake word, if the character has no greeting. It is
+	// not stored, so scripted does not look for it.
+	phraseAwake
 	phraseCount
 )
 
@@ -33,6 +36,7 @@ var catalogue = map[string][phraseCount]string{
 		phraseDeflect:  "Let's not talk about that. What else would you like to do?",
 		phraseCare:     "That sounds really hard. Please go and tell a grown-up you trust right now. You are not alone.",
 		phraseWho:      "I can't quite tell who is talking right now. Please try again in a moment.",
+		phraseAwake:    "I'm here.",
 	},
 	"zh-CN": {
 		phraseTrouble:  "哎呀，我刚才卡住了，你能再说一遍吗？",
@@ -40,6 +44,7 @@ var catalogue = map[string][phraseCount]string{
 		phraseDeflect:  "这个我们不聊啦，换个有意思的话题吧。",
 		phraseCare:     "听起来你很难过，快去告诉爸爸妈妈或者你信任的大人吧，你不是一个人。",
 		phraseWho:      "我现在听不出是谁在说话，等一下再试试吧。",
+		phraseAwake:    "我在呢。",
 	},
 }
 
@@ -60,6 +65,10 @@ func (p phrase) say(tag string) string {
 func scripted(text string) (rest string, p phrase, ok bool) {
 	for _, sentences := range catalogue {
 		for p, s := range sentences {
+			// A model may well end a reply with the words that answer a wake word.
+			if phrase(p) == phraseAwake {
+				continue
+			}
 			if rest, ok := strings.CutSuffix(text, s); ok {
 				return strings.TrimSpace(rest), phrase(p), true
 			}

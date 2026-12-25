@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
@@ -49,6 +50,8 @@ type adapter struct {
 	tokens    *token.Signer
 	devices   *device.Registry
 	log       *slog.Logger
+	// foreign counts check-ins of bound devices under another client id.
+	foreign prometheus.Counter
 }
 
 var (
@@ -64,8 +67,18 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("xiaozhi: %w", err)
 	}
+	foreign := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: "aiiot", Subsystem: "xiaozhi", Name: "foreign_client_checkins_total",
+		Help: "Check-ins refused because a bound device showed another client id, as an erased or re-flashed one does.",
+	})
+	if env.Metrics != nil {
+		if err := env.Metrics.Register(foreign); err != nil {
+			return nil, fmt.Errorf("xiaozhi: %w", err)
+		}
+	}
 	return &adapter{
-		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
+		foreign: foreign,
+		cfg:     c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
 		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{
 			CodeTTL: c.Xiaozhi.ActivationCodeTTL, RegistrationsPerHour: c.Xiaozhi.RegistrationsPerHour,

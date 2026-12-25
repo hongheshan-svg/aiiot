@@ -162,8 +162,7 @@ func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out 
 		}
 		out.Reset = true
 		// Device before code: the lock order of record.
-		if err := c.Device.UpdateOneID(deviceID).SetName("").ClearActivatedAt().AddCredentialEpoch(1).
-			SetOnline(false).SetConnectionID(disconnectedPrefix + store.NewID().String()).Exec(ctx); err != nil {
+		if err := detach(c, deviceID).SetName("").Exec(ctx); err != nil {
 			return err
 		}
 		// With the device locked: the same request made twice must not reset
@@ -171,48 +170,66 @@ func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out 
 		if _, err := c.DeviceBinding.Query().Where(devicebinding.ID(b.ID)).Only(ctx); err != nil {
 			return err
 		}
-		if err := c.Device.Update().Where(entdevice.ID(deviceID), entdevice.StatusEQ(entdevice.StatusActive)).
-			SetStatus(entdevice.StatusInactive).Exec(ctx); err != nil {
-			return err
-		}
-		// The bindings before the conversations: deleting them waits for a turn
-		// that is being saved, which the next statements then see.
-		if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		if out.Discarded, err = c.ChatMessage.Query().Where(chatmessage.AudioKeyNotNil(),
-			chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))).Select(chatmessage.FieldAudioKey).Strings(ctx); err != nil {
-			return err
-		}
-		if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, out.Discarded...); err != nil {
-			return err
-		}
-		// The messages go with their sessions.
-		if _, err := c.ChatSession.Delete().Where(chatsession.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		if err := withdrawUnused(ctx, c, deviceID); err != nil {
-			return err
-		}
-		if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		// The next owner's device says again what it offers.
-		if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
-			return err
-		}
-		return c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
-			pendingcommand.StatusEQ(pendingcommand.StatusPending)).
-			SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx)
+		out.Discarded, err = r.wipe(ctx, c, deviceID)
+		return err
 	})
 	if err != nil {
 		return Unbinding{}, fmt.Errorf("device: unbind: %w", err)
 	}
 	return out, nil
+}
+
+// detach is the change to the device row that ends an activation: its tokens
+// are revoked and its connection is no longer the current one. Writing the row
+// also locks it against check-ins, bindings and unbindings, so it comes first.
+func detach(c *ent.Client, deviceID uuid.UUID) *ent.DeviceUpdateOne {
+	return c.Device.UpdateOneID(deviceID).ClearActivatedAt().AddCredentialEpoch(1).
+		SetOnline(false).SetConnectionID(disconnectedPrefix + store.NewID().String())
+}
+
+// wipe deletes, inside a transaction that has detached the device, what belongs
+// to the use of it: the bindings, the conversations and everything else an
+// owner leaves behind. It makes the device inactive unless it is disabled, and
+// returns the object keys of the recordings, recorded as trash.
+func (r *Registry) wipe(ctx context.Context, c *ent.Client, deviceID uuid.UUID) ([]string, error) {
+	if err := c.Device.Update().Where(entdevice.ID(deviceID), entdevice.StatusEQ(entdevice.StatusActive)).
+		SetStatus(entdevice.StatusInactive).Exec(ctx); err != nil {
+		return nil, err
+	}
+	// The bindings before the conversations: deleting them waits for a turn
+	// that is being saved, which the next statements then see.
+	if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	discarded, err := c.ChatMessage.Query().Where(chatmessage.AudioKeyNotNil(),
+		chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))).Select(chatmessage.FieldAudioKey).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, discarded...); err != nil {
+		return nil, err
+	}
+	// The messages go with their sessions.
+	if _, err := c.ChatSession.Delete().Where(chatsession.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	if err := withdrawUnused(ctx, c, deviceID); err != nil {
+		return nil, err
+	}
+	if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	// The next owner's device says again what it offers.
+	if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	return discarded, c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
+		pendingcommand.StatusEQ(pendingcommand.StatusPending)).
+		SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx)
 }
