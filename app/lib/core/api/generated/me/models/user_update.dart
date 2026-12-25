@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'user_update.freezed.dart';
 part 'user_update.g.dart';
 
-abstract final class _Scalar62 {
+abstract final class _Scalar77 {
   static mapped1.String read(Object? value) {
     if (!_matches11(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -43,6 +43,12 @@ class const UserUpdate({
   /// A URL returned by `uploadImage`, or an empty string to remove the avatar.
   @JsonKey(name: "avatar_url", includeIfNull: false) final String? avatarUrl,
 
+  /// A canonical BCP 47 tag such as `en-US`, or an empty string to clear it.
+  @JsonKey(includeIfNull: false) final String? locale,
+
+  /// ISO 3166-1 alpha-2, or an empty string to clear it.
+  @JsonKey(includeIfNull: false) final String? country,
+
   @JsonKey(
     readValue: UserUpdate._extras,
     fromJson: UserUpdate._readExtras,
@@ -50,16 +56,21 @@ class const UserUpdate({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$UserUpdate {
-  static const _knownKeys = <String>{"nickname", "avatar_url"};
+  static const _knownKeys = <String>{
+    "nickname",
+    "avatar_url",
+    "locale",
+    "country",
+  };
 
   factory UserUpdate.fromJson(Map<String, Object?> json) =>
       _$UserUpdateFromJson(json);
 
   static mapped1.String? _read_nickname(Object? value) =>
-      value == null ? null : _Scalar62.read(value);
+      value == null ? null : _Scalar77.read(value);
   static Object? _write_nickname(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar62.write(item),
+    final item => _Scalar77.write(item),
   };
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)

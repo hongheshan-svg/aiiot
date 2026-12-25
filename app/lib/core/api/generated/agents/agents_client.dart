@@ -5,13 +5,23 @@ import 'dart:core';
 import 'dart:core' as mapped1;
 
 import 'package:aiiot_app/core/api/scalar_codecs.dart' as mapped2;
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
+import 'package:dio/dio.dart'
+    show
+        Dio,
+        Options,
+        ResponseType,
+        CancelToken,
+        FormData,
+        MultipartFile,
+        DioMediaType;
 
 import 'models/agent.dart' as models show Agent;
 import 'models/agent_create.dart' as models show AgentCreate;
 import 'models/agent_page.dart' as models show AgentPage;
 import 'models/agent_scope.dart' as models show AgentScope;
 import 'models/agent_update.dart' as models show AgentUpdate;
+import 'models/voice.dart' as models show Voice;
+import 'models/voice_kind.dart' as models show VoiceKind;
 import 'models/voice_page.dart' as models show VoicePage;
 
 abstract final class _Scalar1 {
@@ -86,7 +96,9 @@ class AgentsClient {
   /// Create my own agent
   ///
   /// `name`, `description`, `persona_prompt` and `greeting` pass content moderation. The
-  /// language model is chosen by the tenant.
+  /// language model is chosen by the tenant. Refused with `agent.customization_disabled`
+  /// while the brand's `custom_agents` feature is off. `voice_id` may name a preset voice or
+  /// one of the caller's cloned voices that is `ready`.
   Future<models.Agent> createAgent({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -235,7 +247,8 @@ class AgentsClient {
 
   /// Change my own agent
   ///
-  /// Templates are read-only. Changes apply from the next conversation.
+  /// Templates are read-only. Changes apply from the next conversation. Refused with
+  /// `agent.customization_disabled` while the brand's `custom_agents` feature is off.
   Future<models.Agent> updateAgent({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -291,9 +304,12 @@ class AgentsClient {
     return models.Agent.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// List selectable voices
+  /// List preset voices and my cloned voices
   ///
-  /// Only enabled voices.
+  /// The caller's cloned voices first, newest first, in every status; then the enabled preset
+  /// voices in the tenant's order. Only voices with status `ready` can be given to a
+  /// character. Cloned voices are listed also while `voice_clone` is off, so that they can be
+  /// deleted; they cannot be chosen then.
   Future<models.VoicePage> listVoices({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -316,6 +332,9 @@ class AgentsClient {
     CancelToken? cancelToken,
     Options? options,
 
+    /// Restricts the list to preset or to cloned voices.
+    models.VoiceKind? kind,
+
     /// Restricts the list to voices speaking this BCP 47 language.
     String? language,
 
@@ -336,6 +355,7 @@ class AgentsClient {
       "/voices",
       options: _options,
       queryParameters: <String, Object?>{
+        if (kind != null) "kind": kind.toJson(),
         if (language != null) "language": language,
         if (limit != null) "limit": limit,
         if (cursor != null) "cursor": cursor,
@@ -343,6 +363,198 @@ class AgentsClient {
       cancelToken: cancelToken,
     );
     return models.VoicePage.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Clone a voice from a recording
+  ///
+  /// Requires the `voice_clone` feature. Answers as soon as the recording is accepted, with
+  /// the voice in `training`; poll `getVoice` until it is `ready` or `failed`. The server
+  /// gives up after 24 hours and reports `failed`. The recording is checked for its format
+  /// and length before the answer; what the provider refuses later appears in
+  /// `failure_code`.
+  ///
+  /// Voices in `training` or `ready` count towards the brand's `voice_clone_limit`; `failed`
+  /// ones do not. Over the limit the call is refused with `voice.limit_reached`.
+  /// `voice.clone_unavailable` means the platform cannot take another voice now, although
+  /// the caller is within the limit.
+  Future<models.Voice> cloneVoice({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// A client-chosen unique value, such as a UUID, identifying this attempt.
+    String? idempotencyKey,
+
+    /// One recording, 10 to 60 seconds, at most 10 MB (10 000 000 bytes), in the
+    /// format described under Recordings.
+    required MultipartFile audio,
+    required String name,
+
+    /// BCP 47 language spoken in the recording.
+    required String language,
+
+    /// Must be `true`: the speaker is the user, or has agreed to their voice being
+    /// cloned. Anything else is refused with `request.validation_failed`.
+    required bool consent,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "multipart/form-data",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+        if (idempotencyKey != null) "Idempotency-Key": idempotencyKey,
+      },
+      validateStatus: (status) => status != null && (status == 202),
+    );
+    final formData = FormData();
+    formData.files.add(
+      MapEntry(
+        "audio",
+        MultipartFile.fromStream(
+          () => audio.clone().finalize(),
+          audio.length,
+          filename: audio.filename,
+          headers: audio.headers,
+          contentType: DioMediaType.parse("audio/wav"),
+        ),
+      ),
+    );
+    formData.fields.add(MapEntry("name", name.toString()));
+    formData.fields.add(MapEntry("language", language.toString()));
+    formData.fields.add(MapEntry("consent", consent.toString()));
+    final response = await _transport.request<dynamic>(
+      "/voices/clone",
+      options: _options,
+      data: formData,
+      cancelToken: cancelToken,
+    );
+    return models.Voice.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Get a voice
+  ///
+  /// A preset voice or one of the caller's cloned voices. Used to follow a voice in
+  /// `training`.
+  Future<models.Voice> getVoice({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The voice's id.
+    required mapped1.String voiceId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(voiceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/voices/" + Uri.encodeComponent((_Scalar1.write(voiceId)).toString()),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.Voice.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Delete my cloned voice
+  ///
+  /// Irreversible, in any status, and also while `voice_clone` is off. The recording and the
+  /// voice held by the provider are removed, and the slot is free at once. The caller's
+  /// characters that used it get `voice_id` null, so they speak with the tenant's default
+  /// voice; apps read their characters again after deleting. Preset voices cannot be
+  /// deleted (`voice.preset_read_only`).
+  Future<void> deleteVoice({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The voice's id.
+    required mapped1.String voiceId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(voiceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/voices/" + Uri.encodeComponent((_Scalar1.write(voiceId)).toString()),
+      options: _options,
+      cancelToken: cancelToken,
+    );
   }
 }
 

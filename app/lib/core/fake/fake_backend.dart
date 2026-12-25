@@ -29,6 +29,7 @@ class FakeDevice {
     bindingRole: detail.bindingRole,
     product: detail.product,
     agent: detail.agent,
+    voiceLock: detail.voiceLock,
     deviceKey: detail.deviceKey,
     serialNumber: detail.serialNumber,
     firmwareVersion: detail.firmwareVersion,

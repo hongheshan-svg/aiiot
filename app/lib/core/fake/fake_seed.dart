@@ -56,6 +56,8 @@ class FakeSeed {
       _ => fakeSample(220 + number * 60),
     },
     tags: tags,
+    kind: VoiceKind.preset,
+    status: VoiceStatus.ready,
   );
 
   // ---- agents ----
@@ -220,6 +222,7 @@ class FakeSeed {
         capabilities: const ['voice', 'ota', 'mcp'],
       ),
       agent: summaryOf(agent),
+      voiceLock: VoiceLock.off,
       deviceKey: '02:00:00:00:01:0$number',
       serialNumber: 'TB-2026-00010$number',
       firmwareVersion: '2.6.1',

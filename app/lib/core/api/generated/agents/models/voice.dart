@@ -6,12 +6,15 @@ import 'dart:core' as mapped1;
 import 'package:aiiot_app/core/api/scalar_codecs.dart' as mapped2;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'voice_failure_code.dart';
 import 'voice_gender.dart';
+import 'voice_kind.dart';
+import 'voice_status.dart';
 
 part 'voice.freezed.dart';
 part 'voice.g.dart';
 
-abstract final class _Scalar201 {
+abstract final class _Scalar221 {
   static mapped1.String read(Object? value) {
     if (!_matches29(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -46,6 +49,7 @@ class const Voice({
 
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
+  /// Always `neutral` for a cloned voice, whose gender is not asked.
   @JsonKey(
     required: true,
     disallowNullValue: true,
@@ -54,15 +58,52 @@ class const Voice({
   )
   required final VoiceGender gender,
 
-  /// BCP 47.
+  /// BCP 47. For a cloned voice, the language of its recording.
   @JsonKey(required: true, disallowNullValue: true)
   required final String language,
 
-  /// A short recording in MP3, AAC or WAV.
+  /// A short recording in MP3, AAC or WAV. Every `ready` cloned voice has one, generated
+  /// by the server; it is a signed link valid for one hour, so read the voice again for a
+  /// fresh one. Null for a cloned voice in another status.
   @JsonKey(name: "sample_url", includeIfNull: false) final String? sampleUrl,
 
   @JsonKey(required: true, disallowNullValue: true)
   required final List<String> tags,
+
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: Voice._read_kind,
+    toJson: Voice._write_kind,
+  )
+  required final VoiceKind kind,
+
+  /// Preset voices are always `ready`.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: Voice._read_status,
+    toJson: Voice._write_status,
+  )
+  required final VoiceStatus status,
+
+  /// Why a `failed` voice failed; null otherwise.
+  @JsonKey(
+    name: "failure_code",
+    includeIfNull: false,
+    fromJson: Voice._read_failureCode,
+    toJson: Voice._write_failureCode,
+  )
+  final VoiceFailureCode? failureCode,
+
+  /// When the user confirmed consent. Null for preset voices.
+  @JsonKey(
+    name: "consented_at",
+    includeIfNull: false,
+    fromJson: Voice._read_consentedAt,
+    toJson: Voice._write_consentedAt,
+  )
+  final DateTime? consentedAt,
 
   @JsonKey(
     readValue: Voice._extras,
@@ -78,14 +119,29 @@ class const Voice({
     "language",
     "sample_url",
     "tags",
+    "kind",
+    "status",
+    "failure_code",
+    "consented_at",
   };
 
   factory Voice.fromJson(Map<String, Object?> json) => _$VoiceFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar201.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar201.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar221.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar221.write(value);
   static VoiceGender _read_gender(Object? value) => VoiceGender.fromJson(value);
   static Object? _write_gender(VoiceGender value) => value.toJson();
+  static VoiceKind _read_kind(Object? value) => VoiceKind.fromJson(value);
+  static Object? _write_kind(VoiceKind value) => value.toJson();
+  static VoiceStatus _read_status(Object? value) => VoiceStatus.fromJson(value);
+  static Object? _write_status(VoiceStatus value) => value.toJson();
+  static VoiceFailureCode? _read_failureCode(Object? value) =>
+      value == null ? null : VoiceFailureCode.fromJson(value);
+  static Object? _write_failureCode(VoiceFailureCode? value) => value?.toJson();
+  static DateTime? _read_consentedAt(Object? value) =>
+      value == null ? null : DateTime.parse(value as String).toUtc();
+  static Object? _write_consentedAt(DateTime? value) =>
+      value?.toUtc().toIso8601String();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

@@ -7,6 +7,7 @@ import 'package:aiiot_app/core/api/scalar_codecs.dart' as mapped2;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'dark_mode.dart';
+import 'region.dart';
 
 part 'brand.freezed.dart';
 part 'brand.g.dart';
@@ -52,7 +53,7 @@ abstract final class _Scalar21 {
   disallowUnrecognizedKeys: false,
 )
 class const Brand({
-  /// The name shown inside the app.
+  /// The name shown inside the app, in the language of `Accept-Language`.
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
   /// Square image, at least 256 by 256 pixels.
@@ -91,11 +92,49 @@ class const Brand({
   @JsonKey(name: "terms_url", includeIfNull: false) final String? termsUrl,
 
   /// Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`,
-  /// `custom_agents`. `custom_agents` lets users create agents and change their own;
-  /// without it they can only choose one or delete their own. Clients ignore values they
-  /// do not know.
+  /// `custom_agents`, `voice_clone`, `voiceprint`. `custom_agents` lets users create
+  /// agents and change their own; without it they can only choose one or delete their
+  /// own. `voice_clone` lets users clone voices. `voiceprint` covers family members,
+  /// their voiceprints and the voice lock of devices. A feature the server cannot
+  /// provide is left out even when the brand wants it, for example `voiceprint` when no
+  /// voiceprint service is configured. Clients ignore values they do not know.
   @JsonKey(required: true, disallowNullValue: true)
   required final List<String> features,
+
+  /// BCP 47. The language used when none of the others match.
+  @JsonKey(name: "default_locale", required: true, disallowNullValue: true)
+  required final String defaultLocale,
+
+  /// BCP 47 languages the brand provides texts in, `default_locale` included.
+  @JsonKey(name: "supported_locales", required: true, disallowNullValue: true)
+  required final List<String> supportedLocales,
+
+  /// Calling codes offered at sign-in, in the order to show them.
+  @JsonKey(name: "phone_calling_codes", required: true, disallowNullValue: true)
+  required final List<String> phoneCallingCodes,
+
+  /// The regions of a brand that runs in several. Accounts and data exist in one region
+  /// only, so the app lets the user choose before signing in and sends every later
+  /// request to that region. Empty for a brand with a single one.
+  @JsonKey(required: true, disallowNullValue: true)
+  required final List<Region> regions,
+
+  /// Opaque version of the terms of service and the privacy policy together, the same
+  /// for every language. When it differs from the one the user accepted, the app asks
+  /// for consent again.
+  @JsonKey(name: "terms_version", required: true, disallowNullValue: true)
+  required final String termsVersion,
+
+  /// Cloned voices an account may have in `training` or `ready`. 0 without the
+  /// `voice_clone` feature.
+  @JsonKey(
+    name: "voice_clone_limit",
+    required: true,
+    disallowNullValue: true,
+    fromJson: Brand._read_voiceCloneLimit,
+    toJson: Brand._write_voiceCloneLimit,
+  )
+  required final int voiceCloneLimit,
 
   @JsonKey(
     readValue: Brand._extras,
@@ -114,6 +153,12 @@ class const Brand({
     "privacy_url",
     "terms_url",
     "features",
+    "default_locale",
+    "supported_locales",
+    "phone_calling_codes",
+    "regions",
+    "terms_version",
+    "voice_clone_limit",
   };
 
   factory Brand.fromJson(Map<String, Object?> json) => _$BrandFromJson(json);
@@ -133,6 +178,8 @@ class const Brand({
       };
   static DarkMode _read_darkMode(Object? value) => DarkMode.fromJson(value);
   static Object? _write_darkMode(DarkMode value) => value.toJson();
+  static int _read_voiceCloneLimit(Object? value) => value as int;
+  static Object? _write_voiceCloneLimit(int value) => value;
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

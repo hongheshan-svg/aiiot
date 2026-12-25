@@ -33,6 +33,10 @@ swagger_parser:
         dart_type: String
         import: dart:core
         codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
+      - schema: '#/components/schemas/MemberName'
+        dart_type: String
+        import: dart:core
+        codec: {import: 'package:aiiot_app/core/api/scalar_codecs.dart', from_json: stringFromJson, to_json: stringToJson}
       - schema: '#/components/schemas/AgentName'
         dart_type: String
         import: dart:core

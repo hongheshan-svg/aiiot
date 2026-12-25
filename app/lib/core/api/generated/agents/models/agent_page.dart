@@ -11,7 +11,7 @@ import 'agent.dart';
 part 'agent_page.freezed.dart';
 part 'agent_page.g.dart';
 
-abstract final class _Scalar180 {
+abstract final class _Scalar200 {
   static mapped1.String read(Object? value) {
     if (!_matches25(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -61,9 +61,9 @@ class const AgentPage({
       _$AgentPageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar180.read(value);
+      _Scalar200.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar180.write(value);
+      _Scalar200.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

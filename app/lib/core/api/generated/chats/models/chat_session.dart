@@ -11,9 +11,9 @@ import '../../devices/models/agent_summary.dart';
 part 'chat_session.freezed.dart';
 part 'chat_session.g.dart';
 
-abstract final class _Scalar213 {
+abstract final class _Scalar267 {
   static mapped1.String read(Object? value) {
-    if (!_matches31(value) || value == null) {
+    if (!_matches36(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,16 +21,16 @@ abstract final class _Scalar213 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches31(wire)) {
+    if (!_matches36(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
   }
 }
 
-abstract final class _Scalar214 {
+abstract final class _Scalar268 {
   static mapped1.String read(Object? value) {
-    if (!_matches32(value) || value == null) {
+    if (!_matches37(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -38,7 +38,7 @@ abstract final class _Scalar214 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches32(wire)) {
+    if (!_matches37(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -125,11 +125,11 @@ class const ChatSession({
   factory ChatSession.fromJson(Map<String, Object?> json) =>
       _$ChatSessionFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar213.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar213.write(value);
-  static mapped1.String _read_deviceId(Object? value) => _Scalar214.read(value);
+  static mapped1.String _read_id(Object? value) => _Scalar267.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar267.write(value);
+  static mapped1.String _read_deviceId(Object? value) => _Scalar268.read(value);
   static Object? _write_deviceId(mapped1.String value) =>
-      _Scalar214.write(value);
+      _Scalar268.write(value);
   static DateTime _read_startedAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
   static Object? _write_startedAt(DateTime value) =>
@@ -153,6 +153,6 @@ class const ChatSession({
   };
 }
 
-bool _matches31(Object? value) => (_matches1(value));
+bool _matches36(Object? value) => (_matches1(value));
 bool _matches1(Object? value) => ((value is String));
-bool _matches32(Object? value) => (_matches1(value));
+bool _matches37(Object? value) => (_matches1(value));

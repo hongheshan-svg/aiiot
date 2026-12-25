@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'email_register_request.freezed.dart';
 part 'email_register_request.g.dart';
 
-abstract final class _Scalar42 {
+abstract final class _Scalar55 {
   static mapped1.String read(Object? value) {
     if (!_matches8(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -59,9 +59,9 @@ class const EmailRegisterRequest({
   factory EmailRegisterRequest.fromJson(Map<String, Object?> json) =>
       _$EmailRegisterRequestFromJson(json);
 
-  static mapped1.String _read_nickname(Object? value) => _Scalar42.read(value);
+  static mapped1.String _read_nickname(Object? value) => _Scalar55.read(value);
   static Object? _write_nickname(mapped1.String value) =>
-      _Scalar42.write(value);
+      _Scalar55.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

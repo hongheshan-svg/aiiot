@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'agent.freezed.dart';
 part 'agent.g.dart';
 
-abstract final class _Scalar164 {
+abstract final class _Scalar184 {
   static mapped1.String read(Object? value) {
     if (!_matches23(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -26,7 +26,7 @@ abstract final class _Scalar164 {
   }
 }
 
-abstract final class _Scalar172 {
+abstract final class _Scalar192 {
   static mapped1.String read(Object? value) {
     if (!_matches24(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -79,7 +79,8 @@ class const Agent({
   @JsonKey(required: true, disallowNullValue: true)
   required final String language,
 
-  /// Null uses the tenant's default voice.
+  /// Null uses the tenant's default voice. So does a cloned voice while `voice_clone` is
+  /// off; the id is kept.
   @JsonKey(
     name: "voice_id",
     includeIfNull: false,
@@ -138,15 +139,15 @@ class const Agent({
 
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar164.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar164.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar184.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar184.write(value);
   static mapped1.String? _read_voiceId(Object? value) => switch (value) {
     null => null,
-    final item => _Scalar172.read(item),
+    final item => _Scalar192.read(item),
   };
   static Object? _write_voiceId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar172.write(item),
+    final item => _Scalar192.write(item),
   };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();

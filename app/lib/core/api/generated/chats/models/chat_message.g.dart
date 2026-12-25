@@ -26,6 +26,10 @@ ChatMessage _$ChatMessageFromJson(Map<String, dynamic> json) {
     audioUrl: json['audio_url'] as String?,
     emotion: json['emotion'] as String?,
     toolName: json['tool_name'] as String?,
+    speakerMemberId: ChatMessage._read_speakerMemberId(
+      json['speaker_member_id'],
+    ),
+    speakerName: json['speaker_name'] as String?,
     createdAt: ChatMessage._read_createdAt(json['created_at']),
     additionalProperties:
         ChatMessage._extras(json, 'additionalProperties') == null
@@ -45,5 +49,9 @@ Map<String, dynamic> _$ChatMessageToJson(ChatMessage instance) =>
       'audio_url': ?instance.audioUrl,
       'emotion': ?instance.emotion,
       'tool_name': ?instance.toolName,
+      'speaker_member_id': ?ChatMessage._write_speakerMemberId(
+        instance.speakerMemberId,
+      ),
+      'speaker_name': ?instance.speakerName,
       'created_at': ?ChatMessage._write_createdAt(instance.createdAt),
     };

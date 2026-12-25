@@ -108,7 +108,7 @@ class FakeAgentsRepository implements AgentsRepository {
 
   static void _requireCustomAgents(FakeBackend backend) {
     if (!backend.customAgents) {
-      throw ApiException.known(ErrorCode.appFeatureDisabled, 403);
+      throw ApiException.known(ErrorCode.agentCustomizationDisabled, 403);
     }
   }
 

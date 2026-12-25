@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'user.freezed.dart';
 part 'user.g.dart';
 
-abstract final class _Scalar54 {
+abstract final class _Scalar67 {
   static mapped1.String read(Object? value) {
     if (!_matches10(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -54,6 +54,13 @@ class const User({
 
   @JsonKey(name: "avatar_url", includeIfNull: false) final String? avatarUrl,
 
+  /// BCP 47. The language of text messages and mail. Set from `Accept-Language` when the
+  /// account is created; apps update it when the user changes the language.
+  @JsonKey(includeIfNull: false) final String? locale,
+
+  /// ISO 3166-1 alpha-2, upper case. Empty or null when not given.
+  @JsonKey(includeIfNull: false) final String? country,
+
   @JsonKey(
     name: "created_at",
     required: true,
@@ -76,13 +83,15 @@ class const User({
     "email",
     "nickname",
     "avatar_url",
+    "locale",
+    "country",
     "created_at",
   };
 
   factory User.fromJson(Map<String, Object?> json) => _$UserFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar54.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar54.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar67.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar67.write(value);
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
   static Object? _write_createdAt(DateTime value) =>

@@ -53,8 +53,9 @@ class MeClient {
   /// Delete the account
   ///
   /// Irreversible. Revokes all tokens, unbinds every device as `unbindDevice` does, and
-  /// deletes the user's own agents and conversation history. The phone number or email can be
-  /// used to register again.
+  /// deletes the user's own agents, conversation history, cloned voices, family members and
+  /// their voiceprints, whether or not those features are still switched on. The phone number
+  /// or email can be used to register again.
   Future<void> deleteMe({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -91,7 +92,7 @@ class MeClient {
     );
   }
 
-  /// Change nickname or avatar
+  /// Change nickname, avatar, language or country
   Future<models.User> updateMe({
     Map<String, Object?> extra = const {
       "openapi.servers": [

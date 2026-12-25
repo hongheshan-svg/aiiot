@@ -6,10 +6,12 @@ import 'dart:core' as mapped1;
 import 'package:aiiot_app/core/api/scalar_codecs.dart' as mapped2;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'voice_lock.dart';
+
 part 'device_update.freezed.dart';
 part 'device_update.g.dart';
 
-abstract final class _Scalar123 {
+abstract final class _Scalar142 {
   static mapped1.String read(Object? value) {
     if (!_matches19(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -26,7 +28,7 @@ abstract final class _Scalar123 {
   }
 }
 
-abstract final class _Scalar124 {
+abstract final class _Scalar143 {
   static mapped1.String read(Object? value) {
     if (!_matches20(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -66,6 +68,19 @@ class const DeviceUpdate({
   )
   final mapped1.String? agentId,
 
+  /// Whether the device answers only people it recognises by the voiceprints of the owner's
+  /// family members. `off`: it answers everyone. `soft`: an unrecognised voice is answered
+  /// as a guest, without personal memory, adult-only actions or device control. `strict`: an
+  /// unrecognised voice is not answered, and what it said is not stored. Reads `off` while
+  /// the `voiceprint` feature is off.
+  @JsonKey(
+    name: "voice_lock",
+    includeIfNull: false,
+    fromJson: DeviceUpdate._read_voiceLock,
+    toJson: DeviceUpdate._write_voiceLock,
+  )
+  final VoiceLock? voiceLock,
+
   @JsonKey(
     readValue: DeviceUpdate._extras,
     fromJson: DeviceUpdate._readExtras,
@@ -73,23 +88,26 @@ class const DeviceUpdate({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$DeviceUpdate {
-  static const _knownKeys = <String>{"name", "agent_id"};
+  static const _knownKeys = <String>{"name", "agent_id", "voice_lock"};
 
   factory DeviceUpdate.fromJson(Map<String, Object?> json) =>
       _$DeviceUpdateFromJson(json);
 
   static mapped1.String? _read_name(Object? value) =>
-      value == null ? null : _Scalar123.read(value);
+      value == null ? null : _Scalar142.read(value);
   static Object? _write_name(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar123.write(item),
+    final item => _Scalar142.write(item),
   };
   static mapped1.String? _read_agentId(Object? value) =>
-      value == null ? null : _Scalar124.read(value);
+      value == null ? null : _Scalar143.read(value);
   static Object? _write_agentId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar124.write(item),
+    final item => _Scalar143.write(item),
   };
+  static VoiceLock? _read_voiceLock(Object? value) =>
+      value == null ? null : VoiceLock.fromJson(value);
+  static Object? _write_voiceLock(VoiceLock? value) => value?.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

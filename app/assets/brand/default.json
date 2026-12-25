@@ -7,5 +7,11 @@
   "support_url": "https://www.example.com/support",
   "privacy_url": "https://www.example.com/privacy",
   "terms_url": "https://www.example.com/terms",
-  "features": ["sms_login", "email_login", "custom_agents"]
+  "features": ["sms_login", "email_login", "custom_agents"],
+  "default_locale": "zh-CN",
+  "supported_locales": ["zh-CN", "en-US"],
+  "phone_calling_codes": ["+86"],
+  "regions": [],
+  "terms_version": "1",
+  "voice_clone_limit": 0
 }

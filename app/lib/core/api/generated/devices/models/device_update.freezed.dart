@@ -27,20 +27,20 @@ $DeviceUpdateCopyWith<DeviceUpdate> get copyWith => _$DeviceUpdateCopyWithImpl<D
 @override
 bool operator ==(Object other) {
   final _this = this as DeviceUpdate;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceUpdate&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.agentId, _this.agentId) || other.agentId == _this.agentId)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceUpdate&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.agentId, _this.agentId) || other.agentId == _this.agentId)&&(identical(other.voiceLock, _this.voiceLock) || other.voiceLock == _this.voiceLock)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as DeviceUpdate;
-  return Object.hash(runtimeType,_this.name,_this.agentId,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.name,_this.agentId,_this.voiceLock,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as DeviceUpdate;
-  return 'DeviceUpdate(name: ${_this.name}, agentId: ${_this.agentId}, additionalProperties: ${_this.additionalProperties})';
+  return 'DeviceUpdate(name: ${_this.name}, agentId: ${_this.agentId}, voiceLock: ${_this.voiceLock}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $DeviceUpdateCopyWith<$Res>  {
   factory $DeviceUpdateCopyWith(DeviceUpdate value, $Res Function(DeviceUpdate) _then) = _$DeviceUpdateCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(includeIfNull: false, fromJson: DeviceUpdate._read_name, toJson: DeviceUpdate._write_name) String? name,@JsonKey(name: "agent_id", includeIfNull: false, fromJson: DeviceUpdate._read_agentId, toJson: DeviceUpdate._write_agentId) String? agentId,@JsonKey(readValue: DeviceUpdate._extras, fromJson: DeviceUpdate._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(includeIfNull: false, fromJson: DeviceUpdate._read_name, toJson: DeviceUpdate._write_name) String? name,@JsonKey(name: "agent_id", includeIfNull: false, fromJson: DeviceUpdate._read_agentId, toJson: DeviceUpdate._write_agentId) String? agentId,@JsonKey(name: "voice_lock", includeIfNull: false, fromJson: DeviceUpdate._read_voiceLock, toJson: DeviceUpdate._write_voiceLock) VoiceLock? voiceLock,@JsonKey(readValue: DeviceUpdate._extras, fromJson: DeviceUpdate._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,11 +68,12 @@ class _$DeviceUpdateCopyWithImpl<$Res>
 
 /// Create a copy of DeviceUpdate
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = freezed,Object? agentId = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = freezed,Object? agentId = freezed,Object? voiceLock = freezed,Object? additionalProperties = null,}) {
   return _then(DeviceUpdate(
 name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,agentId: freezed == agentId ? _self.agentId : agentId // ignore: cast_nullable_to_non_nullable
-as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String?,voiceLock: freezed == voiceLock ? _self.voiceLock : voiceLock // ignore: cast_nullable_to_non_nullable
+as VoiceLock?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

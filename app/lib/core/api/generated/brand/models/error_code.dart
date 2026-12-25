@@ -27,6 +27,9 @@ enum ErrorCodeValue {
   authEmailTaken("auth.email_taken"),
   uploadTooLarge("upload.too_large"),
   uploadUnsupportedType("upload.unsupported_type"),
+  audioTooShort("audio.too_short"),
+  audioTooLong("audio.too_long"),
+  audioTooNoisy("audio.too_noisy"),
   deviceNotFound("device.not_found"),
   deviceOwnerRequired("device.owner_required"),
   deviceActivationCodeInvalid("device.activation_code_invalid"),
@@ -37,11 +40,25 @@ enum ErrorCodeValue {
   deviceTimeout("device.timeout"),
   deviceServiceNotFound("device.service_not_found"),
   deviceServiceFailed("device.service_failed"),
+  deviceVoiceLockRequiresVoiceprint("device.voice_lock_requires_voiceprint"),
+  firmwareNothingToUpgrade("firmware.nothing_to_upgrade"),
+  firmwareUpgradeInProgress("firmware.upgrade_in_progress"),
   agentNotFound("agent.not_found"),
   agentTemplateReadOnly("agent.template_read_only"),
   agentLimitReached("agent.limit_reached"),
   agentContentRejected("agent.content_rejected"),
   agentVoiceUnavailable("agent.voice_unavailable"),
+  agentCustomizationDisabled("agent.customization_disabled"),
+  voiceNotFound("voice.not_found"),
+  voicePresetReadOnly("voice.preset_read_only"),
+  voiceLimitReached("voice.limit_reached"),
+  voiceCloneUnavailable("voice.clone_unavailable"),
+  memberNotFound("member.not_found"),
+  memberLimitReached("member.limit_reached"),
+  memberContentRejected("member.content_rejected"),
+  voiceprintSpeakerMismatch("voiceprint.speaker_mismatch"),
+  voiceprintTooSimilar("voiceprint.too_similar"),
+  voiceprintUnavailable("voiceprint.unavailable"),
   chatSessionNotFound("chat.session_not_found");
 
   const ErrorCodeValue(this.value);
@@ -102,6 +119,9 @@ sealed class ErrorCode {
   static const uploadUnsupportedType = ErrorCodeKnown(
     ErrorCodeValue.uploadUnsupportedType,
   );
+  static const audioTooShort = ErrorCodeKnown(ErrorCodeValue.audioTooShort);
+  static const audioTooLong = ErrorCodeKnown(ErrorCodeValue.audioTooLong);
+  static const audioTooNoisy = ErrorCodeKnown(ErrorCodeValue.audioTooNoisy);
   static const deviceNotFound = ErrorCodeKnown(ErrorCodeValue.deviceNotFound);
   static const deviceOwnerRequired = ErrorCodeKnown(
     ErrorCodeValue.deviceOwnerRequired,
@@ -124,6 +144,15 @@ sealed class ErrorCode {
   static const deviceServiceFailed = ErrorCodeKnown(
     ErrorCodeValue.deviceServiceFailed,
   );
+  static const deviceVoiceLockRequiresVoiceprint = ErrorCodeKnown(
+    ErrorCodeValue.deviceVoiceLockRequiresVoiceprint,
+  );
+  static const firmwareNothingToUpgrade = ErrorCodeKnown(
+    ErrorCodeValue.firmwareNothingToUpgrade,
+  );
+  static const firmwareUpgradeInProgress = ErrorCodeKnown(
+    ErrorCodeValue.firmwareUpgradeInProgress,
+  );
   static const agentNotFound = ErrorCodeKnown(ErrorCodeValue.agentNotFound);
   static const agentTemplateReadOnly = ErrorCodeKnown(
     ErrorCodeValue.agentTemplateReadOnly,
@@ -136,6 +165,35 @@ sealed class ErrorCode {
   );
   static const agentVoiceUnavailable = ErrorCodeKnown(
     ErrorCodeValue.agentVoiceUnavailable,
+  );
+  static const agentCustomizationDisabled = ErrorCodeKnown(
+    ErrorCodeValue.agentCustomizationDisabled,
+  );
+  static const voiceNotFound = ErrorCodeKnown(ErrorCodeValue.voiceNotFound);
+  static const voicePresetReadOnly = ErrorCodeKnown(
+    ErrorCodeValue.voicePresetReadOnly,
+  );
+  static const voiceLimitReached = ErrorCodeKnown(
+    ErrorCodeValue.voiceLimitReached,
+  );
+  static const voiceCloneUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.voiceCloneUnavailable,
+  );
+  static const memberNotFound = ErrorCodeKnown(ErrorCodeValue.memberNotFound);
+  static const memberLimitReached = ErrorCodeKnown(
+    ErrorCodeValue.memberLimitReached,
+  );
+  static const memberContentRejected = ErrorCodeKnown(
+    ErrorCodeValue.memberContentRejected,
+  );
+  static const voiceprintSpeakerMismatch = ErrorCodeKnown(
+    ErrorCodeValue.voiceprintSpeakerMismatch,
+  );
+  static const voiceprintTooSimilar = ErrorCodeKnown(
+    ErrorCodeValue.voiceprintTooSimilar,
+  );
+  static const voiceprintUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.voiceprintUnavailable,
   );
   static const chatSessionNotFound = ErrorCodeKnown(
     ErrorCodeValue.chatSessionNotFound,

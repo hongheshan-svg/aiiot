@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'agent_summary.freezed.dart';
 part 'agent_summary.g.dart';
 
-abstract final class _Scalar75 {
+abstract final class _Scalar93 {
   static mapped1.String read(Object? value) {
     if (!_matches13(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -58,8 +58,8 @@ class const AgentSummary({
   factory AgentSummary.fromJson(Map<String, Object?> json) =>
       _$AgentSummaryFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar75.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar75.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar93.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar93.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

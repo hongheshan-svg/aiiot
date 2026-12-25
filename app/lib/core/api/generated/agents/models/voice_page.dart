@@ -11,7 +11,7 @@ import 'voice.dart';
 part 'voice_page.freezed.dart';
 part 'voice_page.g.dart';
 
-abstract final class _Scalar211 {
+abstract final class _Scalar239 {
   static mapped1.String read(Object? value) {
     if (!_matches30(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -61,9 +61,9 @@ class const VoicePage({
       _$VoicePageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar211.read(value);
+      _Scalar239.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar211.write(value);
+      _Scalar239.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

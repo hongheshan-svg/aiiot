@@ -11,7 +11,10 @@ class BrandClient {
 
   /// Get the brand configuration for the app key
   ///
-  /// Called at every launch, before sign-in. The app caches the last answer.
+  /// Called at every launch, before sign-in. The app caches the last answer. `name`,
+  /// `support_url`, `privacy_url` and `terms_url` are given in the language of
+  /// `Accept-Language`, falling back from a regional tag to its language (`en-GB`, then `en`)
+  /// and then to `default_locale`.
   Future<models.Brand> getBrand({
     Map<String, Object?> extra = const {
       "openapi.servers": [

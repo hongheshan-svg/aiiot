@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'sms_login_request.freezed.dart';
 part 'sms_login_request.g.dart';
 
-abstract final class _Scalar37 {
+abstract final class _Scalar50 {
   static mapped1.String read(Object? value) {
     if (!_matches7(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -56,8 +56,8 @@ class const SmsLoginRequest({
   factory SmsLoginRequest.fromJson(Map<String, Object?> json) =>
       _$SmsLoginRequestFromJson(json);
 
-  static mapped1.String _read_phone(Object? value) => _Scalar37.read(value);
-  static Object? _write_phone(mapped1.String value) => _Scalar37.write(value);
+  static mapped1.String _read_phone(Object? value) => _Scalar50.read(value);
+  static Object? _write_phone(mapped1.String value) => _Scalar50.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

@@ -11,9 +11,9 @@ import 'chat_role.dart';
 part 'chat_message.freezed.dart';
 part 'chat_message.g.dart';
 
-abstract final class _Scalar227 {
+abstract final class _Scalar281 {
   static mapped1.String read(Object? value) {
-    if (!_matches34(value) || value == null) {
+    if (!_matches39(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,16 +21,16 @@ abstract final class _Scalar227 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches34(wire)) {
+    if (!_matches39(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
   }
 }
 
-abstract final class _Scalar228 {
+abstract final class _Scalar282 {
   static mapped1.String read(Object? value) {
-    if (!_matches35(value) || value == null) {
+    if (!_matches40(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -38,7 +38,24 @@ abstract final class _Scalar228 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches35(wire)) {
+    if (!_matches40(wire)) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return wire;
+  }
+}
+
+abstract final class _Scalar289 {
+  static mapped1.String read(Object? value) {
+    if (!_matches41(value) || value == null) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return mapped2.stringFromJson(value as String);
+  }
+
+  static String write(mapped1.String value) {
+    final String wire = mapped2.stringToJson(value);
+    if (!_matches41(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -92,6 +109,21 @@ class const ChatMessage({
   /// Set for `tool` messages.
   @JsonKey(name: "tool_name", includeIfNull: false) final String? toolName,
 
+  /// The family member recognised as the speaker of a `user` message. Null when the voice
+  /// was not recognised, the member has been deleted, or the message has another role.
+  @JsonKey(
+    name: "speaker_member_id",
+    includeIfNull: false,
+    fromJson: ChatMessage._read_speakerMemberId,
+    toJson: ChatMessage._write_speakerMemberId,
+  )
+  final mapped1.String? speakerMemberId,
+
+  /// The recognised member's name as it was at the time. Kept when the member is renamed
+  /// or deleted. Null when nobody was recognised.
+  @JsonKey(name: "speaker_name", includeIfNull: false)
+  final String? speakerName,
+
   @JsonKey(
     name: "created_at",
     required: true,
@@ -116,20 +148,32 @@ class const ChatMessage({
     "audio_url",
     "emotion",
     "tool_name",
+    "speaker_member_id",
+    "speaker_name",
     "created_at",
   };
 
   factory ChatMessage.fromJson(Map<String, Object?> json) =>
       _$ChatMessageFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar227.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar227.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar281.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar281.write(value);
   static mapped1.String _read_sessionId(Object? value) =>
-      _Scalar228.read(value);
+      _Scalar282.read(value);
   static Object? _write_sessionId(mapped1.String value) =>
-      _Scalar228.write(value);
+      _Scalar282.write(value);
   static ChatRole _read_role(Object? value) => ChatRole.fromJson(value);
   static Object? _write_role(ChatRole value) => value.toJson();
+  static mapped1.String? _read_speakerMemberId(Object? value) =>
+      switch (value) {
+        null => null,
+        final item => _Scalar289.read(item),
+      };
+  static Object? _write_speakerMemberId(mapped1.String? value) =>
+      switch (value) {
+        null => null,
+        final item => _Scalar289.write(item),
+      };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
   static Object? _write_createdAt(DateTime value) =>
@@ -147,6 +191,7 @@ class const ChatMessage({
   };
 }
 
-bool _matches34(Object? value) => (_matches1(value));
+bool _matches39(Object? value) => (_matches1(value));
 bool _matches1(Object? value) => ((value is String));
-bool _matches35(Object? value) => (_matches1(value));
+bool _matches40(Object? value) => (_matches1(value));
+bool _matches41(Object? value) => (_matches1(value));

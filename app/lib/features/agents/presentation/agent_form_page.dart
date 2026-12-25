@@ -293,7 +293,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
       if (mounted) _leave();
     } on ApiException catch (error) {
       if (!mounted) return;
-      if (error.matches(ErrorCode.appFeatureDisabled)) {
+      if (error.matches(ErrorCode.agentCustomizationDisabled)) {
         // The brand switched it off since the app last asked.
         showMessageOn(overlay, errorMessage(context, error));
         unawaited(ref.read(brandProvider.notifier).refresh());
@@ -352,7 +352,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
         body: MessageView(
           message: errorMessage(
             context,
-            ApiException.known(ErrorCode.appFeatureDisabled, 403),
+            ApiException.known(ErrorCode.agentCustomizationDisabled, 403),
           ),
         ),
       );

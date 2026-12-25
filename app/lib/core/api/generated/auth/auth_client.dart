@@ -20,7 +20,9 @@ class AuthClient {
   /// Send a sign-in code by SMS
   ///
   /// Always succeeds for a well-formed number, whether or not an account exists, so the
-  /// answer does not reveal who is registered. A new code replaces the previous one.
+  /// answer does not reveal who is registered. A new code replaces the previous one. A number
+  /// whose calling code is not in the brand's `phone_calling_codes` is refused with
+  /// `request.validation_failed`.
   /// Requires the `sms_login` feature.
   Future<models.SmsSendResult> sendSmsCode({
     Map<String, Object?> extra = const {

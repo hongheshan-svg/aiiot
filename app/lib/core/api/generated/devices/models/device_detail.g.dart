@@ -16,6 +16,7 @@ DeviceDetail _$DeviceDetailFromJson(Map<String, dynamic> json) {
       'online',
       'binding_role',
       'product',
+      'voice_lock',
       'created_at',
       'properties',
     ],
@@ -26,6 +27,7 @@ DeviceDetail _$DeviceDetailFromJson(Map<String, dynamic> json) {
       'online',
       'binding_role',
       'product',
+      'voice_lock',
       'created_at',
       'properties',
     ],
@@ -41,6 +43,7 @@ DeviceDetail _$DeviceDetailFromJson(Map<String, dynamic> json) {
     agent: json['agent'] == null
         ? null
         : AgentSummary.fromJson(json['agent'] as Map<String, dynamic>),
+    voiceLock: DeviceDetail._read_voiceLock(json['voice_lock']),
     deviceKey: json['device_key'] as String?,
     serialNumber: json['serial_number'] as String?,
     firmwareVersion: json['firmware_version'] as String?,
@@ -69,6 +72,7 @@ Map<String, dynamic> _$DeviceDetailToJson(DeviceDetail instance) =>
       'binding_role': ?DeviceDetail._write_bindingRole(instance.bindingRole),
       'product': instance.product.toJson(),
       'agent': ?instance.agent?.toJson(),
+      'voice_lock': ?DeviceDetail._write_voiceLock(instance.voiceLock),
       'device_key': ?instance.deviceKey,
       'serial_number': ?instance.serialNumber,
       'firmware_version': ?instance.firmwareVersion,

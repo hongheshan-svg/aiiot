@@ -29,6 +29,12 @@ class _SwitchedOff implements BrandRepository {
     primaryColor: '#1F7A6C',
     darkMode: DarkMode.light,
     features: ['sms_login'],
+    defaultLocale: 'zh-CN',
+    supportedLocales: ['zh-CN'],
+    phoneCallingCodes: ['+86'],
+    regions: [],
+    termsVersion: '1',
+    voiceCloneLimit: 0,
   );
 }
 

@@ -27,20 +27,20 @@ $UserUpdateCopyWith<UserUpdate> get copyWith => _$UserUpdateCopyWithImpl<UserUpd
 @override
 bool operator ==(Object other) {
   final _this = this as UserUpdate;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserUpdate&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatarUrl, _this.avatarUrl) || other.avatarUrl == _this.avatarUrl)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserUpdate&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatarUrl, _this.avatarUrl) || other.avatarUrl == _this.avatarUrl)&&(identical(other.locale, _this.locale) || other.locale == _this.locale)&&(identical(other.country, _this.country) || other.country == _this.country)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as UserUpdate;
-  return Object.hash(runtimeType,_this.nickname,_this.avatarUrl,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.nickname,_this.avatarUrl,_this.locale,_this.country,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as UserUpdate;
-  return 'UserUpdate(nickname: ${_this.nickname}, avatarUrl: ${_this.avatarUrl}, additionalProperties: ${_this.additionalProperties})';
+  return 'UserUpdate(nickname: ${_this.nickname}, avatarUrl: ${_this.avatarUrl}, locale: ${_this.locale}, country: ${_this.country}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $UserUpdateCopyWith<$Res>  {
   factory $UserUpdateCopyWith(UserUpdate value, $Res Function(UserUpdate) _then) = _$UserUpdateCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(includeIfNull: false, fromJson: UserUpdate._read_nickname, toJson: UserUpdate._write_nickname) String? nickname,@JsonKey(name: "avatar_url", includeIfNull: false) String? avatarUrl,@JsonKey(readValue: UserUpdate._extras, fromJson: UserUpdate._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(includeIfNull: false, fromJson: UserUpdate._read_nickname, toJson: UserUpdate._write_nickname) String? nickname,@JsonKey(name: "avatar_url", includeIfNull: false) String? avatarUrl,@JsonKey(includeIfNull: false) String? locale,@JsonKey(includeIfNull: false) String? country,@JsonKey(readValue: UserUpdate._extras, fromJson: UserUpdate._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,10 +68,12 @@ class _$UserUpdateCopyWithImpl<$Res>
 
 /// Create a copy of UserUpdate
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? nickname = freezed,Object? avatarUrl = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? nickname = freezed,Object? avatarUrl = freezed,Object? locale = freezed,Object? country = freezed,Object? additionalProperties = null,}) {
   return _then(UserUpdate(
 nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
 as String?,avatarUrl: freezed == avatarUrl ? _self.avatarUrl : avatarUrl // ignore: cast_nullable_to_non_nullable
+as String?,locale: freezed == locale ? _self.locale : locale // ignore: cast_nullable_to_non_nullable
+as String?,country: freezed == country ? _self.country : country // ignore: cast_nullable_to_non_nullable
 as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));

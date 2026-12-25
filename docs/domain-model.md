@@ -153,18 +153,16 @@
 
 ## 声音复刻与声纹要补的实体
 
-方案见 `docs/plan-phase1.md` 的“语音管线”。下列内容随 M2 落表并写进接口契约，届时移到上面各实体里。
+方案见 `docs/plan-phase1.md` 的“语音管线”。对应的 App 接口已写进契约（见下文“App 接口清单”）；下列字段还没有落表，随 M2 落表后移到上面各实体里。
 
 | 实体 | 字段 | 说明 |
 |---|---|---|
-| Voice | `kind`、`owner_user_id`、`status`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed`；录音样本；确认授权的时间 |
+| Voice | `kind`、`owner_user_id`、`status`、`failure_code`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed` 与失败原因；录音样本；确认授权的时间 |
 | FamilyMember（新） | `owner_user_id`、`name`、`role`、`avatar_url` | 家庭成员档案，不是账号；`role` 为 `adult` 或 `child` |
-| Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型要重新登记 |
+| Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
 | Device | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
-| ChatMessage | `speaker_member_id` | 认出的说话人，可空 |
-| Brand | `voice_clone_limit`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；两项功能的开关 |
-
-计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`PUT /members/{id}/voiceprint`（上传在手机上录的几段录音并登记）、`DELETE /members/{id}/voiceprint`（删除声纹）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
+| ChatMessage | `speaker_member_id`、`speaker_name` | 认出的说话人及其当时的称呼，可空；删除成员时清掉 id、保留称呼 |
+| Brand | `voice_clone_limit`、`terms_version`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；协议版本；两项功能的开关 |
 
 ## App 接口清单（`/api/app/v1`）
 
@@ -172,30 +170,37 @@
 
 | 方法与路径 | 说明 |
 |---|---|
-| `GET /brand` | 按 `X-App-Key` 取品牌配置，无需登录 |
+| `GET /brand` | 按 `X-App-Key` 取品牌配置（含语言、区号、地区列表、协议版本、复刻上限），无需登录 |
 | `POST /auth/sms/send` | 发送登录验证码，`{phone}` |
 | `POST /auth/sms/login` | 验证码登录，未注册则自动注册，`{phone, code}` → 令牌对 |
 | `POST /auth/email/register` | 邮箱注册，`{email, password, nickname}` |
 | `POST /auth/email/login` | 邮箱密码登录 |
 | `POST /auth/refresh` | 用 refresh token 换新令牌对 |
 | `POST /auth/logout` | 作废当前 refresh token |
-| `GET /me` · `PATCH /me` | 读取、修改昵称与头像 |
+| `GET /me` · `PATCH /me` | 读取、修改昵称、头像、语言与国家 |
 | `POST /uploads/images` | 上传图片（头像等），JPEG / PNG / WebP，至多 5 MiB，返回可填进 `avatar_url` 的地址 |
 | `DELETE /me` | 注销账号（应用商店要求），解绑名下设备 |
 | `GET /devices` | 我绑定的设备 |
 | `POST /devices/bind` | 用激活码绑定，`{activation_code, name?}` |
-| `GET /devices/{id}` · `PATCH /devices/{id}` | 详情（含物模型的属性定义 `properties`：名称、类型、范围、步长、枚举选项）；修改名称、当前角色 |
+| `GET /devices/{id}` · `PATCH /devices/{id}` | 详情（含物模型的属性定义 `properties`：名称、类型、范围、步长、枚举选项）；修改名称、当前角色、`voice_lock` |
 | `DELETE /devices/{id}/binding` | 解绑 |
 | `GET /devices/{id}/shadow` | 设备影子（属性当前值） |
 | `PUT /devices/{id}/properties` | 设置可写属性，`{volume: 60}` |
 | `GET /devices/{id}/services` | 设备可调用的服务（来自物模型） |
 | `POST /devices/{id}/services/{service_id}/invoke` | 调用服务，`{arguments}` → `{result}`；设备离线时返回 `device.offline` |
-| `GET /devices/{id}/firmware` | 当前版本与可升级版本 |
+| `GET /devices/{id}/firmware` | 当前版本、可升级版本与升级状态 |
+| `POST /devices/{id}/firmware/upgrade` | `owner` 升级这一台设备，返回 202 |
 | `GET /agents` | 模板角色和我自建的角色，`?scope=all\|template\|mine` |
 | `POST /agents` · `GET /agents/{id}` · `PATCH /agents/{id}` · `DELETE /agents/{id}` | 自建角色的增删改查；模板只读 |
-| `GET /voices` | 可选音色，`?language=` |
+| `GET /voices` | 预置音色和我的复刻音色，`?language=`、`?kind=preset\|cloned` |
+| `POST /voices/clone` | 上传一段录音复刻声音，返回 202 和训练中的音色 |
+| `GET /voices/{id}` · `DELETE /voices/{id}` | 查询（轮询训练状态）；删除我的复刻音色 |
+| `GET /members` · `POST /members` | 家庭成员列表；添加 |
+| `PATCH /members/{id}` · `DELETE /members/{id}` | 修改、删除成员（删除时一并删除声纹） |
+| `PUT /members/{id}/voiceprint` · `DELETE /members/{id}/voiceprint` | 上传三段录音并登记声纹；删除声纹 |
 | `GET /devices/{id}/sessions` | 该设备的会话列表，新的在前 |
-| `GET /sessions/{id}/messages` | 会话内的消息 |
+| `GET /sessions/{id}` | 一段会话的基本信息 |
+| `GET /sessions/{id}/messages` | 会话内的消息（含认出的说话人） |
 | `DELETE /sessions/{id}` | 删除一段会话记录 |
 
 令牌对的形状：`{"access_token": "", "refresh_token": "", "expires_in": 900, "user": {...}}`。
@@ -216,20 +221,52 @@
 - 密码 8–64 位。
 - 退出登录用请求体里的 refresh token 鉴权，access token 过期后也能退出；重复调用结果相同。
 - 刷新令牌每次使用都轮换。刚被换掉的那个令牌在 30 秒内再次使用时照常签发新令牌对（客户端没收到上一次应答时会这样），超过 30 秒再出现则视为泄露，整族作废。
-- 注销账号：解绑名下设备（规则同下），删除自建角色，保留账号行并清空手机号和邮箱。
+- 注销账号：解绑名下设备（规则同下），删除自建角色、复刻音色、家庭成员和声纹（功能已关闭时也删），保留账号行并清空手机号和邮箱。
+- `locale` 是短信和邮件用的语言：注册时取自 `Accept-Language`，用户在 App 里换语言时更新。`country` 可空。
+- 手机号区号不在品牌允许范围内时，发验证码返回 `request.validation_failed`。
 
 **设备**
 
 - `PATCH`：字段缺省或为 `null` 表示不改；可选的文本字段传空串表示清空。
 - 设置属性是部分更新，设备离线时也成功：值写进影子的 `desired`，设备上线后下发，设备确认后从 `desired` 里消失。
 - 调用服务最多等 10 秒，超时返回 `device.timeout`，离线返回 `device.offline`。
-- 只有 `owner` 能改设备名称、换角色、删除会话。
-- `owner` 解绑会移除该设备的全部绑定并把设备重置为未激活；`member` 解绑只移除自己的绑定。
+- 只有 `owner` 能改设备名称、换角色、改 `voice_lock`、升级固件、删除会话。
+- `owner` 解绑会移除该设备的全部绑定并把设备重置为未激活，`voice_lock` 回到 `off`；`member` 解绑只移除自己的绑定。
 - 会话记录只显示当前 `owner` 名下产生的（`ChatSession.user_id`），转手后的新主人看不到旧记录。
 - 会话列表新的在前；会话内的消息旧的在前。
 
+**可选功能关闭时**
+
+- `features` 里没有某项功能，可能是品牌没开，也可能是服务端提供不了（如没有配置声纹服务）。
+- 功能关闭后，新建和修改被拒绝（403）；用户已经存下的内容仍可读取和删除。
+
+**录音上传**
+
+- WAV、16 位 PCM、单声道、16–48 kHz。朗读文字随 App 内置，服务端不下发，也不核对读的内容。
+- 复刻：一段，10–60 秒，至多 10 MB；声纹：三段，每段 2–10 秒、至多 2 MB。
+- 授权同意随上传请求一起提交（`consent` 必须为真），服务端记录时间。
+
+**声音复刻**
+
+- 复刻音色只有本人可见，状态为 `training` / `ready` / `failed`；App 轮询查看，超过 24 小时未完成记为失败。`ready` 的音色带服务端生成的试听 `sample_url`（签名地址，一小时有效），没有单独的试听接口。
+- `training` 和 `ready` 计入 `voice_clone_limit`，超限返回 `voice.limit_reached`（409）；平台暂时做不了（如厂商音色位用完）返回 `voice.clone_unavailable`（503）。
+- 删除复刻音色后名额立即释放，用它的角色 `voice_id` 置空、改用默认声音，App 删除后重新读取角色。功能关闭期间角色保留 `voice_id`，用默认声音说话。
+
+**家庭成员与声纹**
+
+- 每个账号至多 10 个成员，称呼 1–16 字并过内容审核。
+- 登记是同步的；失败时原有声纹不变。修改成员身份（大人 / 孩子）会删除其声纹，因为同意是按原身份给的。
+- `voice_lock`：`soft` 下认不出的声音按客人对待（没有个人记忆、大人专属操作和设备控制）；`strict` 下不回应，内容也不保存。开启需要至少一位已录入的成员，否则返回 `device.voice_lock_requires_voiceprint`（409）。
+- 账号下不再有可用声纹时（删声纹、删成员、改身份、换模型），服务端把该主人名下设备的 `voice_lock` 改回 `off`。声纹功能关闭期间读出来是 `off`。
+
+**固件升级**
+
+- 在线设备收到重启指令后拉取固件，离线设备下次启动时安装，期间状态为 `pending`。
+- 没有可升级版本返回 `firmware.nothing_to_upgrade`，已有升级在进行返回 `firmware.upgrade_in_progress`（均 409）。
+
 **角色**
 
+- `custom_agents` 关闭时，新建和修改角色返回 `agent.customization_disabled`（403）。
 - 删除正在使用的自建角色会成功：使用它的设备回落到产品的默认角色（实现上先清引用再删，见“存储层规则”）。
 - 模板的 `persona_prompt` 不返回给 App，它是厂商自己的内容。
 - 自建角色：`persona_prompt` 1–2000 字，`greeting` 至多 200 字，`description` 至多 100 字。
@@ -243,7 +280,6 @@
 | 能力 | 去向 |
 |---|---|
 | 邮箱验证与找回密码 | M4 与短信一样做成可插拔的发信接口：注册和重置都凭发到邮箱的验证码。在此之前邮箱注册不校验邮箱归属，只用于联调 |
-| App 触发固件升级 | M3 做完升级任务后补 `POST /devices/{id}/firmware/upgrade`；在此之前固件页只展示 |
 | 可写属性落到设备 | M2 的物模型映射：属性声明对应的设备工具（如音量 ↔ 设备的音量工具），`PUT /properties` 由此变成一次工具调用 |
 | 多个账号共享一台设备 | 不在首期；绑定的 `member` 角色保留在模型里，暂无创建入口。注意它和声纹用的“家庭成员档案”是两回事 |
 | 监护人同意记录 | 已决定不做：绑定后即可对话，不保存同意记录 |

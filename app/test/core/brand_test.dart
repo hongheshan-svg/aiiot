@@ -21,6 +21,12 @@ Map<String, Object?> _brand(String name, {List<String> features = const []}) =>
       'name': name,
       'primary_color': '#3355AA',
       'dark_mode': 'dark',
+      'default_locale': 'zh-CN',
+      'supported_locales': ['zh-CN'],
+      'phone_calling_codes': ['+86'],
+      'regions': <Object?>[],
+      'terms_version': '1',
+      'voice_clone_limit': 0,
       'features': features,
     };
 
@@ -108,6 +114,12 @@ void main() {
           primaryColor: hex,
           darkMode: DarkMode.system,
           features: const [],
+          defaultLocale: 'zh-CN',
+          supportedLocales: ['zh-CN'],
+          phoneCallingCodes: ['+86'],
+          regions: [],
+          termsVersion: '1',
+          voiceCloneLimit: 0,
         ),
       );
       for (final brightness in Brightness.values) {

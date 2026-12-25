@@ -7,6 +7,7 @@ import 'package:aiiot_app/core/api/scalar_codecs.dart' as mapped2;
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/chat_message_page.dart' as models show ChatMessagePage;
+import 'models/chat_session.dart' as models show ChatSession;
 import 'models/chat_session_page.dart' as models show ChatSessionPage;
 
 abstract final class _Scalar1 {
@@ -151,6 +152,57 @@ class ChatsClient {
     return models.ChatMessagePage.fromJson(
       response.data as Map<String, Object?>,
     );
+  }
+
+  /// Get one conversation
+  ///
+  /// Visible to whoever sees it in `listDeviceSessions`.
+  Future<models.ChatSession> getSession({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The conversation's id.
+    required mapped1.String sessionId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(sessionId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/sessions/" +
+          Uri.encodeComponent((_Scalar1.write(sessionId)).toString()),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.ChatSession.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Delete a conversation

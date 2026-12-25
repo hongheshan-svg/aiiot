@@ -12,7 +12,8 @@ class UploadsClient {
 
   /// Upload an avatar image
   ///
-  /// Returns a URL to store in `avatar_url` of the user or of an agent. JPEG, PNG or WebP, at
+  /// Returns a URL to store in `avatar_url` of the user, an agent or a family member. JPEG,
+  /// PNG or WebP, at
   /// most 5 MiB. The server strips metadata such as location and scales the image down.
   /// Images not referenced within 24 hours are removed.
   Future<models.UploadedImage> uploadImage({

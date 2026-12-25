@@ -56,8 +56,11 @@ class const Problem({
   /// | `auth.sms_send_failed` | The SMS provider refused or failed. |
   /// | `auth.invalid_credentials` | Unknown email or wrong password. |
   /// | `auth.email_taken` | An account with this email exists. |
-  /// | `upload.too_large` | The image exceeds 5 MiB. |
-  /// | `upload.unsupported_type` | Not a JPEG, PNG or WebP image. |
+  /// | `upload.too_large` | The file exceeds the operation's size limit. |
+  /// | `upload.unsupported_type` | The file's format is not one the operation accepts. |
+  /// | `audio.too_short` | A recording is shorter than allowed, or holds too little speech. |
+  /// | `audio.too_long` | A recording is longer than allowed. |
+  /// | `audio.too_noisy` | A recording is too noisy to use. |
   /// | `device.not_found` | No such device among the caller's devices. |
   /// | `device.owner_required` | Only the device's owner may do this. |
   /// | `device.activation_code_invalid` | No device is waiting with this code. |
@@ -68,11 +71,25 @@ class const Problem({
   /// | `device.timeout` | The device did not answer in time. |
   /// | `device.service_not_found` | The device offers no such service. |
   /// | `device.service_failed` | The device reported that the call failed. |
+  /// | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
+  /// | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
+  /// | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
   /// | `agent.not_found` | No such agent visible to the caller. |
   /// | `agent.template_read_only` | Templates cannot be changed or deleted. |
   /// | `agent.limit_reached` | The caller has the maximum number of own agents. |
   /// | `agent.content_rejected` | Moderation refused a text. |
-  /// | `agent.voice_unavailable` | The voice does not exist or is disabled. |
+  /// | `agent.voice_unavailable` | The voice does not exist, is disabled or is not `ready`. |
+  /// | `agent.customization_disabled` | The brand does not let users create or change agents. |
+  /// | `voice.not_found` | No such voice visible to the caller. |
+  /// | `voice.preset_read_only` | Preset voices cannot be deleted. |
+  /// | `voice.limit_reached` | The caller has the maximum number of cloned voices. |
+  /// | `voice.clone_unavailable` | No voice can be cloned now. |
+  /// | `member.not_found` | No such family member of the caller. |
+  /// | `member.limit_reached` | The account has the maximum number of family members. |
+  /// | `member.content_rejected` | Moderation refused the member's name. |
+  /// | `voiceprint.speaker_mismatch` | The recordings are not of one speaker. |
+  /// | `voiceprint.too_similar` | The voice cannot be told apart from another member's. |
+  /// | `voiceprint.unavailable` | The voiceprint service cannot be used now. |
   /// | `chat.session_not_found` | No such conversation visible to the caller. |
   @JsonKey(
     required: true,

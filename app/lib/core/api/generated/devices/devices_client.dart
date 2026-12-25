@@ -186,10 +186,19 @@ class DevicesClient {
     return models.DeviceDetail.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Rename a device or change its current agent
+  /// Rename a device, change its current agent or its voice lock
   ///
-  /// Owner only. The new agent takes effect in the device's next conversation. `agent_id` must
-  /// be a template or one of the caller's own agents.
+  /// Owner only. A new agent or voice lock takes effect in the device's next conversation, and
+  /// both can be changed while the device is offline. `agent_id` must be a template or one of
+  /// the caller's own agents.
+  ///
+  /// Setting `voice_lock` to `soft` or `strict` needs the `voiceprint` feature
+  /// (`app.feature_disabled`) and at least one family member whose voiceprint is `enrolled`
+  /// (`device.voice_lock_requires_voiceprint`). Setting `off` is always allowed. When the
+  /// account is left without an enrolled voiceprint, because one was deleted, a member was
+  /// deleted or changed role, or voiceprints need enrolling again, the server sets
+  /// `voice_lock` of all the owner's devices back to `off`. Apps read their devices again
+  /// after deleting a voiceprint or a member or changing a role.
   Future<models.DeviceDetail> updateDevice({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -248,7 +257,8 @@ class DevicesClient {
   /// Unbind a device from my account
   ///
   /// For a `member`, removes only the caller's own binding. For the `owner`, removes every
-  /// binding, sets the device back to `inactive` and clears its name and agent; the device
+  /// binding, sets the device back to `inactive`, clears its name and agent and sets
+  /// `voice_lock` to `off`; the device
   /// then announces a new activation code. Conversations stay with the former owner's account
   /// and are never shown to the next one.
   Future<void> unbindDevice({
@@ -554,8 +564,9 @@ class DevicesClient {
 
   /// Get current and available firmware
   ///
-  /// Informational. The device fetches an update by itself when it next starts; the app cannot
-  /// start one.
+  /// A device also fetches an update by itself when it starts. The owner can ask for one with
+  /// `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
+  /// this operation to follow it.
   Future<models.DeviceFirmware> getDeviceFirmware({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -599,6 +610,75 @@ class DevicesClient {
       "/devices/" +
           Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
           "/firmware",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.DeviceFirmware.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Upgrade the firmware of one device
+  ///
+  /// Owner only. Starts an upgrade to the release that `getDeviceFirmware` reports as
+  /// `available`; no other version can be chosen. An online device is told to restart and
+  /// fetch the firmware. An offline device takes it at its next start, and `upgrade_status`
+  /// stays `pending` until then. An upgrade that was started and never completes becomes
+  /// `failed` after a time the server chooses, and can be started again.
+  ///
+  /// Refused with `firmware.nothing_to_upgrade` when there is no newer release for the
+  /// device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
+  /// `downloading`.
+  Future<models.DeviceFirmware> upgradeDeviceFirmware({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+
+    /// A client-chosen unique value, such as a UUID, identifying this attempt.
+    String? idempotencyKey,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {
+        ...?options?.headers,
+        'Accept': "application/json",
+        if (idempotencyKey != null) "Idempotency-Key": idempotencyKey,
+      },
+      validateStatus: (status) => status != null && (status == 202),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/firmware/upgrade",
       options: _options,
       cancelToken: cancelToken,
     );

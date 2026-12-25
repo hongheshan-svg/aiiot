@@ -41,6 +41,19 @@ info:
     Clients branch on `code`, never on `detail`. The codes an operation can return are listed,
     by HTTP status, in its `x-error-codes`; `ErrorCode` describes each of them.
 
+    ## Optional features
+
+    A feature named in `features` of the brand can be switched off at any time, also by the
+    server when it cannot provide it. Creating and changing what belongs to such a feature is
+    then refused with 403. Reading and deleting what the user already stored keeps working, so
+    that nobody is left with data about their voice that they cannot remove.
+
+    ## Recordings
+
+    Recordings are uploaded as WAV files holding 16-bit PCM, mono, sampled at 16 to 48 kHz.
+    A file in another format is refused with `upload.unsupported_type`. The texts the user
+    reads aloud are part of the app and not served.
+
     ## Idempotency
 
     Operations accepting `Idempotency-Key` replay the original response, status included, when
@@ -64,6 +77,8 @@ tags:
     description: Devices bound to the user.
   - name: agents
     description: Characters a device can play, and the voices they speak with.
+  - name: members
+    description: Family members of the account, and their voiceprints.
   - name: chats
     description: Conversation history.
 
@@ -76,7 +91,11 @@ paths:
       operationId: getBrand
       tags: [brand]
       summary: Get the brand configuration for the app key
-      description: Called at every launch, before sign-in. The app caches the last answer.
+      description: |
+        Called at every launch, before sign-in. The app caches the last answer. `name`,
+        `support_url`, `privacy_url` and `terms_url` are given in the language of
+        `Accept-Language`, falling back from a regional tag to its language (`en-GB`, then `en`)
+        and then to `default_locale`.
       security: []
       responses:
         '200':
@@ -112,7 +131,9 @@ paths:
       summary: Send a sign-in code by SMS
       description: |
         Always succeeds for a well-formed number, whether or not an account exists, so the
-        answer does not reveal who is registered. A new code replaces the previous one.
+        answer does not reveal who is registered. A new code replaces the previous one. A number
+        whose calling code is not in the brand's `phone_calling_codes` is refused with
+        `request.validation_failed`.
         Requires the `sms_login` feature.
       security: []
       requestBody:
@@ -420,7 +441,7 @@ paths:
     patch:
       operationId: updateMe
       tags: [me]
-      summary: Change nickname or avatar
+      summary: Change nickname, avatar, language or country
       requestBody:
         required: true
         content:
@@ -462,8 +483,9 @@ paths:
       summary: Delete the account
       description: |
         Irreversible. Revokes all tokens, unbinds every device as `unbindDevice` does, and
-        deletes the user's own agents and conversation history. The phone number or email can be
-        used to register again.
+        deletes the user's own agents, conversation history, cloned voices, family members and
+        their voiceprints, whether or not those features are still switched on. The phone number
+        or email can be used to register again.
       responses:
         '204':
           description: The account is deleted.
@@ -496,7 +518,8 @@ paths:
       tags: [uploads]
       summary: Upload an avatar image
       description: |
-        Returns a URL to store in `avatar_url` of the user or of an agent. JPEG, PNG or WebP, at
+        Returns a URL to store in `avatar_url` of the user, an agent or a family member. JPEG,
+        PNG or WebP, at
         most 5 MiB. The server strips metadata such as location and scales the image down.
         Images not referenced within 24 hours are removed.
       parameters:
@@ -700,10 +723,19 @@ paths:
     patch:
       operationId: updateDevice
       tags: [devices]
-      summary: Rename a device or change its current agent
+      summary: Rename a device, change its current agent or its voice lock
       description: |
-        Owner only. The new agent takes effect in the device's next conversation. `agent_id` must
-        be a template or one of the caller's own agents.
+        Owner only. A new agent or voice lock takes effect in the device's next conversation, and
+        both can be changed while the device is offline. `agent_id` must be a template or one of
+        the caller's own agents.
+
+        Setting `voice_lock` to `soft` or `strict` needs the `voiceprint` feature
+        (`app.feature_disabled`) and at least one family member whose voiceprint is `enrolled`
+        (`device.voice_lock_requires_voiceprint`). Setting `off` is always allowed. When the
+        account is left without an enrolled voiceprint, because one was deleted, a member was
+        deleted or changed role, or voiceprints need enrolling again, the server sets
+        `voice_lock` of all the owner's devices back to `off`. Apps read their devices again
+        after deleting a voiceprint or a member or changing a role.
       requestBody:
         required: true
         content:
@@ -725,6 +757,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
         '429':
@@ -736,8 +770,9 @@ paths:
       x-error-codes:
         '400': [request.malformed]
         '401': [auth.token_invalid, auth.token_expired]
-        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required, app.feature_disabled]
         '404': [device.not_found, agent.not_found]
+        '409': [device.voice_lock_requires_voiceprint]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -754,7 +789,8 @@ paths:
       summary: Unbind a device from my account
       description: |
         For a `member`, removes only the caller's own binding. For the `owner`, removes every
-        binding, sets the device back to `inactive` and clears its name and agent; the device
+        binding, sets the device back to `inactive`, clears its name and agent and sets
+        `voice_lock` to `off`; the device
         then announces a new activation code. Conversations stay with the former owner's account
         and are never shown to the next one.
       responses:
@@ -1010,8 +1046,9 @@ paths:
       tags: [devices]
       summary: Get current and available firmware
       description: |
-        Informational. The device fetches an update by itself when it next starts; the app cannot
-        start one.
+        A device also fetches an update by itself when it starts. The owner can ask for one with
+        `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
+        this operation to follow it.
       responses:
         '200':
           description: Firmware versions.
@@ -1040,6 +1077,71 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
         '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/firmware/upgrade:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: upgradeDeviceFirmware
+      tags: [devices]
+      summary: Upgrade the firmware of one device
+      description: |
+        Owner only. Starts an upgrade to the release that `getDeviceFirmware` reports as
+        `available`; no other version can be chosen. An online device is told to restart and
+        fetch the firmware. An offline device takes it at its next start, and `upgrade_status`
+        stays `pending` until then. An upgrade that was started and never completes becomes
+        `failed` after a time the server chooses, and can be started again.
+
+        Refused with `firmware.nothing_to_upgrade` when there is no newer release for the
+        device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
+        `downloading`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: The upgrade is scheduled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFirmware'
+              example:
+                current_version: 2.6.1
+                available:
+                  version: 2.7.0
+                  size: 2621440
+                  release_notes: 唤醒更灵敏，修复若干问题。
+                  force: false
+                upgrade_status: pending
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
+        '404': [device.not_found]
+        '409': [request.idempotency_conflict, device.disabled, firmware.nothing_to_upgrade, firmware.upgrade_in_progress]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -1145,7 +1247,9 @@ paths:
       summary: Create my own agent
       description: |
         `name`, `description`, `persona_prompt` and `greeting` pass content moderation. The
-        language model is chosen by the tenant.
+        language model is chosen by the tenant. Refused with `agent.customization_disabled`
+        while the brand's `custom_agents` feature is off. `voice_id` may name a preset voice or
+        one of the caller's cloned voices that is `ready`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1180,7 +1284,7 @@ paths:
       x-error-codes:
         '400': [request.malformed]
         '401': [auth.token_invalid, auth.token_expired]
-        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, agent.customization_disabled]
         '409': [request.idempotency_conflict, agent.limit_reached]
         '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
         '429': [request.rate_limited]
@@ -1237,7 +1341,9 @@ paths:
       operationId: updateAgent
       tags: [agents]
       summary: Change my own agent
-      description: Templates are read-only. Changes apply from the next conversation.
+      description: |
+        Templates are read-only. Changes apply from the next conversation. Refused with
+        `agent.customization_disabled` while the brand's `custom_agents` feature is off.
       requestBody:
         required: true
         content:
@@ -1270,7 +1376,7 @@ paths:
       x-error-codes:
         '400': [request.malformed]
         '401': [auth.token_invalid, auth.token_expired]
-        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, agent.template_read_only]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, agent.template_read_only, agent.customization_disabled]
         '404': [agent.not_found]
         '422': [request.validation_failed, agent.content_rejected, agent.voice_unavailable]
         '429': [request.rate_limited]
@@ -1317,9 +1423,18 @@ paths:
     get:
       operationId: listVoices
       tags: [agents]
-      summary: List selectable voices
-      description: Only enabled voices.
+      summary: List preset voices and my cloned voices
+      description: |
+        The caller's cloned voices first, newest first, in every status; then the enabled preset
+        voices in the tenant's order. Only voices with status `ready` can be given to a
+        character. Cloned voices are listed also while `voice_clone` is off, so that they can be
+        deleted; they cannot be chosen then.
       parameters:
+        - name: kind
+          in: query
+          description: Restricts the list to preset or to cloned voices.
+          schema:
+            $ref: '#/components/schemas/VoiceKind'
         - name: language
           in: query
           description: Restricts the list to voices speaking this BCP 47 language.
@@ -1353,6 +1468,487 @@ paths:
         '400': [request.malformed]
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /voices/clone:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: cloneVoice
+      tags: [agents]
+      summary: Clone a voice from a recording
+      description: |
+        Requires the `voice_clone` feature. Answers as soon as the recording is accepted, with
+        the voice in `training`; poll `getVoice` until it is `ready` or `failed`. The server
+        gives up after 24 hours and reports `failed`. The recording is checked for its format
+        and length before the answer; what the provider refuses later appears in
+        `failure_code`.
+
+        Voices in `training` or `ready` count towards the brand's `voice_clone_limit`; `failed`
+        ones do not. Over the limit the call is refused with `voice.limit_reached`.
+        `voice.clone_unavailable` means the platform cannot take another voice now, although
+        the caller is within the limit.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio, name, language, consent]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                  description: |
+                    One recording, 10 to 60 seconds, at most 10 MB (10 000 000 bytes), in the
+                    format described under Recordings.
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 16
+                  examples: [妈妈的声音]
+                language:
+                  type: string
+                  description: BCP 47 language spoken in the recording.
+                  examples: [zh-CN]
+                consent:
+                  type: boolean
+                  description: |
+                    Must be `true`: the speaker is the user, or has agreed to their voice being
+                    cloned. Anything else is refused with `request.validation_failed`.
+                  examples: [true]
+            encoding:
+              audio:
+                contentType: audio/wav
+      responses:
+        '202':
+          description: The voice is being made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Voice'
+              example:
+                id: 0193f9a0-0c00-7000-8000-000000000411
+                name: 妈妈的声音
+                gender: neutral
+                language: zh-CN
+                sample_url: null
+                tags: []
+                kind: cloned
+                status: training
+                failure_code: null
+                consented_at: '2026-12-25T06:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, app.feature_disabled]
+        '409': [request.idempotency_conflict, voice.limit_reached]
+        '413': [upload.too_large]
+        '415': [upload.unsupported_type]
+        '422': [request.validation_failed, audio.too_short, audio.too_long, audio.too_noisy]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable, voice.clone_unavailable]
+
+  /voices/{voice_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/VoiceId'
+    get:
+      operationId: getVoice
+      tags: [agents]
+      summary: Get a voice
+      description: |
+        A preset voice or one of the caller's cloned voices. Used to follow a voice in
+        `training`.
+      responses:
+        '200':
+          description: The voice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Voice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [voice.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteVoice
+      tags: [agents]
+      summary: Delete my cloned voice
+      description: |
+        Irreversible, in any status, and also while `voice_clone` is off. The recording and the
+        voice held by the provider are removed, and the slot is free at once. The caller's
+        characters that used it get `voice_id` null, so they speak with the tenant's default
+        voice; apps read their characters again after deleting. Preset voices cannot be
+        deleted (`voice.preset_read_only`).
+      responses:
+        '204':
+          description: The voice is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, voice.preset_read_only]
+        '404': [voice.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /members:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listMembers
+      tags: [members]
+      summary: List family members
+      description: |
+        Oldest first. An account has at most 10. Answers also while `voiceprint` is off.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of family members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createMember
+      tags: [members]
+      summary: Add a family member
+      description: |
+        A member is a profile under the account, not an account of its own, and applies to all
+        of the owner's devices. Requires the `voiceprint` feature. The toy speaks the name, so
+        it passes content moderation.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberCreate'
+      responses:
+        '201':
+          description: The new member, without a voiceprint.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, app.feature_disabled]
+        '409': [request.idempotency_conflict, member.limit_reached]
+        '422': [request.validation_failed, member.content_rejected]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /members/{member_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/MemberId'
+    patch:
+      operationId: updateMember
+      tags: [members]
+      summary: Change a family member
+      description: |
+        Requires the `voiceprint` feature. Changing `role` removes the member's voiceprint,
+        because consent was given for the other role; the answer shows the state `none`, and
+        `updateDevice` says what happens to the voice lock when it was the last one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberUpdate'
+      responses:
+        '200':
+          description: The updated member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, app.feature_disabled]
+        '404': [member.not_found]
+        '422': [request.validation_failed, member.content_rejected]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteMember
+      tags: [members]
+      summary: Delete a family member
+      description: |
+        Deletes the voiceprint too, also while `voiceprint` is off. Earlier messages lose the
+        `speaker_member_id` and keep the `speaker_name`. `updateDevice` says what happens to the
+        voice lock when this was the last voiceprint.
+      responses:
+        '204':
+          description: The member is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [member.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /members/{member_id}/voiceprint:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/MemberId'
+    put:
+      operationId: enrolVoiceprint
+      tags: [members]
+      summary: Enrol or replace the voiceprint of a member
+      description: |
+        Requires the `voiceprint` feature. The answer is synchronous. The three recordings must
+        be of one person (`voiceprint.speaker_mismatch`) who can be told apart from the other
+        members (`voiceprint.too_similar`). Nothing is changed when the call fails: a voiceprint
+        enrolled before stays in place. The time of consent is stored with the voiceprint.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [recordings, consent]
+              properties:
+                recordings:
+                  type: array
+                  description: |
+                    Three recordings of the member, one part each under the same name. Each lasts
+                    2 to 10 seconds and is at most 2 MB (2 000 000 bytes), in the format
+                    described under Recordings.
+                  minItems: 3
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+                consent:
+                  type: boolean
+                  description: |
+                    Must be `true`: the member, or for a child their guardian, agrees to the
+                    voiceprint. Anything else is refused with `request.validation_failed`.
+                  examples: [true]
+            encoding:
+              recordings:
+                contentType: audio/wav
+      responses:
+        '200':
+          description: The member with the new voiceprint.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, app.feature_disabled]
+        '404': [member.not_found]
+        '413': [upload.too_large]
+        '415': [upload.unsupported_type]
+        '422': [request.validation_failed, audio.too_short, audio.too_long, audio.too_noisy, voiceprint.speaker_mismatch, voiceprint.too_similar]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable, voiceprint.unavailable]
+    delete:
+      operationId: deleteVoiceprint
+      tags: [members]
+      summary: Delete the voiceprint of a member
+      description: |
+        Also while `voiceprint` is off, and succeeds when there is none. `updateDevice` says what
+        happens to the voice lock when this was the last voiceprint.
+      responses:
+        '204':
+          description: The member has no voiceprint.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [member.not_found]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -1409,6 +2005,44 @@ paths:
       - $ref: '#/components/parameters/AppKey'
       - $ref: '#/components/parameters/AcceptLanguage'
       - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: getSession
+      tags: [chats]
+      summary: Get one conversation
+      description: |
+        Visible to whoever sees it in `listDeviceSessions`.
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [chat.session_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
     delete:
       operationId: deleteSession
       tags: [chats]
@@ -1490,6 +2124,20 @@ components:
       description: The `next_cursor` of the previous page. Leave out for the first page.
       schema:
         type: string
+    VoiceId:
+      name: voice_id
+      in: path
+      required: true
+      description: The voice's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+    MemberId:
+      name: member_id
+      in: path
+      required: true
+      description: The family member's id.
+      schema:
+        $ref: '#/components/schemas/Id'
     DeviceId:
       name: device_id
       in: path
@@ -1767,8 +2415,11 @@ components:
         | `auth.sms_send_failed` | The SMS provider refused or failed. |
         | `auth.invalid_credentials` | Unknown email or wrong password. |
         | `auth.email_taken` | An account with this email exists. |
-        | `upload.too_large` | The image exceeds 5 MiB. |
-        | `upload.unsupported_type` | Not a JPEG, PNG or WebP image. |
+        | `upload.too_large` | The file exceeds the operation's size limit. |
+        | `upload.unsupported_type` | The file's format is not one the operation accepts. |
+        | `audio.too_short` | A recording is shorter than allowed, or holds too little speech. |
+        | `audio.too_long` | A recording is longer than allowed. |
+        | `audio.too_noisy` | A recording is too noisy to use. |
         | `device.not_found` | No such device among the caller's devices. |
         | `device.owner_required` | Only the device's owner may do this. |
         | `device.activation_code_invalid` | No device is waiting with this code. |
@@ -1779,11 +2430,25 @@ components:
         | `device.timeout` | The device did not answer in time. |
         | `device.service_not_found` | The device offers no such service. |
         | `device.service_failed` | The device reported that the call failed. |
+        | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
+        | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
+        | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
         | `agent.not_found` | No such agent visible to the caller. |
         | `agent.template_read_only` | Templates cannot be changed or deleted. |
         | `agent.limit_reached` | The caller has the maximum number of own agents. |
         | `agent.content_rejected` | Moderation refused a text. |
-        | `agent.voice_unavailable` | The voice does not exist or is disabled. |
+        | `agent.voice_unavailable` | The voice does not exist, is disabled or is not `ready`. |
+        | `agent.customization_disabled` | The brand does not let users create or change agents. |
+        | `voice.not_found` | No such voice visible to the caller. |
+        | `voice.preset_read_only` | Preset voices cannot be deleted. |
+        | `voice.limit_reached` | The caller has the maximum number of cloned voices. |
+        | `voice.clone_unavailable` | No voice can be cloned now. |
+        | `member.not_found` | No such family member of the caller. |
+        | `member.limit_reached` | The account has the maximum number of family members. |
+        | `member.content_rejected` | Moderation refused the member's name. |
+        | `voiceprint.speaker_mismatch` | The recordings are not of one speaker. |
+        | `voiceprint.too_similar` | The voice cannot be told apart from another member's. |
+        | `voiceprint.unavailable` | The voiceprint service cannot be used now. |
         | `chat.session_not_found` | No such conversation visible to the caller. |
       enum:
         - request.malformed
@@ -1808,6 +2473,9 @@ components:
         - auth.email_taken
         - upload.too_large
         - upload.unsupported_type
+        - audio.too_short
+        - audio.too_long
+        - audio.too_noisy
         - device.not_found
         - device.owner_required
         - device.activation_code_invalid
@@ -1818,21 +2486,45 @@ components:
         - device.timeout
         - device.service_not_found
         - device.service_failed
+        - device.voice_lock_requires_voiceprint
+        - firmware.nothing_to_upgrade
+        - firmware.upgrade_in_progress
         - agent.not_found
         - agent.template_read_only
         - agent.limit_reached
         - agent.content_rejected
         - agent.voice_unavailable
+        - agent.customization_disabled
+        - voice.not_found
+        - voice.preset_read_only
+        - voice.limit_reached
+        - voice.clone_unavailable
+        - member.not_found
+        - member.limit_reached
+        - member.content_rejected
+        - voiceprint.speaker_mismatch
+        - voiceprint.too_similar
+        - voiceprint.unavailable
         - chat.session_not_found
 
     # ---- brand ----
     Brand:
       type: object
-      required: [name, primary_color, dark_mode, features]
+      required:
+        - name
+        - primary_color
+        - dark_mode
+        - features
+        - default_locale
+        - supported_locales
+        - phone_calling_codes
+        - regions
+        - terms_version
+        - voice_clone_limit
       properties:
         name:
           type: string
-          description: The name shown inside the app.
+          description: The name shown inside the app, in the language of `Accept-Language`.
         logo_url:
           type: [string, 'null']
           format: uri
@@ -1858,11 +2550,48 @@ components:
           type: array
           description: |
             Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`,
-            `custom_agents`. `custom_agents` lets users create agents and change their own;
-            without it they can only choose one or delete their own. Clients ignore values they
-            do not know.
+            `custom_agents`, `voice_clone`, `voiceprint`. `custom_agents` lets users create
+            agents and change their own; without it they can only choose one or delete their
+            own. `voice_clone` lets users clone voices. `voiceprint` covers family members,
+            their voiceprints and the voice lock of devices. A feature the server cannot
+            provide is left out even when the brand wants it, for example `voiceprint` when no
+            voiceprint service is configured. Clients ignore values they do not know.
           items:
             type: string
+        default_locale:
+          type: string
+          description: BCP 47. The language used when none of the others match.
+        supported_locales:
+          type: array
+          description: BCP 47 languages the brand provides texts in, `default_locale` included.
+          items:
+            type: string
+        phone_calling_codes:
+          type: array
+          description: Calling codes offered at sign-in, in the order to show them.
+          items:
+            type: string
+            pattern: '^\+[1-9][0-9]{0,3}$'
+        regions:
+          type: array
+          description: |
+            The regions of a brand that runs in several. Accounts and data exist in one region
+            only, so the app lets the user choose before signing in and sends every later
+            request to that region. Empty for a brand with a single one.
+          items:
+            $ref: '#/components/schemas/Region'
+        terms_version:
+          type: string
+          description: |
+            Opaque version of the terms of service and the privacy policy together, the same
+            for every language. When it differs from the one the user accepted, the app asks
+            for consent again.
+        voice_clone_limit:
+          type: integer
+          minimum: 0
+          description: |
+            Cloned voices an account may have in `training` or `ready`. 0 without the
+            `voice_clone` feature.
       examples:
         - name: 小伴
           logo_url: https://cdn.example.com/brands/demo/logo.png
@@ -1872,7 +2601,31 @@ components:
           support_url: https://www.example.com/support
           privacy_url: https://www.example.com/privacy
           terms_url: https://www.example.com/terms
-          features: [sms_login, email_login, custom_agents]
+          features: [sms_login, email_login, custom_agents, voice_clone, voiceprint]
+          default_locale: zh-CN
+          supported_locales: [zh-CN, en-US]
+          phone_calling_codes: ['+86']
+          regions: []
+          terms_version: '2026-12-01'
+          voice_clone_limit: 3
+    Region:
+      type: object
+      required: [code, name, api_base_url]
+      properties:
+        code:
+          type: string
+          description: The brand's identifier of the region.
+        name:
+          type: string
+          description: Shown to the user, as configured by the brand.
+        api_base_url:
+          type: string
+          format: uri
+          description: Base URL of this API in that region, `/api/app/v1` included.
+      examples:
+        - code: eu
+          name: Europe
+          api_base_url: https://eu.api.example.com/api/app/v1
     HexColor:
       type: string
       pattern: '^#[0-9A-Fa-f]{6}$'
@@ -1997,6 +2750,14 @@ components:
         avatar_url:
           type: [string, 'null']
           format: uri
+        locale:
+          type: [string, 'null']
+          description: |
+            BCP 47. The language of text messages and mail. Set from `Accept-Language` when the
+            account is created; apps update it when the user changes the language.
+        country:
+          type: [string, 'null']
+          description: ISO 3166-1 alpha-2, upper case. Empty or null when not given.
         created_at:
           type: string
           format: date-time
@@ -2006,6 +2767,8 @@ components:
           email: null
           nickname: 小满妈妈
           avatar_url: null
+          locale: zh-CN
+          country: CN
           created_at: '2026-11-02T08:15:00Z'
     UserUpdate:
       type: object
@@ -2016,8 +2779,17 @@ components:
         avatar_url:
           type: string
           description: A URL returned by `uploadImage`, or an empty string to remove the avatar.
+        locale:
+          type: string
+          description: A canonical BCP 47 tag such as `en-US`, or an empty string to clear it.
+        country:
+          type: string
+          pattern: '^([A-Z]{2})?$'
+          description: ISO 3166-1 alpha-2, or an empty string to clear it.
       examples:
         - nickname: 小满爸爸
+        - locale: en-US
+          country: US
     UploadedImage:
       type: object
       required: [url]
@@ -2036,6 +2808,15 @@ components:
     BindingRole:
       type: string
       enum: [owner, member]
+    VoiceLock:
+      type: string
+      description: |
+        Whether the device answers only people it recognises by the voiceprints of the owner's
+        family members. `off`: it answers everyone. `soft`: an unrecognised voice is answered
+        as a guest, without personal memory, adult-only actions or device control. `strict`: an
+        unrecognised voice is not answered, and what it said is not stored. Reads `off` while
+        the `voiceprint` feature is off.
+      enum: ['off', soft, strict]
     ProductSummary:
       type: object
       required: [id, name, category, capabilities]
@@ -2065,7 +2846,7 @@ components:
           format: uri
     Device:
       type: object
-      required: [id, name, status, online, binding_role, product, created_at]
+      required: [id, name, status, online, binding_role, product, voice_lock, created_at]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2091,6 +2872,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AgentSummary'
             - type: 'null'
+        voice_lock:
+          $ref: '#/components/schemas/VoiceLock'
         device_key:
           type: [string, 'null']
           description: The hardware address, shown for support purposes.
@@ -2123,6 +2906,7 @@ components:
             id: 0193f9a0-0a00-7000-8000-000000000201
             name: 故事熊
             avatar_url: null
+          voice_lock: 'off'
           device_key: '02:00:00:00:01:01'
           serial_number: TB-2026-000101
           firmware_version: 2.6.1
@@ -2186,8 +2970,11 @@ components:
           $ref: '#/components/schemas/DeviceName'
         agent_id:
           $ref: '#/components/schemas/Id'
+        voice_lock:
+          $ref: '#/components/schemas/VoiceLock'
       examples:
         - agent_id: 0193f9a0-0a00-7000-8000-000000000202
+        - voice_lock: soft
     ThingPropertyType:
       type: string
       enum: [bool, int, float, string, enum, json]
@@ -2422,7 +3209,9 @@ components:
           type: string
           description: BCP 47.
         voice_id:
-          description: Null uses the tenant's default voice.
+          description: |
+            Null uses the tenant's default voice. So does a cloned voice while `voice_clone` is
+            off; the id is kept.
           anyOf:
             - $ref: '#/components/schemas/Id'
             - type: 'null'
@@ -2534,25 +3323,43 @@ components:
       enum: [female, male, child, neutral]
     Voice:
       type: object
-      required: [id, name, gender, language, tags]
+      required: [id, name, gender, language, tags, kind, status]
       properties:
         id:
           $ref: '#/components/schemas/Id'
         name:
           type: string
         gender:
+          description: Always `neutral` for a cloned voice, whose gender is not asked.
           $ref: '#/components/schemas/VoiceGender'
         language:
           type: string
-          description: BCP 47.
+          description: BCP 47. For a cloned voice, the language of its recording.
         sample_url:
           type: [string, 'null']
           format: uri
-          description: A short recording in MP3, AAC or WAV.
+          description: |
+            A short recording in MP3, AAC or WAV. Every `ready` cloned voice has one, generated
+            by the server; it is a signed link valid for one hour, so read the voice again for a
+            fresh one. Null for a cloned voice in another status.
         tags:
           type: array
           items:
             type: string
+        kind:
+          $ref: '#/components/schemas/VoiceKind'
+        status:
+          description: Preset voices are always `ready`.
+          $ref: '#/components/schemas/VoiceStatus'
+        failure_code:
+          description: Why a `failed` voice failed; null otherwise.
+          anyOf:
+            - $ref: '#/components/schemas/VoiceFailureCode'
+            - type: 'null'
+        consented_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the user confirmed consent. Null for preset voices.
       examples:
         - &voice
           id: 0193f9a0-0c00-7000-8000-000000000401
@@ -2561,6 +3368,31 @@ components:
           language: zh-CN
           sample_url: https://cdn.example.com/voices/nuannuan.mp3
           tags: [温柔, 讲故事]
+          kind: preset
+          status: ready
+        - id: 0193f9a0-0c00-7000-8000-000000000412
+          name: 爸爸的声音
+          gender: neutral
+          language: zh-CN
+          sample_url: null
+          tags: []
+          kind: cloned
+          status: failed
+          failure_code: audio_unusable
+          consented_at: '2026-12-20T11:00:00Z'
+    VoiceKind:
+      type: string
+      enum: [preset, cloned]
+    VoiceStatus:
+      type: string
+      enum: [training, ready, failed]
+    VoiceFailureCode:
+      type: string
+      description: |
+        `audio_unusable`: the provider could not learn a voice from the recording.
+        `rejected`: the provider refused it. `provider_error`: the provider failed.
+        `timeout`: not finished within 24 hours.
+      enum: [audio_unusable, rejected, provider_error, timeout]
     VoicePage:
       type: object
       required: [items, next_cursor]
@@ -2575,6 +3407,106 @@ components:
         - items:
             - *voice
           next_cursor: ''
+
+    # ---- members ----
+    MemberRole:
+      type: string
+      enum: [adult, child]
+    MemberName:
+      type: string
+      minLength: 1
+      maxLength: 16
+      description: What the toy calls the person. Surrounding spaces are removed.
+      examples: [小满]
+    VoiceprintState:
+      type: string
+      description: |
+        `none`: not enrolled. `enrolled`: in use. `needs_enrolment`: there is one, but the
+        server can no longer use it, for example after its recognition model changed.
+      enum: [none, enrolled, needs_enrolment]
+    Voiceprint:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/VoiceprintState'
+        consented_at:
+          type: [string, 'null']
+          format: date-time
+          description: When consent was given for the stored voiceprint. Null in state `none`.
+    Member:
+      type: object
+      required: [id, name, role, voiceprint, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/MemberRole'
+        avatar_url:
+          type: [string, 'null']
+          format: uri
+        voiceprint:
+          $ref: '#/components/schemas/Voiceprint'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      examples:
+        - &member
+          id: 0193f9a0-0d00-7000-8000-000000000701
+          name: 小满
+          role: child
+          avatar_url: null
+          voiceprint:
+            state: enrolled
+            consented_at: '2026-12-20T11:05:00Z'
+          created_at: '2026-12-20T11:00:00Z'
+          updated_at: '2026-12-20T11:05:00Z'
+    MemberPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+      examples:
+        - items:
+            - *member
+          next_cursor: ''
+    MemberCreate:
+      type: object
+      required: [name, role]
+      properties:
+        name:
+          $ref: '#/components/schemas/MemberName'
+        role:
+          $ref: '#/components/schemas/MemberRole'
+        avatar_url:
+          type: string
+          description: A URL returned by `uploadImage`.
+      examples:
+        - name: 小满
+          role: child
+    MemberUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/MemberName'
+        role:
+          $ref: '#/components/schemas/MemberRole'
+        avatar_url:
+          type: string
+          description: A URL returned by `uploadImage`, or an empty string to remove the avatar.
+      examples:
+        - name: 满满
 
     # ---- chats ----
     ChatSession:
@@ -2657,6 +3589,18 @@ components:
         tool_name:
           type: [string, 'null']
           description: Set for `tool` messages.
+        speaker_member_id:
+          description: |
+            The family member recognised as the speaker of a `user` message. Null when the voice
+            was not recognised, the member has been deleted, or the message has another role.
+          anyOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+        speaker_name:
+          type: [string, 'null']
+          description: |
+            The recognised member's name as it was at the time. Kept when the member is renamed
+            or deleted. Null when nobody was recognised.
         created_at:
           type: string
           format: date-time

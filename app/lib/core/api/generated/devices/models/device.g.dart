@@ -16,6 +16,7 @@ Device _$DeviceFromJson(Map<String, dynamic> json) {
       'online',
       'binding_role',
       'product',
+      'voice_lock',
       'created_at',
     ],
     disallowNullValues: const [
@@ -25,6 +26,7 @@ Device _$DeviceFromJson(Map<String, dynamic> json) {
       'online',
       'binding_role',
       'product',
+      'voice_lock',
       'created_at',
     ],
   );
@@ -39,6 +41,7 @@ Device _$DeviceFromJson(Map<String, dynamic> json) {
     agent: json['agent'] == null
         ? null
         : AgentSummary.fromJson(json['agent'] as Map<String, dynamic>),
+    voiceLock: Device._read_voiceLock(json['voice_lock']),
     deviceKey: json['device_key'] as String?,
     serialNumber: json['serial_number'] as String?,
     firmwareVersion: json['firmware_version'] as String?,
@@ -60,6 +63,7 @@ Map<String, dynamic> _$DeviceToJson(Device instance) => <String, dynamic>{
   'binding_role': ?Device._write_bindingRole(instance.bindingRole),
   'product': instance.product.toJson(),
   'agent': ?instance.agent?.toJson(),
+  'voice_lock': ?Device._write_voiceLock(instance.voiceLock),
   'device_key': ?instance.deviceKey,
   'serial_number': ?instance.serialNumber,
   'firmware_version': ?instance.firmwareVersion,

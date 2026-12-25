@@ -10,11 +10,12 @@ import 'agent_summary.dart';
 import 'binding_role.dart';
 import 'device_status.dart';
 import 'product_summary.dart';
+import 'voice_lock.dart';
 
 part 'device.freezed.dart';
 part 'device.g.dart';
 
-abstract final class _Scalar79 {
+abstract final class _Scalar97 {
   static mapped1.String read(Object? value) {
     if (!_matches14(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -86,6 +87,20 @@ class const Device({
   /// The agent the device currently uses.
   @JsonKey(includeIfNull: false) final AgentSummary? agent,
 
+  /// Whether the device answers only people it recognises by the voiceprints of the owner's
+  /// family members. `off`: it answers everyone. `soft`: an unrecognised voice is answered
+  /// as a guest, without personal memory, adult-only actions or device control. `strict`: an
+  /// unrecognised voice is not answered, and what it said is not stored. Reads `off` while
+  /// the `voiceprint` feature is off.
+  @JsonKey(
+    name: "voice_lock",
+    required: true,
+    disallowNullValue: true,
+    fromJson: Device._read_voiceLock,
+    toJson: Device._write_voiceLock,
+  )
+  required final VoiceLock voiceLock,
+
   /// The hardware address, shown for support purposes.
   @JsonKey(name: "device_key", includeIfNull: false) final String? deviceKey,
 
@@ -130,6 +145,7 @@ class const Device({
     "binding_role",
     "product",
     "agent",
+    "voice_lock",
     "device_key",
     "serial_number",
     "firmware_version",
@@ -140,8 +156,8 @@ class const Device({
 
   factory Device.fromJson(Map<String, Object?> json) => _$DeviceFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar79.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar79.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar97.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar97.write(value);
   static DeviceStatus _read_status(Object? value) =>
       DeviceStatus.fromJson(value);
   static Object? _write_status(DeviceStatus value) => value.toJson();
@@ -152,6 +168,8 @@ class const Device({
   static BindingRole _read_bindingRole(Object? value) =>
       BindingRole.fromJson(value);
   static Object? _write_bindingRole(BindingRole value) => value.toJson();
+  static VoiceLock _read_voiceLock(Object? value) => VoiceLock.fromJson(value);
+  static Object? _write_voiceLock(VoiceLock value) => value.toJson();
   static DateTime? _read_activatedAt(Object? value) =>
       value == null ? null : DateTime.parse(value as String).toUtc();
   static Object? _write_activatedAt(DateTime? value) =>

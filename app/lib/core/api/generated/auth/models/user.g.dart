@@ -18,6 +18,8 @@ User _$UserFromJson(Map<String, dynamic> json) {
     email: json['email'] as String?,
     nickname: json['nickname'] as String,
     avatarUrl: json['avatar_url'] as String?,
+    locale: json['locale'] as String?,
+    country: json['country'] as String?,
     createdAt: User._read_createdAt(json['created_at']),
     additionalProperties: User._extras(json, 'additionalProperties') == null
         ? const {}
@@ -31,5 +33,7 @@ Map<String, dynamic> _$UserToJson(User instance) => <String, dynamic>{
   'email': ?instance.email,
   'nickname': instance.nickname,
   'avatar_url': ?instance.avatarUrl,
+  'locale': ?instance.locale,
+  'country': ?instance.country,
   'created_at': ?User._write_createdAt(instance.createdAt),
 };
