@@ -447,7 +447,7 @@ func (r *Registry) Confirm(ctx context.Context, code string, userID *uuid.UUID) 
 }
 
 // confirmAs is Confirm for a user, with a name for the device unless it is
-// empty.
+// empty. It takes claim codes too, under the same limit of wrong codes.
 func (r *Registry) confirmAs(ctx context.Context, code string, userID uuid.UUID, name string) (*ent.Device, error) {
 	// The attempt is counted before it is made, so that guesses made at the
 	// same time cannot pass the limit together.
@@ -460,7 +460,12 @@ func (r *Registry) confirmAs(ctx context.Context, code string, userID uuid.UUID,
 	if n > int64(r.opts.ConfirmFailures) {
 		return nil, ErrTooManyAttempts
 	}
-	d, err := r.confirm(ctx, strings.TrimSpace(code), &userID, name)
+	var d *ent.Device
+	if claim, ok := NormalizeClaimCode(code); ok {
+		d, err = r.redeem(ctx, claim, userID, name)
+	} else {
+		d, err = r.confirm(ctx, strings.TrimSpace(code), &userID, name)
+	}
 	if !errors.Is(err, ErrCodeNotFound) { // only wrong codes count
 		// Best effort: a count that stays too high only limits this user.
 		_, _ = r.kv.Incr(ctx, guesses, -1, confirmWindow)

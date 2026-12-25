@@ -45,6 +45,8 @@ func (Product) Fields() []ent.Field {
 			Comment("Allow writes and service calls over a connection that is not encrypted."),
 		field.JSON("presentation", map[string]PropertyHint{}).Default(map[string]PropertyHint{}).
 			Comment("How the console shows properties of the thing model, by property id. It does not describe the hardware."),
+		field.JSON("display", category.Display{}).Default(category.Display{}).
+			Comment("How the app shows the product."),
 	}
 }
 
@@ -120,6 +122,8 @@ func (Device) Fields() []ent.Field {
 			Comment("The gateway the device sits behind."),
 		field.String("address").Default("").Validate(maxBytes(128)).
 			Comment("Where the device is on its gateway; empty exactly when it has none."),
+		field.Time("parent_since").Optional().Nillable().
+			Comment("Since when the device has been behind its gateway: what happened before is not the gateway's."),
 		protocolConfig(),
 		field.String("language").Default("").Validate(optional(locale)).
 			Comment("What the firmware reported at its last check-in."),
@@ -227,6 +231,40 @@ func (ActivationCode) Indexes() []ent.Index {
 		index.Fields("device_id"),
 		index.Fields("used_by"),
 		index.Fields("expires_at"),
+	}
+}
+
+// ClaimCode lets an app user bind a device that an operator has entered
+// beforehand. Only a hash of the code is kept. A device has at most one code
+// that is neither used nor revoked.
+type ClaimCode struct{ ent.Schema }
+
+func (ClaimCode) Mixin() []ent.Mixin { return scoped() }
+
+func (ClaimCode) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.String("code_hash").Immutable().Sensitive().Match(regexp.MustCompile(`^[0-9a-f]{64}$`)),
+		field.Time("expires_at").Optional().Nillable().Immutable(),
+		field.Time("used_at").Optional().Nillable(),
+		field.UUID("used_by", uuid.UUID{}).Optional().Nillable(),
+		field.Time("revoked_at").Optional().Nillable(),
+	}
+}
+
+func (ClaimCode) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("device", Device.Type).Field("device_id").Unique().Required().Immutable().Annotations(cascade),
+		edge.To("used_by_user", EndUser.Type).Field("used_by").Unique().Annotations(restrict),
+	}
+}
+
+func (ClaimCode) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields(tenantColumn, "code_hash").Unique(),
+		uniqueWhere("claimcode_live_device", "used_at IS NULL AND revoked_at IS NULL", "device_id"),
+		index.Fields("device_id"),
+		index.Fields("used_by"),
 	}
 }
 

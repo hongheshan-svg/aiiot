@@ -18,8 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/devicecontrol"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/product"
 )
 
 // Limits of activation attempts from one address; those of one user are the
@@ -61,6 +60,19 @@ type deviceBody struct {
 	BoardType       *string        `json:"board_type"`
 	ActivatedAt     *time.Time     `json:"activated_at"`
 	CreatedAt       time.Time      `json:"created_at"`
+
+	// ParentID and Address say where a device behind a gateway is.
+	ParentID *uuid.UUID `json:"parent_id"`
+	Address  *string    `json:"address"`
+	// ChildCount counts the devices behind the device.
+	ChildCount int         `json:"child_count"`
+	Display    displayBody `json:"display"`
+	// Values are the latest values of the properties of the card.
+	Values []latestValue `json:"values"`
+	// ActiveAlarms counts the alarms going on for the device and for those
+	// behind it, and AlarmSeverity is the worst of them.
+	ActiveAlarms  int     `json:"active_alarms"`
+	AlarmSeverity *string `json:"alarm_severity"`
 }
 
 type propertyOption struct {
@@ -78,6 +90,10 @@ type thingProperty struct {
 	Step    jsontext.Value   `json:"step,omitzero"`
 	Unit    *string          `json:"unit"`
 	Options []propertyOption `json:"options,omitzero"`
+	// Widget is the hint of the product's presentation, and Confirm says that
+	// the app asks before writing.
+	Widget  string `json:"widget,omitempty"`
+	Confirm bool   `json:"confirm"`
 }
 
 type deviceDetail struct {
@@ -103,6 +119,10 @@ type thingService struct {
 	Name        string         `json:"name"`
 	Description *string        `json:"description"`
 	InputSchema jsontext.Value `json:"input_schema"`
+	Widget      string         `json:"widget"`
+	Confirm     bool           `json:"confirm"`
+	// Named is false when nobody named the service: Name is then its id.
+	Named bool `json:"named"`
 }
 
 type bindRequest struct {
@@ -113,7 +133,8 @@ type bindRequest struct {
 func (in *bindRequest) Validate(f *rest.Fields) {
 	if f.Required("activation_code", in.ActivationCode) {
 		c := *in.ActivationCode
-		if len(c) != 6 || strings.Trim(c, "0123456789") != "" {
+		_, claim := device.NormalizeClaimCode(c)
+		if !claim && (len(c) != 6 || strings.Trim(c, "0123456789") != "") {
 			f.Add("activation_code", iam.InvalidFormat)
 		}
 	}
@@ -172,71 +193,21 @@ type invokeResult struct {
 	Result jsontext.Value `json:"result"`
 }
 
-// binding is the caller's binding to the device in the path, else 404.
-func (d *Deps) binding(c *UserCall) (*ent.DeviceBinding, error) {
+// access is what the caller has of the device in the path, else 404.
+func (d *Deps) access(c *UserCall) (device.Access, error) {
 	id, err := c.PathID("device_id", "device.not_found")
 	if err != nil {
-		return nil, err
+		return device.Access{}, err
 	}
-	b, err := d.svc.devices.Binding(c.Context(), c.User.ID, id)
-	return b, rest.Visible(err, "device.not_found")
+	a, err := d.svc.devices.Access(c.Context(), c.User.ID, id)
+	return a, controlError(err)
 }
 
-func requireOwner(b *ent.DeviceBinding) error {
-	if b.Role != devicebinding.RoleOwner {
+func requireOwner(a device.Access) error {
+	if !a.Owner() {
 		return rest.E(http.StatusForbidden, "device.owner_required")
 	}
 	return nil
-}
-
-// deviceViews renders devices with their characters, loaded in one go.
-func (d *Deps) deviceViews(ctx context.Context, bindings []*ent.DeviceBinding) ([]deviceBody, error) {
-	devices := make([]*ent.Device, len(bindings))
-	for i, b := range bindings {
-		devices[i] = b.Edges.Device
-	}
-	agents, err := d.svc.characters.OfDevices(ctx, devices)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]deviceBody, len(bindings))
-	for i, b := range bindings {
-		dev := b.Edges.Device
-		p := dev.Edges.Product
-		name := dev.Name
-		if name == "" {
-			name = p.Name
-		}
-		capabilities := p.Capabilities
-		if capabilities == nil {
-			capabilities = []string{}
-		}
-		view := deviceBody{
-			ID: dev.ID, Name: name, Status: string(dev.Status), Online: dev.Online, LastSeenAt: utc(dev.LastSeenAt),
-			BindingRole: string(b.Role),
-			Product:     productSummary{ID: p.ID, Name: p.Name, Category: p.Category, Capabilities: capabilities},
-			VoiceLock:   lockOff, DeviceKey: nullable(dev.DeviceKey), SerialNumber: nullable(dev.SerialNumber),
-			FirmwareVersion: nullable(dev.FirmwareVersion), BoardType: nullable(dev.BoardType),
-			ActivatedAt: utc(dev.ActivatedAt), CreatedAt: dev.CreatedAt.UTC(),
-		}
-		if a := agents[dev.ID]; a != nil {
-			avatar, err := d.address(ctx, a.AvatarURL)
-			if err != nil {
-				return nil, err
-			}
-			view.Agent = &agentSummary{ID: a.ID, Name: a.Name, AvatarURL: avatar}
-		}
-		out[i] = view
-	}
-	return out, nil
-}
-
-func (d *Deps) deviceView(ctx context.Context, b *ent.DeviceBinding) (deviceBody, error) {
-	views, err := d.deviceViews(ctx, []*ent.DeviceBinding{b})
-	if err != nil {
-		return deviceBody{}, err
-	}
-	return views[0], nil
 }
 
 func number(n json.Number) jsontext.Value {
@@ -246,24 +217,20 @@ func number(n json.Number) jsontext.Value {
 	return nil
 }
 
-func properties(list []core.Property) []thingProperty {
-	out := []thingProperty{}
-	for _, p := range list {
-		view := thingProperty{ID: p.ID, Name: p.Name, Type: string(p.Type), Access: string(p.Access),
-			Min: number(p.Min), Max: number(p.Max), Step: number(p.Step), Unit: nullable(p.Unit)}
-		if view.Name == "" {
-			view.Name = p.ID
-		}
-		for _, o := range p.Options {
-			name := o.Name
-			if name == "" {
-				name = o.Value
-			}
-			view.Options = append(view.Options, propertyOption{Value: o.Value, Name: name})
-		}
-		out = append(out, view)
+func propertyView(p core.Property) thingProperty {
+	view := thingProperty{ID: p.ID, Name: p.Name, Type: string(p.Type), Access: string(p.Access),
+		Min: number(p.Min), Max: number(p.Max), Step: number(p.Step), Unit: nullable(p.Unit)}
+	if view.Name == "" {
+		view.Name = p.ID
 	}
-	return out
+	for _, o := range p.Options {
+		name := o.Name
+		if name == "" {
+			name = o.Value
+		}
+		view.Options = append(view.Options, propertyOption{Value: o.Value, Name: name})
+	}
+	return view
 }
 
 func shadowView(s devicecontrol.Shadow) shadowBody {
@@ -337,20 +304,24 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			rows, err := d.svc.devices.Bindings(c.Context(), c.User.ID, p.After, p.Fetch())
+			rows, err := d.svc.devices.Holdings(c.Context(), c.User.ID, p.After, p.Fetch())
 			if err != nil {
 				return rest.Response{}, err
 			}
-			views, err := d.deviceViews(c.Context(), rows)
+			held := make([]device.Access, len(rows))
+			for i, row := range rows {
+				held[i] = row.Access
+			}
+			views, err := d.deviceViews(c, held)
 			if err != nil {
 				return rest.Response{}, err
 			}
 			byID := make(map[uuid.UUID]deviceBody, len(rows))
 			for i, row := range rows {
-				byID[row.ID] = views[i]
+				byID[row.Binding] = views[i].deviceBody
 			}
-			id := func(b *ent.DeviceBinding) uuid.UUID { return b.ID }
-			out, err := rest.Paginate(p, rows, id, func(b *ent.DeviceBinding) deviceBody { return byID[b.ID] })
+			id := func(h device.Held) uuid.UUID { return h.Binding }
+			out, err := rest.Paginate(p, rows, id, func(h device.Held) deviceBody { return byID[h.Binding] })
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -376,40 +347,65 @@ func init() {
 				if err != nil {
 					return rest.Response{}, bindError(err)
 				}
-				b, err := d.svc.devices.Binding(c.Context(), c.User.ID, dev.ID)
+				a, err := d.svc.devices.Access(c.Context(), c.User.ID, dev.ID)
+				if err != nil {
+					return rest.Response{}, controlError(err)
+				}
+				views, err := d.deviceViews(c, []device.Access{a})
 				if err != nil {
 					return rest.Response{}, err
 				}
-				view, err := d.deviceView(c.Context(), b)
-				if err != nil {
-					return rest.Response{}, err
-				}
-				return rest.Created(view)
+				return rest.Created(views[0].deviceBody)
 			})
 		})
 
-		detail := func(c *UserCall, b *ent.DeviceBinding) (rest.Response, error) {
-			view, err := d.deviceView(c.Context(), b)
+		detail := func(c *UserCall, a device.Access) (rest.Response, error) {
+			out, err := d.deviceDetail(c, a)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			list, err := d.svc.control.Properties(c.Context(), b.Edges.Device)
-			if err != nil {
-				return rest.Response{}, err
-			}
-			return rest.OK(deviceDetail{deviceBody: view, Properties: properties(list)})
+			return rest.OK(out)
 		}
 
 		rt.User(http.MethodGet, "/devices/{device_id}", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			return detail(c, b)
+			return detail(c, a)
+		})
+
+		rt.User(http.MethodGet, "/devices/{device_id}/children", func(c *UserCall) (rest.Response, error) {
+			a, err := d.access(c)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			p, err := c.Page("device-children", c.User.ID.String(), a.Device.ID.String())
+			if err != nil {
+				return rest.Response{}, err
+			}
+			rows, err := d.svc.devices.BehindGateway(c.Context(), c.User.ID, a, p.After, p.Fetch())
+			if err != nil {
+				return rest.Response{}, controlError(err)
+			}
+			views, err := d.deviceViews(c, rows)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			byID := make(map[uuid.UUID]deviceBody, len(rows))
+			for i, row := range rows {
+				byID[row.Device.ID] = views[i].deviceBody
+			}
+			id := func(a device.Access) uuid.UUID { return a.Device.ID }
+			out, err := rest.Paginate(p, rows, id, func(a device.Access) deviceBody { return byID[a.Device.ID] })
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
 		})
 
 		rt.User(http.MethodPatch, "/devices/{device_id}", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -420,10 +416,10 @@ func init() {
 			if c.EmptyObject() {
 				return rest.Response{}, rest.Field("body", iam.Required)
 			}
-			if err := requireOwner(b); err != nil {
+			if err := requireOwner(a); err != nil {
 				return rest.Response{}, err
 			}
-			dev := b.Edges.Device
+			dev := a.Device
 			// Everything is checked before anything is changed. Turning the
 			// voice lock off needs nothing: it is never on yet.
 			if in.VoiceLock != nil && *in.VoiceLock != lockOff {
@@ -451,17 +447,22 @@ func init() {
 			if err != nil {
 				return rest.Response{}, controlError(err)
 			}
-			if b, err = d.svc.devices.Binding(c.Context(), c.User.ID, dev.ID); err != nil {
-				return rest.Response{}, rest.Visible(err, "device.not_found")
+			if a, err = d.svc.devices.Access(c.Context(), c.User.ID, dev.ID); err != nil {
+				return rest.Response{}, controlError(err)
 			}
-			return detail(c, b)
+			return detail(c, a)
 		})
 
 		rt.User(http.MethodDelete, "/devices/{device_id}/binding", func(c *UserCall) (rest.Response, error) {
-			id, err := c.PathID("device_id", "device.not_found")
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
+			// Nothing of its own to give up: the access is the gateway's.
+			if a.Inherited {
+				return rest.Response{}, rest.E(http.StatusConflict, "device.bound_through_gateway")
+			}
+			id := a.Device.ID
 			done, err := d.svc.devices.Unbind(c.Context(), c.User.ID, id)
 			if err != nil {
 				return rest.Response{}, rest.Visible(err, "device.not_found")
@@ -474,11 +475,11 @@ func init() {
 		})
 
 		rt.User(http.MethodGet, "/devices/{device_id}/shadow", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			shadow, err := d.svc.control.Shadow(c.Context(), b.Edges.Device)
+			shadow, err := d.svc.control.Shadow(c.Context(), a.Device)
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -486,7 +487,7 @@ func init() {
 		})
 
 		rt.User(http.MethodPut, "/devices/{device_id}/properties", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -501,7 +502,7 @@ func init() {
 			for k, v := range in {
 				values[k] = json.RawMessage(v)
 			}
-			shadow, err := d.svc.control.SetProperties(c.Context(), c.User.ID, b.Edges.Device, values)
+			shadow, err := d.svc.control.SetProperties(c.Context(), c.User.ID, a.Device, values)
 			if err != nil {
 				return rest.Response{}, controlError(err)
 			}
@@ -509,15 +510,15 @@ func init() {
 		})
 
 		rt.User(http.MethodGet, "/devices/{device_id}/services", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			p, err := c.Page("device-services", c.User.ID.String(), b.DeviceID.String())
+			p, err := c.Page("device-services", c.User.ID.String(), a.Device.ID.String())
 			if err != nil {
 				return rest.Response{}, err
 			}
-			services, err := d.svc.control.Services(c.Context(), b.Edges.Device)
+			services, err := d.svc.control.Services(c.Context(), a.Device)
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -537,14 +538,13 @@ func init() {
 				id[12], id[13], id[14], id[15] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
 				return id
 			}
+			look := product.LookOf(a.Device.Edges.Product, nil, services, c.reader())
 			out, err := rest.Paginate(p, rows, position, func(i int) thingService {
 				s := services[i]
-				name := s.Name
-				if name == "" {
-					name = s.ID
-				}
-				return thingService{ID: s.ID, Name: name, Description: nullable(s.Description),
-					InputSchema: jsontext.Value(devicecontrol.InputSchema(s))}
+				widget, confirm := look.Service(s)
+				label := look.Label(s)
+				return thingService{ID: s.ID, Name: label.Name, Named: label.Named, Description: nullable(label.Description),
+					InputSchema: titled(devicecontrol.InputSchema(s), label.Arguments), Widget: widget, Confirm: confirm}
 			})
 			if err != nil {
 				return rest.Response{}, err
@@ -553,7 +553,7 @@ func init() {
 		})
 
 		rt.User(http.MethodPost, "/devices/{device_id}/services/{service_id}/invoke", func(c *UserCall) (rest.Response, error) {
-			b, err := d.binding(c)
+			a, err := d.access(c)
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -563,8 +563,8 @@ func init() {
 			}
 			service := c.Param("service_id")
 			// The key is per device and service, not only per operation.
-			return c.Idempotent(c.User.ID.String()+"/"+b.DeviceID.String()+"/"+service, func() (rest.Response, error) {
-				result, err := d.svc.control.Invoke(c.Context(), b.Edges.Device, service, json.RawMessage(in.Arguments))
+			return c.Idempotent(c.User.ID.String()+"/"+a.Device.ID.String()+"/"+service, func() (rest.Response, error) {
+				result, err := d.svc.control.Invoke(c.Context(), a.Device, service, json.RawMessage(in.Arguments))
 				if err != nil {
 					return rest.Response{}, controlError(err)
 				}

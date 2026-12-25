@@ -75,6 +75,8 @@ tags:
     description: Images referenced by other resources.
   - name: devices
     description: Devices bound to the user.
+  - name: alarms
+    description: Alarms of my devices.
   - name: agents
     description: Characters a device can play, and the voices they speak with.
   - name: members
@@ -586,7 +588,10 @@ paths:
       operationId: listDevices
       tags: [devices]
       summary: List my devices
-      description: Most recently bound first.
+      description: |
+        Most recently bound first. A device behind a gateway is not listed here: the gateway
+        is, with `child_count`, and its devices under `/devices/{device_id}/children`. Each
+        device brings all its home card needs: `display`, `values` and `active_alarms`.
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -627,11 +632,20 @@ paths:
     post:
       operationId: bindDevice
       tags: [devices]
-      summary: Bind a device with its activation code
+      summary: Bind a device with its activation code or claim code
       description: |
-        Makes the caller the device's `owner` and activates it. A code is six digits, valid for
-        ten minutes and usable once; it only matches devices of the caller's tenant. Failed
-        attempts are limited per user and per address to prevent guessing.
+        Makes the caller the device's `owner`. There are two kinds of code, both matching only
+        devices of the caller's tenant and usable once:
+
+        - an **activation code**, six digits that a device announces, valid for ten minutes;
+          binding with it also activates the device;
+        - a **claim code** of a device that the vendor has entered beforehand, 20 characters
+          usually printed as `XXXXX-XXXXX-XXXXX-XXXXX`, not case-sensitive, hyphens and spaces
+          optional. A wrong, used, expired or revoked claim code, and the code of a device that
+          cannot be claimed, all answer `device.activation_code_invalid`. The device may still be
+          `inactive` until it first connects.
+
+        Failed attempts with either are limited per user and per address to prevent guessing.
 
         Sending a code again, while it would still be valid, after the caller has bound the
         device with it and still owns it answers 201 with that device, unchanged.
@@ -785,24 +799,31 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
-  /devices/{device_id}/binding:
+  /devices/{device_id}/children:
     parameters:
       - $ref: '#/components/parameters/AppKey'
       - $ref: '#/components/parameters/AcceptLanguage'
       - $ref: '#/components/parameters/DeviceId'
-    delete:
-      operationId: unbindDevice
+    get:
+      operationId: listDeviceChildren
       tags: [devices]
-      summary: Unbind a device from my account
+      summary: List the devices behind a gateway
       description: |
-        For a `member`, removes only the caller's own binding. For the `owner`, removes every
-        binding, sets the device back to `inactive`, clears its name and agent and sets
-        `voice_lock` to `off`; the device
-        then announces a new activation code. The device's conversations and their recordings are
-        deleted and cannot be restored.
+        The devices behind the gateway, in the order they were registered; empty for a device
+        that has none. Whoever may see the gateway may see them, with the same `binding_role`,
+        without binding each. Every device operation of this contract works on their ids, except
+        unbinding (`device.bound_through_gateway`). The access ends at once when the gateway is
+        unbound or the account deleted, or the device is moved elsewhere.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
       responses:
-        '204':
-          description: The device is unbound.
+        '200':
+          description: One page of devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePage'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -824,6 +845,272 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
         '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/history:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceHistory
+      tags: [devices]
+      summary: History of one property
+      description: |
+        Without `width`, the newest `limit` samples of the range in the order of time, in
+        `points`; with `width`, one bucket for every interval of that many seconds that has
+        samples, in `buckets`. The range is at most 366 days and spans fewer than 2000 buckets.
+        Only what was recorded since the caller's access began is given: `from` in the answer is
+        moved up to then. For a device behind a gateway that is the later of the binding of the
+        gateway and the device's arrival behind it. `json` properties have no history.
+      parameters:
+        - name: property
+          in: query
+          required: true
+          description: Id of the property.
+          schema: {type: string}
+        - name: from
+          in: query
+          description: Start, included. Defaults to 24 hours before `to`.
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          description: End, excluded. Defaults to now.
+          schema: {type: string, format: date-time}
+        - name: width
+          in: query
+          description: Seconds of one bucket.
+          schema: {type: integer, minimum: 1, maximum: 2678400}
+        - name: limit
+          in: query
+          description: Most points to return.
+          schema: {type: integer, minimum: 1, maximum: 2000, default: 500}
+      responses:
+        '200':
+          description: The history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/alarms:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: listDeviceAlarms
+      tags: [alarms]
+      summary: Alarms of one device
+      description: |
+        Newest first. For a gateway these are its own alarms and those of the devices behind it,
+        as `active_alarms` of the gateway counts them. Past alarms are those that cleared since
+        the caller's access began.
+      parameters:
+        - name: active
+          in: query
+          description: Only the alarms going on (`true`) or only the past ones (`false`); both without it.
+          schema: {type: boolean}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of alarms.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarms:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAlarms
+      tags: [alarms]
+      summary: Alarms of all my devices
+      description: |
+        Those of the devices on my home list and behind my gateways, newest first. Past alarms
+        are those that cleared since the caller's access began.
+      parameters:
+        - name: active
+          in: query
+          description: Only the alarms going on (`true`) or only the past ones (`false`); both without it.
+          schema: {type: boolean}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of alarms.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarms/{alarm_id}/acknowledge:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AlarmId'
+    post:
+      operationId: acknowledgeAlarm
+      tags: [alarms]
+      summary: Acknowledge an alarm
+      description: |
+        Owner only. Records that the alarm has been seen, active or not; the first
+        acknowledgement stays. There is no request body.
+      responses:
+        '200':
+          description: The alarm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alarm'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
+        '404': [alarm.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/binding:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      operationId: unbindDevice
+      tags: [devices]
+      summary: Unbind a device from my account
+      description: |
+        For a `member`, removes only the caller's own binding. For the `owner`, removes every
+        binding, sets the device back to `inactive`, clears its name and agent and sets
+        `voice_lock` to `off`; the device
+        then announces a new activation code. The device's conversations and their recordings are
+        deleted and cannot be restored. Unbinding a gateway also ends the access to the devices
+        behind it, cancels what was waiting to be sent to them and forgets their latest values.
+        A device behind a gateway has no binding of its own to remove: 409.
+      responses:
+        '204':
+          description: The device is unbound.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '409': [device.bound_through_gateway]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -881,6 +1168,11 @@ paths:
       tags: [devices]
       summary: Set writable properties
       description: |
+        Both `owner` and `member` may write. A property with `confirm` is one the app asks about
+        before sending; the server does not enforce it. A write that cannot be sent over an
+        unencrypted link is refused as for any device and shows in `failed` with
+        `link_not_encrypted`.
+
         The body maps property ids to new values. Properties left out keep their value. The
         values are stored as `desired` and sent to the device; when it is offline they are
         applied once it reconnects, so this never returns `device.offline`. `reported` changes
@@ -991,6 +1283,8 @@ paths:
       tags: [devices]
       summary: Call a service on the device
       description: |
+        Both `owner` and `member` may call. A service with `confirm` is one the app asks about first.
+
         Waits for the device's answer, at most 10 seconds. After `device.timeout` the call may
         still have taken effect.
       parameters:
@@ -2159,6 +2453,13 @@ components:
       description: The device's id.
       schema:
         $ref: '#/components/schemas/Id'
+    AlarmId:
+      name: alarm_id
+      in: path
+      required: true
+      description: The alarm's id.
+      schema:
+        $ref: '#/components/schemas/Id'
     SessionId:
       name: session_id
       in: path
@@ -2466,6 +2767,8 @@ components:
         | `voiceprint.too_similar` | The voice cannot be told apart from another member's. |
         | `voiceprint.unavailable` | The voiceprint service cannot be used now. |
         | `chat.session_not_found` | No such conversation visible to the caller. |
+        | `alarm.not_found` | No such alarm among the caller's devices. |
+        | `device.bound_through_gateway` | The device is behind a gateway and has no binding of its own to remove. |
       enum:
         - request.malformed
         - request.validation_failed
@@ -2524,6 +2827,8 @@ components:
         - voiceprint.too_similar
         - voiceprint.unavailable
         - chat.session_not_found
+        - alarm.not_found
+        - device.bound_through_gateway
 
     # ---- brand ----
     Brand:
@@ -2864,7 +3169,7 @@ components:
           format: uri
     Device:
       type: object
-      required: [id, name, status, online, binding_role, product, voice_lock, created_at]
+      required: [id, name, status, online, binding_role, product, voice_lock, created_at, child_count, display, values, active_alarms]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2907,6 +3212,31 @@ components:
         created_at:
           type: string
           format: date-time
+        parent_id:
+          type: [string, 'null']
+          description: The gateway the device is behind; null for a device that is not behind one.
+        address:
+          type: [string, 'null']
+          description: Where the device is on its gateway, such as a Modbus station number.
+        child_count:
+          type: integer
+          description: How many devices are behind this one.
+        display:
+          $ref: '#/components/schemas/ProductDisplay'
+        values:
+          type: array
+          description: |
+            The latest values of the properties of `display.card`, with their times; a property
+            without a recorded value is left out.
+          items:
+            $ref: '#/components/schemas/LatestValue'
+        active_alarms:
+          type: integer
+          description: Alarms going on, of this device and of those behind it.
+        alarm_severity:
+          type: [string, 'null']
+          enum: [info, warning, critical, null]
+          description: The worst severity among them.
       examples:
         - &device
           id: 0193f9a0-1c2d-7e8f-8a9b-000000000101
@@ -2931,6 +3261,20 @@ components:
           board_type: bread-compact-wifi
           activated_at: '2026-11-02T08:20:00Z'
           created_at: '2026-11-02T08:18:00Z'
+          parent_id: null
+          address: null
+          child_count: 0
+          display:
+            module: ai_toy
+            icon: toy
+            accent_color: null
+            words: {thing: 玩具, bind: 绑定玩具, unbind: 解绑玩具}
+            card:
+              - {id: battery, name: battery, type: int, access: r, min: 0, max: 100, unit: '%', confirm: false}
+          values:
+            - {property: battery, value: 80, at: '2026-12-25T06:30:00Z', quality: good}
+          active_alarms: 0
+          alarm_severity: null
     DeviceDetail:
       description: A device and the definitions of its properties.
       allOf:
@@ -2968,8 +3312,9 @@ components:
       properties:
         activation_code:
           type: string
-          pattern: '^[0-9]{6}$'
-          description: The six digits announced by the device.
+          maxLength: 40
+          pattern: '^([0-9]{6}|[0-9A-Za-z -]{20,40})$'
+          description: The six digits announced by the device, or the claim code of a device.
         name:
           $ref: '#/components/schemas/DeviceName'
       examples:
@@ -3000,6 +3345,202 @@ components:
     ThingPropertyAccess:
       type: string
       enum: [r, rw]
+    ProductDisplay:
+      type: object
+      description: |
+        How to show devices of the product. The server fills every member from the settings of
+        the product, the defaults of its category and the thing model, so that any product can
+        be shown. Texts are in the language of `Accept-Language`, else of the user, else of the
+        brand, else English, else any the vendor wrote.
+      required: [module, icon, accent_color, words, card]
+      properties:
+        module:
+          type: string
+          description: |
+            The app module that draws the product; by default the product's category. An app
+            that does not know it uses its generic pages.
+        icon:
+          type: string
+          description: Name of an icon. An app shows a generic one for a name it does not have.
+        accent_color:
+          type: [string, 'null']
+          description: '`#RRGGBB`; null for the colour of the brand.'
+        words:
+          $ref: '#/components/schemas/ProductWords'
+        card:
+          type: array
+          maxItems: 3
+          description: |
+            The properties of the home card, in order. Their values are in `values` of the
+            device.
+          items:
+            $ref: '#/components/schemas/ThingProperty'
+        sections:
+          type: array
+          description: |
+            The parts of the device page, in order; only in a device's detail. The ids are those
+            of `properties` of the detail and of the device's services; what the device lacks is
+            already left out.
+          items:
+            $ref: '#/components/schemas/DisplaySection'
+    ProductWords:
+      type: object
+      required: [thing, bind, unbind]
+      properties:
+        thing:
+          type: string
+          description: What the thing is called, such as "Toy".
+        bind:
+          type: string
+          description: The action of adding one, such as "Bind a toy".
+        unbind:
+          type: string
+          description: The action of removing it.
+    DisplaySection:
+      type: object
+      required: [title, properties, services, trend]
+      properties:
+        title:
+          type: string
+        properties:
+          type: array
+          items: {type: string}
+        services:
+          type: array
+          items: {type: string}
+        trend:
+          type: boolean
+          description: Offer the history of the numeric and boolean properties of the section.
+    LatestValue:
+      type: object
+      required: [property, value, at, quality]
+      properties:
+        property:
+          type: string
+        value:
+          description: The value, of the property's type.
+        at:
+          type: string
+          format: date-time
+        quality:
+          type: string
+          description: '`good` or `uncertain`.'
+    History:
+      type: object
+      required: [property, from, to, width_seconds, points, buckets, truncated]
+      properties:
+        property:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        width_seconds:
+          type: integer
+          description: Width of a bucket; 0 when `points` were asked for.
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryPoint'
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryBucket'
+        truncated:
+          type: boolean
+          description: The range holds older points than these.
+    HistoryPoint:
+      type: object
+      required: [at, value, quality]
+      properties:
+        at:
+          type: string
+          format: date-time
+        value:
+          type: [number, string, 'null']
+          description: Booleans are 0 and 1; null for a reading that failed.
+        quality:
+          type: string
+          description: '`good`, `uncertain` or `bad`.'
+    HistoryBucket:
+      type: object
+      required: [start, count, bad, min, max, avg, first, last]
+      properties:
+        start:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          description: Numeric values in the bucket; the numbers are null when it is 0.
+        bad:
+          type: integer
+        min: {type: [number, 'null']}
+        max: {type: [number, 'null']}
+        avg: {type: [number, 'null']}
+        first: {type: [number, 'null']}
+        last: {type: [number, 'null']}
+    Alarm:
+      type: object
+      description: The app words the alarm from these values.
+      required: [id, device_id, device_name, property, property_name, unit, severity, active, value, comparison,
+        threshold, first_at, last_at, cleared_at, acknowledged_at, acknowledged_by]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        device_id:
+          $ref: '#/components/schemas/Id'
+        device_name:
+          type: string
+        property:
+          type: string
+        property_name:
+          type: string
+          description: Label of the property; its id when the product defines none.
+        unit:
+          type: [string, 'null']
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        active:
+          type: boolean
+        value:
+          type: number
+          description: The value that raised it; 0 and 1 for a boolean.
+        comparison:
+          type: [string, 'null']
+          description: |
+            `>`, `>=`, `<` or `<=`, of the rule as it is now; null once the rule has been deleted.
+        threshold:
+          type: [number, 'null']
+          description: Threshold of the rule as it is now; null once the rule has been deleted.
+        first_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+        cleared_at:
+          type: [string, 'null']
+          format: date-time
+        acknowledged_at:
+          type: [string, 'null']
+          format: date-time
+        acknowledged_by:
+          type: [string, 'null']
+          enum: [user, operator, null]
+          description: Whether an app user or a member of the vendor's staff acknowledged it.
+    AlarmPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alarm'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
     ThingPropertyOption:
       type: object
       required: [value, name]
@@ -3017,7 +3558,9 @@ components:
           type: string
         name:
           type: string
-          description: Localised label.
+          description: |
+            Label in the language of the request: the name the vendor gave, else the built-in one
+            of the category, else the id. The names of `options` are chosen the same way.
         type:
           $ref: '#/components/schemas/ThingPropertyType'
         access:
@@ -3037,6 +3580,14 @@ components:
           description: The allowed values of an `enum`.
           items:
             $ref: '#/components/schemas/ThingPropertyOption'
+        widget:
+          type: string
+          description: |
+            How the product suggests to show it: `number`, `gauge`, `switch` or `state`; left out
+            when it suggests nothing. An app treats an unknown value like none.
+        confirm:
+          type: boolean
+          description: Ask the user before writing it. Always sent; false for a read-only property.
       examples:
         - id: volume
           name: 音量
@@ -3121,19 +3672,38 @@ components:
           format: date-time
     ThingService:
       type: object
-      required: [id, name, input_schema]
+      required: [id, name, named, input_schema, widget, confirm]
       properties:
         id:
           type: string
         name:
           type: string
-          description: Localised label; the id when the product defines none.
+          description: |
+            Label in the language of the request, chosen as the words of `ProductDisplay` are:
+            the name the vendor gave, else the built-in one of the category; the id when there is
+            none, and then `named` is false.
+        named:
+          type: boolean
+          description: |
+            False for a service that nobody named, such as a tool a device reports that the server
+            does not know. Keep it off the main pages; the sections the server derives leave it out.
         description:
           type: [string, 'null']
+          description: In the language of the request where the vendor or the category gives one.
         input_schema:
           type: object
-          description: JSON Schema of the `arguments` object.
+          description: |
+            JSON Schema of the `arguments` object. An argument that has a name in the language of
+            the request carries it in `title`.
           additionalProperties: true
+        widget:
+          type: string
+          description: |
+            `button` for one tap or `form` for a form of the arguments. An app treats an unknown
+            value like `form`.
+        confirm:
+          type: boolean
+          description: Ask the user before calling it.
       examples:
         - id: self.audio_speaker.set_volume
           name: 设置音量
@@ -3146,6 +3716,9 @@ components:
                 minimum: 0
                 maximum: 100
             required: [volume]
+          widget: form
+          confirm: false
+          named: true
     ThingServicePage:
       type: object
       required: [items, next_cursor]

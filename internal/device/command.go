@@ -532,29 +532,43 @@ func (o Offer) Backs(p core.Property) bool {
 
 // Describe returns what a device offers. The product of d has to be loaded.
 func Describe(ctx context.Context, s *store.Store, d *ent.Device) (Offer, error) {
-	if d.Edges.Product == nil {
-		return Offer{}, errors.New("device: the product is not loaded")
+	out, err := DescribeMany(ctx, s, []*ent.Device{d})
+	return out[d.ID], err
+}
+
+// DescribeMany is Describe for several devices with one query, by device id.
+func DescribeMany(ctx context.Context, s *store.Store, devices []*ent.Device) (map[uuid.UUID]Offer, error) {
+	out := map[uuid.UUID]Offer{}
+	var reporting []uuid.UUID
+	for _, d := range devices {
+		if d.Edges.Product == nil {
+			return nil, errors.New("device: the product is not loaded")
+		}
+		model, err := core.ParseThingModel(d.Edges.Product.ThingModel)
+		if err != nil {
+			return nil, err
+		}
+		out[d.ID] = Offer{Model: model, Declared: model}
+		// What was stored for a product that asks no more says nothing now.
+		if slices.Contains(d.Edges.Product.Capabilities, toolsCapability) {
+			reporting = append(reporting, d.ID)
+		}
 	}
-	model, err := core.ParseThingModel(d.Edges.Product.ThingModel)
-	if err != nil {
-		return Offer{}, err
-	}
-	out := Offer{Model: model, Declared: model}
-	// What was stored for a product that asks no more says nothing now.
-	if !slices.Contains(d.Edges.Product.Capabilities, toolsCapability) {
+	if len(reporting) == 0 {
 		return out, nil
 	}
-	row, err := s.Client(ctx).DeviceManifest.Query().Where(devicemanifest.DeviceID(d.ID)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return out, nil
-	}
+	rows, err := s.Client(ctx).DeviceManifest.Query().Where(devicemanifest.DeviceIDIn(reporting...)).All(ctx)
 	if err != nil {
-		return Offer{}, fmt.Errorf("device: read what the device offers: %w", err)
+		return nil, fmt.Errorf("device: read what the device offers: %w", err)
 	}
-	// The list may have been stored before a check that there is now.
-	out.Discovered = slices.DeleteFunc(row.Services, func(s core.ServiceSpec) bool { return CheckDeviceSchema(s.InputSchema) != nil })
-	out.DiscoveredAt = row.DiscoveredAt
-	out.Model = model.WithDiscovered(out.Discovered)
+	for _, row := range rows {
+		o := out[row.DeviceID]
+		// The list may have been stored before a check that there is now.
+		o.Discovered = slices.DeleteFunc(row.Services, func(s core.ServiceSpec) bool { return CheckDeviceSchema(s.InputSchema) != nil })
+		o.DiscoveredAt = row.DiscoveredAt
+		o.Model = o.Declared.WithDiscovered(o.Discovered)
+		out[row.DeviceID] = o
+	}
 	return out, nil
 }
 

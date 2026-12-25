@@ -151,6 +151,11 @@ func Address(v string) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldAddress, v))
 }
 
+// ParentSince applies equality check predicate on the "parent_since" field. It's identical to ParentSinceEQ.
+func ParentSince(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldParentSince, v))
+}
+
 // Language applies equality check predicate on the "language" field. It's identical to LanguageEQ.
 func Language(v string) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldLanguage, v))
@@ -1074,6 +1079,56 @@ func AddressEqualFold(v string) predicate.Device {
 // AddressContainsFold applies the ContainsFold predicate on the "address" field.
 func AddressContainsFold(v string) predicate.Device {
 	return predicate.Device(sql.FieldContainsFold(FieldAddress, v))
+}
+
+// ParentSinceEQ applies the EQ predicate on the "parent_since" field.
+func ParentSinceEQ(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldParentSince, v))
+}
+
+// ParentSinceNEQ applies the NEQ predicate on the "parent_since" field.
+func ParentSinceNEQ(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldNEQ(FieldParentSince, v))
+}
+
+// ParentSinceIn applies the In predicate on the "parent_since" field.
+func ParentSinceIn(vs ...time.Time) predicate.Device {
+	return predicate.Device(sql.FieldIn(FieldParentSince, vs...))
+}
+
+// ParentSinceNotIn applies the NotIn predicate on the "parent_since" field.
+func ParentSinceNotIn(vs ...time.Time) predicate.Device {
+	return predicate.Device(sql.FieldNotIn(FieldParentSince, vs...))
+}
+
+// ParentSinceGT applies the GT predicate on the "parent_since" field.
+func ParentSinceGT(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldGT(FieldParentSince, v))
+}
+
+// ParentSinceGTE applies the GTE predicate on the "parent_since" field.
+func ParentSinceGTE(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldGTE(FieldParentSince, v))
+}
+
+// ParentSinceLT applies the LT predicate on the "parent_since" field.
+func ParentSinceLT(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldLT(FieldParentSince, v))
+}
+
+// ParentSinceLTE applies the LTE predicate on the "parent_since" field.
+func ParentSinceLTE(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldLTE(FieldParentSince, v))
+}
+
+// ParentSinceIsNil applies the IsNil predicate on the "parent_since" field.
+func ParentSinceIsNil() predicate.Device {
+	return predicate.Device(sql.FieldIsNull(FieldParentSince))
+}
+
+// ParentSinceNotNil applies the NotNil predicate on the "parent_since" field.
+func ParentSinceNotNil() predicate.Device {
+	return predicate.Device(sql.FieldNotNull(FieldParentSince))
 }
 
 // LanguageEQ applies the EQ predicate on the "language" field.

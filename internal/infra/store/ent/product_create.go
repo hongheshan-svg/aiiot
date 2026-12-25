@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
@@ -184,6 +185,20 @@ func (_c *ProductCreate) SetPresentation(v map[string]schema.PropertyHint) *Prod
 	return _c
 }
 
+// SetDisplay sets the "display" field.
+func (_c *ProductCreate) SetDisplay(v category.Display) *ProductCreate {
+	_c.mutation.SetDisplay(v)
+	return _c
+}
+
+// SetNillableDisplay sets the "display" field if the given value is not nil.
+func (_c *ProductCreate) SetNillableDisplay(v *category.Display) *ProductCreate {
+	if v != nil {
+		_c.SetDisplay(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ProductCreate) SetID(v uuid.UUID) *ProductCreate {
 	_c.mutation.SetID(v)
@@ -324,6 +339,10 @@ func (_c *ProductCreate) defaults() error {
 		v := product.DefaultPresentation
 		_c.mutation.SetPresentation(v)
 	}
+	if _, ok := _c.mutation.Display(); !ok {
+		v := product.DefaultDisplay
+		_c.mutation.SetDisplay(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if product.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized product.DefaultID (forgotten import ent/runtime?)")
@@ -416,6 +435,9 @@ func (_c *ProductCreate) check() error {
 	}
 	if _, ok := _c.mutation.Presentation(); !ok {
 		return &ValidationError{Name: "presentation", err: errors.New(`ent: missing required field "Product.presentation"`)}
+	}
+	if _, ok := _c.mutation.Display(); !ok {
+		return &ValidationError{Name: "display", err: errors.New(`ent: missing required field "Product.display"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Product.tenant"`)}
@@ -518,6 +540,10 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Presentation(); ok {
 		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
 		_node.Presentation = value
+	}
+	if value, ok := _c.mutation.Display(); ok {
+		_spec.SetField(product.FieldDisplay, field.TypeJSON, value)
+		_node.Display = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

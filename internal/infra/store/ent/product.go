@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
@@ -56,6 +57,8 @@ type Product struct {
 	AllowPlaintextControl bool `json:"allow_plaintext_control,omitempty"`
 	// How the console shows properties of the thing model, by property id. It does not describe the hardware.
 	Presentation map[string]schema.PropertyHint `json:"presentation,omitempty"`
+	// How the app shows the product.
+	Display category.Display `json:"display,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ProductQuery when eager-loading is set.
 	Edges        ProductEdges `json:"edges"`
@@ -109,7 +112,7 @@ func (*Product) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case product.FieldCapabilities, product.FieldThingModel, product.FieldBoardTypes, product.FieldProtocolConfig, product.FieldPresentation:
+		case product.FieldCapabilities, product.FieldThingModel, product.FieldBoardTypes, product.FieldProtocolConfig, product.FieldPresentation, product.FieldDisplay:
 			values[i] = new([]byte)
 		case product.FieldIsDefault, product.FieldRequireProof, product.FieldAllowPlaintextControl:
 			values[i] = new(sql.NullBool)
@@ -252,6 +255,14 @@ func (_m *Product) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field presentation: %w", err)
 				}
 			}
+		case product.FieldDisplay:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field display", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Display); err != nil {
+					return fmt.Errorf("unmarshal field display: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -353,6 +364,9 @@ func (_m *Product) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("presentation=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Presentation))
+	builder.WriteString(", ")
+	builder.WriteString("display=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Display))
 	builder.WriteByte(')')
 	return builder.String()
 }

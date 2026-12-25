@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
@@ -25,6 +26,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -72,6 +74,7 @@ const (
 	TypeBrand               = "Brand"
 	TypeChatMessage         = "ChatMessage"
 	TypeChatSession         = "ChatSession"
+	TypeClaimCode           = "ClaimCode"
 	TypeDevice              = "Device"
 	TypeDeviceBinding       = "DeviceBinding"
 	TypeDeviceGroup         = "DeviceGroup"
@@ -12207,6 +12210,1008 @@ func (m *ChatSessionMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown ChatSession edge %s", name)
 }
 
+// ClaimCodeMutation represents an operation that mutates the ClaimCode nodes in the graph.
+type ClaimCodeMutation struct {
+	config
+	op                  Op
+	typ                 string
+	id                  *uuid.UUID
+	created_at          *time.Time
+	updated_at          *time.Time
+	code_hash           *string
+	expires_at          *time.Time
+	used_at             *time.Time
+	revoked_at          *time.Time
+	clearedFields       map[string]struct{}
+	tenant              *uuid.UUID
+	clearedtenant       bool
+	device              *uuid.UUID
+	cleareddevice       bool
+	used_by_user        *uuid.UUID
+	clearedused_by_user bool
+	done                bool
+	oldValue            func(context.Context) (*ClaimCode, error)
+	predicates          []predicate.ClaimCode
+}
+
+var _ ent.Mutation = (*ClaimCodeMutation)(nil)
+
+// claimcodeOption allows management of the mutation configuration using functional options.
+type claimcodeOption func(*ClaimCodeMutation)
+
+// newClaimCodeMutation creates new mutation for the ClaimCode entity.
+func newClaimCodeMutation(c config, op Op, opts ...claimcodeOption) *ClaimCodeMutation {
+	m := &ClaimCodeMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeClaimCode,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withClaimCodeID sets the ID field of the mutation.
+func withClaimCodeID(id uuid.UUID) claimcodeOption {
+	return func(m *ClaimCodeMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ClaimCode
+		)
+		m.oldValue = func(ctx context.Context) (*ClaimCode, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ClaimCode.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withClaimCode sets the old ClaimCode of the mutation.
+func withClaimCode(node *ClaimCode) claimcodeOption {
+	return func(m *ClaimCodeMutation) {
+		m.oldValue = func(context.Context) (*ClaimCode, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ClaimCodeMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ClaimCodeMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ClaimCode entities.
+func (m *ClaimCodeMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ClaimCodeMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ClaimCodeMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ClaimCode.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ClaimCodeMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ClaimCodeMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ClaimCodeMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ClaimCodeMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ClaimCodeMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ClaimCodeMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *ClaimCodeMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *ClaimCodeMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *ClaimCodeMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *ClaimCodeMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *ClaimCodeMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *ClaimCodeMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetCodeHash sets the "code_hash" field.
+func (m *ClaimCodeMutation) SetCodeHash(s string) {
+	m.code_hash = &s
+}
+
+// CodeHash returns the value of the "code_hash" field in the mutation.
+func (m *ClaimCodeMutation) CodeHash() (r string, exists bool) {
+	v := m.code_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCodeHash returns the old "code_hash" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldCodeHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCodeHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCodeHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCodeHash: %w", err)
+	}
+	return oldValue.CodeHash, nil
+}
+
+// ResetCodeHash resets all changes to the "code_hash" field.
+func (m *ClaimCodeMutation) ResetCodeHash() {
+	m.code_hash = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *ClaimCodeMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *ClaimCodeMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldExpiresAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ClearExpiresAt clears the value of the "expires_at" field.
+func (m *ClaimCodeMutation) ClearExpiresAt() {
+	m.expires_at = nil
+	m.clearedFields[claimcode.FieldExpiresAt] = struct{}{}
+}
+
+// ExpiresAtCleared returns if the "expires_at" field was cleared in this mutation.
+func (m *ClaimCodeMutation) ExpiresAtCleared() bool {
+	_, ok := m.clearedFields[claimcode.FieldExpiresAt]
+	return ok
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *ClaimCodeMutation) ResetExpiresAt() {
+	m.expires_at = nil
+	delete(m.clearedFields, claimcode.FieldExpiresAt)
+}
+
+// SetUsedAt sets the "used_at" field.
+func (m *ClaimCodeMutation) SetUsedAt(t time.Time) {
+	m.used_at = &t
+}
+
+// UsedAt returns the value of the "used_at" field in the mutation.
+func (m *ClaimCodeMutation) UsedAt() (r time.Time, exists bool) {
+	v := m.used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsedAt returns the old "used_at" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsedAt: %w", err)
+	}
+	return oldValue.UsedAt, nil
+}
+
+// ClearUsedAt clears the value of the "used_at" field.
+func (m *ClaimCodeMutation) ClearUsedAt() {
+	m.used_at = nil
+	m.clearedFields[claimcode.FieldUsedAt] = struct{}{}
+}
+
+// UsedAtCleared returns if the "used_at" field was cleared in this mutation.
+func (m *ClaimCodeMutation) UsedAtCleared() bool {
+	_, ok := m.clearedFields[claimcode.FieldUsedAt]
+	return ok
+}
+
+// ResetUsedAt resets all changes to the "used_at" field.
+func (m *ClaimCodeMutation) ResetUsedAt() {
+	m.used_at = nil
+	delete(m.clearedFields, claimcode.FieldUsedAt)
+}
+
+// SetUsedBy sets the "used_by" field.
+func (m *ClaimCodeMutation) SetUsedBy(u uuid.UUID) {
+	m.used_by_user = &u
+}
+
+// UsedBy returns the value of the "used_by" field in the mutation.
+func (m *ClaimCodeMutation) UsedBy() (r uuid.UUID, exists bool) {
+	v := m.used_by_user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsedBy returns the old "used_by" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldUsedBy(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsedBy: %w", err)
+	}
+	return oldValue.UsedBy, nil
+}
+
+// ClearUsedBy clears the value of the "used_by" field.
+func (m *ClaimCodeMutation) ClearUsedBy() {
+	m.used_by_user = nil
+	m.clearedFields[claimcode.FieldUsedBy] = struct{}{}
+}
+
+// UsedByCleared returns if the "used_by" field was cleared in this mutation.
+func (m *ClaimCodeMutation) UsedByCleared() bool {
+	_, ok := m.clearedFields[claimcode.FieldUsedBy]
+	return ok
+}
+
+// ResetUsedBy resets all changes to the "used_by" field.
+func (m *ClaimCodeMutation) ResetUsedBy() {
+	m.used_by_user = nil
+	delete(m.clearedFields, claimcode.FieldUsedBy)
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *ClaimCodeMutation) SetRevokedAt(t time.Time) {
+	m.revoked_at = &t
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *ClaimCodeMutation) RevokedAt() (r time.Time, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the ClaimCode entity.
+// If the ClaimCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ClaimCodeMutation) OldRevokedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// ClearRevokedAt clears the value of the "revoked_at" field.
+func (m *ClaimCodeMutation) ClearRevokedAt() {
+	m.revoked_at = nil
+	m.clearedFields[claimcode.FieldRevokedAt] = struct{}{}
+}
+
+// RevokedAtCleared returns if the "revoked_at" field was cleared in this mutation.
+func (m *ClaimCodeMutation) RevokedAtCleared() bool {
+	_, ok := m.clearedFields[claimcode.FieldRevokedAt]
+	return ok
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *ClaimCodeMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	delete(m.clearedFields, claimcode.FieldRevokedAt)
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *ClaimCodeMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[claimcode.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *ClaimCodeMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *ClaimCodeMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *ClaimCodeMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *ClaimCodeMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[claimcode.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *ClaimCodeMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *ClaimCodeMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *ClaimCodeMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// SetUsedByUserID sets the "used_by_user" edge to the EndUser entity by id.
+func (m *ClaimCodeMutation) SetUsedByUserID(id uuid.UUID) {
+	m.used_by_user = &id
+}
+
+// ClearUsedByUser clears the "used_by_user" edge to the EndUser entity.
+func (m *ClaimCodeMutation) ClearUsedByUser() {
+	m.clearedused_by_user = true
+	m.clearedFields[claimcode.FieldUsedBy] = struct{}{}
+}
+
+// UsedByUserCleared reports if the "used_by_user" edge to the EndUser entity was cleared.
+func (m *ClaimCodeMutation) UsedByUserCleared() bool {
+	return m.UsedByCleared() || m.clearedused_by_user
+}
+
+// UsedByUserID returns the "used_by_user" edge ID in the mutation.
+func (m *ClaimCodeMutation) UsedByUserID() (id uuid.UUID, exists bool) {
+	if m.used_by_user != nil {
+		return *m.used_by_user, true
+	}
+	return
+}
+
+// UsedByUserIDs returns the "used_by_user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UsedByUserID instead. It exists only for internal usage by the builders.
+func (m *ClaimCodeMutation) UsedByUserIDs() (ids []uuid.UUID) {
+	if id := m.used_by_user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUsedByUser resets all changes to the "used_by_user" edge.
+func (m *ClaimCodeMutation) ResetUsedByUser() {
+	m.used_by_user = nil
+	m.clearedused_by_user = false
+}
+
+// Where appends a list predicates to the ClaimCodeMutation builder.
+func (m *ClaimCodeMutation) Where(ps ...predicate.ClaimCode) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ClaimCodeMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ClaimCodeMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ClaimCode, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ClaimCodeMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ClaimCodeMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ClaimCode).
+func (m *ClaimCodeMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ClaimCodeMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.created_at != nil {
+		fields = append(fields, claimcode.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, claimcode.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, claimcode.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, claimcode.FieldDeviceID)
+	}
+	if m.code_hash != nil {
+		fields = append(fields, claimcode.FieldCodeHash)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, claimcode.FieldExpiresAt)
+	}
+	if m.used_at != nil {
+		fields = append(fields, claimcode.FieldUsedAt)
+	}
+	if m.used_by_user != nil {
+		fields = append(fields, claimcode.FieldUsedBy)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, claimcode.FieldRevokedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ClaimCodeMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case claimcode.FieldCreatedAt:
+		return m.CreatedAt()
+	case claimcode.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case claimcode.FieldTenantID:
+		return m.TenantID()
+	case claimcode.FieldDeviceID:
+		return m.DeviceID()
+	case claimcode.FieldCodeHash:
+		return m.CodeHash()
+	case claimcode.FieldExpiresAt:
+		return m.ExpiresAt()
+	case claimcode.FieldUsedAt:
+		return m.UsedAt()
+	case claimcode.FieldUsedBy:
+		return m.UsedBy()
+	case claimcode.FieldRevokedAt:
+		return m.RevokedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ClaimCodeMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case claimcode.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case claimcode.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case claimcode.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case claimcode.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case claimcode.FieldCodeHash:
+		return m.OldCodeHash(ctx)
+	case claimcode.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case claimcode.FieldUsedAt:
+		return m.OldUsedAt(ctx)
+	case claimcode.FieldUsedBy:
+		return m.OldUsedBy(ctx)
+	case claimcode.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown ClaimCode field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ClaimCodeMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case claimcode.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case claimcode.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case claimcode.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case claimcode.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case claimcode.FieldCodeHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCodeHash(v)
+		return nil
+	case claimcode.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case claimcode.FieldUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsedAt(v)
+		return nil
+	case claimcode.FieldUsedBy:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsedBy(v)
+		return nil
+	case claimcode.FieldRevokedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ClaimCode field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ClaimCodeMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ClaimCodeMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ClaimCodeMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown ClaimCode numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ClaimCodeMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(claimcode.FieldExpiresAt) {
+		fields = append(fields, claimcode.FieldExpiresAt)
+	}
+	if m.FieldCleared(claimcode.FieldUsedAt) {
+		fields = append(fields, claimcode.FieldUsedAt)
+	}
+	if m.FieldCleared(claimcode.FieldUsedBy) {
+		fields = append(fields, claimcode.FieldUsedBy)
+	}
+	if m.FieldCleared(claimcode.FieldRevokedAt) {
+		fields = append(fields, claimcode.FieldRevokedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ClaimCodeMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ClaimCodeMutation) ClearField(name string) error {
+	switch name {
+	case claimcode.FieldExpiresAt:
+		m.ClearExpiresAt()
+		return nil
+	case claimcode.FieldUsedAt:
+		m.ClearUsedAt()
+		return nil
+	case claimcode.FieldUsedBy:
+		m.ClearUsedBy()
+		return nil
+	case claimcode.FieldRevokedAt:
+		m.ClearRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ClaimCode nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ClaimCodeMutation) ResetField(name string) error {
+	switch name {
+	case claimcode.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case claimcode.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case claimcode.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case claimcode.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case claimcode.FieldCodeHash:
+		m.ResetCodeHash()
+		return nil
+	case claimcode.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case claimcode.FieldUsedAt:
+		m.ResetUsedAt()
+		return nil
+	case claimcode.FieldUsedBy:
+		m.ResetUsedBy()
+		return nil
+	case claimcode.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ClaimCode field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ClaimCodeMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, claimcode.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, claimcode.EdgeDevice)
+	}
+	if m.used_by_user != nil {
+		edges = append(edges, claimcode.EdgeUsedByUser)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ClaimCodeMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case claimcode.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case claimcode.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	case claimcode.EdgeUsedByUser:
+		if id := m.used_by_user; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ClaimCodeMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ClaimCodeMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ClaimCodeMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, claimcode.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, claimcode.EdgeDevice)
+	}
+	if m.clearedused_by_user {
+		edges = append(edges, claimcode.EdgeUsedByUser)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ClaimCodeMutation) EdgeCleared(name string) bool {
+	switch name {
+	case claimcode.EdgeTenant:
+		return m.clearedtenant
+	case claimcode.EdgeDevice:
+		return m.cleareddevice
+	case claimcode.EdgeUsedByUser:
+		return m.clearedused_by_user
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ClaimCodeMutation) ClearEdge(name string) error {
+	switch name {
+	case claimcode.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case claimcode.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	case claimcode.EdgeUsedByUser:
+		m.ClearUsedByUser()
+		return nil
+	}
+	return fmt.Errorf("unknown ClaimCode unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ClaimCodeMutation) ResetEdge(name string) error {
+	switch name {
+	case claimcode.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case claimcode.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	case claimcode.EdgeUsedByUser:
+		m.ResetUsedByUser()
+		return nil
+	}
+	return fmt.Errorf("unknown ClaimCode edge %s", name)
+}
+
 // DeviceMutation represents an operation that mutates the Device nodes in the graph.
 type DeviceMutation struct {
 	config
@@ -12229,6 +13234,7 @@ type DeviceMutation struct {
 	ip                    *string
 	activated_at          *time.Time
 	address               *string
+	parent_since          *time.Time
 	protocol_config       *jsontext.Value
 	appendprotocol_config jsontext.Value
 	language              *string
@@ -13146,6 +14152,55 @@ func (m *DeviceMutation) ResetAddress() {
 	m.address = nil
 }
 
+// SetParentSince sets the "parent_since" field.
+func (m *DeviceMutation) SetParentSince(t time.Time) {
+	m.parent_since = &t
+}
+
+// ParentSince returns the value of the "parent_since" field in the mutation.
+func (m *DeviceMutation) ParentSince() (r time.Time, exists bool) {
+	v := m.parent_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentSince returns the old "parent_since" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldParentSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentSince: %w", err)
+	}
+	return oldValue.ParentSince, nil
+}
+
+// ClearParentSince clears the value of the "parent_since" field.
+func (m *DeviceMutation) ClearParentSince() {
+	m.parent_since = nil
+	m.clearedFields[device.FieldParentSince] = struct{}{}
+}
+
+// ParentSinceCleared returns if the "parent_since" field was cleared in this mutation.
+func (m *DeviceMutation) ParentSinceCleared() bool {
+	_, ok := m.clearedFields[device.FieldParentSince]
+	return ok
+}
+
+// ResetParentSince resets all changes to the "parent_since" field.
+func (m *DeviceMutation) ResetParentSince() {
+	m.parent_since = nil
+	delete(m.clearedFields, device.FieldParentSince)
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (m *DeviceMutation) SetProtocolConfig(j jsontext.Value) {
 	m.protocol_config = &j
@@ -13614,7 +14669,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -13674,6 +14729,9 @@ func (m *DeviceMutation) Fields() []string {
 	}
 	if m.address != nil {
 		fields = append(fields, device.FieldAddress)
+	}
+	if m.parent_since != nil {
+		fields = append(fields, device.FieldParentSince)
 	}
 	if m.protocol_config != nil {
 		fields = append(fields, device.FieldProtocolConfig)
@@ -13735,6 +14793,8 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.ParentID()
 	case device.FieldAddress:
 		return m.Address()
+	case device.FieldParentSince:
+		return m.ParentSince()
 	case device.FieldProtocolConfig:
 		return m.ProtocolConfig()
 	case device.FieldLanguage:
@@ -13792,6 +14852,8 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldParentID(ctx)
 	case device.FieldAddress:
 		return m.OldAddress(ctx)
+	case device.FieldParentSince:
+		return m.OldParentSince(ctx)
 	case device.FieldProtocolConfig:
 		return m.OldProtocolConfig(ctx)
 	case device.FieldLanguage:
@@ -13949,6 +15011,13 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAddress(v)
 		return nil
+	case device.FieldParentSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentSince(v)
+		return nil
 	case device.FieldProtocolConfig:
 		v, ok := value.(jsontext.Value)
 		if !ok {
@@ -14037,6 +15106,9 @@ func (m *DeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(device.FieldParentID) {
 		fields = append(fields, device.FieldParentID)
 	}
+	if m.FieldCleared(device.FieldParentSince) {
+		fields = append(fields, device.FieldParentSince)
+	}
 	return fields
 }
 
@@ -14065,6 +15137,9 @@ func (m *DeviceMutation) ClearField(name string) error {
 		return nil
 	case device.FieldParentID:
 		m.ClearParentID()
+		return nil
+	case device.FieldParentSince:
+		m.ClearParentSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Device nullable field %s", name)
@@ -14133,6 +15208,9 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldAddress:
 		m.ResetAddress()
+		return nil
+	case device.FieldParentSince:
+		m.ResetParentSince()
 		return nil
 	case device.FieldProtocolConfig:
 		m.ResetProtocolConfig()
@@ -24385,6 +25463,7 @@ type ProductMutation struct {
 	require_proof           *bool
 	allow_plaintext_control *bool
 	presentation            *map[string]schema.PropertyHint
+	display                 *category.Display
 	clearedFields           map[string]struct{}
 	tenant                  *uuid.UUID
 	clearedtenant           bool
@@ -25175,6 +26254,42 @@ func (m *ProductMutation) ResetPresentation() {
 	m.presentation = nil
 }
 
+// SetDisplay sets the "display" field.
+func (m *ProductMutation) SetDisplay(c category.Display) {
+	m.display = &c
+}
+
+// Display returns the value of the "display" field in the mutation.
+func (m *ProductMutation) Display() (r category.Display, exists bool) {
+	v := m.display
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDisplay returns the old "display" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldDisplay(ctx context.Context) (v category.Display, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDisplay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDisplay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDisplay: %w", err)
+	}
+	return oldValue.Display, nil
+}
+
+// ResetDisplay resets all changes to the "display" field.
+func (m *ProductMutation) ResetDisplay() {
+	m.display = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProductMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -25344,7 +26459,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 18)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -25396,6 +26511,9 @@ func (m *ProductMutation) Fields() []string {
 	if m.presentation != nil {
 		fields = append(fields, product.FieldPresentation)
 	}
+	if m.display != nil {
+		fields = append(fields, product.FieldDisplay)
+	}
 	return fields
 }
 
@@ -25438,6 +26556,8 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.AllowPlaintextControl()
 	case product.FieldPresentation:
 		return m.Presentation()
+	case product.FieldDisplay:
+		return m.Display()
 	}
 	return nil, false
 }
@@ -25481,6 +26601,8 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldAllowPlaintextControl(ctx)
 	case product.FieldPresentation:
 		return m.OldPresentation(ctx)
+	case product.FieldDisplay:
+		return m.OldDisplay(ctx)
 	}
 	return nil, fmt.Errorf("unknown Product field %s", name)
 }
@@ -25609,6 +26731,13 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPresentation(v)
 		return nil
+	case product.FieldDisplay:
+		v, ok := value.(category.Display)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDisplay(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
 }
@@ -25708,6 +26837,9 @@ func (m *ProductMutation) ResetField(name string) error {
 		return nil
 	case product.FieldPresentation:
 		m.ResetPresentation()
+		return nil
+	case product.FieldDisplay:
+		m.ResetDisplay()
 		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)

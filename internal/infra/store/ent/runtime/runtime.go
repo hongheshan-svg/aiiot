@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
@@ -19,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -542,6 +544,33 @@ func init() {
 	chatsessionDescID := chatsessionMixinFields0[0].Descriptor()
 	// chatsession.DefaultID holds the default value on creation for the id field.
 	chatsession.DefaultID = chatsessionDescID.Default.(func() uuid.UUID)
+	claimcodeMixin := schema.ClaimCode{}.Mixin()
+	claimcodeMixinHooks1 := claimcodeMixin[1].Hooks()
+	claimcode.Hooks[0] = claimcodeMixinHooks1[0]
+	claimcodeMixinInters1 := claimcodeMixin[1].Interceptors()
+	claimcode.Interceptors[0] = claimcodeMixinInters1[0]
+	claimcodeMixinFields0 := claimcodeMixin[0].Fields()
+	_ = claimcodeMixinFields0
+	claimcodeFields := schema.ClaimCode{}.Fields()
+	_ = claimcodeFields
+	// claimcodeDescCreatedAt is the schema descriptor for created_at field.
+	claimcodeDescCreatedAt := claimcodeMixinFields0[1].Descriptor()
+	// claimcode.DefaultCreatedAt holds the default value on creation for the created_at field.
+	claimcode.DefaultCreatedAt = claimcodeDescCreatedAt.Default.(func() time.Time)
+	// claimcodeDescUpdatedAt is the schema descriptor for updated_at field.
+	claimcodeDescUpdatedAt := claimcodeMixinFields0[2].Descriptor()
+	// claimcode.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	claimcode.DefaultUpdatedAt = claimcodeDescUpdatedAt.Default.(func() time.Time)
+	// claimcode.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	claimcode.UpdateDefaultUpdatedAt = claimcodeDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// claimcodeDescCodeHash is the schema descriptor for code_hash field.
+	claimcodeDescCodeHash := claimcodeFields[1].Descriptor()
+	// claimcode.CodeHashValidator is a validator for the "code_hash" field. It is called by the builders before save.
+	claimcode.CodeHashValidator = claimcodeDescCodeHash.Validators[0].(func(string) error)
+	// claimcodeDescID is the schema descriptor for id field.
+	claimcodeDescID := claimcodeMixinFields0[0].Descriptor()
+	// claimcode.DefaultID holds the default value on creation for the id field.
+	claimcode.DefaultID = claimcodeDescID.Default.(func() uuid.UUID)
 	deviceMixin := schema.Device{}.Mixin()
 	deviceMixinHooks1 := deviceMixin[1].Hooks()
 	deviceHooks := schema.Device{}.Hooks()
@@ -606,23 +635,23 @@ func init() {
 	// device.AddressValidator is a validator for the "address" field. It is called by the builders before save.
 	device.AddressValidator = deviceDescAddress.Validators[0].(func(string) error)
 	// deviceDescProtocolConfig is the schema descriptor for protocol_config field.
-	deviceDescProtocolConfig := deviceFields[17].Descriptor()
+	deviceDescProtocolConfig := deviceFields[18].Descriptor()
 	// device.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
 	device.DefaultProtocolConfig = deviceDescProtocolConfig.Default.(jsontext.Value)
 	// deviceDescLanguage is the schema descriptor for language field.
-	deviceDescLanguage := deviceFields[18].Descriptor()
+	deviceDescLanguage := deviceFields[19].Descriptor()
 	// device.DefaultLanguage holds the default value on creation for the language field.
 	device.DefaultLanguage = deviceDescLanguage.Default.(string)
 	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
 	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
-	deviceDescCredentialEpoch := deviceFields[19].Descriptor()
+	deviceDescCredentialEpoch := deviceFields[20].Descriptor()
 	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
 	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
 	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
 	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[20].Descriptor()
+	deviceDescMetadata := deviceFields[21].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -1107,6 +1136,10 @@ func init() {
 	productDescPresentation := productFields[13].Descriptor()
 	// product.DefaultPresentation holds the default value on creation for the presentation field.
 	product.DefaultPresentation = productDescPresentation.Default.(map[string]schema.PropertyHint)
+	// productDescDisplay is the schema descriptor for display field.
+	productDescDisplay := productFields[14].Descriptor()
+	// product.DefaultDisplay holds the default value on creation for the display field.
+	product.DefaultDisplay = productDescDisplay.Default.(category.Display)
 	// productDescID is the schema descriptor for id field.
 	productDescID := productMixinFields0[0].Descriptor()
 	// product.DefaultID holds the default value on creation for the id field.

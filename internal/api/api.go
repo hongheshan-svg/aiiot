@@ -166,7 +166,7 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
-	app := &appapi.Deps{Infra: inf, IAM: accounts, Now: now}
+	app := &appapi.Deps{Infra: inf, IAM: accounts, TSDB: series, Now: now}
 	admin := &adminapi.Deps{Infra: inf, IAM: accounts, TSDB: series, Now: now,
 		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store))}
 	for _, o := range opts {

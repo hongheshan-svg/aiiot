@@ -21,7 +21,8 @@ func init() {
 func TestRegistry(t *testing.T) {
 	generic, ok := category.Lookup(category.Generic)
 	require.True(t, ok)
-	require.Equal(t, category.Category{Name: "generic", Provisioning: category.ProvisioningActivationCode}, generic)
+	require.Equal(t, category.Category{Name: "generic", Provisioning: category.ProvisioningActivationCode,
+		Display: category.DisplayDefaults{Icon: "device", Words: "display.generic"}}, generic)
 
 	capabilities[0] = "changed"
 	got, ok := category.Lookup("meter")

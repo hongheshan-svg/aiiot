@@ -39,6 +39,9 @@ type ChatMessage func(*sql.Selector)
 // ChatSession is the predicate function for chatsession builders.
 type ChatSession func(*sql.Selector)
 
+// ClaimCode is the predicate function for claimcode builders.
+type ClaimCode func(*sql.Selector)
+
 // Device is the predicate function for device builders.
 type Device func(*sql.Selector)
 

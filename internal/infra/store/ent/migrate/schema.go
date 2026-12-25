@@ -636,6 +636,75 @@ var (
 			},
 		},
 	}
+	// ClaimCodesColumns holds the columns for the "claim_codes" table.
+	ClaimCodesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "code_hash", Type: field.TypeString},
+		{Name: "expires_at", Type: field.TypeTime, Nullable: true},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "used_by", Type: field.TypeUUID, Nullable: true},
+	}
+	// ClaimCodesTable holds the schema information for the "claim_codes" table.
+	ClaimCodesTable = &schema.Table{
+		Name:       "claim_codes",
+		Columns:    ClaimCodesColumns,
+		PrimaryKey: []*schema.Column{ClaimCodesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "claim_codes_tenants_tenant",
+				Columns:    []*schema.Column{ClaimCodesColumns[7]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "claim_codes_devices_device",
+				Columns:    []*schema.Column{ClaimCodesColumns[8]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "claim_codes_end_users_used_by_user",
+				Columns:    []*schema.Column{ClaimCodesColumns[9]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "claimcode_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{ClaimCodesColumns[7], ClaimCodesColumns[0]},
+			},
+			{
+				Name:    "claimcode_tenant_id_code_hash",
+				Unique:  true,
+				Columns: []*schema.Column{ClaimCodesColumns[7], ClaimCodesColumns[3]},
+			},
+			{
+				Name:    "claimcode_live_device",
+				Unique:  true,
+				Columns: []*schema.Column{ClaimCodesColumns[8]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "used_at IS NULL AND revoked_at IS NULL",
+				},
+			},
+			{
+				Name:    "claimcode_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{ClaimCodesColumns[8]},
+			},
+			{
+				Name:    "claimcode_used_by",
+				Unique:  false,
+				Columns: []*schema.Column{ClaimCodesColumns[9]},
+			},
+		},
+	}
 	// DevicesColumns holds the columns for the "devices" table.
 	DevicesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -655,6 +724,7 @@ var (
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
 		{Name: "address", Type: field.TypeString, Default: ""},
+		{Name: "parent_since", Type: field.TypeTime, Nullable: true},
 		{Name: "protocol_config", Type: field.TypeJSON},
 		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "credential_epoch", Type: field.TypeInt64, Default: 0},
@@ -672,25 +742,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[21]},
+				Columns:    []*schema.Column{DevicesColumns[22]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_device_groups_group",
-				Columns:    []*schema.Column{DevicesColumns[22]},
+				Columns:    []*schema.Column{DevicesColumns[23]},
 				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_devices_children",
-				Columns:    []*schema.Column{DevicesColumns[23]},
+				Columns:    []*schema.Column{DevicesColumns[24]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[24]},
+				Columns:    []*schema.Column{DevicesColumns[25]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -699,27 +769,27 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[24], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[25], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[22]},
+				Columns: []*schema.Column{DevicesColumns[23]},
 			},
 			{
 				Name:    "device_parent_address",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[23], DevicesColumns[16]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "parent_id IS NOT NULL",
 				},
@@ -727,7 +797,7 @@ var (
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -735,7 +805,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[24], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[25], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -1295,6 +1365,7 @@ var (
 		{Name: "require_proof", Type: field.TypeBool, Default: false},
 		{Name: "allow_plaintext_control", Type: field.TypeBool, Default: false},
 		{Name: "presentation", Type: field.TypeJSON},
+		{Name: "display", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// ProductsTable holds the schema information for the "products" table.
@@ -1305,7 +1376,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[17]},
+				Columns:    []*schema.Column{ProductsColumns[18]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1314,12 +1385,12 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[17], ProductsColumns[0]},
+				Columns: []*schema.Column{ProductsColumns[18], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[17]},
+				Columns: []*schema.Column{ProductsColumns[18]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},
@@ -1780,6 +1851,7 @@ var (
 		BrandsTable,
 		ChatMessagesTable,
 		ChatSessionsTable,
+		ClaimCodesTable,
 		DevicesTable,
 		DeviceBindingsTable,
 		DeviceGroupsTable,
@@ -1840,6 +1912,9 @@ func init() {
 	ChatSessionsTable.ForeignKeys[1].RefTable = DevicesTable
 	ChatSessionsTable.ForeignKeys[2].RefTable = AgentsTable
 	ChatSessionsTable.ForeignKeys[3].RefTable = EndUsersTable
+	ClaimCodesTable.ForeignKeys[0].RefTable = TenantsTable
+	ClaimCodesTable.ForeignKeys[1].RefTable = DevicesTable
+	ClaimCodesTable.ForeignKeys[2].RefTable = EndUsersTable
 	DevicesTable.ForeignKeys[0].RefTable = TenantsTable
 	DevicesTable.ForeignKeys[1].RefTable = DeviceGroupsTable
 	DevicesTable.ForeignKeys[2].RefTable = DevicesTable
