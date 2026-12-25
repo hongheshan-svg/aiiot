@@ -18,6 +18,7 @@ class ProfilePage extends ConsumerWidget {
     return PlaceholderPage(
       title: ref.watch(currentUserProvider)?.nickname ?? strings.title,
       message: strings.message,
+      tabRoot: true,
       links: [
         (label: strings.edit, onTap: () => context.go(AppPaths.editProfile)),
         (label: strings.settings, onTap: () => context.go(AppPaths.settings)),

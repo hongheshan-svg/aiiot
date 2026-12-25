@@ -32,6 +32,7 @@ dependencies:
   mobile_scanner: ^7.5.1 # Activation codes as QR codes.
   package_info_plus: ^10.2.2 # App version in the settings.
   url_launcher: ^6.3.3 # Legal and support pages.
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:
@@ -48,3 +49,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/
+    - assets/icons/

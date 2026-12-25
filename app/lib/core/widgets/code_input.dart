@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/tokens.dart';
+
 /// Six boxes for a six-digit code, backed by one text field so that paste,
 /// autofill and screen readers work.
 class CodeInput extends StatefulWidget {
@@ -13,6 +15,7 @@ class CodeInput extends StatefulWidget {
     this.hasError = false,
     this.enabled = true,
     this.onCompleted,
+    this.onSubmitted,
     super.key,
   });
 
@@ -24,6 +27,9 @@ class CodeInput extends StatefulWidget {
   final bool hasError;
   final bool enabled;
   final ValueChanged<String>? onCompleted;
+
+  /// The keyboard's done key, whatever the number of digits.
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<CodeInput> createState() => _CodeInputState();
@@ -91,6 +97,7 @@ class _CodeInputState extends State<CodeInput> {
               LengthLimitingTextInputFormatter(widget.length),
             ],
             decoration: InputDecoration(labelText: widget.label),
+            onSubmitted: widget.onSubmitted,
             onChanged: (value) {
               if (value.length == widget.length) {
                 widget.onCompleted?.call(value);
@@ -103,34 +110,29 @@ class _CodeInputState extends State<CodeInput> {
   );
 
   Widget _box(BuildContext context, int index) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = context.colors;
     final text = widget.controller.text;
     final active =
         _focus.hasFocus && index == text.length.clamp(0, widget.length - 1);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
-      height: 64,
+      duration: AppMotion.press,
+      constraints: const BoxConstraints(minHeight: 56),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: widget.hasError
-            ? colors.errorContainer
-            : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.code),
         border: Border.all(
-          width: 2,
+          width: 1.5,
           color: widget.hasError
-              ? colors.error
+              ? colors.danger
               : active
               ? colors.primary
-              : Colors.transparent,
+              : colors.hairline,
         ),
       ),
       child: Text(
         index < text.length ? text[index] : '',
-        style: theme.textTheme.headlineSmall?.copyWith(
-          color: widget.hasError ? colors.onErrorContainer : colors.onSurface,
-        ),
+        style: context.text.loginTitle.copyWith(fontSize: 24),
       ),
     );
   }

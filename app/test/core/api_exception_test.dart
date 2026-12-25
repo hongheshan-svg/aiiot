@@ -69,7 +69,7 @@ void main() {
   test('a code added later is kept', () async {
     final error = await failure((_) => problemBody(409, 'future.code'));
     expect(error.code, 'future.code');
-    expect(errorMessageFor(error, english: true), contains('went wrong'));
+    expect(errorMessageFor(error, language: 'en'), contains('went wrong'));
   });
 
   test('an answer that is no problem document', () async {

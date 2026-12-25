@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/brand/brand_controller.dart';
+import '../core/i18n/locales.dart';
 import '../core/preferences/app_preferences.dart';
 import 'router.dart';
 import 'theme.dart';

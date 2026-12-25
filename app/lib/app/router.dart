@@ -2,14 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/brand/brand_controller.dart';
+import '../core/consent/consent_store.dart';
 import '../core/i18n/core_strings.dart';
 import '../core/routing/app_paths.dart';
 import '../core/routing/feature_routes.dart';
 import '../core/session/session_store.dart';
+import '../core/widgets/app_icons.dart';
+import '../core/widgets/app_scaffold.dart';
 import '../core/widgets/message_view.dart';
 import '../features/agents/agents_routes.dart';
 import '../features/auth/auth_routes.dart';
 import '../features/chats/chats_routes.dart';
+import '../features/consent/consent_routes.dart';
 import '../features/devices/devices_routes.dart';
 import '../features/profile/profile_routes.dart';
 import '../features/provisioning/provisioning_routes.dart';
@@ -19,6 +24,7 @@ import 'shell.dart';
 /// Features register their routes in their own `<feature>_routes.dart`; this
 /// list changes only when a feature is added or removed.
 const _features = <FeatureRoutes>[
+  ConsentRoutes(),
   AuthRoutes(),
   DevicesRoutes(others: [ChatsRoutes()]),
   ChatsRoutes(),
@@ -30,15 +36,30 @@ const _features = <FeatureRoutes>[
 /// The locations that need no session.
 const _public = {AppPaths.login, AppPaths.register};
 
-String? _redirect(SessionStore store, GoRouterState state) {
+/// The `from` parameter if it is a location inside the app; it comes from the
+/// address bar.
+String? _from(GoRouterState state) {
+  final from = state.uri.queryParameters['from'];
+  return from != null && from.startsWith('/') && !from.startsWith('//')
+      ? from
+      : null;
+}
+
+/// Privacy consent first, then sign-in, then the app.
+String? _redirect(SessionStore store, bool consented, GoRouterState state) {
   final location = state.matchedLocation;
+  if (!consented) {
+    if (location == AppPaths.consent) return null;
+    final from = state.uri.toString();
+    return Uri(
+      path: AppPaths.consent,
+      queryParameters: from == AppPaths.devices ? null : {'from': from},
+    ).toString();
+  }
+  if (location == AppPaths.consent) return _from(state) ?? AppPaths.devices;
   final signedIn = store.current != null;
   if (signedIn && _public.contains(location)) {
-    // Only locations inside the app; the parameter comes from the address bar.
-    final from = state.uri.queryParameters['from'];
-    return from != null && from.startsWith('/') && !from.startsWith('//')
-        ? from
-        : AppPaths.devices;
+    return _from(state) ?? AppPaths.devices;
   }
   if (!signedIn && !_public.contains(location)) {
     // After signing out on purpose the next user starts at the beginning.
@@ -54,11 +75,17 @@ String? _redirect(SessionStore store, GoRouterState state) {
 
 final routerProvider = Provider<GoRouter>((ref) {
   final store = ref.watch(sessionStoreProvider);
-  final router = GoRouter(
+  final consent = ref.watch(consentStoreProvider);
+  late final GoRouter router;
+  router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: AppPaths.devices,
-    refreshListenable: store,
-    redirect: (context, state) => _redirect(store, state),
+    refreshListenable: Listenable.merge([store, consent]),
+    redirect: (context, state) => _redirect(
+      store,
+      consent.covers(termsVersionOf(ref.read(brandProvider))),
+      state,
+    ),
     errorBuilder: (context, state) => const _NotFoundPage(),
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppPaths.devices),
@@ -76,6 +103,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  // A brand with new terms asks for consent again.
+  ref.listen(brandProvider.select(termsVersionOf), (_, _) => router.refresh());
   ref.onDispose(router.dispose);
   return router;
 });
@@ -92,13 +121,12 @@ class _NotFoundPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = CoreStrings.of(context);
-    return Scaffold(
+    return AppScaffold(
       body: MessageView(
-        title: strings.pageNotFound,
-        action: FilledButton(
-          onPressed: () => context.go(AppPaths.devices),
-          child: Text(strings.backHome),
-        ),
+        icon: AppIcons.alert,
+        message: strings.pageNotFound,
+        actionLabel: strings.backHome,
+        onAction: () => context.go(AppPaths.devices),
       ),
     );
   }

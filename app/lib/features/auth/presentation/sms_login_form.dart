@@ -7,35 +7,39 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api/api.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/fake/fake_backend.dart';
-import '../../../core/widgets/busy_button.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/buttons.dart';
+import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/dev_banner.dart';
-import '../../../core/widgets/message_view.dart';
+import '../../../core/widgets/inputs.dart';
+import '../../../core/widgets/overlays.dart';
 import '../auth_strings.dart';
 import '../data/auth_repository_provider.dart';
 import '../data/auth_service.dart';
 import 'auth_widgets.dart';
+import 'calling_codes.dart';
+
+/// Longest wait the send button counts down, whatever the server says.
+const _maxWait = 3600;
 
 class SmsLoginForm extends ConsumerStatefulWidget {
-  const SmsLoginForm({
-    required this.agreed,
-    required this.agreement,
-    super.key,
-  });
+  const SmsLoginForm({required this.agreed, required this.footer, super.key});
 
   final bool agreed;
-  final Widget agreement;
+
+  /// What the page puts below the button.
+  final Widget footer;
 
   @override
   ConsumerState<SmsLoginForm> createState() => _SmsLoginFormState();
 }
 
 class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
-  final _phoneField = GlobalKey<FormFieldState<String>>();
-  final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _code = TextEditingController();
   Timer? _timer;
   int _wait = 0;
+  CallingCode _country = callingCodes.first;
   bool _sending = false;
   bool _busy = false;
   String? _error;
@@ -50,25 +54,60 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
 
   void _startWaiting(int seconds) {
     _timer?.cancel();
-    _wait = seconds;
+    _wait = seconds.clamp(0, _maxWait);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       setState(() => _wait--);
       if (_wait <= 0) timer.cancel();
     });
   }
 
+  String? get _number => normalizePhone(_phone.text, code: _country.code);
+
+  Future<void> _chooseCountry() async {
+    final chosen = await showAppSheet<CallingCode>(
+      context,
+      title: AuthStrings.of(context).callingCode,
+      builder: (context) {
+        final strings = AuthStrings.of(context);
+        return Column(
+          children: [
+            for (final country in callingCodes)
+              ListRow(
+                title: strings.regionName(country.region),
+                value: country.code,
+                selected: country == _country,
+                onTap: () => Navigator.of(context).pop(country),
+              ),
+          ],
+        );
+      },
+    );
+    if (chosen != null && mounted) setState(() => _country = chosen);
+  }
+
+  /// The first thing wrong with what a code is asked for.
+  String? _phoneProblem(AuthStrings strings) {
+    if (!widget.agreed) return strings.agreeRequired;
+    if (_number == null) return strings.phoneInvalid;
+    return null;
+  }
+
   Future<void> _send() async {
-    if (_sending || !(_phoneField.currentState?.validate() ?? false)) return;
-    final phone = normalizePhone(_phone.text)!;
+    if (_sending) return;
+    final strings = AuthStrings.of(context);
+    final problem = _phoneProblem(strings);
     setState(() {
-      _sending = true;
-      _error = null;
+      _error = problem;
+      _sending = problem == null;
     });
+    if (problem != null) return;
     try {
-      final result = await ref.read(authRepositoryProvider).sendSmsCode(phone);
+      final result = await ref
+          .read(authRepositoryProvider)
+          .sendSmsCode(_number!);
       if (!mounted) return;
       _startWaiting(result.resendAfter);
-      showMessage(context, AuthStrings.of(context).codeSent(phone));
+      showMessage(context, strings.codeSent);
     } on ApiException catch (error) {
       if (!mounted) return;
       _error = errorMessage(context, error);
@@ -79,19 +118,21 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   }
 
   Future<void> _login() async {
-    if (_busy || !_form.currentState!.validate()) return;
-    if (!widget.agreed) {
-      setState(() => _error = AuthStrings.of(context).agreeRequired);
-      return;
-    }
+    if (_busy) return;
+    final strings = AuthStrings.of(context);
+    final problem =
+        _phoneProblem(strings) ??
+        (_code.text.length == 6 ? null : strings.codeInvalid);
     setState(() {
-      _busy = true;
-      _error = null;
+      _error = problem;
+      _busy = problem == null;
     });
+    if (problem != null) return;
     try {
       await ref
           .read(authServiceProvider)
-          .loginWithSms(phone: normalizePhone(_phone.text)!, code: _code.text);
+          .loginWithSms(phone: _number!, code: _code.text);
+      TextInput.finishAutofillContext();
     } on ApiException catch (error) {
       if (mounted) _error = errorMessage(context, error);
     } finally {
@@ -102,53 +143,55 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   @override
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
-    return Form(
-      key: _form,
+    return AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextFormField(
-            key: _phoneField,
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            autofillHints: const [AutofillHints.telephoneNumber],
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(labelText: strings.phone),
-            validator: (value) => normalizePhone(value ?? '') == null
-                ? strings.phoneInvalid
-                : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(6),
-            ],
-            decoration: InputDecoration(
-              labelText: strings.code,
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: TextButton(
+          FormCard(
+            children: [
+              FormInputRow(
+                controller: _phone,
+                hint: strings.phone,
+                prefix: _country.code,
+                prefixLabel: strings.callingCode,
+                onPrefixTap: () => unawaited(_chooseCountry()),
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                inputFormatters: const [HalfWidthFormatter()],
+              ),
+              FormInputRow(
+                controller: _code,
+                hint: strings.code,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  const HalfWidthFormatter(),
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                onSubmitted: (_) => unawaited(_login()),
+                trailing: TextLink(
+                  label: _sending
+                      ? strings.sending
+                      : _wait > 0
+                      ? strings.resendIn(_wait)
+                      : strings.sendCode,
                   onPressed: _wait > 0 || _sending ? null : _send,
-                  child: Text(
-                    _wait > 0 ? strings.resendIn(_wait) : strings.sendCode,
-                  ),
                 ),
               ),
-            ),
-            validator: (value) =>
-                (value ?? '').length == 6 ? null : strings.codeInvalid,
-            onFieldSubmitted: (_) => unawaited(_login()),
+            ],
           ),
-          const SizedBox(height: 8),
-          widget.agreement,
-          const SizedBox(height: 8),
           FormErrorText(_error),
-          BusyButton(label: strings.login, busy: _busy, onPressed: _login),
-          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: AppButton(
+              label: strings.loginByPhone,
+              busy: _busy,
+              onPressed: _login,
+            ),
+          ),
+          widget.footer,
           DevBanner(
             text: strings.smsDevHint(
               FakeBackend.smsCode,
@@ -156,6 +199,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
             ),
             actionLabel: strings.fillDemo,
             onAction: () {
+              setState(() => _country = callingCodes.first);
               _phone.text = FakeBackend.demoPhone.substring(3);
               _code.text = FakeBackend.smsCode;
             },

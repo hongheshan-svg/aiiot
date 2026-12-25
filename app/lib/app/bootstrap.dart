@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/brand/brand_controller.dart';
 import '../core/config/app_config.dart';
+import '../core/consent/consent_store.dart';
 import '../core/preferences/app_preferences.dart';
 import '../core/session/session_store.dart';
 import '../core/storage/key_value_store.dart';
@@ -14,6 +16,7 @@ import 'app.dart';
 /// right brand, language and page. Nothing here waits for the network.
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final config = AppConfig.fromEnvironment();
   final plainStore = PlainKeyValueStore();
   final brand = await loadInitialBrand(plainStore, config);
@@ -27,6 +30,7 @@ Future<void> bootstrap() async {
     // Pages offer a retry button; silent retries would hide errors.
     retry: (_, _) => null,
   );
+  await container.read(consentStoreProvider).restore();
   await container.read(sessionStoreProvider).restore();
   try {
     await container.read(appPreferencesProvider.notifier).restore();

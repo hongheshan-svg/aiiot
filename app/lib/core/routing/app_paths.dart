@@ -4,6 +4,7 @@
 /// another one's pages. Within a tab use `context.go`; to open a page on top of
 /// an unrelated one, or to get a result back, use `context.push`.
 abstract final class AppPaths {
+  static const consent = '/consent';
   static const login = '/login';
   static const register = '/register';
 

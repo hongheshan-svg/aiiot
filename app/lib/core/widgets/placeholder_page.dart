@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../i18n/core_strings.dart';
-import 'content_width.dart';
+import '../theme/tokens.dart';
+import 'app_icons.dart';
+import 'app_scaffold.dart';
+import 'cards.dart';
 import 'message_view.dart';
-import 'toy_avatar.dart';
 
 typedef PlaceholderLink = ({String label, VoidCallback onTap});
 
@@ -14,6 +16,7 @@ class PlaceholderPage extends StatelessWidget {
     required this.title,
     required this.message,
     this.links = const [],
+    this.tabRoot = false,
     super.key,
   });
 
@@ -23,33 +26,28 @@ class PlaceholderPage extends StatelessWidget {
   final String message;
   final List<PlaceholderLink> links;
 
+  /// The first page of a tab has a large title and no back button.
+  final bool tabRoot;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: ContentWidth(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        children: [
-          MessageView(
-            image: const ToyAvatar(seed: 'a', awake: false, size: 88),
-            title: CoreStrings.of(context).comingSoon,
-            message: message,
+  Widget build(BuildContext context) => AppScaffold(
+    header: tabRoot ? TabHeader(title: title) : SubPageBar(title: title),
+    body: ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      children: [
+        MessageView(
+          icon: AppIcons.sparkle,
+          message: '${CoreStrings.of(context).comingSoon}\n$message',
+        ),
+        if (links.isNotEmpty)
+          GroupCard(
+            dividerIndent: AppSpacing.ml,
+            children: [
+              for (final link in links)
+                ListRow(title: link.label, onTap: link.onTap),
+            ],
           ),
-          if (links.isNotEmpty)
-            Card(
-              child: Column(
-                children: [
-                  for (final link in links)
-                    ListTile(
-                      title: Text(link.label),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: link.onTap,
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
+      ],
     ),
   );
 }

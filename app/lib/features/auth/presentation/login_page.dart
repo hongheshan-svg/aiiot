@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,11 +8,14 @@ import '../../../core/brand/brand_config.dart';
 import '../../../core/brand/brand_controller.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/session/session_store.dart';
-import '../../../core/widgets/brand_logo.dart';
-import '../../../core/widgets/content_width.dart';
-import '../../../core/widgets/toy_avatar.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_scaffold.dart';
+import '../../../core/widgets/brand_mark.dart';
+import '../../../core/widgets/buttons.dart';
+import '../../../core/widgets/controls.dart';
+import '../../../core/widgets/language_switch.dart';
+import '../../../core/widgets/legal_links.dart';
 import '../auth_strings.dart';
-import 'auth_widgets.dart';
 import 'email_login_form.dart';
 import 'sms_login_form.dart';
 
@@ -37,132 +42,92 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final method = methods.contains(_method) ? _method : methods.firstOrNull;
     final expired =
         ref.watch(sessionStoreProvider).lastEnd == SessionEnd.expired;
-    final agreement = AgreementRow(
-      agreed: _agreed,
-      onChanged: (value) => setState(() => _agreed = value),
-    );
-    return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          _Hero(brand: brand),
-          ContentWidth(
-            maxWidth: 440,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (expired) FormErrorText(strings.sessionExpired),
-                  if (methods.length > 1) ...[
-                    SegmentedButton<BrandFeature>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
-                          value: BrandFeature.smsLogin,
-                          label: Text(strings.byPhone),
-                        ),
-                        ButtonSegment(
-                          value: BrandFeature.emailLogin,
-                          label: Text(strings.byEmail),
-                        ),
-                      ],
-                      selected: {?method},
-                      onSelectionChanged: (selection) =>
-                          setState(() => _method = selection.single),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                  switch (method) {
-                    BrandFeature.smsLogin => SmsLoginForm(
-                      agreed: _agreed,
-                      agreement: agreement,
-                    ),
-                    BrandFeature.emailLogin => EmailLoginForm(
-                      agreed: _agreed,
-                      agreement: agreement,
-                    ),
-                    _ => Text(strings.noMethods, textAlign: TextAlign.center),
-                  },
-                  if (brand.has(BrandFeature.emailLogin)) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => context.push(AppPaths.register),
-                      child: Text(strings.goRegister),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The brand's colour and name, with toys peeking over the edge unless the
-/// brand has a logo.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.brand});
-
-  final BrandConfig brand;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
+    final text = context.text;
+    final footer = Column(
+      children: [
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpacing.xxl,
           children: [
-            const SizedBox(height: 32),
-            Text(
-              brand.name,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: colors.onPrimaryContainer,
+            if (method == BrandFeature.emailLogin)
+              TextLink(
+                label: strings.goRegister,
+                onPressed: () => unawaited(context.push(AppPaths.register)),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              AuthStrings.of(context).tagline,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onPrimaryContainer,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            if (brand.logoUrl != null)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 28),
-                child: BrandLogo(),
-              )
-            else
-              const SizedBox(
-                height: 84,
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  maxHeight: 120,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    spacing: 12,
-                    children: [
-                      ToyAvatar(seed: 'a', awake: true, size: 88),
-                      ToyAvatar(seed: 'c', awake: true, size: 116),
-                      ToyAvatar(seed: 'b', awake: true, size: 88),
-                    ],
-                  ),
-                ),
-              ),
+            const LanguageSwitch(),
           ],
         ),
+        AgreementRow(
+          agreed: _agreed,
+          onChanged: (value) => setState(() => _agreed = value),
+        ),
+      ],
+    );
+    return AppScaffold(
+      body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(top: 32, bottom: AppSpacing.xxl),
+        children: [
+          const Center(child: BrandMark()),
+          const SizedBox(height: AppSpacing.l),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: Column(
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    strings.welcome(brand.name),
+                    style: text.loginTitle,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  strings.tagline,
+                  style: text.body,
+                  textAlign: TextAlign.center,
+                ),
+                if (expired) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(strings.sessionExpired, style: text.small),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xxl),
+                if (methods.length > 1) ...[
+                  SegmentedControl<BrandFeature>(
+                    segments: {
+                      BrandFeature.smsLogin: strings.byPhone,
+                      BrandFeature.emailLogin: strings.byEmail,
+                    },
+                    selected: method!,
+                    onChanged: (value) => setState(() => _method = value),
+                  ),
+                  const SizedBox(height: AppSpacing.l),
+                ],
+              ],
+            ),
+          ),
+          switch (method) {
+            BrandFeature.smsLogin => SmsLoginForm(
+              agreed: _agreed,
+              footer: footer,
+            ),
+            BrandFeature.emailLogin => EmailLoginForm(
+              agreed: _agreed,
+              footer: footer,
+            ),
+            _ => Column(
+              children: [
+                Text(strings.noMethods, style: text.body),
+                footer,
+              ],
+            ),
+          },
+        ],
       ),
     );
   }

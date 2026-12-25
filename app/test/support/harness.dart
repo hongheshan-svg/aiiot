@@ -5,6 +5,7 @@ import 'package:aiiot_app/core/api/api_providers.dart';
 import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/brand/brand_controller.dart';
 import 'package:aiiot_app/core/config/app_config.dart';
+import 'package:aiiot_app/core/consent/consent_store.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_client.dart';
 import 'package:aiiot_app/core/preferences/app_preferences.dart';
@@ -29,9 +30,12 @@ class Harness {
   Harness({
     this.locale = const Locale('zh', 'CN'),
     this.brand = testBrand,
+    bool consented = true,
+    MemoryKeyValueStore? plainStore,
     MemoryKeyValueStore? secureStore,
     HttpClientAdapter? http,
-  }) : secureStore = secureStore ?? MemoryKeyValueStore() {
+  }) : secureStore = secureStore ?? MemoryKeyValueStore(),
+       plainStore = plainStore ?? MemoryKeyValueStore() {
     server = FakeServer(FakeBackend(now: () => now), latency: Duration.zero);
     container = ProviderContainer(
       overrides: [
@@ -44,7 +48,13 @@ class Harness {
         ),
         httpClientAdapterProvider.overrideWithValue(http),
         secureStoreProvider.overrideWithValue(this.secureStore),
-        plainStoreProvider.overrideWithValue(MemoryKeyValueStore()),
+        plainStoreProvider.overrideWithValue(this.plainStore),
+        consentStoreProvider.overrideWith(
+          (ref) => ConsentStore(
+            this.plainStore,
+            accepted: consented ? termsVersionOf(brand) : null,
+          ),
+        ),
         platformLocaleProvider.overrideWithValue(locale),
         initialBrandProvider.overrideWithValue(brand),
         fakeServerProvider.overrideWithValue(server),
@@ -58,16 +68,22 @@ class Harness {
   final Locale locale;
   final BrandConfig brand;
   final MemoryKeyValueStore secureStore;
+  final MemoryKeyValueStore plainStore;
   late final FakeServer server;
   late final ProviderContainer container;
 
   FakeBackend get backend => server.backend;
   SessionStore get session => container.read(sessionStoreProvider);
+  ConsentStore get consent => container.read(consentStoreProvider);
 
   /// Signs in without going through the pages. The demo user has two toys.
   Future<void> signIn({String phone = FakeBackend.demoPhone}) => session.save(
     Session.fromTokens(backend.loginWithSms(phone, FakeBackend.smsCode)),
   );
+
+  /// [child] with the app's providers.
+  Widget scope(Widget child) =>
+      UncontrolledProviderScope(container: container, child: child);
 
   /// Shows the whole app on a phone-sized screen.
   Future<void> pumpApp(WidgetTester tester, {String? at}) async {
@@ -75,9 +91,7 @@ class Harness {
       ..physicalSize = const Size(1170, 2532)
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(container: container, child: const AiiotApp()),
-    );
+    await tester.pumpWidget(scope(const AiiotApp()));
     await tester.pumpAndSettle();
     if (at != null) await goTo(tester, at);
   }

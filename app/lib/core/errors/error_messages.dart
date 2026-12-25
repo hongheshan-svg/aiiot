@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../i18n/locales.dart';
 import 'api_exception.dart';
 
 /// Localised text for an error, chosen by its `code`.
@@ -8,19 +9,21 @@ import 'api_exception.dart';
 /// to this.
 String errorMessage(BuildContext context, Object error) => errorMessageFor(
   error,
-  english: Localizations.localeOf(context).languageCode == 'en',
+  language: Localizations.localeOf(context).languageCode,
 );
 
-String errorMessageFor(Object error, {required bool english}) {
-  final messages = english ? _en : _zh;
+String errorMessageFor(Object error, {required String language}) {
+  final messages = _messages[language] ?? _messages[appLocales.first.code]!;
   final fallback = messages['server.internal']!;
   if (error is! ApiException) return fallback;
   return messages[error.code] ?? fallback;
 }
 
 /// Codes with a text of their own. A test checks them against the contract.
-Set<String> translatedErrorCodes({required bool english}) =>
-    (english ? _en : _zh).keys.toSet();
+Set<String> translatedErrorCodes(String language) =>
+    _messages[language]?.keys.toSet() ?? const {};
+
+const _messages = {'zh': _zh, 'en': _en};
 
 const _zh = {
   'request.malformed': '请求没有被识别，请更新 App 后再试',

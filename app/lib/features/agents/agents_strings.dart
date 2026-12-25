@@ -5,10 +5,10 @@ import '../../core/i18n/strings.dart';
 abstract class AgentsStrings {
   const AgentsStrings();
 
-  static const all = Strings<AgentsStrings>(
-    zh: _AgentsStringsZh(),
-    en: _AgentsStringsEn(),
-  );
+  static const all = Strings<AgentsStrings>({
+    'zh': _AgentsStringsZh(),
+    'en': _AgentsStringsEn(),
+  });
 
   static AgentsStrings of(BuildContext context) => all.of(context);
 

@@ -1,105 +1,78 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
-import '../../../core/i18n/core_strings.dart';
-import '../../../core/widgets/toy_avatar.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_icons.dart';
+import '../../../core/widgets/cards.dart';
 import '../devices_strings.dart';
 
-/// One device in the list.
+/// One device in the grid of the home page.
 class DeviceCard extends StatelessWidget {
   const DeviceCard({required this.device, required this.onTap, super.key});
 
   final Device device;
   final VoidCallback onTap;
 
+  /// Online and usable; everything else is drawn greyed out.
+  bool get awake => device.online && device.status == DeviceStatus.active;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = context.colors;
+    final text = context.text;
     final strings = DevicesStrings.of(context);
-    final awake = device.online && device.status == DeviceStatus.active;
-    return Card(
-      child: InkWell(
+    final status = device.status == DeviceStatus.disabled
+        ? strings.disabled
+        : device.status == DeviceStatus.inactive
+        ? strings.inactive
+        : device.online
+        ? strings.online
+        : strings.offline;
+    return MergeSemantics(
+      child: AppCard(
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.all(AppSpacing.ml),
+        radius: AppRadii.device,
+        color: awake ? null : colors.glass(0.5),
+        shadow: awake,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-          child: Row(
+        child: ConstrainedBox(
+          // 132 with the padding.
+          constraints: const BoxConstraints(minHeight: 104),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ToyAvatar(seed: device.id, awake: awake),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      device.name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (device.agent case final agent?)
-                      Text(
-                        strings.playing(agent.name),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    const SizedBox(height: 6),
-                    _Status(device: device, awake: awake),
-                  ],
+              IconCircle(
+                AppIcons.sparkle,
+                tone: awake ? IconTone.purple : IconTone.gray,
+                size: AppSizes.cardCircle,
+              ),
+              const SizedBox(height: AppSpacing.ml),
+              Text(
+                device.name,
+                style: awake
+                    ? text.cardName
+                    : text.cardName.copyWith(color: colors.muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 28),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: Text(
+                    status,
+                    style: awake ? text.value : text.body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: colors.outline),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Status extends StatelessWidget {
-  const _Status({required this.device, required this.awake});
-
-  final Device device;
-  final bool awake;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final strings = DevicesStrings.of(context);
-    final lastSeen = device.lastSeenAt;
-    final text = device.status == DeviceStatus.disabled
-        ? strings.disabled
-        : awake
-        ? strings.online
-        : lastSeen == null
-        ? strings.offline
-        : strings.offlineSince(relativeTime(context, lastSeen));
-    return Row(
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: awake ? colors.primary : colors.outlineVariant,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            text,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: awake ? colors.primary : colors.onSurfaceVariant,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -2,12 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/errors/error_messages.dart';
-import '../../../core/widgets/busy_button.dart';
-import '../../../core/widgets/content_width.dart';
+import '../../../core/i18n/core_strings.dart';
+import '../../../core/routing/app_paths.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_scaffold.dart';
+import '../../../core/widgets/buttons.dart';
+import '../../../core/widgets/inputs.dart';
+import '../../../core/widgets/legal_links.dart';
+import '../../../core/widgets/overlays.dart';
 import '../auth_strings.dart';
 import '../data/auth_service.dart';
 import 'auth_widgets.dart';
@@ -21,32 +28,45 @@ class RegisterPage extends ConsumerStatefulWidget {
 }
 
 class _RegisterPageState extends ConsumerState<RegisterPage> {
-  final _form = GlobalKey<FormState>();
-  final _nickname = TextEditingController();
   final _email = TextEditingController();
+  final _nickname = TextEditingController();
   final _password = TextEditingController();
+  final _again = TextEditingController();
   bool _agreed = false;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _nickname.dispose();
     _email.dispose();
+    _nickname.dispose();
     _password.dispose();
+    _again.dispose();
     super.dispose();
   }
 
+  /// The first thing wrong. The limits are those of the API contract.
+  String? _problem(AuthStrings strings) {
+    if (!_agreed) return strings.agreeRequired;
+    if (!isEmail(_email.text)) return strings.emailInvalid;
+    if (_nickname.text.trim().isEmpty) return strings.nicknameRequired;
+    final length = _password.text.runes.length;
+    if (length < 8 || length > 64) return strings.passwordLength;
+    if (_again.text != _password.text) return strings.passwordMismatch;
+    return null;
+  }
+
   Future<void> _register() async {
-    if (_busy || !_form.currentState!.validate()) return;
-    if (!_agreed) {
-      setState(() => _error = AuthStrings.of(context).agreeRequired);
-      return;
-    }
+    if (_busy) return;
+    final strings = AuthStrings.of(context);
+    final problem = _problem(strings);
     setState(() {
-      _busy = true;
-      _error = null;
+      _error = problem;
+      _busy = problem == null;
     });
+    if (problem != null) return;
+    // Signing in leaves this page before the message is shown.
+    final overlay = Overlay.of(context, rootOverlay: true);
     try {
       await ref
           .read(authServiceProvider)
@@ -55,8 +75,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             password: _password.text,
             nickname: _nickname.text.trim(),
           );
+      TextInput.finishAutofillContext();
+      showMessageOn(overlay, strings.registered);
     } on ApiException catch (error) {
-      if (mounted) _error = errorMessage(context, error);
+      if (mounted) {
+        _error = error.code == ApiException.timeout
+            ? CoreStrings.of(context).resultUncertain
+            : errorMessage(context, error);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -65,58 +91,66 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.registerTitle)),
-      body: ContentWidth(
-        maxWidth: 440,
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            children: [
-              TextFormField(
-                controller: _nickname,
-                textInputAction: TextInputAction.next,
-                inputFormatters: [LengthLimitingTextInputFormatter(32)],
-                decoration: InputDecoration(labelText: strings.nickname),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? strings.nicknameRequired
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(labelText: strings.email),
-                validator: (value) =>
-                    isEmail(value ?? '') ? null : strings.emailInvalid,
-              ),
-              const SizedBox(height: 12),
-              PasswordField(
-                controller: _password,
-                isNew: true,
-                helper: strings.passwordHelp,
-                validator: (value) =>
-                    (value ?? '').length < 8 ? strings.passwordTooShort : null,
-                onSubmitted: () => unawaited(_register()),
-              ),
-              const SizedBox(height: 8),
-              AgreementRow(
-                agreed: _agreed,
-                onChanged: (value) => setState(() => _agreed = value),
-              ),
-              const SizedBox(height: 8),
-              FormErrorText(_error),
-              BusyButton(
-                label: strings.register,
-                busy: _busy,
-                onPressed: _register,
-              ),
-            ],
+    return AppScaffold(
+      header: SubPageBar(title: strings.registerTitle),
+      body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(top: AppSpacing.m, bottom: 32),
+        children: [
+          AutofillGroup(
+            child: FormCard(
+              children: [
+                FormInputRow(
+                  controller: _email,
+                  hint: strings.email,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
+                  inputFormatters: emailFormatters,
+                ),
+                FormInputRow(
+                  controller: _nickname,
+                  hint: strings.nickname,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.nickname],
+                  inputFormatters: [LengthLimitingTextInputFormatter(32)],
+                ),
+                PasswordInputRow(
+                  controller: _password,
+                  hint: strings.password,
+                  isNew: true,
+                  textInputAction: TextInputAction.next,
+                ),
+                PasswordInputRow(
+                  controller: _again,
+                  hint: strings.confirmPassword,
+                  isNew: true,
+                  onSubmitted: (_) => unawaited(_register()),
+                ),
+              ],
+            ),
           ),
-        ),
+          FormErrorText(_error),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: AppButton(
+              label: strings.register,
+              busy: _busy,
+              onPressed: _register,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.m),
+          AgreementRow(
+            agreed: _agreed,
+            onChanged: (value) => setState(() => _agreed = value),
+          ),
+          Center(
+            child: TextLink(
+              label: strings.goLogin,
+              onPressed: () => context.go(AppPaths.login),
+            ),
+          ),
+        ],
       ),
     );
   }

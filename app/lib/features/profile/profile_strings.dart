@@ -5,10 +5,10 @@ import '../../core/i18n/strings.dart';
 abstract class ProfileStrings {
   const ProfileStrings();
 
-  static const all = Strings<ProfileStrings>(
-    zh: _ProfileStringsZh(),
-    en: _ProfileStringsEn(),
-  );
+  static const all = Strings<ProfileStrings>({
+    'zh': _ProfileStringsZh(),
+    'en': _ProfileStringsEn(),
+  });
 
   static ProfileStrings of(BuildContext context) => all.of(context);
 

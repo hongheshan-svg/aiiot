@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
 
 import '../api/generated/app_api.dart' show Brand, DarkMode;
+import '../theme/brand_palette.dart';
 
 /// Features a brand can switch on. Names not listed here are ignored.
 enum BrandFeature {
@@ -31,7 +32,7 @@ class BrandConfig {
 
   factory BrandConfig.fromBrand(Brand brand) => BrandConfig(
     name: brand.name,
-    primaryColor: _color(brand.primaryColor) ?? const Color(0xFF1F7A6C),
+    primaryColor: _color(brand.primaryColor) ?? defaultPrimary,
     secondaryColor: _color(brand.secondaryColor),
     themeMode: switch (brand.darkMode) {
       DarkMode.light => ThemeMode.light,

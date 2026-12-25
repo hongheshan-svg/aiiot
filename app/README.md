@@ -2,7 +2,7 @@
 
 家长用来管理孩子的 AI 玩具的 Flutter App，面向 Android 和 iOS。Web 只用于开发时在浏览器里看界面，不发布。
 
-接口契约是 [`../api/openapi/app-v1.yaml`](../api/openapi/app-v1.yaml)。后端完成之前，App 默认连内置的假后端。
+接口契约是 [`../api/openapi/app-v1.yaml`](../api/openapi/app-v1.yaml)，界面规格是 [`../docs/app-design.md`](../docs/app-design.md)。后端完成之前，调试构建默认连内置的假后端；发布构建（`--release`，以及默认就是发布模式的 `flutter build`）默认连真后端。
 
 ## 运行
 
@@ -11,7 +11,7 @@
 ```bash
 flutter pub get
 
-# 假后端（默认），不需要任何服务
+# 假后端（调试构建的默认值），不需要任何服务
 flutter run -d chrome
 
 # 真后端
@@ -22,9 +22,11 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 
 | 构建参数 | 默认值 | 说明 |
 |---|---|---|
-| `AIIOT_BACKEND` | `fake` | `fake` 或 `http` |
+| `AIIOT_BACKEND` | 调试 `fake`，发布 `http` | `fake` 或 `http`；发布包要用假后端必须显式写 `fake` |
 | `AIIOT_API_BASE_URL` | `http://localhost:8080` | 协议、主机和端口，不含 `/api/app/v1` |
 | `AIIOT_APP_KEY` | `demo-app-key` | 品牌标识，随每个请求发送 |
+| `AIIOT_HOTSPOT_PREFIX` | 空 | 玩具配网热点名称的前缀，按固件填写；为空时指引里不提名称 |
+| `AIIOT_PORTAL_ADDRESS` | `192.168.4.1` | 热点里配网网页的地址 |
 
 在 Android 模拟器里访问本机服务用 `http://10.0.2.2:8080`。只有 debug 包允许明文 HTTP；Web 预览连真后端还需要后端放行跨域。
 
@@ -53,19 +55,21 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 ```
 lib/
 ├── main.dart
-├── app/        启动、路由汇总、主题（theme.dart）、底部标签（sections.dart）
+├── app/        启动、路由汇总、主题（theme.dart）、底部标签（sections.dart，首页和我的）
 ├── core/
 │   ├── api/          生成的客户端（generated/）、拦截器、HTTP 调用封装
 │   ├── brand/        品牌配置：主题色、名称、功能开关
 │   ├── config/       构建参数
+│   ├── consent/      首次启动的隐私同意
 │   ├── errors/       ApiException 与按错误码本地化的文案
 │   ├── fake/         假后端：所有功能共用的内存状态与示例数据
-│   ├── i18n/         文案机制与公用文案
+│   ├── i18n/         语言清单、文案机制与公用文案、日期数字格式
 │   ├── paging/       游标分页的列表控制器基类
 │   ├── preferences/  用户选的语言和深色模式
 │   ├── routing/      全部路径（AppPaths）与路由注册接口
 │   ├── session/      会话、安全存储、令牌刷新
 │   ├── storage/      键值存储
+│   ├── theme/        设计令牌与品牌派生色
 │   ├── uploads/      头像上传
 │   └── widgets/      公用组件
 └── features/<功能>/
@@ -80,12 +84,30 @@ lib/
 - **错误**：仓库只抛 `ApiException`。按 `code` 分支，用 `errorMessage(context, error)` 取文案，不要解析 `detail`。
 - **令牌**：请求遇到 401 时刷新一次再重试，同时发生的多个 401 共用一次刷新。刷新被服务器拒绝才结束会话，网络不通不会。假后端走同一套刷新逻辑。
 - **会话**：`SessionStore` 是唯一的登录状态来源，路由跟随它跳转，功能代码不需要自己跳到登录页。
-- **品牌**：启动时先用上次缓存的品牌（没有则用 `assets/brand/default.json`），随后请求 `GET /brand` 更新。颜色一律取自 `Theme.of(context).colorScheme`，不写死。
+- **品牌**：启动时先用上次缓存的品牌（没有则用 `assets/brand/default.json`），随后请求 `GET /brand` 更新。颜色和字体一律取自 `context.colors`、`context.text`（`core/theme/tokens.dart`），尺寸用同一文件里的常量，不写死。
 - **Material**：从 `package:material_ui/material_ui.dart` 导入；Flutter 自带的 `package:flutter/material.dart` 已弃用，两者的主题不互通。
+- **隐私同意**：同意当前版本条款之前，路由只显示同意页，除 `GET /brand` 外不发任何请求。契约里没有条款版本号，协议或隐私链接变化（或代码里的 `termsRevision` 加一）时重新确认。
+- **图标**：`core/widgets/app_icons.dart` 是唯一知道图标来自哪里的文件（`assets/icons/` 的 SVG，个别用 Material 图标）。页面写 `AppIcon(AppIcons.home)`。
+- **国际化**：语言清单只有 `core/i18n/locales.dart` 一处。日期、数字走 `core/i18n/formats.dart`。布局用 start / end，不用 left / right。按钮和标签不能定死宽度。
+
+### 公用组件（`core/widgets/`）
+
+| 文件 | 组件 |
+|---|---|
+| `app_scaffold.dart` | `AppScaffold`（页面框架）、`SubPageBar`、`BackCircleButton`、`TabHeader`、`SectionHeader`、`StepBars` |
+| `buttons.dart` | `AppButton`（主、安静、危险实心、危险浅底、危险文字）、`TextLink`、`RoundIconButton`、`PressScale` |
+| `cards.dart` | `AppCard`、`GroupCard`、`ListRow`、`IconCircle`、`UserAvatar`、`NumberedList`、`NoticeCard` |
+| `inputs.dart` | `FormCard`、`FormInputRow`、`PasswordInputRow`、`LabeledField`、`FormErrorText`、`HalfWidthFormatter` |
+| `controls.dart` | `SegmentedControl`、`AppSwitch`、`AppSlider`、`AppCheckbox`、`RoundCheck` |
+| `code_input.dart` | `CodeInput` |
+| `message_view.dart` | `LoadingView`、`MessageView`、`ErrorView`、`AppRefresh`、`LoadMoreFooter`、`RetryBanner` |
+| `overlays.dart` | `showMessage`、`showError`、`showMessageOn`、`showConfirmDialog`、`showAppSheet` |
+| `legal_links.dart` | `LegalLinks`、`AgreementRow`、`AiNotice` |
+| 其他 | `AppIcon`、`BrandMark`、`LanguageSwitch`、`RefreshOnReturn`、`ContentWidth`、`DevBanner`、`openWebPage` |
 
 ## 如何新增一个功能
 
-以 `lib/features/devices/` 为例。六个功能的目录、路由、文案文件和 `domain`、`data` 都已经建好，做功能就是把 `presentation/` 里的占位页换成真页面。**只改自己的 `lib/features/<功能>/` 和 `test/features/<功能>/`**；如果发现必须改 `lib/app`、`lib/core`、`pubspec.yaml` 或别的功能，先提出来，不要直接改。
+以 `lib/features/devices/` 为例。六个功能的目录、路由、文案文件和 `domain`、`data` 都已经建好，做功能就是把 `presentation/` 里的占位页换成真页面。页面用上面的公用组件拼，不要另写样式。**只改自己的 `lib/features/<功能>/` 和 `test/features/<功能>/`**；如果发现必须改 `lib/app`、`lib/core`、`pubspec.yaml` 或别的功能，先提出来，不要直接改。
 
 ### 1. 放文件
 
@@ -122,7 +144,9 @@ List<RouteBase> get devicesTab => [
 
 ### 3. 加文案
 
-在 `<功能>_strings.dart` 里加三处：抽象类里声明，中文类和英文类里各实现一次。漏掉一种语言会编译不过。带参数的文案写成方法。
+在 `<功能>_strings.dart` 里加三处：抽象类里声明，中文类和英文类里各实现一次。漏掉一处会编译不过。带参数的文案写成方法。
+
+增加一种语言：在 `core/i18n/locales.dart` 的清单里加一项，给每个 `Strings` 加一个子类并登记到它的 `all`，再补错误文案；漏掉的由测试指出。
 
 ```dart
 abstract class DevicesStrings {
@@ -150,8 +174,8 @@ class _DevicesStringsZh extends DevicesStrings {
 
 - 列表继承 `PagedNotifier<T>`，得到首屏加载、`loadMore` 和 `refresh`；`build` 里 `ref.watch` 仓库 provider，换账号时会自动重新加载。provider 用 `autoDispose`。
 - 改动数据后刷新列表：`ref.read(devicesControllerProvider.notifier).refresh()`。
-- 常用组件：`ErrorView`（加载失败）、`MessageView`（空状态）、`BusyButton`、`ContentWidth`（宽屏限宽）、`showError`、`showMessage`、`openWebPage`、`DevBanner`（只在假后端显示的提示）。
-- 加载、为空、失败三种状态都要有。
+- 页面以 `AppScaffold` 为根；子页面用 `SubPageBar`，不用 `AppBar`。常用组件见上表。
+- 加载、为空、失败三种状态都要有：`LoadingView`、`MessageView`、`ErrorView`。
 
 ### 6. 测试
 
@@ -177,7 +201,7 @@ app.server.outage = const ApiException(ApiException.network);  // 模拟断网
 
 ### 为一个品牌出包
 
-名称、Logo、主题色和功能开关由 `GET /brand` 下发，同一份代码只需换 `AIIOT_APP_KEY`。包名和桌面名称在编译时确定，目前只有一个默认包。增加品牌 `acme` 时：
+名称、Logo、主题色和功能开关由 `GET /brand` 下发，同一份代码只需换 `AIIOT_APP_KEY`。主题色只影响 primary 及其派生色，第二色影响玩具强调色，中性色和状态色不变。包名和桌面名称在编译时确定，目前只有一个默认包。增加品牌 `acme` 时：
 
 1. Android：在 `android/app/build.gradle.kts` 的 `android {}` 里加
 
@@ -193,5 +217,5 @@ app.server.outage = const ApiException(ApiException.network);  // 模拟断网
 
    桌面名称放 `android/app/src/acme/res/values/strings.xml` 的 `app_name`，图标放 `android/app/src/acme/res/mipmap-*`。加了 flavor 之后，默认品牌也要建一个，并且每次构建都要指定。
 2. iOS：在 Xcode 里复制出 `Debug-acme`、`Release-acme`、`Profile-acme` 三个配置和名为 `acme` 的 scheme，分别设置 `PRODUCT_BUNDLE_IDENTIFIER`；把 `Info.plist` 的 `CFBundleDisplayName` 改为引用一个自定义构建变量，再按配置赋值。
-3. 首次启动、还没联网时显示的是 `assets/brand/default.json`，出包前换成该品牌的内容。
+3. 首次启动、还没联网时显示的是 `assets/brand/default.json`，出包前换成该品牌的内容。条款链接要与 `GET /brand` 下发的一致，否则首次启动后会要求再确认一次。
 4. 构建：`flutter build apk --flavor acme --dart-define=AIIOT_BACKEND=http --dart-define=AIIOT_API_BASE_URL=https://… --dart-define=AIIOT_APP_KEY=…`

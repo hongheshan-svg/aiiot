@@ -1,5 +1,6 @@
 import 'package:aiiot_app/core/fake/fake_seed.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
+import 'package:aiiot_app/core/widgets/app_scaffold.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,7 +32,6 @@ void main() {
     AppPaths.settings,
     AppPaths.deleteAccount,
     AppPaths.legal,
-    AppPaths.provisioning,
   ]) {
     testWidgets('$path has a page', (tester) async {
       final app = Harness();
@@ -43,14 +43,44 @@ void main() {
     });
   }
 
+  testWidgets('the Wi-Fi setup address opens the guide', (tester) async {
+    final app = Harness();
+    await app.signIn();
+    await app.pumpApp(tester, at: AppPaths.provisioning);
+    expect(app.location, '${AppPaths.bindDevice}?step=guide');
+    expect(find.text('用玩具热点连 WiFi'), findsOneWidget);
+  });
+
+  testWidgets('there are two tabs', (tester) async {
+    final app = Harness();
+    await app.signIn();
+    await app.pumpApp(tester);
+    expect(find.text('首页'), findsOneWidget);
+    expect(find.text('我的'), findsOneWidget);
+    expect(find.text('角色'), findsNothing);
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(app.location, AppPaths.profile);
+  });
+
+  testWidgets('a section outside the tabs covers the bar', (tester) async {
+    final app = Harness();
+    await app.signIn();
+    await app.pumpApp(tester, at: AppPaths.agents);
+    expect(find.text('我的'), findsNothing);
+    await tester.tap(find.byType(BackCircleButton));
+    await tester.pumpAndSettle();
+    expect(app.location, AppPaths.devices);
+  });
+
   testWidgets('back from a deep link climbs to the tab', (tester) async {
     final app = Harness();
     await app.signIn();
     await app.pumpApp(tester, at: AppPaths.deviceSessions(FakeSeed.bearId));
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(BackCircleButton));
     await tester.pumpAndSettle();
     expect(app.location, bear);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(BackCircleButton));
     await tester.pumpAndSettle();
     expect(app.location, AppPaths.devices);
   });
@@ -73,6 +103,6 @@ void main() {
     await app.signIn(phone: '+8613900139000');
     await tester.pumpAndSettle();
     expect(find.text('小满的熊'), findsNothing);
-    expect(find.text('还没有玩具'), findsOneWidget);
+    expect(find.text('还没有设备'), findsOneWidget);
   });
 }

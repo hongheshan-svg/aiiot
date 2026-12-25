@@ -6,23 +6,35 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/fake/fake_backend.dart';
 import '../../../core/fake/fake_seed.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/routing/app_paths.dart';
-import '../../../core/widgets/busy_button.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_icons.dart';
+import '../../../core/widgets/app_scaffold.dart';
+import '../../../core/widgets/buttons.dart';
+import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/code_input.dart';
-import '../../../core/widgets/content_width.dart';
 import '../../../core/widgets/dev_banner.dart';
-import '../../../core/widgets/message_view.dart';
-import '../../../core/widgets/toy_avatar.dart';
+import '../../../core/widgets/inputs.dart';
+import '../../../core/widgets/overlays.dart';
 import '../devices_strings.dart';
 import 'devices_controller.dart';
 
-/// Binds a toy with the six digits it reads out.
+/// The steps of adding a toy, in order. They replace each other within one
+/// page, so that back walks through them.
+enum _Step { turnOn, guide, code, done }
+
+/// Adds a toy: turn it on, connect it to Wi-Fi through its hotspot, then bind it
+/// with the six digits it reads out.
 class BindDevicePage extends ConsumerStatefulWidget {
-  const BindDevicePage({super.key});
+  const BindDevicePage({this.startAtGuide = false, super.key});
+
+  /// Opens at the Wi-Fi guide.
+  final bool startAtGuide;
 
   @override
   ConsumerState<BindDevicePage> createState() => _BindDevicePageState();
@@ -31,8 +43,15 @@ class BindDevicePage extends ConsumerStatefulWidget {
 class _BindDevicePageState extends ConsumerState<BindDevicePage> {
   final _code = TextEditingController();
   final _name = TextEditingController();
+  late _Step _step = widget.startAtGuide ? _Step.guide : _Step.turnOn;
+
+  /// Whether the code step was reached through the guide.
+  late bool _sawGuide = widget.startAtGuide;
   bool _busy = false;
   Object? _error;
+
+  /// The code was submitted with too few digits.
+  bool _short = false;
   Device? _bound;
 
   @override
@@ -50,12 +69,53 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
 
   void _onCodeChanged() {
     // The old error does not apply to the digits being typed now.
-    if (_error != null && _code.text.length < 6) _error = null;
+    if (_code.text.length < 6) _error = null;
+    _short = false;
     setState(() {});
   }
 
+  /// Something was entered that leaving would throw away.
+  bool get _started =>
+      _bound == null &&
+      (_busy || _code.text.isNotEmpty || _name.text.isNotEmpty);
+
+  void _show(_Step step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (step == _Step.guide) _sawGuide = true;
+      _step = step;
+    });
+  }
+
+  Future<void> _back() async {
+    switch (_step) {
+      case _Step.code:
+        _show(_sawGuide ? _Step.guide : _Step.turnOn);
+      case _Step.guide:
+        _show(_Step.turnOn);
+      case _Step.done:
+        context.go(AppPaths.devices);
+      case _Step.turnOn:
+        final strings = DevicesStrings.of(context);
+        if (_started &&
+            !await showConfirmDialog(
+              context,
+              title: strings.leaveTitle,
+              message: strings.leaveMessage,
+              confirmLabel: strings.leave,
+            )) {
+          return;
+        }
+        if (mounted) context.go(AppPaths.devices);
+    }
+  }
+
   Future<void> _submit() async {
-    if (_busy || _code.text.length != 6) return;
+    if (_busy) return;
+    if (_code.text.length != 6) {
+      setState(() => _short = true);
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
@@ -63,10 +123,18 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
     });
     final name = _name.text.trim();
     try {
-      final device = await ref
-          .read(devicesControllerProvider.notifier)
-          .bind(activationCode: _code.text, name: name.isEmpty ? null : name);
-      if (mounted) setState(() => _bound = device);
+      final controller = ref.read(devicesControllerProvider.notifier);
+      final device = await controller.bind(
+        activationCode: _code.text,
+        name: name.isEmpty ? null : name,
+      );
+      unawaited(HapticFeedback.lightImpact());
+      if (mounted) {
+        setState(() {
+          _bound = device;
+          _step = _Step.done;
+        });
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -74,9 +142,12 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
     }
   }
 
-  /// This page can say more than the general messages about these three.
-  String _message(BuildContext context, Object error) {
+  /// This page can say more than the general messages about some codes.
+  String? _message(BuildContext context) {
     final strings = DevicesStrings.of(context);
+    if (_short) return strings.codeShort;
+    final error = _error;
+    if (error == null) return null;
     if (error is ApiException) {
       if (error.matches(ErrorCode.deviceActivationCodeInvalid)) {
         return strings.codeInvalid;
@@ -87,6 +158,9 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
       if (error.matches(ErrorCode.deviceAlreadyBound)) {
         return strings.alreadyBound;
       }
+      if (error.code == ApiException.timeout) {
+        return CoreStrings.of(context).resultUncertain;
+      }
     }
     return errorMessage(context, error);
   }
@@ -96,108 +170,212 @@ class _BindDevicePageState extends ConsumerState<BindDevicePage> {
     // Keeps the list loaded while this page adds to it.
     ref.watch(devicesControllerProvider);
     final strings = DevicesStrings.of(context);
-    final bound = _bound;
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.bindTitle)),
-      body: ContentWidth(
-        child: bound == null ? _form(context) : _Success(device: bound),
-      ),
-    );
-  }
-
-  Widget _form(BuildContext context) {
-    final theme = Theme.of(context);
-    final strings = DevicesStrings.of(context);
-    final error = _error;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-      children: [
-        Text(strings.bindHeadline, style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(
-          strings.bindHelp,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+    return PopScope(
+      canPop: _step == _Step.turnOn && !_started,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_back());
+      },
+      child: AppScaffold(
+        halo: AppHalo.violet,
+        header: SubPageBar(
+          title: _step == _Step.code ? strings.bindTitle : strings.addTitle,
+          onBack: () => unawaited(_back()),
         ),
-        const SizedBox(height: 24),
-        CodeInput(
-          controller: _code,
-          label: strings.activationCode,
-          hasError: error != null,
-          enabled: !_busy,
-        ),
-        if (error != null) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _message(context, error),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 24),
-        TextField(
-          controller: _name,
-          enabled: !_busy,
-          textInputAction: TextInputAction.done,
-          inputFormatters: [LengthLimitingTextInputFormatter(32)],
-          decoration: InputDecoration(
-            labelText: strings.nameLabel,
-            hintText: strings.nameHint,
-          ),
-          onSubmitted: (_) => unawaited(_submit()),
-        ),
-        const SizedBox(height: 24),
-        BusyButton(
-          label: strings.bindAction,
-          busy: _busy,
-          onPressed: _code.text.length == 6 ? _submit : null,
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        body: Column(
           children: [
-            Text(strings.notConnected),
-            TextButton(
-              onPressed: () => context.push(AppPaths.provisioning),
-              child: Text(strings.setUpWifi),
+            const SizedBox(height: AppSpacing.xs),
+            StepBars(current: _step.index + 1, total: _Step.values.length),
+            Expanded(
+              child: ListView(
+                key: ValueKey(_step),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                children: switch (_step) {
+                  _Step.turnOn => _turnOn(context),
+                  _Step.guide => _guide(context),
+                  _Step.code => _codeEntry(context),
+                  _Step.done => _done(context),
+                },
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        DevBanner(
-          text: strings.bindDevHint(
-            '${FakeSeed.rabbitCode}, ${FakeSeed.whaleCode}',
-            FakeBackend.expiredActivationCode,
-            FakeBackend.boundActivationCode,
-          ),
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.xxs,
+          children: switch (_step) {
+            _Step.turnOn => [
+              AppButton(
+                label: strings.next,
+                onPressed: () => _show(_Step.guide),
+              ),
+              TextLink(
+                label: strings.alreadyOnline,
+                onPressed: () {
+                  _sawGuide = false;
+                  _show(_Step.code);
+                },
+              ),
+            ],
+            _Step.guide => [
+              AppButton(
+                label: strings.toCode,
+                onPressed: () => _show(_Step.code),
+              ),
+            ],
+            _Step.code => [
+              AppButton(
+                label: strings.bindAction,
+                busy: _busy,
+                onPressed: _code.text.length == 6 ? _submit : null,
+              ),
+            ],
+            _Step.done => [
+              AppButton(
+                label: CoreStrings.of(context).done,
+                onPressed: () => context.go(AppPaths.device(_bound!.id)),
+              ),
+            ],
+          },
         ),
-      ],
-    );
-  }
-}
-
-class _Success extends StatelessWidget {
-  const _Success({required this.device});
-
-  final Device device;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = DevicesStrings.of(context);
-    return MessageView(
-      image: ToyAvatar(seed: device.id, awake: true, size: 144),
-      title: strings.boundTitle(device.name),
-      message: strings.boundMessage,
-      action: FilledButton(
-        onPressed: () => context.go(AppPaths.devices),
-        child: Text(CoreStrings.of(context).done),
       ),
     );
+  }
+
+  /// The centred heading of a step.
+  Widget _heading(BuildContext context, String title, String help) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.note),
+    child: Column(
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: context.text.section,
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(help, style: context.text.regular, textAlign: TextAlign.center),
+      ],
+    ),
+  );
+
+  List<Widget> _turnOn(BuildContext context) {
+    final strings = DevicesStrings.of(context);
+    return [
+      const Center(
+        child: IconCircle(AppIcons.sparkle, tone: IconTone.purple, size: 96),
+      ),
+      const SizedBox(height: AppSpacing.xl),
+      _heading(context, strings.turnOnTitle, strings.turnOnHelp),
+      const SizedBox(height: AppSpacing.xxl),
+      GroupCard(
+        children: [
+          ListRow(
+            icon: AppIcons.power,
+            tone: IconTone.purple,
+            title: strings.newToy,
+            subtitle: strings.newToyHelp,
+          ),
+          ListRow(
+            icon: AppIcons.volume,
+            title: strings.usedToy,
+            subtitle: strings.usedToyHelp,
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _guide(BuildContext context) {
+    final strings = DevicesStrings.of(context);
+    final config = ref.watch(appConfigProvider);
+    return [
+      _heading(context, strings.guideTitle, strings.guideHelp),
+      const SizedBox(height: AppSpacing.xl),
+      AppCard(
+        child: NumberedList(
+          strings.guideSteps(config.hotspotPrefix, config.portalAddress),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.note,
+          AppSpacing.m,
+          AppSpacing.note,
+          0,
+        ),
+        child: Text(strings.guideNote, style: context.text.small),
+      ),
+    ];
+  }
+
+  List<Widget> _codeEntry(BuildContext context) {
+    final strings = DevicesStrings.of(context);
+    final message = _message(context);
+    return [
+      const Center(
+        child: IconCircle(AppIcons.sparkle, tone: IconTone.purple, size: 72),
+      ),
+      const SizedBox(height: AppSpacing.m),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.note),
+        child: Text(
+          strings.bindHelp,
+          style: context.text.small,
+          textAlign: TextAlign.center,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xl),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+        child: CodeInput(
+          controller: _code,
+          label: strings.activationCode,
+          hasError: message != null,
+          enabled: !_busy,
+          onSubmitted: (_) => unawaited(_submit()),
+        ),
+      ),
+      LabeledField(
+        label: strings.nameLabel,
+        controller: _name,
+        maxLength: 32,
+        enabled: !_busy,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => unawaited(_submit()),
+      ),
+      FormErrorText(message),
+      DevBanner(
+        text: strings.bindDevHint(
+          '${FakeSeed.rabbitCode}, ${FakeSeed.whaleCode}',
+          FakeBackend.expiredActivationCode,
+          FakeBackend.boundActivationCode,
+        ),
+      ),
+    ];
+  }
+
+  /// Choosing a character belongs here once that page exists; until then this
+  /// step confirms and leads to the device.
+  List<Widget> _done(BuildContext context) {
+    final strings = DevicesStrings.of(context);
+    return [
+      const Center(
+        child: IconCircle(AppIcons.sparkle, tone: IconTone.purple, size: 96),
+      ),
+      const SizedBox(height: AppSpacing.xl),
+      Semantics(
+        liveRegion: true,
+        child: _heading(
+          context,
+          strings.boundTitle(_bound!.name),
+          strings.boundMessage,
+        ),
+      ),
+    ];
   }
 }

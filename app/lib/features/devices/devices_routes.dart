@@ -14,7 +14,12 @@ class DevicesRoutes extends FeatureRoutes {
 
   @override
   List<RouteBase> get devicesTab => [
-    fullPage('bind', (_) => const BindDevicePage()),
+    fullPage(
+      'bind',
+      (state) => BindDevicePage(
+        startAtGuide: state.uri.queryParameters['step'] == 'guide',
+      ),
+    ),
     fullPage(
       ':deviceId',
       (state) => DeviceDetailPage(state.pathParameters['deviceId']!),

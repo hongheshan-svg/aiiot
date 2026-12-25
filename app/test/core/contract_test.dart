@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/errors/error_messages.dart';
+import 'package:aiiot_app/core/i18n/locales.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -22,8 +23,13 @@ void main() {
 
   test('every error has a text in both languages', () {
     final expected = {...codes, ...ApiException.clientCodes};
-    expect(translatedErrorCodes(english: false), expected);
-    expect(translatedErrorCodes(english: true), expected);
+    for (final language in appLocales) {
+      expect(
+        translatedErrorCodes(language.code),
+        expected,
+        reason: language.code,
+      );
+    }
   });
 
   test('operations list known codes for each error status they return', () {

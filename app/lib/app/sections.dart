@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n/core_strings.dart';
 import '../core/routing/app_paths.dart';
 import '../core/routing/feature_routes.dart';
+import '../core/widgets/app_icons.dart';
 import '../features/agents/presentation/agents_page.dart';
 import '../features/devices/presentation/devices_page.dart';
 import '../features/profile/presentation/profile_page.dart';
@@ -15,7 +16,6 @@ class AppSection {
     required this.page,
     required this.routesOf,
     required this.icon,
-    required this.selectedIcon,
     required this.label,
     this.isTab = true,
   });
@@ -25,8 +25,7 @@ class AppSection {
 
   /// Picks the routes a feature adds below [path].
   final List<RouteBase> Function(FeatureRoutes feature) routesOf;
-  final IconData icon;
-  final IconData selectedIcon;
+  final AppIcons icon;
   final String Function(CoreStrings strings) label;
 
   /// False takes the section out of the bottom bar. Its locations keep working
@@ -40,24 +39,23 @@ final appSections = [
     path: AppPaths.devices,
     page: const DevicesPage(),
     routesOf: (feature) => feature.devicesTab,
-    icon: Icons.smart_toy_outlined,
-    selectedIcon: Icons.smart_toy_rounded,
-    label: (strings) => strings.tabDevices,
+    icon: AppIcons.home,
+    label: (strings) => strings.tabHome,
   ),
   AppSection(
     path: AppPaths.agents,
     page: const AgentsPage(),
     routesOf: (feature) => feature.agentsTab,
-    icon: Icons.theater_comedy_outlined,
-    selectedIcon: Icons.theater_comedy_rounded,
+    icon: AppIcons.sparkle,
     label: (strings) => strings.tabAgents,
+    // Reached from a device, not from the bottom bar.
+    isTab: false,
   ),
   AppSection(
     path: AppPaths.profile,
     page: const ProfilePage(),
     routesOf: (feature) => feature.profileTab,
-    icon: Icons.person_outline_rounded,
-    selectedIcon: Icons.person_rounded,
+    icon: AppIcons.user,
     label: (strings) => strings.tabProfile,
   ),
 ];

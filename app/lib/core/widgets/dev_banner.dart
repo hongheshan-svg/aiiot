@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
 import '../i18n/core_strings.dart';
+import '../theme/tokens.dart';
+import 'buttons.dart';
+import 'cards.dart';
 
 /// Hints for trying the app against the fake backend. Invisible in http mode.
 class DevBanner extends ConsumerWidget {
@@ -20,31 +23,29 @@ class DevBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(appConfigProvider).isFake) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onTertiaryContainer;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final style = context.text.tiny.copyWith(color: context.colors.warning);
+    return AppCard(
+      margin: const EdgeInsets.all(AppSpacing.page),
+      color: context.colors.warningTint,
+      radius: AppRadii.banner,
+      shadow: false,
+      padding: const EdgeInsets.all(AppSpacing.m),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             CoreStrings.of(context).developmentPreview,
-            style: theme.textTheme.labelLarge?.copyWith(color: color),
+            style: style.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 2),
-          Text(text, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+          Text(text, style: style),
           if (actionLabel case final label?)
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(
-                foregroundColor: color,
-                padding: EdgeInsets.zero,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextLink(
+                label: label,
+                style: context.text.small,
+                onPressed: onAction,
               ),
-              child: Text(label),
             ),
         ],
       ),

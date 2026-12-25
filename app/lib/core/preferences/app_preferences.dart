@@ -5,9 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../i18n/locales.dart';
 import '../storage/key_value_store.dart';
-
-const supportedLocales = [Locale('zh', 'CN'), Locale('en')];
 
 /// Choices the user makes in the settings page. Null follows the system or brand.
 @immutable
@@ -34,7 +33,7 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     );
   }
 
-  /// `zh`, `en`, or null to follow the system.
+  /// A language code of `appLocales`, or null to follow the system.
   Future<void> setLanguage(String? code) =>
       _save(AppPreferences(languageCode: code, themeMode: state.themeMode));
 
@@ -66,7 +65,8 @@ final platformLocaleProvider = Provider<Locale>(
   (ref) => PlatformDispatcher.instance.locale,
 );
 
-/// The language in use: the user's choice, else the system's, else Chinese.
+/// The language in use: the user's choice, else the system's, else the first of
+/// `appLocales`.
 final effectiveLocaleProvider = Provider<Locale>((ref) {
   final code =
       ref.watch(appPreferencesProvider).languageCode ??

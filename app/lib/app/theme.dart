@@ -1,110 +1,89 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/brand/brand_config.dart';
+import '../core/theme/brand_palette.dart';
+import '../core/theme/tokens.dart';
 
-/// The Material 3 theme of a brand.
-///
-/// Everything is seeded from the brand's primary colour. A secondary colour, if
-/// there is one, drives the tertiary roles, which the app uses for accents.
+/// The theme of a brand. The tokens travel as theme extensions; the Material
+/// settings below only make stock widgets agree with them.
 ThemeData buildTheme(BrandConfig brand, Brightness brightness) {
-  var scheme = ColorScheme.fromSeed(
-    seedColor: brand.primaryColor,
-    brightness: brightness,
-    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+  final colors = AppColors.of(
+    brand.primaryColor,
+    brand.secondaryColor ?? defaultSecondary,
+    brightness,
   );
-  if (brand.secondaryColor case final accent?) {
-    final accents = ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: brightness,
-    );
-    scheme = scheme.copyWith(
-      tertiary: accents.primary,
-      onTertiary: accents.onPrimary,
-      tertiaryContainer: accents.primaryContainer,
-      onTertiaryContainer: accents.onPrimaryContainer,
-    );
-  }
+  final text = AppText(colors);
 
-  final base = ThemeData(
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: brand.primaryColor,
+        brightness: brightness,
+      ).copyWith(
+        primary: colors.primary,
+        onPrimary: colors.onPrimary,
+        primaryContainer: colors.primaryTint,
+        onPrimaryContainer: colors.ink,
+        tertiary: colors.accent,
+        error: colors.danger,
+        onError: colors.onDanger,
+        surface: colors.surface,
+        onSurface: colors.ink,
+        onSurfaceVariant: colors.secondary,
+        outline: colors.faint,
+        outlineVariant: colors.hairline,
+        scrim: colors.mask,
+      );
+
+  return ThemeData(
     colorScheme: scheme,
+    scaffoldBackgroundColor: colors.page,
+    canvasColor: colors.surface,
+    dividerColor: colors.hairline,
+    extensions: [colors, text],
     // Touch-sized controls in the browser preview too.
     visualDensity: VisualDensity.standard,
-  );
-  final text = base.textTheme;
-  const buttonSize = Size(64, 52);
-  const buttonText = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
-  // Not an outline: its label would sit across the edge of the fill.
-  final fieldShape = UnderlineInputBorder(
-    borderRadius: BorderRadius.circular(16),
-    borderSide: BorderSide.none,
-  );
-
-  return base.copyWith(
-    scaffoldBackgroundColor: scheme.surface,
-    textTheme: text.copyWith(
-      headlineMedium: text.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
-      headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-      titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-      titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      bodyMedium: text.bodyMedium?.copyWith(height: 1.5),
+    // No ripples or highlights; controls shrink when pressed instead.
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    splashColor: Colors.transparent,
+    textTheme: TextTheme(
+      headlineMedium: text.title,
+      headlineSmall: text.loginTitle,
+      titleLarge: text.section,
+      titleMedium: text.navTitle,
+      titleSmall: text.cardName,
+      bodyLarge: text.input,
+      bodyMedium: text.regular,
+      bodySmall: text.small,
+      labelLarge: text.button,
+      labelMedium: text.tiny,
+      labelSmall: text.tab,
     ),
-    appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
-      scrolledUnderElevation: 0,
-      centerTitle: true,
-      titleTextStyle: text.titleMedium?.copyWith(
-        color: scheme.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: colors.primaryText),
     ),
-    cardTheme: CardThemeData(
+    textSelectionTheme: TextSelectionThemeData(cursorColor: colors.primary),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.primary),
+    dividerTheme: DividerThemeData(color: colors.hairline, thickness: 0.5),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
       elevation: 0,
-      margin: EdgeInsets.zero,
-      color: scheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: buttonSize,
-        textStyle: buttonText,
+      barrierColor: colors.mask,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
       ),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        minimumSize: buttonSize,
-        textStyle: buttonText,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      modalBackgroundColor: colors.surface,
+      modalBarrierColor: colors.mask,
+      elevation: 0,
+      modalElevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadii.sheet),
+        ),
       ),
-    ),
-    inputDecorationTheme: InputDecorationThemeData(
-      filled: true,
-      fillColor: scheme.surfaceContainerHigh,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      border: fieldShape,
-      enabledBorder: fieldShape,
-      focusedBorder: fieldShape.copyWith(
-        borderSide: BorderSide(color: scheme.primary, width: 2),
-      ),
-      errorBorder: fieldShape.copyWith(
-        borderSide: BorderSide(color: scheme.error),
-      ),
-      focusedErrorBorder: fieldShape.copyWith(
-        borderSide: BorderSide(color: scheme.error, width: 2),
-      ),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: scheme.surfaceContainer,
-      height: 72,
-    ),
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ),
-    listTileTheme: const ListTileThemeData(
-      contentPadding: EdgeInsets.symmetric(horizontal: 20),
-      minTileHeight: 60,
     ),
   );
 }

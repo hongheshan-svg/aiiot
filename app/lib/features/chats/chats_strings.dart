@@ -5,10 +5,10 @@ import '../../core/i18n/strings.dart';
 abstract class ChatsStrings {
   const ChatsStrings();
 
-  static const all = Strings<ChatsStrings>(
-    zh: _ChatsStringsZh(),
-    en: _ChatsStringsEn(),
-  );
+  static const all = Strings<ChatsStrings>({
+    'zh': _ChatsStringsZh(),
+    'en': _ChatsStringsEn(),
+  });
 
   static ChatsStrings of(BuildContext context) => all.of(context);
 
