@@ -162,7 +162,7 @@
 | ChatMessage | `speaker_member_id` | 认出的说话人，可空 |
 | Brand | `voice_clone_limit`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；两项功能的开关 |
 
-计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`PUT/DELETE /members/{id}/voiceprint`（上传录音登记、删除）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
+计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`POST/GET/DELETE /members/{id}/voiceprint/enrolment`（在指定玩具上发起登记、查询进度、取消；登记时对着玩具说话）、`DELETE /members/{id}/voiceprint`（删除已有声纹）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
 
 ## App 接口清单（`/api/app/v1`）
 
