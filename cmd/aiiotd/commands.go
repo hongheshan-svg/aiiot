@@ -12,6 +12,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api"
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/gateway"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -91,6 +92,8 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 		Router:  srv.Router(),
 		API:     srv.API(),
 		Metrics: metrics,
+
+		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store)),
 	})
 	if err != nil {
 		return err

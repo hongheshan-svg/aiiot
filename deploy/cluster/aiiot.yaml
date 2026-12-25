@@ -82,6 +82,7 @@ gateway:                # limits of device connections, per node
   control_queue: 64     # waiting messages before a slow device is disconnected
   media_queue: 64       # waiting audio frames before the oldest is dropped
   presence_interval: 3m # how often last_seen_at is written
+  command_check_interval: 15s # look for stored commands nothing announced
 
 voice:                  # conversations; vendors, voices and personas are in the database
   end_silence: 900ms    # ends an utterance if the vendor only recognises whole ones
@@ -114,6 +115,18 @@ xiaozhi:                # devices with the stock xiaozhi firmware
   requests_per_minute: 300        # per source address, on check-in and activation
   registrations_per_hour: 30      # unknown devices one source may add
   activation_failures_per_10m: 60
+
+dtu:                    # transparent DTUs, see docs/protocol-dtu.md
+  # TCP address they connect to, such as ":9500". Empty: off, as for a
+  # deployment with toys only. The connection is not encrypted.
+  listen: ""
+  public_address: ""    # host:port to set in the DTUs, such as the balancer's
+  hello_timeout: 10s
+  clock_window: 5m      # how far the clock of a DTU may be off
+  heartbeat: 30s        # keep-alive of the DTUs; silent for 3 times as long: closed
+  reload_interval: 15s  # how soon a changed meter reaches a connected gateway
+  connections_per_source: 256
+  max_opening: 1024     # connections that have not yet proven who they are
 
 log:
   level: info

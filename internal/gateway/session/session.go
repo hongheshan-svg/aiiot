@@ -71,6 +71,7 @@ type session struct {
 	dropLogged time.Time // used by pump
 
 	queued   chan struct{} // capacity 1: commands may be waiting
+	nudge    chan struct{} // capacity 1: from Runtime.DeliverWaiting
 	flushing atomic.Bool
 	flushes  sync.WaitGroup
 
@@ -106,7 +107,7 @@ func newSession(t *ticket, l transport.Link) *session {
 		inbox: make(chan *bus.Msg, inboxSize), calls: make(chan struct{}, maxCalls),
 		pending: map[string]chan core.ServiceReply{}, ready: make(chan struct{}),
 		up: make(chan core.Message), handled: make(chan struct{}), beside: make(chan arrival, inboxSize),
-		pumped: make(chan struct{}), queued: make(chan struct{}, 1),
+		pumped: make(chan struct{}), queued: make(chan struct{}, 1), nudge: make(chan struct{}, 1),
 		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id),
 	}
 	s.ctx, s.cancel = context.WithCancelCause(tenancy.WithTenant(context.Background(), t.peer.Device.TenantID))
@@ -482,6 +483,8 @@ func (s *session) serve() {
 			return
 		case m := <-s.inbox:
 			s.request(m)
+		case <-s.nudge:
+			s.flush()
 		case <-idle.C:
 			left := s.r.limits.IdleTimeout - s.conn.Idle()
 			if left <= 0 {

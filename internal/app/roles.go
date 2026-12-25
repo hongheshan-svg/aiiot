@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 )
@@ -22,6 +23,9 @@ type Host struct {
 	API huma.API
 	// Metrics is the registry behind /metrics on the ops listener.
 	Metrics prometheus.Registerer
+	// Downlink reaches connected devices and queues commands for those that are
+	// away.
+	Downlink *downlink.Client
 }
 
 // RoleConstructor builds the component that runs a role.

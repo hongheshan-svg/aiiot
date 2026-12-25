@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/core/plugin"
@@ -98,6 +99,17 @@ type ConnectionInfo struct {
 	Value string
 }
 
+// Runner is implemented by an adapter that runs a transport of its own, such
+// as a TCP listener, and offers its connections to Endpoints.Acceptor.
+type Runner interface {
+	// Start begins to accept connections and returns. It is called after Mount;
+	// an error stops the node from starting.
+	Start(ctx context.Context) error
+	// Stop accepts no more connections. Sessions are closed by the runtime
+	// afterwards, so it does not wait for them.
+	Stop(ctx context.Context) error
+}
+
 // Session translates for one connection. The runtime calls Recv from a single
 // goroutine and the other methods from any.
 type Session interface {
@@ -144,10 +156,14 @@ type Endpoints struct {
 // Env is what an adapter is built from. A factory keeps what it needs and does
 // not use it yet: operator commands build adapters where only Infra.Config,
 // Infra.Store, Infra.Log and Log are set.
+//
+// Metrics is where an adapter registers counters of its own; it is nil there
+// too.
 type Env struct {
-	Infra  *infra.Infra
-	Tokens *token.Signer
-	Log    *slog.Logger
+	Infra   *infra.Infra
+	Tokens  *token.Signer
+	Log     *slog.Logger
+	Metrics prometheus.Registerer
 }
 
 // Factory builds an adapter.

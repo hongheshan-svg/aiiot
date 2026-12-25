@@ -1,4 +1,5 @@
-// Command aiiot-sim plays xiaozhi-esp32 devices against a server.
+// Command aiiot-sim plays devices against a server: xiaozhi-esp32 toys, and
+// with "aiiot-sim dtu" a DTU with meters behind it.
 package main
 
 import (
@@ -211,6 +212,9 @@ func devices(o *options, emit func(sim.Event), logf func(string, ...any)) ([]*si
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "dtu" {
+		return runDTU(ctx, args[1:], getenv, stderr)
+	}
 	o, err := parse(args, getenv, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
