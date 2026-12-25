@@ -9,13 +9,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 )
 
 func speak(t *testing.T, p tts.Provider, texts ...string) (s tts.Session, events []tts.Event, err error) {
 	t.Helper()
-	s, err = p.Open(t.Context(), tts.Options{Voice: "v", SampleRate: 16000})
+	s, err = p.Open(t.Context(), tts.Options{Voice: "v", Language: "sw-KE", SampleRate: 16000})
 	require.NoError(t, err)
 	for _, text := range texts {
 		require.NoError(t, s.Write(text))
@@ -49,15 +49,16 @@ func TestProportionalAndDeterministic(t *testing.T) {
 	require.Equal(t, events, again)
 	require.Equal(t, []string{"ab", "你好吗"}, p.Sessions()[0].Texts())
 	require.True(t, p.Sessions()[0].Finished())
+	require.Equal(t, "sw-KE", p.Sessions()[0].Options.Language)
 }
 
 func TestErrorsAndCancel(t *testing.T) {
-	_, events, err := speak(t, New(Script{Err: tts.ErrQuota, FailAt: 1, PerChar: time.Millisecond}), "a", "b")
-	require.ErrorIs(t, err, tts.ErrQuota)
+	_, events, err := speak(t, New(Script{Err: provider.ErrRateLimited, FailAt: 1, PerChar: time.Millisecond}), "a", "b")
+	require.ErrorIs(t, err, provider.ErrRateLimited)
 	require.Len(t, events, 2)
 
-	_, err = New(Script{OpenErr: tts.ErrAuth}).Open(t.Context(), tts.Options{SampleRate: 16000})
-	require.ErrorIs(t, err, tts.ErrAuth)
+	_, err = New(Script{OpenErr: provider.ErrAuth}).Open(t.Context(), tts.Options{SampleRate: 16000})
+	require.ErrorIs(t, err, provider.ErrAuth)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	p := New(Script{ChunkDelay: time.Hour})
@@ -74,7 +75,7 @@ func TestErrorsAndCancel(t *testing.T) {
 }
 
 func TestRegistered(t *testing.T) {
-	p, err := tts.Open(t.Context(), "fake", json.RawMessage(`{"per_char_ms":10}`), driver.Env{})
+	p, err := tts.Open(t.Context(), "fake", provider.Config{Settings: json.RawMessage(`{"per_char_ms":10}`)}, provider.Env{})
 	require.NoError(t, err)
 	_, events, err := speak(t, p, "abc")
 	require.ErrorIs(t, err, io.EOF)

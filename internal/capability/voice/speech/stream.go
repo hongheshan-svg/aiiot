@@ -3,12 +3,15 @@ package speech
 import (
 	"context"
 	"sync"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // Stream carries the events of one session from the goroutine that produces
 // them to the caller of Recv, and implements cancellation for both.
 type Stream[E any] struct {
 	ctx     context.Context
+	name    string // of the provider
 	events  chan E
 	quit    chan struct{}
 	release func()
@@ -19,11 +22,11 @@ type Stream[E any] struct {
 	err error // terminal error, set by End
 }
 
-// NewStream returns a stream bound to ctx. release frees the session's
+// NewStream returns a stream of the named provider bound to ctx. release frees the session's
 // resources; it runs once, when ctx ends or Close is called, and must be quick
 // and safe to call while the producer is still running.
-func NewStream[E any](ctx context.Context, release func()) *Stream[E] {
-	s := &Stream[E]{ctx: ctx, events: make(chan E, 32), quit: make(chan struct{}), release: release}
+func NewStream[E any](ctx context.Context, providerName string, release func()) *Stream[E] {
+	s := &Stream[E]{ctx: ctx, name: providerName, events: make(chan E, 32), quit: make(chan struct{}), release: release}
 	s.stop = context.AfterFunc(ctx, s.abort)
 	return s
 }
@@ -57,10 +60,13 @@ func (s *Stream[E]) End(err error) {
 // Done is closed when the session is cancelled or closed.
 func (s *Stream[E]) Done() <-chan struct{} { return s.quit }
 
+// ContextErr is the error for the end of the stream's context, or nil.
+func (s *Stream[E]) ContextErr() error { return provider.ContextError(s.name, s.ctx.Err()) }
+
 // Err reports why the session accepts no more input: the context's error,
 // ErrClosed, or the terminal error. It is nil while the session is running.
 func (s *Stream[E]) Err() error {
-	if err := s.ctx.Err(); err != nil {
+	if err := s.ContextErr(); err != nil {
 		return err
 	}
 	select {
@@ -92,14 +98,14 @@ func (s *Stream[E]) Recv() (E, error) {
 		}
 		return e, nil
 	case <-s.ctx.Done():
-		return zero, s.ctx.Err()
+		return zero, s.ContextErr()
 	case <-s.quit:
 		return zero, s.interrupted()
 	}
 }
 
 func (s *Stream[E]) interrupted() error {
-	if err := s.ctx.Err(); err != nil {
+	if err := s.ContextErr(); err != nil {
 		return err
 	}
 	select {

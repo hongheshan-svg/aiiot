@@ -33,6 +33,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // Name is the registry name of this provider.
@@ -88,9 +89,9 @@ func (c Config) String() string {
 func (c Config) GoString() string { return c.String() }
 
 func init() {
-	llm.Register(Name, func(_ context.Context, cfg llm.Config, env llm.Env) (llm.Provider, error) {
+	llm.Register(Name, func(_ context.Context, cfg provider.Config, env provider.Env) (llm.Provider, error) {
 		var c Config
-		if err := wire.DecodeSettings(cfg.Settings, &c); err != nil {
+		if err := provider.DecodeSettings(cfg.Settings, &c); err != nil {
 			return nil, err
 		}
 		c.APIKey = cfg.Secret
@@ -271,7 +272,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	names := wire.NewNames(req.Tools)
 	params, err := p.params(req, names)
 	if err != nil {
-		return nil, &llm.Error{Kind: llm.KindInvalidRequest, Provider: Name, Err: err}
+		return nil, &provider.Error{Kind: provider.KindInvalidRequest, Provider: Name, Err: err}
 	}
 
 	w := wire.NewWatch(ctx, Name, p.idle)
@@ -292,7 +293,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		w.Kick()
 		event := stream.Current()
 		if err := msg.Accumulate(event); err != nil {
-			return partial(), &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Message: wire.Redact(err.Error(), p.cfg.APIKey)}
+			return partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: wire.Redact(err.Error(), p.cfg.APIKey)}
 		}
 		delta := ""
 		switch event.Type {
@@ -320,7 +321,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		return partial(), err
 	}
 	if !stopped {
-		return partial(), &llm.Error{Kind: llm.KindUnavailable, Provider: Name, Message: "the stream ended early"}
+		return partial(), &provider.Error{Kind: provider.KindUnavailable, Provider: Name, Message: "the stream ended early"}
 	}
 	resp, err := p.response(msg, names)
 	if err != nil {
@@ -360,7 +361,7 @@ func (p *Provider) response(msg sdk.BetaMessage, names wire.Names) (*llm.Respons
 		resp.StopReason = llm.StopLength
 		return resp, nil
 	case "schema_enforcement_failed":
-		return nil, &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Code: string(msg.StopReason)}
+		return nil, &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Code: string(msg.StopReason)}
 	case sdk.BetaStopReasonToolUse:
 		resp.StopReason = llm.StopToolUse
 	default:
@@ -382,14 +383,14 @@ func (p *Provider) response(msg sdk.BetaMessage, names wire.Names) (*llm.Respons
 		if b.Type == "tool_use" {
 			args, ok := wire.Arguments(b.Input)
 			if !ok {
-				return nil, &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Message: "tool arguments are not a JSON object"}
+				return nil, &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: "tool arguments are not a JSON object"}
 			}
 			resp.Message.ToolCalls = append(resp.Message.ToolCalls, llm.ToolCall{ID: b.ID, Name: names.Original(b.Name), Arguments: args})
 		}
 		back = append(back, b.ToParam())
 	}
 	if len(resp.Message.ToolCalls) == 0 {
-		return nil, &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Message: "tool_use stop without a tool call"}
+		return nil, &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: "tool_use stop without a tool call"}
 	}
 	resp.Message.Replay = &replay{message: assistant(back)}
 	return resp, nil
@@ -423,7 +424,7 @@ func (p *Provider) classify(w *wire.Watch, err error) error {
 	if !errors.As(err, &apiErr) {
 		return w.Transport(err)
 	}
-	e := &llm.Error{
+	e := &provider.Error{
 		Provider: Name,
 		Status:   apiErr.StatusCode,
 		Code:     string(apiErr.Type()),
@@ -432,23 +433,23 @@ func (p *Provider) classify(w *wire.Watch, err error) error {
 	// An error event inside a stream has the stream's 200, so the type decides.
 	switch e.Code {
 	case "authentication_error", "permission_error":
-		e.Kind = llm.KindAuth
+		e.Kind = provider.KindAuth
 	case "rate_limit_error", "billing_error":
-		e.Kind = llm.KindRateLimited
+		e.Kind = provider.KindRateLimited
 	case "timeout_error":
-		e.Kind = llm.KindTimeout
+		e.Kind = provider.KindTimeout
 	case "overloaded_error":
-		e.Kind = llm.KindOverloaded
+		e.Kind = provider.KindOverloaded
 	case "invalid_request_error", "not_found_error", "request_too_large":
-		e.Kind = llm.KindInvalidRequest
+		e.Kind = provider.KindInvalidRequest
 	case "api_error":
-		e.Kind = llm.KindUnavailable
+		e.Kind = provider.KindUnavailable
 	default:
-		e.Kind = wire.KindForStatus(apiErr.StatusCode)
+		e.Kind = provider.KindForStatus(apiErr.StatusCode)
 	}
 	// A spend limit the organisation set itself arrives as a 400.
 	if strings.Contains(string(apiErr.ErrorCode()), "spend_limit") {
-		e.Kind = llm.KindRateLimited
+		e.Kind = provider.KindRateLimited
 	}
 	return e
 }

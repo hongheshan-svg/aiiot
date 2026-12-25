@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
 )
 
 // Message types and flags of the recognition binary protocol.

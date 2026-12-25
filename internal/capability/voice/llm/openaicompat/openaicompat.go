@@ -26,6 +26,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // Name is the registry name of this provider.
@@ -79,9 +80,9 @@ func (c Config) String() string {
 func (c Config) GoString() string { return c.String() }
 
 func init() {
-	llm.Register(Name, func(_ context.Context, cfg llm.Config, env llm.Env) (llm.Provider, error) {
+	llm.Register(Name, func(_ context.Context, cfg provider.Config, env provider.Env) (llm.Provider, error) {
 		var c Config
-		if err := wire.DecodeSettings(cfg.Settings, &c); err != nil {
+		if err := provider.DecodeSettings(cfg.Settings, &c); err != nil {
 			return nil, err
 		}
 		c.APIKey = cfg.Secret
@@ -341,13 +342,13 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	names := wire.NewNames(req.Tools)
 	body, err := p.body(req, names)
 	if err != nil {
-		return nil, &llm.Error{Kind: llm.KindInvalidRequest, Provider: Name, Err: err}
+		return nil, &provider.Error{Kind: provider.KindInvalidRequest, Provider: Name, Err: err}
 	}
 	w := wire.NewWatch(ctx, Name, p.idle)
 	defer w.Stop()
 	httpReq, err := http.NewRequestWithContext(w.Ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, &llm.Error{Kind: llm.KindInvalidRequest, Provider: Name, Err: err}
+		return nil, &provider.Error{Kind: provider.KindInvalidRequest, Provider: Name, Err: err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
@@ -390,7 +391,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		}
 		var c chunk
 		if err := json.Unmarshal(data, &c); err != nil {
-			return t.partial(), &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Message: "a chunk is not valid JSON"}
+			return t.partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: "a chunk is not valid JSON"}
 		}
 		if len(c.Error) > 0 && string(c.Error) != "null" {
 			return p.failure(t, res.StatusCode, data)
@@ -433,7 +434,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 		if err := lines.Err(); err != nil {
 			return t.partial(), w.Transport(err)
 		}
-		return t.partial(), &llm.Error{Kind: llm.KindUnavailable, Provider: Name, Message: "the stream ended early"}
+		return t.partial(), &provider.Error{Kind: provider.KindUnavailable, Provider: Name, Message: "the stream ended early"}
 	}
 	return p.response(t, names)
 }
@@ -453,9 +454,9 @@ func (p *Provider) response(t *turn, names wire.Names) (*llm.Response, error) {
 		resp.StopReason = llm.StopLength
 		return resp, nil
 	case t.finish == "insufficient_system_resource":
-		return t.partial(), &llm.Error{Kind: llm.KindOverloaded, Provider: Name, Code: t.finish}
+		return t.partial(), &provider.Error{Kind: provider.KindOverloaded, Provider: Name, Code: t.finish}
 	case t.finish == "aborted":
-		return t.partial(), &llm.Error{Kind: llm.KindUnavailable, Provider: Name, Code: t.finish}
+		return t.partial(), &provider.Error{Kind: provider.KindUnavailable, Provider: Name, Code: t.finish}
 	case len(t.calls) == 0:
 		resp.StopReason = llm.StopEnd
 		return resp, nil
@@ -468,7 +469,7 @@ func (p *Provider) response(t *turn, names wire.Names) (*llm.Response, error) {
 	for i, c := range t.calls {
 		args, ok := wire.Arguments(c.args.Bytes())
 		if !ok || c.name == "" {
-			return t.partial(), &llm.Error{Kind: llm.KindBadResponse, Provider: Name, Message: "a tool call has no name or its arguments are not a JSON object"}
+			return t.partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: "a tool call has no name or its arguments are not a JSON object"}
 		}
 		id := c.id
 		if id == "" || seen[id] {
@@ -497,25 +498,25 @@ func (p *Provider) failure(t *turn, status int, raw []byte) (*llm.Response, erro
 			Usage:         t.usage,
 		}, nil
 	}
-	e := &llm.Error{Provider: Name, Status: status, Code: code, Message: wire.Redact(msg, p.cfg.APIKey)}
+	e := &provider.Error{Provider: Name, Status: status, Code: code, Message: wire.Redact(msg, p.cfg.APIKey)}
 	switch {
 	case containsAny(lower, "arrearage", "overdue", "quota", "insufficient_balance", "setlimitexceeded"):
-		e.Kind = llm.KindRateLimited
+		e.Kind = provider.KindRateLimited
 	case strings.Contains(lower, "overloaded"):
-		e.Kind = llm.KindOverloaded
+		e.Kind = provider.KindOverloaded
 	case status != http.StatusOK:
-		e.Kind = wire.KindForStatus(status)
+		e.Kind = provider.KindForStatus(status)
 	// An error inside a stream has only its code to go by.
 	case containsAny(lower, "ratelimit", "rate_limit", "throttl"):
-		e.Kind = llm.KindRateLimited
+		e.Kind = provider.KindRateLimited
 	case containsAny(lower, "auth", "api_key", "apikey"):
-		e.Kind = llm.KindAuth
+		e.Kind = provider.KindAuth
 	case strings.Contains(lower, "timeout"):
-		e.Kind = llm.KindTimeout
+		e.Kind = provider.KindTimeout
 	case containsAny(lower, "invalid", "not_found"):
-		e.Kind = llm.KindInvalidRequest
+		e.Kind = provider.KindInvalidRequest
 	default:
-		e.Kind = llm.KindUnavailable
+		e.Kind = provider.KindUnavailable
 	}
 	return t.partial(), e
 }

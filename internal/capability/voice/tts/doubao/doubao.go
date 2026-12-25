@@ -8,11 +8,21 @@
 // Segment markers exact. For model 2.0 the sessions of a reply share a
 // section_id to keep the context between sentences.
 //
+// # Languages
+//
+// Options.Language is sent as req_params.additions.explicit_language; without
+// it the vendor reads Chinese and English. Model 2.0 accepts many languages,
+// model 1.0 six, and a few are limited to the zh_*_uranus_bigtts voices: see
+// vendorLanguage. Whether a given voice speaks a language is otherwise up to
+// the vendor, which documents it per voice.
+//
 // Sources, read 2026-12-25 (vendor pages dated 2026-12-24):
 //   - https://docs.volcengine.com/docs/doubao-voice/websocket-bidirectional-streaming-v3
 //     (headers, binary protocol, events, session flow, parameters, errors)
 //   - https://docs.volcengine.com/docs/doubao-voice/bidirectional-streaming-text-to-speech-websocket
-//     (request and response fields)
+//     (request and response fields, explicit_language for model 2.0)
+//   - https://docs.volcengine.com/docs/doubao-voice/tone-list-3
+//     (languages per voice)
 //   - the vendor's protocols sample linked from the second page, read only to
 //     confirm the field order of error and connection frames; no code is taken
 //     from it.
@@ -39,23 +49,24 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/audio"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 )
 
 const (
 	defaultEndpoint   = "wss://openspeech.bytedance.com/api/v3/tts/bidirection"
 	defaultResourceID = "seed-tts-2.0"
 	namespace         = "BidirectionalTTS"
-	codeNoText        = 45002001 // "No readable text!"
+	codeNoText        = "45002001" // "No readable text!"
 	cancelGrace       = 30 * time.Millisecond
 )
 
 var sampleRates = []int{8000, 16000, 22050, 24000, 32000, 44100, 48000}
 
-// Config is the JSON of a ProviderCredential for this provider.
+// Config is the settings of a ProviderCredential for this provider, with the
+// secret in volc.Config.Secret.
 type Config struct {
 	volc.Config
 	// Model is req_params.model, used only by cloned (model 2.0) voices.
@@ -63,11 +74,12 @@ type Config struct {
 }
 
 func init() {
-	tts.Register(volc.Provider, func(_ context.Context, raw json.RawMessage, env driver.Env) (tts.Provider, error) {
+	tts.Register(volc.Provider, func(_ context.Context, c provider.Config, env provider.Env) (tts.Provider, error) {
 		var cfg Config
-		if err := volc.Decode(raw, &cfg); err != nil {
-			return nil, err
+		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
+			return nil, fmt.Errorf("doubao: %w", err)
 		}
+		cfg.Secret = volc.Secret(c.Secret)
 		return New(cfg, env.Logger)
 	})
 }
@@ -124,21 +136,74 @@ func rate(name string, v float64) (int, error) {
 	return int(math.Round((v - 1) * 100)), nil
 }
 
+// languages maps a primary language subtag to additions.explicit_language.
+var languages = map[string]string{
+	"ar": "ar", "cmn": "zh-cn", "cs": "cs", "da": "da", "de": "de", "el": "el",
+	"en": "en", "es": "es-mx", "fi": "fi", "fil": "fil", "fr": "fr", "hi": "hi",
+	"hu": "hu", "id": "id", "it": "it", "ja": "ja", "ko": "ko", "ms": "ms",
+	"nb": "no", "nl": "nl", "nn": "no", "no": "no", "pl": "pl", "pt": "pt-br",
+	"ro": "ro", "ru": "ru", "sv": "sv", "th": "th", "tl": "fil", "tr": "tr",
+	"uk": "uk", "vi": "vi", "zh": "zh-cn",
+}
+
+var (
+	// model1Languages is what voices of model 1.0 accept.
+	model1Languages = []string{"zh-cn", "en", "ja", "es-mx", "id", "pt-br"}
+	// multilingualOnly is documented for the zh_*_uranus_bigtts voices alone.
+	multilingualOnly = []string{"cs", "da", "el", "es-es", "fi", "hi", "hu", "nl", "no", "ro", "uk"}
+)
+
+// vendorLanguage maps a BCP 47 tag for the configured model and the voice. The
+// empty result sends no language: the vendor then reads Chinese and English.
+func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
+	if tag == "" {
+		return "", nil
+	}
+	base, region, err := speech.ParseLanguage(volc.Provider, tag)
+	if err != nil {
+		return "", err
+	}
+	v := languages[base]
+	switch {
+	// Chinese of Hong Kong and Macau is normally spoken as Cantonese, which the
+	// vendor offers only as a dialect of some voices.
+	case base == "zh" && (region == "HK" || region == "MO"):
+		v = ""
+	case base == "es" && region == "ES":
+		v = "es-es"
+	case base == "pt" && region == "PT":
+		v = "pt"
+	}
+	model1 := strings.HasPrefix(p.cfg.ResourceID, "seed-tts-1") || strings.HasPrefix(p.cfg.ResourceID, "seed-icl-1")
+	multilingual := strings.HasPrefix(voice, "zh_") && strings.HasSuffix(voice, "_uranus_bigtts")
+	if v == "" || (model1 && !slices.Contains(model1Languages, v)) || (!multilingual && slices.Contains(multilingualOnly, v)) {
+		return "", speech.UnsupportedLanguage(volc.Provider, tag)
+	}
+	return v, nil
+}
+
 func (p *Provider) startRequest(opts tts.Options) (request, error) {
 	req := request{Event: evStartSession, Namespace: namespace}
+	language, err := p.vendorLanguage(opts.Language, opts.Voice)
+	if err != nil {
+		return req, err
+	}
+	invalid := func(err error) error {
+		return &provider.Error{Kind: provider.KindInvalidRequest, Provider: volc.Provider, Message: err.Error()}
+	}
 	if opts.Voice == "" {
-		return req, errors.New("no voice given")
+		return req, invalid(errors.New("no voice given"))
 	}
 	if !slices.Contains(sampleRates, opts.SampleRate) {
-		return req, fmt.Errorf("sample rate %d is not one of %v", opts.SampleRate, sampleRates)
+		return req, invalid(fmt.Errorf("sample rate %d is not one of %v", opts.SampleRate, sampleRates))
 	}
 	speed, err := rate("speed", opts.Speed)
 	if err != nil {
-		return req, err
+		return req, invalid(err)
 	}
 	volume, err := rate("volume", opts.Volume)
 	if err != nil {
-		return req, err
+		return req, invalid(err)
 	}
 	if opts.UserID != "" {
 		req.User = &struct {
@@ -148,6 +213,9 @@ func (p *Provider) startRequest(opts tts.Options) (request, error) {
 	additions := map[string]any{"disable_markdown_filter": true} // true: strip markdown
 	if strings.HasPrefix(p.cfg.ResourceID, "seed-tts-2") || strings.HasPrefix(p.cfg.ResourceID, "seed-icl-2") {
 		additions["section_id"] = uuid.NewString()
+	}
+	if language != "" {
+		additions["explicit_language"] = language
 	}
 	encoded, err := json.Marshal(additions)
 	if err != nil {
@@ -168,7 +236,7 @@ func (p *Provider) startRequest(opts tts.Options) (request, error) {
 func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, error) {
 	start, err := p.startRequest(opts)
 	if err != nil {
-		return nil, &speech.Error{Kind: speech.ErrRequest, Provider: volc.Provider, Message: err.Error()}
+		return nil, err
 	}
 	h := http.Header{}
 	h.Set("X-Api-Connect-Id", uuid.NewString())
@@ -186,7 +254,7 @@ func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, err
 		_ = conn.CloseNow()
 		return nil, err
 	}
-	s.stream = speech.NewStream[tts.Event](ctx, s.release)
+	s.stream = speech.NewStream[tts.Event](ctx, volc.Provider, s.release)
 	go s.run()
 	return s, nil
 }
@@ -209,19 +277,19 @@ type session struct {
 	chars atomic.Int64
 }
 
-func (s *session) failure(kind error, message string, err error) *speech.Error {
-	return &speech.Error{Kind: kind, Provider: volc.Provider, Message: message, LogID: s.logID, Err: err}
+func (s *session) failure(kind provider.ErrorKind, message string, err error) *provider.Error {
+	return &provider.Error{Kind: kind, Provider: volc.Provider, Message: message, LogID: s.logID, Err: err}
 }
 
 // ioError explains a failed read or write.
 func (s *session) ioError(message string, err error) error {
 	if cerr := s.ctx.Err(); cerr != nil {
-		return cerr
+		return provider.ContextError(volc.Provider, cerr)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return s.failure(speech.ErrTimeout, message, err)
+		return s.failure(provider.KindTimeout, message, err)
 	}
-	return s.failure(speech.ErrUnavailable, message, err)
+	return s.failure(provider.KindUnavailable, message, err)
 }
 
 // send and read take a parent that is not cancelled with the session, so that
@@ -231,7 +299,7 @@ func (s *session) send(parent context.Context, event int, sessionID string, payl
 	if payload != nil {
 		var err error
 		if body, err = json.Marshal(payload); err != nil {
-			return s.failure(speech.ErrRequest, "encoding a request", err)
+			return s.failure(provider.KindInvalidRequest, "encoding a request", err)
 		}
 	}
 	ctx, cancel := context.WithTimeout(parent, s.cfg.ResponseTimeout())
@@ -262,11 +330,11 @@ func (s *session) read(parent context.Context) (response, error) {
 		return response{}, s.ioError("connection lost or no answer", err)
 	}
 	if typ != websocket.MessageBinary {
-		return response{}, s.failure(speech.ErrUnavailable, "unexpected text message: "+s.cfg.Redact(string(data[:min(len(data), 256)])), nil)
+		return response{}, s.failure(provider.KindBadResponse, "unexpected text message: "+s.cfg.Redact(string(data[:min(len(data), 256)])), nil)
 	}
 	r, err := decodeResponse(data)
 	if err != nil {
-		return r, s.failure(speech.ErrUnavailable, "bad response", err)
+		return r, s.failure(provider.KindBadResponse, "bad response", err)
 	}
 	if r.msgType == msgError || r.event == evConnectionFailed || r.event == evSessionFailed {
 		var st status
@@ -432,7 +500,7 @@ func (s *session) piece(index int, text string) error {
 		}
 		return nil
 	})
-	var e *speech.Error
+	var e *provider.Error
 	if errors.As(err, &e) && e.Code == codeNoText {
 		return nil // the vendor found nothing to say; go on with the next piece
 	}
@@ -450,7 +518,7 @@ func (s *session) await(id string, want int, on func(response) error) error {
 			continue
 		}
 		if r.event == evSessionCanceled {
-			return s.failure(speech.ErrUnavailable, "the server cancelled the session", nil)
+			return s.failure(provider.KindUnavailable, "the server cancelled the session", nil)
 		}
 		if on != nil {
 			if err := on(r); err != nil {

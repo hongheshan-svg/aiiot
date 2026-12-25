@@ -9,19 +9,23 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 const testToken = "test-token-value"
@@ -109,8 +113,8 @@ func (s *server) drain() {
 
 func open(t *testing.T, ctx context.Context, cfg Config) asr.Session {
 	t.Helper()
-	if cfg.AccessToken == "" {
-		cfg.AppID, cfg.AccessToken = "app-1", testToken
+	if cfg.Secret == "" {
+		cfg.AppID, cfg.Secret = "app-1", testToken
 	}
 	p, err := New(cfg, nil)
 	require.NoError(t, err)
@@ -245,12 +249,12 @@ func TestServerErrors(t *testing.T) {
 		message string
 		kind    error
 	}{
-		{45000001, "invalid request", asr.ErrRequest},
-		{45000081, "waiting next packet timeout", asr.ErrTimeout},
-		{45000000, "quota exceeded for types: concurrency", asr.ErrQuota},
-		{45000000, "permission denied", asr.ErrAuth},
-		{55000031, "server busy", asr.ErrUnavailable},
-		{55000000, "echo " + testToken, asr.ErrUnavailable},
+		{45000001, "invalid request", provider.ErrInvalidRequest},
+		{45000081, "waiting next packet timeout", provider.ErrTimeout},
+		{45000000, "quota exceeded for types: concurrency", provider.ErrRateLimited},
+		{45000000, "permission denied", provider.ErrAuth},
+		{55000031, "server busy", provider.ErrOverloaded},
+		{55000000, "echo " + testToken, provider.ErrUnavailable},
 	} {
 		t.Run(tc.message, func(t *testing.T) {
 			url, _ := serve(t, func(s *server, _ http.Header, _ []byte) {
@@ -260,9 +264,9 @@ func TestServerErrors(t *testing.T) {
 			s := open(t, t.Context(), endpoint(url))
 			_, err := s.Recv()
 			require.ErrorIs(t, err, tc.kind)
-			var e *asr.Error
+			var e *provider.Error
 			require.ErrorAs(t, err, &e)
-			require.Equal(t, int(tc.code), e.Code)
+			require.Equal(t, strconv.Itoa(int(tc.code)), e.Code)
 			require.Equal(t, "log-1", e.LogID)
 			require.NotContains(t, err.Error(), testToken)
 			require.ErrorIs(t, s.Write(make([]int16, 8000)), tc.kind)
@@ -277,10 +281,10 @@ func TestDroppedConnection(t *testing.T) {
 	s := open(t, t.Context(), endpoint(url))
 	require.NoError(t, s.Write(make([]int16, 4000)))
 	_, err := s.Recv()
-	require.ErrorIs(t, err, asr.ErrUnavailable)
-	require.True(t, asr.Retryable(err))
+	require.ErrorIs(t, err, provider.ErrUnavailable)
+	require.True(t, provider.Retryable(err))
 	require.NotErrorIs(t, err, io.EOF)
-	require.ErrorIs(t, s.Finish(), asr.ErrUnavailable)
+	require.ErrorIs(t, s.Finish(), provider.ErrUnavailable)
 }
 
 func TestNoFinalResult(t *testing.T) {
@@ -291,29 +295,29 @@ func TestNoFinalResult(t *testing.T) {
 	require.NoError(t, s.Write(make([]int16, 100)))
 	require.NoError(t, s.Finish())
 	_, err := s.Recv()
-	require.ErrorIs(t, err, asr.ErrTimeout)
+	require.ErrorIs(t, err, provider.ErrTimeout)
 	waitClosed(t, closed)
 }
 
 func TestBadCredentials(t *testing.T) {
 	url, _ := serve(t, func(*server, http.Header, []byte) {})
 	cfg := endpoint(url)
-	cfg.AppID, cfg.AccessToken = "app-1", "wrong-secret"
+	cfg.AppID, cfg.Secret = "app-1", "wrong-secret"
 	p, err := New(cfg, nil)
 	require.NoError(t, err)
 	_, err = p.Open(t.Context(), asr.Options{})
-	require.ErrorIs(t, err, asr.ErrAuth)
-	require.False(t, asr.Retryable(err))
+	require.ErrorIs(t, err, provider.ErrAuth)
+	require.False(t, provider.Retryable(err))
 	require.NotContains(t, err.Error(), "wrong-secret")
 }
 
 func TestUnreachable(t *testing.T) {
 	cfg := endpoint("ws://127.0.0.1:1")
-	cfg.APIKey = "key"
+	cfg.Secret = "key"
 	p, err := New(cfg, nil)
 	require.NoError(t, err)
 	_, err = p.Open(t.Context(), asr.Options{})
-	require.ErrorIs(t, err, asr.ErrUnavailable)
+	require.ErrorIs(t, err, provider.ErrUnavailable)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -322,31 +326,119 @@ func TestUnreachable(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	open := func(config string) error {
-		_, err := asr.Open(t.Context(), "doubao", json.RawMessage(config), driver.Env{})
+	open := func(settings, secret string) error {
+		cfg := provider.Config{Settings: json.RawMessage(settings), Secret: secret}
+		_, err := asr.Open(t.Context(), "doubao", cfg, provider.Env{})
 		return err
 	}
-	require.NoError(t, open(`{"app_id":"1","access_token":"t"}`))
-	require.NoError(t, open(`{"api_key":"k","resource_id":"volc.bigasr.sauc.duration","chunk_ms":100}`))
-	for config, want := range map[string]string{
-		``:                                     "empty configuration",
-		`{`:                                    "not a valid JSON object",
-		`{}`:                                   "credentials missing",
-		`{"app_id":"1"}`:                       "access_token is required",
-		`{"access_token":"s3cret"}`:            "app_id is required",
-		`{"api_key":"s3cret","app_id":"1"}`:    "not both",
-		`{"app_id":1,"access_token":"s3cret"}`: `field "app_id" has the wrong type`,
-		`{"api_key":"s3cret","tokne":1}`:       `unknown field "tokne"`,
-		`{"api_key":"s3cret\n"}`:               "api_key contains whitespace",
-		`{"api_key":"s3cret","endpoint":"https://example.com"}`: "ws or wss URL",
-		`{"api_key":"s3cret","endpoint":"ws://example.com"}`:    "must use wss",
-		`{"api_key":"s3cret","end_window_ms":100}`:              "end_window_ms",
-		`{"api_key":"s3cret","chunk_ms":5}`:                     "chunk_ms",
+	require.NoError(t, open(`{"app_id":"1"}`, "t"))
+	require.NoError(t, open(``, "k")) // a new-console API key needs no settings
+	require.NoError(t, open(`{"resource_id":"volc.bigasr.sauc.duration","chunk_ms":100}`, "k"))
+	require.ErrorContains(t, open(`{"app_id":"1"}`, ""), "secret is required")
+	require.ErrorContains(t, open(``, "s3cret\n"), "the secret contains whitespace")
+	for settings, want := range map[string]string{
+		`{`:                                  "not a valid JSON object",
+		`{"app_id":1}`:                       `field "app_id" has the wrong type`,
+		`{"access_token":"s3cret"}`:          `unknown field "access_token"`,
+		`{"api_key":"s3cret"}`:               `unknown field "api_key"`,
+		`{"endpoint":"https://example.com"}`: "ws or wss URL",
+		`{"endpoint":"ws://example.com"}`:    "must use wss",
+		`{"end_window_ms":100}`:              "end_window_ms",
+		`{"chunk_ms":5}`:                     "chunk_ms",
 	} {
-		err := open(config)
-		require.ErrorContains(t, err, want, config)
+		err := open(settings, "s3cret")
+		require.ErrorContains(t, err, want, settings)
 		require.NotContains(t, err.Error(), "s3cret")
 	}
+
+	c := Config{Config: volc.Config{Secret: "s3cret"}}
+	var log strings.Builder
+	slog.New(slog.NewJSONHandler(&log, nil)).Info("x", "cfg", c, "secret", c.Secret)
+	require.NotContains(t, fmt.Sprintf("%v %+v %#v %s", c, &c, c.Secret, c.Secret)+log.String(), "s3cret")
+}
+
+func TestAPIKey(t *testing.T) {
+	p, err := New(Config{Config: volc.Config{Secret: "new-console-key", Endpoint: headerServer(t)}}, nil)
+	require.NoError(t, err)
+	_, err = p.Open(t.Context(), asr.Options{})
+	require.ErrorIs(t, err, provider.ErrAuth)
+}
+
+// headerServer refuses every connection after checking the new-console header.
+func headerServer(t *testing.T) string {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "new-console-key", r.Header.Get("X-Api-Key"))
+		assert.Empty(t, r.Header.Get("X-Api-Access-Key"))
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	return "ws" + strings.TrimPrefix(srv.URL, "http")
+}
+
+func TestLanguageMapping(t *testing.T) {
+	for tag, want := range map[string]string{
+		"": "", "zh": "", "zh-CN": "", "zh-Hant-TW": "", "zh-HK": "", "cmn": "", "en": "", "en-GB": "",
+		"yue": "yue-CN", "yue-HK": "yue-CN", "zh-yue": "yue-CN",
+		"ja": "ja-JP", "ja-JP": "ja-JP", "es-ES": "es-MX", "pt-PT": "pt-BR", "de-AT": "de-DE",
+		"fil": "fil-PH", "tl": "fil-PH", "in": "id-ID", "ar-EG": "ar-SA",
+	} {
+		got, err := vendorLanguage(tag)
+		require.NoError(t, err, tag)
+		require.Equal(t, want, got, tag)
+	}
+	for _, tag := range []string{"hi", "sv-SE", "und", "not a tag", "xx"} {
+		_, err := vendorLanguage(tag)
+		require.ErrorIs(t, err, provider.ErrUnsupportedLanguage, tag)
+	}
+}
+
+// TestLanguage checks which endpoint a session uses and what it sends.
+func TestLanguage(t *testing.T) {
+	type call struct {
+		path, request string
+	}
+	calls := make(chan call, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.CloseNow() }()
+		s := &server{t: t, conn: conn, ctx: r.Context()}
+		_, _, _, payload, err := s.recv()
+		if err != nil {
+			return
+		}
+		calls <- call{r.URL.Path, string(payload)}
+		s.drain()
+	}))
+	t.Cleanup(srv.Close)
+	cfg := endpoint("ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v3/sauc/bigmodel_async")
+	cfg.AppID, cfg.Secret, cfg.EnableNonstream = "app-1", testToken, true
+	p, err := New(cfg, nil)
+	require.NoError(t, err)
+
+	for tag, want := range map[string]struct {
+		path, language string
+		nonstream      bool
+	}{
+		"":      {"/api/v3/sauc/bigmodel_async", "", true},
+		"en-US": {"/api/v3/sauc/bigmodel_async", "", true},
+		"ja-JP": {"/api/v3/sauc/bigmodel_nostream", "ja-JP", false},
+	} {
+		s, err := p.Open(t.Context(), asr.Options{Language: tag})
+		require.NoError(t, err)
+		got := <-calls
+		require.NoError(t, s.Close())
+		var req fullRequest
+		require.NoError(t, json.Unmarshal([]byte(got.request), &req))
+		require.Equal(t, want.path, got.path, tag)
+		require.Equal(t, want.language, req.Audio.Language, tag)
+		require.Equal(t, want.nonstream, req.Request.EnableNonstream, tag)
+		require.Equal(t, want.language != "", strings.Contains(got.request, `"language"`), tag)
+	}
+	_, err = p.Open(t.Context(), asr.Options{Language: "hi-IN"})
+	require.ErrorIs(t, err, provider.ErrUnsupportedLanguage)
 }
 
 func FuzzDecodeResponse(f *testing.F) {

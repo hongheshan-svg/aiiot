@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 const testKey = "test-key-not-real"
@@ -63,7 +64,7 @@ func (s *server) request(i int) seen {
 	return s.requests[i]
 }
 
-func provider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
+func newProvider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
 	t.Helper()
 	cfg := Config{APIKey: testKey, BaseURL: s.URL}
 	for _, f := range edit {
@@ -152,7 +153,7 @@ func TestPlainTextAndRequestShape(t *testing.T) {
 		{Role: llm.RoleAssistant}, // a stored turn with no text is skipped
 		{Role: llm.RoleUser, Text: "hi"},
 	}
-	resp, err := provider(t, s).Stream(context.Background(), req, collect(&got))
+	resp, err := newProvider(t, s).Stream(context.Background(), req, collect(&got))
 	require.NoError(t, err)
 	require.Equal(t, []string{"Hello", " there!"}, got)
 	require.Equal(t, "Hello there!", resp.Message.Text)
@@ -193,7 +194,7 @@ func TestModelDependentFields(t *testing.T) {
 			s := serve(t, stream(seq(start, textBlock(0, "ok"), ended("end_turn"), stop)...))
 			req := ask("hi")
 			req.MaxTokens = 99
-			_, err := provider(t, s, tc.cfg).Stream(context.Background(), req, nil)
+			_, err := newProvider(t, s, tc.cfg).Stream(context.Background(), req, nil)
 			require.NoError(t, err)
 			r := s.request(0)
 			require.EqualValues(t, 99, r.Body["max_tokens"])
@@ -222,7 +223,7 @@ func TestToolLoop(t *testing.T) {
 		blockStop(3),
 		ended("tool_use"), stop)
 	s := serve(t, stream(first...), stream(seq(start, textBlock(0, "Done!"), ended("end_turn"), stop)...))
-	p := provider(t, s)
+	p := newProvider(t, s)
 
 	req := ask("louder")
 	req.Tools = []llm.Tool{{
@@ -275,7 +276,7 @@ func TestToolLoopWithoutReplay(t *testing.T) {
 	req.Messages = append(req.Messages,
 		llm.Message{Role: llm.RoleAssistant, Replay: "from another provider", ToolCalls: []llm.ToolCall{{ID: "c1", Name: "a.b"}}},
 		llm.Message{Role: llm.RoleTool, ToolResults: []llm.ToolResult{{CallID: "c1", IsError: true}}})
-	_, err := provider(t, s).Stream(context.Background(), req, nil)
+	_, err := newProvider(t, s).Stream(context.Background(), req, nil)
 	require.NoError(t, err)
 	messages, err := json.Marshal(s.request(0).Body["messages"])
 	require.NoError(t, err)
@@ -295,7 +296,7 @@ func TestDeclined(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := serve(t, stream(events...))
-			resp, err := provider(t, s).Stream(context.Background(), ask("x"), nil)
+			resp, err := newProvider(t, s).Stream(context.Background(), ask("x"), nil)
 			require.NoError(t, err)
 			require.Equal(t, llm.StopDeclined, resp.StopReason)
 			require.Equal(t, "cyber", resp.DeclineReason)
@@ -310,7 +311,7 @@ func TestLengthDropsToolCalls(t *testing.T) {
 		blockStart(0, `{"type":"tool_use","id":"toolu_1","name":"x","input":{}}`),
 		blockDelta(0, `{"type":"input_json_delta","partial_json":"{\"a\":"}`),
 		blockStop(0), ended("max_tokens"), stop)...))
-	resp, err := provider(t, s).Stream(context.Background(), ask("x"), nil)
+	resp, err := newProvider(t, s).Stream(context.Background(), ask("x"), nil)
 	require.NoError(t, err)
 	require.Equal(t, llm.StopLength, resp.StopReason)
 	require.Empty(t, resp.Message.ToolCalls)
@@ -330,7 +331,7 @@ func TestMidStreamFallback(t *testing.T) {
 		blockStart(4, `{"type":"tool_use","id":"toolu_2","name":"x","input":{}}`), blockStop(4),
 		`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"input_tokens":40,"output_tokens":20,"iterations":[{"type":"message","model":"claude-opus-5-6","input_tokens":30,"output_tokens":7,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},{"type":"fallback_message","model":"claude-opus-4-8","input_tokens":40,"output_tokens":20,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}]}}`,
 		stop)...), stream(seq(start, textBlock(0, "ok"), ended("end_turn"), stop)...))
-	p := provider(t, s)
+	p := newProvider(t, s)
 	req := ask("x")
 	resp, err := p.Stream(context.Background(), req, nil)
 	require.NoError(t, err)
@@ -367,7 +368,7 @@ func TestCancelMidStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var got []string
-	resp, err := provider(t, s).Stream(ctx, ask("story"), func(d string) error {
+	resp, err := newProvider(t, s).Stream(ctx, ask("story"), func(d string) error {
 		got = append(got, d)
 		cancel()
 		return nil
@@ -385,23 +386,23 @@ func TestCancelMidStream(t *testing.T) {
 func TestCallbackError(t *testing.T) {
 	s := serve(t, stream(seq(start, textBlock(0, "a", "b"), ended("end_turn"), stop)...))
 	boom := errors.New("boom")
-	_, err := provider(t, s).Stream(context.Background(), ask("x"), func(string) error { return boom })
+	_, err := newProvider(t, s).Stream(context.Background(), ask("x"), func(string) error { return boom })
 	require.Equal(t, boom, err)
 }
 
 func TestTimeouts(t *testing.T) {
 	t.Run("stalled stream", func(t *testing.T) {
 		s := serve(t, hang(make(chan struct{}), opened()...))
-		p := provider(t, s, func(c *Config) { c.IdleTimeoutMS = 200 })
+		p := newProvider(t, s, func(c *Config) { c.IdleTimeoutMS = 200 })
 		_, err := p.Stream(context.Background(), ask("x"), nil)
-		require.ErrorIs(t, err, llm.ErrTimeout)
+		require.ErrorIs(t, err, provider.ErrTimeout)
 	})
 	t.Run("deadline", func(t *testing.T) {
 		s := serve(t, hang(make(chan struct{}), opened()...))
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
-		_, err := provider(t, s).Stream(ctx, ask("x"), nil)
-		require.ErrorIs(t, err, llm.ErrTimeout)
+		_, err := newProvider(t, s).Stream(ctx, ask("x"), nil)
+		require.ErrorIs(t, err, provider.ErrTimeout)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 }
@@ -420,30 +421,30 @@ func TestErrors(t *testing.T) {
 		handler http.HandlerFunc
 		want    error
 	}{
-		{"401", apiError(401, "authentication_error", "bad "+testKey, ""), llm.ErrAuth},
-		{"403", apiError(403, "permission_error", "no", ""), llm.ErrAuth},
-		{"402", apiError(402, "billing_error", "pay", ""), llm.ErrRateLimited},
-		{"429", apiError(429, "rate_limit_error", "slow down", ""), llm.ErrRateLimited},
-		{"spend limit", apiError(400, "invalid_request_error", "limit", `,"details":{"error_code":"enforced_spend_limit_reached"}`), llm.ErrRateLimited},
-		{"400", apiError(400, "invalid_request_error", "bad", ""), llm.ErrInvalidRequest},
-		{"404", apiError(404, "not_found_error", "no model", ""), llm.ErrInvalidRequest},
-		{"500", apiError(500, "api_error", "oops", ""), llm.ErrUnavailable},
-		{"504", apiError(504, "timeout_error", "slow", ""), llm.ErrTimeout},
-		{"529", apiError(529, "overloaded_error", "busy", ""), llm.ErrOverloaded},
-		{"error event", stream(seq(opened(), `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)...), llm.ErrOverloaded},
-		{"truncated", stream(opened()...), llm.ErrUnavailable},
+		{"401", apiError(401, "authentication_error", "bad "+testKey, ""), provider.ErrAuth},
+		{"403", apiError(403, "permission_error", "no", ""), provider.ErrAuth},
+		{"402", apiError(402, "billing_error", "pay", ""), provider.ErrRateLimited},
+		{"429", apiError(429, "rate_limit_error", "slow down", ""), provider.ErrRateLimited},
+		{"spend limit", apiError(400, "invalid_request_error", "limit", `,"details":{"error_code":"enforced_spend_limit_reached"}`), provider.ErrRateLimited},
+		{"400", apiError(400, "invalid_request_error", "bad", ""), provider.ErrInvalidRequest},
+		{"404", apiError(404, "not_found_error", "no model", ""), provider.ErrInvalidRequest},
+		{"500", apiError(500, "api_error", "oops", ""), provider.ErrUnavailable},
+		{"504", apiError(504, "timeout_error", "slow", ""), provider.ErrTimeout},
+		{"529", apiError(529, "overloaded_error", "busy", ""), provider.ErrOverloaded},
+		{"error event", stream(seq(opened(), `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)...), provider.ErrOverloaded},
+		{"truncated", stream(opened()...), provider.ErrUnavailable},
 		{"garbage", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, "event: message_start\ndata: {nope\n\n")
-		}, llm.ErrBadResponse},
-		{"schema", stream(seq(start, ended("schema_enforcement_failed"), stop)...), llm.ErrBadResponse},
+		}, provider.ErrBadResponse},
+		{"schema", stream(seq(start, ended("schema_enforcement_failed"), stop)...), provider.ErrBadResponse},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := serve(t, tc.handler)
-			_, err := provider(t, s).Stream(context.Background(), ask("x"), nil)
+			_, err := newProvider(t, s).Stream(context.Background(), ask("x"), nil)
 			require.ErrorIs(t, err, tc.want)
 			require.NotContains(t, err.Error(), testKey)
-			var e *llm.Error
+			var e *provider.Error
 			require.ErrorAs(t, err, &e)
 			require.Len(t, s.requests, 1, "no retry by default")
 		})

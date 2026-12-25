@@ -9,33 +9,23 @@
 //	go func() { ...; s.Write(sentence); ...; s.Finish() }()
 //	for { ev, err := s.Recv(); if err == io.EOF { break } ... }
 //
-// Providers register under a name; see the doubao and fake subpackages.
+// Providers register under a name; see the doubao and fake subpackages. Their
+// failures are *provider.Error.
 package tts
 
 import (
 	"context"
-	"encoding/json"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 )
 
-// The typed errors, the same values as in package asr.
+// Errors of a session's state. Failures of the vendor are *provider.Error.
 var (
-	ErrAuth        = speech.ErrAuth
-	ErrQuota       = speech.ErrQuota
-	ErrTimeout     = speech.ErrTimeout
-	ErrUnavailable = speech.ErrUnavailable
-	ErrRequest     = speech.ErrRequest
-	ErrClosed      = speech.ErrClosed
-	ErrFinished    = speech.ErrFinished
+	ErrClosed   = speech.ErrClosed
+	ErrFinished = speech.ErrFinished
 )
-
-// Error describes one provider failure.
-type Error = speech.Error
-
-// Retryable reports whether trying again may succeed.
-func Retryable(err error) bool { return speech.Retryable(err) }
 
 // EventType says what an Event carries.
 type EventType int
@@ -80,6 +70,10 @@ type Usage struct {
 type Options struct {
 	// Voice is the vendor's voice id (Voice.provider_voice_id). Required.
 	Voice string
+	// Language is an optional BCP 47 hint of the language of the text. Empty
+	// leaves it to the provider and the voice. Open fails with
+	// provider.ErrUnsupportedLanguage if they cannot speak it.
+	Language string
 	// SampleRate of the returned PCM in Hz. Required.
 	SampleRate int
 	// Speed and Volume are multipliers from 0.5 to 2; zero means 1.
@@ -114,15 +108,15 @@ type Provider interface {
 	Open(ctx context.Context, opts Options) (Session, error)
 }
 
-// Factory builds a provider from the decrypted JSON of a ProviderCredential.
-type Factory = driver.Factory[json.RawMessage, Provider]
+// Factory builds a provider from a ProviderCredential.
+type Factory = driver.Factory[provider.Config, Provider]
 
-var registry = driver.NewRegistry[json.RawMessage, Provider]("tts")
+var registry = driver.NewRegistry[provider.Config, Provider]("tts")
 
 // Register adds a provider under name. It panics on a duplicate.
 func Register(name string, f Factory) { registry.Register(name, f) }
 
 // Open builds the provider registered under name.
-func Open(ctx context.Context, name string, config json.RawMessage, env driver.Env) (Provider, error) {
-	return registry.Open(ctx, name, config, env)
+func Open(ctx context.Context, name string, cfg provider.Config, env provider.Env) (Provider, error) {
+	return registry.Open(ctx, name, cfg, env)
 }

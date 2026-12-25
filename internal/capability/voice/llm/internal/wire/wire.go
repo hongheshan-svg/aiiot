@@ -8,11 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 	"time"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // DefaultIdleTimeout bounds the silence tolerated from a vendor.
@@ -32,10 +31,10 @@ type Watch struct {
 }
 
 // NewWatch starts the clock. Call Stop when the turn is over.
-func NewWatch(parent context.Context, provider string, idle time.Duration) *Watch {
+func NewWatch(parent context.Context, name string, idle time.Duration) *Watch {
 	ctx, cancel := context.WithCancelCause(parent)
 	return &Watch{
-		Ctx: ctx, parent: parent, provider: provider, idle: idle, cancel: cancel,
+		Ctx: ctx, parent: parent, provider: name, idle: idle, cancel: cancel,
 		timer: time.AfterFunc(idle, func() { cancel(errIdle) }),
 	}
 }
@@ -70,11 +69,11 @@ func (w *Watch) Deliver(onText func(string) error, delta string) error {
 func (w *Watch) Interrupted() error {
 	switch err := w.parent.Err(); {
 	case errors.Is(err, context.DeadlineExceeded):
-		return &llm.Error{Kind: llm.KindTimeout, Provider: w.provider, Err: err}
+		return &provider.Error{Kind: provider.KindTimeout, Provider: w.provider, Err: err}
 	case err != nil:
 		return err
 	case context.Cause(w.Ctx) == errIdle:
-		return &llm.Error{Kind: llm.KindTimeout, Provider: w.provider, Err: errIdle}
+		return &provider.Error{Kind: provider.KindTimeout, Provider: w.provider, Err: errIdle}
 	}
 	return nil
 }
@@ -84,35 +83,17 @@ func (w *Watch) Transport(err error) error {
 	if stop := w.Interrupted(); stop != nil {
 		return stop
 	}
-	kind := llm.KindUnavailable
+	kind := provider.KindUnavailable
 	var netErr net.Error
 	var syntax *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &netErr) && netErr.Timeout():
-		kind = llm.KindTimeout
+		kind = provider.KindTimeout
 	case errors.As(err, &syntax), errors.As(err, &typ):
-		kind = llm.KindBadResponse
+		kind = provider.KindBadResponse
 	}
-	return &llm.Error{Kind: kind, Provider: w.provider, Err: err}
-}
-
-// KindForStatus maps an HTTP status to an error kind.
-func KindForStatus(status int) llm.ErrorKind {
-	switch status {
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return llm.KindAuth
-	case http.StatusPaymentRequired, http.StatusTooManyRequests:
-		return llm.KindRateLimited
-	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
-		return llm.KindTimeout
-	case http.StatusServiceUnavailable, 529:
-		return llm.KindOverloaded
-	}
-	if status >= 400 && status < 500 {
-		return llm.KindInvalidRequest
-	}
-	return llm.KindUnavailable
+	return &provider.Error{Kind: kind, Provider: w.provider, Err: err}
 }
 
 // Redact removes the secret from text that came from outside, for the case
@@ -122,19 +103,6 @@ func Redact(s, secret string) string {
 		return s
 	}
 	return strings.ReplaceAll(s, secret, "[redacted]")
-}
-
-// DecodeSettings decodes a provider's JSON settings, rejecting unknown fields.
-func DecodeSettings(raw json.RawMessage, dst any) error {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("decode settings: %w", err)
-	}
-	return nil
 }
 
 // Schema returns a tool's input schema as a JSON object with a "type".

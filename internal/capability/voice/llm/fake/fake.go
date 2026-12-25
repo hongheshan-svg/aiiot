@@ -4,7 +4,6 @@ package fake
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -12,7 +11,7 @@ import (
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // Name is the registry name of this provider.
@@ -35,7 +34,7 @@ type Turn struct {
 	StopReason llm.StopReason `json:"stop_reason,omitempty"`
 	Usage      llm.Usage      `json:"usage,omitzero"`
 	// Err is returned after the chunks, for example
-	// &llm.Error{Kind: llm.KindRateLimited}.
+	// &provider.Error{Kind: provider.KindRateLimited}.
 	Err error `json:"-"`
 }
 
@@ -147,7 +146,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 func stopped(ctx context.Context) error {
 	err := ctx.Err()
 	if errors.Is(err, context.DeadlineExceeded) {
-		return &llm.Error{Kind: llm.KindTimeout, Provider: Name, Err: err}
+		return &provider.Error{Kind: provider.KindTimeout, Provider: Name, Err: err}
 	}
 	return err
 }
@@ -161,16 +160,16 @@ type settings struct {
 	} `json:"turns,omitempty"`
 }
 
-var kinds = map[string]llm.ErrorKind{
-	"unavailable": llm.KindUnavailable, "auth": llm.KindAuth, "rate_limited": llm.KindRateLimited,
-	"timeout": llm.KindTimeout, "overloaded": llm.KindOverloaded,
-	"invalid_request": llm.KindInvalidRequest, "bad_response": llm.KindBadResponse,
+var kinds = map[string]provider.ErrorKind{
+	"unavailable": provider.KindUnavailable, "auth": provider.KindAuth, "rate_limited": provider.KindRateLimited,
+	"timeout": provider.KindTimeout, "overloaded": provider.KindOverloaded,
+	"invalid_request": provider.KindInvalidRequest, "bad_response": provider.KindBadResponse,
 }
 
 // open builds a provider from stored settings. Its script repeats.
-func open(_ context.Context, cfg llm.Config, _ llm.Env) (llm.Provider, error) {
+func open(_ context.Context, cfg provider.Config, _ provider.Env) (llm.Provider, error) {
 	var s settings
-	if err := wire.DecodeSettings(json.RawMessage(cfg.Settings), &s); err != nil {
+	if err := provider.DecodeSettings(cfg.Settings, &s); err != nil {
 		return nil, err
 	}
 	p := New()
@@ -181,7 +180,7 @@ func open(_ context.Context, cfg llm.Config, _ llm.Env) (llm.Provider, error) {
 			if !ok {
 				return nil, errors.New("fake: unknown error kind " + t.Error)
 			}
-			t.Err = &llm.Error{Kind: kind, Provider: Name}
+			t.Err = &provider.Error{Kind: kind, Provider: Name}
 		}
 		p.turns = append(p.turns, t.Turn)
 	}

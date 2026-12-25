@@ -9,7 +9,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/doubao"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
 )
 
 // TestLive runs one second of silence through the real service.
@@ -19,7 +19,7 @@ func TestLive(t *testing.T) {
 		t.Skip("AIIOT_TEST_DOUBAO_APP_ID and AIIOT_TEST_DOUBAO_ACCESS_TOKEN are not set")
 	}
 	p, err := doubao.New(doubao.Config{Config: volc.Config{
-		AppID: appID, AccessToken: token, ResourceID: os.Getenv("AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID"),
+		AppID: appID, Secret: volc.Secret(token), ResourceID: os.Getenv("AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID"),
 	}}, nil)
 	require.NoError(t, err)
 	s, err := p.Open(t.Context(), asr.Options{})

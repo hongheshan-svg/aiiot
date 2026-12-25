@@ -1,44 +1,36 @@
 // Package asr is the vendor-neutral interface to streaming speech recognition.
 //
 // One Session recognises one utterance. The caller writes 16 kHz mono PCM as it
-// arrives and reads events with Recv, normally from another goroutine:
+// arrives and reads events with Recv, normally from another goroutine. Whether
+// Partial and EndOfUtterance come before Finish depends on the provider and the
+// language, so a caller must be able to end an utterance by itself.
 //
 //	s, err := provider.Open(ctx, asr.Options{})
 //	defer s.Close()
 //	go func() { ...; s.Write(pcm); ...; s.Finish() }()
 //	for { ev, err := s.Recv(); if err == io.EOF { break } ... }
 //
-// Providers register under a name; see the doubao and fake subpackages.
+// Providers register under a name; see the doubao and fake subpackages. Their
+// failures are *provider.Error.
 package asr
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 )
 
 // SampleRate is the rate of the mono PCM written to a Session.
 const SampleRate = 16000
 
-// The typed errors, shared with the tts package. See package speech.
+// Errors of a session's state. Failures of the vendor are *provider.Error.
 var (
-	ErrAuth        = speech.ErrAuth
-	ErrQuota       = speech.ErrQuota
-	ErrTimeout     = speech.ErrTimeout
-	ErrUnavailable = speech.ErrUnavailable
-	ErrRequest     = speech.ErrRequest
-	ErrClosed      = speech.ErrClosed
-	ErrFinished    = speech.ErrFinished
+	ErrClosed   = speech.ErrClosed
+	ErrFinished = speech.ErrFinished
 )
-
-// Error describes one provider failure.
-type Error = speech.Error
-
-// Retryable reports whether trying the utterance again may succeed.
-func Retryable(err error) bool { return speech.Retryable(err) }
 
 // EventType says what an Event reports.
 type EventType int
@@ -81,6 +73,10 @@ type Usage struct {
 
 // Options configures one session.
 type Options struct {
+	// Language is the BCP 47 tag of the language the speaker is expected to
+	// use. Empty leaves it to the provider: its default, or detection. Open
+	// fails with provider.ErrUnsupportedLanguage for one it cannot recognise.
+	Language string
 	// UserID identifies the speaker or device in the vendor's logs. Optional;
 	// do not put personal data in it.
 	UserID string
@@ -108,15 +104,15 @@ type Provider interface {
 	Open(ctx context.Context, opts Options) (Session, error)
 }
 
-// Factory builds a provider from the decrypted JSON of a ProviderCredential.
-type Factory = driver.Factory[json.RawMessage, Provider]
+// Factory builds a provider from a ProviderCredential.
+type Factory = driver.Factory[provider.Config, Provider]
 
-var registry = driver.NewRegistry[json.RawMessage, Provider]("asr")
+var registry = driver.NewRegistry[provider.Config, Provider]("asr")
 
 // Register adds a provider under name. It panics on a duplicate.
 func Register(name string, f Factory) { registry.Register(name, f) }
 
 // Open builds the provider registered under name.
-func Open(ctx context.Context, name string, config json.RawMessage, env driver.Env) (Provider, error) {
-	return registry.Open(ctx, name, config, env)
+func Open(ctx context.Context, name string, cfg provider.Config, env provider.Env) (Provider, error) {
+	return registry.Open(ctx, name, cfg, env)
 }

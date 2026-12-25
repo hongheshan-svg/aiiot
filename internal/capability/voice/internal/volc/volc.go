@@ -11,19 +11,20 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 // Provider is the provider name in errors and registries.
@@ -35,13 +36,23 @@ const (
 	maxMessage             = 16 << 20
 )
 
+// Secret is the secret of a ProviderCredential: the access token of the old
+// console, when the settings have an app_id, or else the new console's API key.
+// It is redacted when formatted or logged.
+type Secret string
+
+// Format implements fmt.Formatter so that no verb prints the secret.
+func (Secret) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "[redacted]") }
+
+// LogValue implements slog.LogValuer.
+func (Secret) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
 // Config is the part of a ProviderCredential common to both Doubao providers.
-// Either APIKey (new console) or AppID with AccessToken (old console) is
-// required.
+// The JSON fields are the settings.
 type Config struct {
-	AppID       string `json:"app_id,omitempty"`
-	AccessToken string `json:"access_token,omitempty"`
-	APIKey      string `json:"api_key,omitempty"`
+	// AppID is set for an application of the old console only.
+	AppID  string `json:"app_id,omitempty"`
+	Secret Secret `json:"-"`
 	// ResourceID selects the model and billing item.
 	ResourceID string `json:"resource_id,omitempty"`
 	// Endpoint overrides the service URL. Plain ws is allowed for loopback only.
@@ -50,40 +61,13 @@ type Config struct {
 	ResponseTimeoutMS int    `json:"response_timeout_ms,omitempty"`
 }
 
-// Decode strictly decodes a credential. Its errors never quote values.
-func Decode(raw json.RawMessage, dst any) error {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return errors.New("doubao: empty configuration")
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(dst)
-	var typ *json.UnmarshalTypeError
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &typ):
-		return fmt.Errorf("doubao: configuration field %q has the wrong type, want %s", typ.Field, typ.Type)
-	case strings.HasPrefix(err.Error(), "json: unknown field "):
-		return fmt.Errorf("doubao: configuration has an %s", strings.TrimPrefix(err.Error(), "json: "))
-	}
-	return errors.New("doubao: configuration is not a valid JSON object")
-}
-
 // Prepare validates c and fills in the defaults.
 func (c *Config) Prepare(resourceID, endpoint string) error {
-	switch {
-	case c.APIKey != "" && (c.AppID != "" || c.AccessToken != ""):
-		return errors.New("doubao: set either api_key or app_id with access_token, not both")
-	case c.APIKey == "" && c.AppID == "" && c.AccessToken == "":
-		return errors.New("doubao: credentials missing: set app_id and access_token, or api_key")
-	case c.APIKey == "" && c.AppID == "":
-		return errors.New("doubao: app_id is required with access_token")
-	case c.APIKey == "" && c.AccessToken == "":
-		return errors.New("doubao: access_token is required with app_id")
+	if c.Secret == "" {
+		return errors.New("doubao: a secret is required: the access token (with app_id) or the API key")
 	}
 	for name, v := range map[string]string{
-		"app_id": c.AppID, "access_token": c.AccessToken, "api_key": c.APIKey, "resource_id": c.ResourceID,
+		"app_id": c.AppID, "the secret": string(c.Secret), "resource_id": c.ResourceID,
 	} {
 		if strings.ContainsAny(v, " \t\r\n") {
 			return fmt.Errorf("doubao: %s contains whitespace", name)
@@ -125,14 +109,12 @@ func duration(ms int, def time.Duration) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-// Redact removes the secrets from a text that came from outside.
+// Redact removes the secret from a text that came from outside.
 func (c *Config) Redact(s string) string {
-	for _, secret := range []string{c.AccessToken, c.APIKey} {
-		if secret != "" {
-			s = strings.ReplaceAll(s, secret, "[redacted]")
-		}
+	if c.Secret == "" {
+		return s
 	}
-	return s
+	return strings.ReplaceAll(s, string(c.Secret), "[redacted]")
 }
 
 // Dial opens the WebSocket. The documents name the old-console application id
@@ -143,11 +125,11 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 	if h == nil {
 		h = http.Header{}
 	}
-	if c.APIKey != "" {
-		h.Set("X-Api-Key", c.APIKey)
+	if c.AppID == "" {
+		h.Set("X-Api-Key", string(c.Secret))
 	} else {
 		h.Set(appIDHeader, c.AppID)
-		h.Set("X-Api-Access-Key", c.AccessToken)
+		h.Set("X-Api-Access-Key", string(c.Secret))
 	}
 	h.Set("X-Api-Resource-Id", c.ResourceID)
 
@@ -163,71 +145,64 @@ func (c *Config) Dial(ctx context.Context, appIDHeader string, extra http.Header
 		return conn, logID, nil
 	}
 	if cerr := ctx.Err(); cerr != nil {
-		return nil, "", cerr
+		return nil, "", provider.ContextError(Provider, cerr)
 	}
-	e := &speech.Error{Kind: speech.ErrUnavailable, Provider: Provider, LogID: logID, Message: "connect failed"}
+	e := &provider.Error{Kind: provider.KindUnavailable, Provider: Provider, LogID: logID, Message: "connect failed"}
 	switch {
 	case resp != nil && resp.StatusCode != http.StatusSwitchingProtocols:
 		var body []byte
 		if resp.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(resp.Body, 512))
 		}
-		e.Code = resp.StatusCode
+		e.Status = resp.StatusCode
 		e.Message = c.Redact(strings.TrimSpace(string(body)))
-		e.Kind = httpKind(resp.StatusCode, e.Message)
+		if kind, ok := messageKind(e.Message); ok {
+			e.Kind = kind
+		} else {
+			e.Kind = provider.KindForStatus(resp.StatusCode)
+		}
 	case dctx.Err() != nil:
-		e.Kind, e.Err = speech.ErrTimeout, context.DeadlineExceeded
+		e.Kind, e.Err = provider.KindTimeout, context.DeadlineExceeded
 	default:
 		e.Err = err
 	}
 	return nil, "", e
 }
 
-func httpKind(status int, body string) error {
-	if k := messageKind(body); k != nil {
-		return k
-	}
-	switch {
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return speech.ErrAuth
-	case status == http.StatusTooManyRequests:
-		return speech.ErrQuota
-	case status == http.StatusRequestTimeout || status == http.StatusGatewayTimeout:
-		return speech.ErrTimeout
-	case status >= 400 && status < 500:
-		return speech.ErrRequest
-	}
-	return speech.ErrUnavailable
-}
-
 // messageKind recognises the documented messages that share a generic code.
-func messageKind(message string) error {
+func messageKind(message string) (provider.ErrorKind, bool) {
 	m := strings.ToLower(message)
 	switch {
 	case strings.Contains(m, "quota exceeded"), strings.Contains(m, "concurrency"):
-		return speech.ErrQuota
+		return provider.KindRateLimited, true
 	case strings.Contains(m, "permission denied"), strings.Contains(m, "access denied"),
 		strings.Contains(m, "unauthorized"), strings.Contains(m, "not granted"):
-		return speech.ErrAuth
+		return provider.KindAuth, true
 	}
-	return nil
+	return 0, false
 }
 
 // Failure builds the error for a status code the vendor sent over an open
 // connection: 45xxxxxx is the client's fault, 55xxxxxx the service's.
-func (c *Config) Failure(code int, message, logID string) *speech.Error {
+func (c *Config) Failure(code int, message, logID string) *provider.Error {
 	message = c.Redact(message)
-	kind := messageKind(message)
+	kind, ok := messageKind(message)
 	switch {
-	case kind != nil:
+	case ok:
 	case code == 45000081: // timed out waiting for the next packet
-		kind = speech.ErrTimeout
+		kind = provider.KindTimeout
+	case code == 55000031: // server busy
+		kind = provider.KindOverloaded
 	case code >= 40000000 && code < 50000000:
-		kind = speech.ErrRequest
+		kind = provider.KindInvalidRequest
 	default:
-		kind = speech.ErrUnavailable
+		kind = provider.KindUnavailable
 	}
-	return &speech.Error{Kind: kind, Provider: Provider, Code: code, Message: message, LogID: logID}
+	e := &provider.Error{Kind: kind, Provider: Provider, Message: message, LogID: logID}
+	if code != 0 {
+		e.Code = strconv.Itoa(code)
+	}
+	return e
 }
 
 // Gunzip decompresses a payload, refusing absurd sizes.

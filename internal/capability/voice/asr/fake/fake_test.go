@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 func events(t *testing.T, s asr.Session) (out []asr.Event) {
@@ -26,8 +26,8 @@ func events(t *testing.T, s asr.Session) (out []asr.Event) {
 }
 
 func TestScript(t *testing.T) {
-	p := New(SayAndStop("hi", 100*time.Millisecond), Script{OpenErr: asr.ErrAuth})
-	s, err := p.Open(t.Context(), asr.Options{UserID: "d"})
+	p := New(SayAndStop("hi", 100*time.Millisecond), Script{OpenErr: provider.ErrAuth})
+	s, err := p.Open(t.Context(), asr.Options{UserID: "d", Language: "sw-KE"})
 	require.NoError(t, err)
 	require.NoError(t, s.Write(make([]int16, 1600)))
 	ev, err := s.Recv()
@@ -46,21 +46,22 @@ func TestScript(t *testing.T) {
 	require.Len(t, got.Audio(), 1600)
 	require.True(t, got.Finished())
 	require.True(t, got.Closed())
+	require.Equal(t, "sw-KE", got.Options.Language)
 	for range 2 {
 		_, err = p.Open(t.Context(), asr.Options{})
-		require.ErrorIs(t, err, asr.ErrAuth)
+		require.ErrorIs(t, err, provider.ErrAuth)
 	}
 }
 
 func TestErrorDelayAndCancel(t *testing.T) {
 	p := New(
-		Script{Steps: []Step{{Delay: 10 * time.Millisecond, Err: asr.ErrTimeout}}},
+		Script{Steps: []Step{{Delay: 10 * time.Millisecond, Err: provider.ErrTimeout}}},
 		Script{Steps: []Step{{Delay: time.Hour}}},
 	)
 	s, err := p.Open(t.Context(), asr.Options{})
 	require.NoError(t, err)
 	_, err = s.Recv()
-	require.ErrorIs(t, err, asr.ErrTimeout)
+	require.ErrorIs(t, err, provider.ErrTimeout)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 	defer cancel()
@@ -68,10 +69,11 @@ func TestErrorDelayAndCancel(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Recv()
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.ErrorIs(t, err, provider.ErrTimeout)
 }
 
 func TestRegistered(t *testing.T) {
-	p, err := asr.Open(t.Context(), "fake", json.RawMessage(`{"text":"yes"}`), driver.Env{})
+	p, err := asr.Open(t.Context(), "fake", provider.Config{Settings: json.RawMessage(`{"text":"yes"}`)}, provider.Env{})
 	require.NoError(t, err)
 	s, err := p.Open(t.Context(), asr.Options{})
 	require.NoError(t, err)

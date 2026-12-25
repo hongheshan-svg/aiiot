@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 func TestScript(t *testing.T) {
 	ctx := context.Background()
 	call := llm.ToolCall{ID: "1", Name: "self.light.on", Arguments: json.RawMessage(`{}`)}
-	p := New(Text("Hi ", "there."), Calls(call), Declined(), Failed(&llm.Error{Kind: llm.KindOverloaded}))
+	p := New(Text("Hi ", "there."), Calls(call), Declined(), Failed(&provider.Error{Kind: provider.KindOverloaded}))
 
 	var got []string
 	on := func(d string) error { got = append(got, d); return nil }
@@ -35,7 +36,7 @@ func TestScript(t *testing.T) {
 	require.Equal(t, llm.StopDeclined, r.StopReason)
 
 	_, err = p.Stream(ctx, llm.Request{}, nil)
-	require.ErrorIs(t, err, llm.ErrOverloaded)
+	require.ErrorIs(t, err, provider.ErrOverloaded)
 	_, err = p.Stream(ctx, llm.Request{}, nil)
 	require.ErrorIs(t, err, ErrExhausted)
 	require.Len(t, p.Requests(), 5)
@@ -62,18 +63,18 @@ func TestCancelDuringDelay(t *testing.T) {
 }
 
 func TestRegisteredScript(t *testing.T) {
-	p, err := llm.Open(context.Background(), Name, llm.Config{Settings: json.RawMessage(
-		`{"turns":[{"chunks":[{"text":"one","delay_ms":1}]},{"error":"auth"}]}`)}, llm.Env{})
+	p, err := llm.Open(context.Background(), Name, provider.Config{Settings: json.RawMessage(
+		`{"turns":[{"chunks":[{"text":"one","delay_ms":1}]},{"error":"auth"}]}`)}, provider.Env{})
 	require.NoError(t, err)
 	for range 2 { // the script repeats
 		r, err := p.Stream(context.Background(), llm.Request{}, nil)
 		require.NoError(t, err)
 		require.Equal(t, "one", r.Message.Text)
 		_, err = p.Stream(context.Background(), llm.Request{}, nil)
-		require.ErrorIs(t, err, llm.ErrAuth)
+		require.ErrorIs(t, err, provider.ErrAuth)
 	}
 
-	p, err = llm.Open(context.Background(), Name, llm.Config{}, llm.Env{})
+	p, err = llm.Open(context.Background(), Name, provider.Config{}, provider.Env{})
 	require.NoError(t, err)
 	r, err := p.Stream(context.Background(), llm.Request{}, nil)
 	require.NoError(t, err)

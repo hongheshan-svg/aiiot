@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 )
 
 const testKey = "test-key-not-real"
@@ -63,7 +64,7 @@ func (s *server) request(i int) seen {
 	return s.requests[i]
 }
 
-func provider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
+func newProvider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
 	t.Helper()
 	cfg := Config{APIKey: testKey, BaseURL: s.URL + "/api/v3/", Model: "test-model"}
 	for _, f := range edit {
@@ -115,7 +116,7 @@ func TestPlainText(t *testing.T) {
 	s := serve(t, stream(": keep-alive", delta(`{"role":"assistant","content":""}`), content("Hello"),
 		delta(`{}`), ": keep-alive", content(" there!"), finish("stop"), usageChunk, done))
 	temp := 0.5
-	p := provider(t, s, func(c *Config) {
+	p := newProvider(t, s, func(c *Config) {
 		c.Temperature = &temp
 		c.ExtraBody = map[string]any{"thinking": map[string]any{"type": "disabled"}, "model": "ignored", "tools": "ignored"}
 	})
@@ -145,7 +146,7 @@ func TestTolerance(t *testing.T) {
 		stream(content("a"), finish("stop")),
 		stream(content("b"), `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"prompt_cache_hit_tokens":2}}`, done),
 		stream(content("c"), done))
-	p := provider(t, s, func(c *Config) { c.OmitStreamOptions, c.MaxTokensField = true, "max_completion_tokens" })
+	p := newProvider(t, s, func(c *Config) { c.OmitStreamOptions, c.MaxTokensField = true, "max_completion_tokens" })
 	for i, want := range []llm.Usage{{}, {InputTokens: 3, OutputTokens: 1, CacheReadTokens: 2}, {}} {
 		resp, err := p.Stream(context.Background(), ask("x"), nil)
 		require.NoError(t, err, i)
@@ -166,7 +167,7 @@ func TestToolLoop(t *testing.T) {
 		delta(`{"tool_calls":[{"index":0,"function":{"arguments":" 60}"}}]}`),
 		finish("tool_calls"), usageChunk, done)
 	s := serve(t, first, stream(content("Done!"), finish("stop"), done))
-	p := provider(t, s)
+	p := newProvider(t, s)
 
 	req := ask("louder")
 	req.Tools = []llm.Tool{{
@@ -215,7 +216,7 @@ func TestToolCallDeviations(t *testing.T) {
 			delta(`{"tool_calls":[{"id":"y","function":{"name":"b","arguments":{"m":2}}}]}`),
 			finish("stop"), done),
 		stream(delta(`{"tool_calls":[{"index":0,"function":{"name":"a"}}]}`), done))
-	p := provider(t, s)
+	p := newProvider(t, s)
 	resp, err := p.Stream(context.Background(), ask("x"), nil)
 	require.NoError(t, err)
 	require.Equal(t, llm.StopToolUse, resp.StopReason)
@@ -247,7 +248,7 @@ func TestDeclinedAndLength(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := serve(t, tc.handler)
-			resp, err := provider(t, s).Stream(context.Background(), ask("x"), nil)
+			resp, err := newProvider(t, s).Stream(context.Background(), ask("x"), nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, resp.StopReason)
 			require.Empty(t, resp.Message.ToolCalls)
@@ -271,7 +272,7 @@ func TestCancelMidStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var got []string
-	_, err := provider(t, s).Stream(ctx, ask("story"), func(d string) error {
+	_, err := newProvider(t, s).Stream(ctx, ask("story"), func(d string) error {
 		got = append(got, d)
 		cancel()
 		return nil
@@ -288,23 +289,23 @@ func TestCancelMidStream(t *testing.T) {
 func TestCallbackError(t *testing.T) {
 	s := serve(t, stream(content("a"), content("b"), finish("stop"), done))
 	boom := errors.New("boom")
-	_, err := provider(t, s).Stream(context.Background(), ask("x"), func(string) error { return boom })
+	_, err := newProvider(t, s).Stream(context.Background(), ask("x"), func(string) error { return boom })
 	require.Equal(t, boom, err)
 }
 
 func TestTimeouts(t *testing.T) {
 	t.Run("stalled stream", func(t *testing.T) {
 		s := serve(t, hang(make(chan struct{}), content("a")))
-		p := provider(t, s, func(c *Config) { c.IdleTimeoutMS = 200 })
+		p := newProvider(t, s, func(c *Config) { c.IdleTimeoutMS = 200 })
 		_, err := p.Stream(context.Background(), ask("x"), nil)
-		require.ErrorIs(t, err, llm.ErrTimeout)
+		require.ErrorIs(t, err, provider.ErrTimeout)
 	})
 	t.Run("deadline", func(t *testing.T) {
 		s := serve(t, hang(make(chan struct{}), content("a")))
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
-		_, err := provider(t, s).Stream(ctx, ask("x"), nil)
-		require.ErrorIs(t, err, llm.ErrTimeout)
+		_, err := newProvider(t, s).Stream(ctx, ask("x"), nil)
+		require.ErrorIs(t, err, provider.ErrTimeout)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 }
@@ -323,28 +324,28 @@ func TestErrors(t *testing.T) {
 		handler http.HandlerFunc
 		want    error
 	}{
-		{"401", body(401, `{"error":{"code":"AuthenticationError","message":"bad key `+testKey+`"}}`), llm.ErrAuth},
-		{"402", body(402, `{"error":{"message":"Insufficient Balance"}}`), llm.ErrRateLimited},
-		{"arrears", body(403, `{"error":{"code":"AccountOverdueError","message":"x"}}`), llm.ErrRateLimited},
-		{"arrears 400", body(400, `{"code":"Arrearage","message":"x"}`), llm.ErrRateLimited},
-		{"429", body(429, `{"error":{"code":"Throttling.RateQuota","message":"x"}}`), llm.ErrRateLimited},
-		{"throttled inspection", body(429, `{"error":{"code":"throttling.data_inspection"}}`), llm.ErrRateLimited},
-		{"inspection down", body(500, `{"error":{"code":"InternalError.DataInspection"}}`), llm.ErrUnavailable},
-		{"400", body(400, `{"error":"bad request"}`), llm.ErrInvalidRequest},
-		{"422", body(422, `{}`), llm.ErrInvalidRequest},
-		{"502 html", body(502, `<html>`), llm.ErrUnavailable},
-		{"503", body(503, `{}`), llm.ErrOverloaded},
-		{"504", body(504, `{}`), llm.ErrTimeout},
-		{"200 json error", body(200, `{"error":{"code":"rate_limit_exceeded"}}`), llm.ErrRateLimited},
-		{"error chunk", stream(content("a"), `{"error":{"type":"server_overloaded","message":"x"}}`), llm.ErrOverloaded},
-		{"vendor out of capacity", stream(content("a"), finish("insufficient_system_resource"), done), llm.ErrOverloaded},
-		{"truncated", stream(content("a")), llm.ErrUnavailable},
-		{"garbage", stream("{nope"), llm.ErrBadResponse},
-		{"bad arguments", stream(delta(`{"tool_calls":[{"index":0,"id":"x","function":{"name":"a","arguments":"{"}}]}`), finish("tool_calls"), done), llm.ErrBadResponse},
+		{"401", body(401, `{"error":{"code":"AuthenticationError","message":"bad key `+testKey+`"}}`), provider.ErrAuth},
+		{"402", body(402, `{"error":{"message":"Insufficient Balance"}}`), provider.ErrRateLimited},
+		{"arrears", body(403, `{"error":{"code":"AccountOverdueError","message":"x"}}`), provider.ErrRateLimited},
+		{"arrears 400", body(400, `{"code":"Arrearage","message":"x"}`), provider.ErrRateLimited},
+		{"429", body(429, `{"error":{"code":"Throttling.RateQuota","message":"x"}}`), provider.ErrRateLimited},
+		{"throttled inspection", body(429, `{"error":{"code":"throttling.data_inspection"}}`), provider.ErrRateLimited},
+		{"inspection down", body(500, `{"error":{"code":"InternalError.DataInspection"}}`), provider.ErrUnavailable},
+		{"400", body(400, `{"error":"bad request"}`), provider.ErrInvalidRequest},
+		{"422", body(422, `{}`), provider.ErrInvalidRequest},
+		{"502 html", body(502, `<html>`), provider.ErrUnavailable},
+		{"503", body(503, `{}`), provider.ErrOverloaded},
+		{"504", body(504, `{}`), provider.ErrTimeout},
+		{"200 json error", body(200, `{"error":{"code":"rate_limit_exceeded"}}`), provider.ErrRateLimited},
+		{"error chunk", stream(content("a"), `{"error":{"type":"server_overloaded","message":"x"}}`), provider.ErrOverloaded},
+		{"vendor out of capacity", stream(content("a"), finish("insufficient_system_resource"), done), provider.ErrOverloaded},
+		{"truncated", stream(content("a")), provider.ErrUnavailable},
+		{"garbage", stream("{nope"), provider.ErrBadResponse},
+		{"bad arguments", stream(delta(`{"tool_calls":[{"index":0,"id":"x","function":{"name":"a","arguments":"{"}}]}`), finish("tool_calls"), done), provider.ErrBadResponse},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := serve(t, tc.handler)
-			_, err := provider(t, s).Stream(context.Background(), ask("x"), nil)
+			_, err := newProvider(t, s).Stream(context.Background(), ask("x"), nil)
 			require.ErrorIs(t, err, tc.want)
 			require.NotContains(t, err.Error(), testKey)
 		})
@@ -354,7 +355,7 @@ func TestErrors(t *testing.T) {
 		p, err := New(Config{BaseURL: "http://127.0.0.1:1", Model: "m"}, nil)
 		require.NoError(t, err)
 		_, err = p.Stream(context.Background(), ask("x"), nil)
-		require.ErrorIs(t, err, llm.ErrUnavailable)
+		require.ErrorIs(t, err, provider.ErrUnavailable)
 	})
 }
 

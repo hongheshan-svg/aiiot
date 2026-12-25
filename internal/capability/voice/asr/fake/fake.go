@@ -4,15 +4,14 @@ package fake
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 )
 
 // Step is one thing the fake does, after the previous step.
@@ -71,15 +70,13 @@ func New(scripts ...Script) *Provider {
 }
 
 func init() {
-	// The configuration is {"text": "..."}.
-	asr.Register("fake", func(_ context.Context, raw json.RawMessage, _ driver.Env) (asr.Provider, error) {
+	// The settings are {"text": "..."}.
+	asr.Register("fake", func(_ context.Context, c provider.Config, _ provider.Env) (asr.Provider, error) {
 		var cfg struct {
 			Text string `json:"text"`
 		}
-		if len(raw) > 0 {
-			if err := json.Unmarshal(raw, &cfg); err != nil {
-				return nil, err
-			}
+		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
+			return nil, err
 		}
 		return New(Say(cfg.Text)), nil
 	})
@@ -92,10 +89,11 @@ func (p *Provider) Sessions() []*Session {
 	return slices.Clone(p.sessions)
 }
 
-// Open implements asr.Provider.
+// Open implements asr.Provider. Any language is accepted and recorded in the
+// session's Options.
 func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, provider.ContextError("fake", err)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -104,7 +102,7 @@ func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, err
 	if script.OpenErr != nil {
 		return nil, script.OpenErr
 	}
-	s := &Session{Options: opts, stream: speech.NewStream[asr.Event](ctx, nil), changed: make(chan struct{}, 1)}
+	s := &Session{Options: opts, stream: speech.NewStream[asr.Event](ctx, "fake", nil), changed: make(chan struct{}, 1)}
 	p.sessions = append(p.sessions, s)
 	go s.run(slices.Clone(script.Steps))
 	return s, nil

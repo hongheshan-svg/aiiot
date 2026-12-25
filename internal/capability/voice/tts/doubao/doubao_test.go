@@ -17,7 +17,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
 )
 
@@ -127,9 +128,9 @@ func (s *server) accept() {
 	s.send(50, "conn-1", "{}")
 }
 
-func provider(t *testing.T, url string) *Provider {
+func newProvider(t *testing.T, url string) *Provider {
 	t.Helper()
-	p, err := New(Config{Config: volc.Config{AppID: "app-1", AccessToken: testToken, Endpoint: url}}, nil)
+	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: testToken, Endpoint: url}}, nil)
 	require.NoError(t, err)
 	return p
 }
@@ -138,7 +139,7 @@ var options = tts.Options{Voice: "voice-1", SampleRate: 24000}
 
 func open(t *testing.T, ctx context.Context, url string, opts tts.Options) tts.Session {
 	t.Helper()
-	s, err := provider(t, url).Open(ctx, opts)
+	s, err := newProvider(t, url).Open(ctx, opts)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	return s
@@ -179,6 +180,7 @@ func TestSession(t *testing.T) {
 		require.Equal(t, audioParams{Format: "pcm", SampleRate: 24000, SpeechRate: 50, LoudnessRate: -50}, *req.ReqParams.AudioParams)
 		require.Contains(t, req.ReqParams.Additions, `"disable_markdown_filter":true`)
 		require.Contains(t, req.ReqParams.Additions, `"section_id"`)
+		require.Contains(t, req.ReqParams.Additions, `"explicit_language":"ja"`)
 		s.send(350, id, `{"res_params":{"text":"First one."}}`)
 		s.audio(id, []byte{1, 0, 2}) // a chunk boundary inside a sample
 		s.audio(id, []byte{0, 3, 0})
@@ -198,7 +200,7 @@ func TestSession(t *testing.T) {
 		s.drain()
 	})
 	opts := options
-	opts.UserID, opts.Speed, opts.Volume = "device-1", 1.5, 0.5
+	opts.UserID, opts.Speed, opts.Volume, opts.Language = "device-1", 1.5, 0.5, "ja-JP"
 	s := open(t, t.Context(), url, opts)
 	require.NoError(t, s.Write("First one."))
 	require.NoError(t, s.Write("  "))
@@ -284,7 +286,7 @@ func TestCancelDuringOpen(t *testing.T) {
 	url, closed := serve(t, func(s *server, _ http.Header) { s.drain() })
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(50*time.Millisecond, cancel)
-	_, err := provider(t, url).Open(ctx, options)
+	_, err := newProvider(t, url).Open(ctx, options)
 	require.ErrorIs(t, err, context.Canceled)
 	waitClosed(t, closed)
 }
@@ -296,22 +298,22 @@ func TestServerErrors(t *testing.T) {
 	}{
 		"session failed": {func(s *server, id string) {
 			s.send(153, id, `{"status_code":45000000,"message":"quota exceeded for types: concurrency"}`)
-		}, tts.ErrQuota},
+		}, provider.ErrRateLimited},
 		"server error": {func(s *server, id string) {
 			s.send(153, id, `{"status_code":55000001,"message":"session error"}`)
-		}, tts.ErrUnavailable},
+		}, provider.ErrUnavailable},
 		"speaker": {func(s *server, id string) {
 			s.send(153, id, `{"status_code":45002000,"message":"TTS invalid speaker"}`)
-		}, tts.ErrRequest},
+		}, provider.ErrInvalidRequest},
 		"error frame": {func(s *server, _ string) {
 			msg := `{"error":"speaker permission denied: get resource id: access denied"}`
 			b := []byte{0x11, 0xf0, 0x10, 0}
 			b = binary.BigEndian.AppendUint32(b, 45000000)
 			b = binary.BigEndian.AppendUint32(b, uint32(len(msg)))
 			require.NoError(s.t, s.conn.Write(s.ctx, websocket.MessageBinary, append(b, msg...)))
-		}, tts.ErrAuth},
-		"cancelled by server": {func(s *server, id string) { s.send(151, id, "{}") }, tts.ErrUnavailable},
-		"dropped":             {func(s *server, _ string) { _ = s.conn.CloseNow() }, tts.ErrUnavailable},
+		}, provider.ErrAuth},
+		"cancelled by server": {func(s *server, id string) { s.send(151, id, "{}") }, provider.ErrUnavailable},
+		"dropped":             {func(s *server, _ string) { _ = s.conn.CloseNow() }, provider.ErrUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			url, closed := serve(t, func(s *server, _ http.Header) {
@@ -339,7 +341,7 @@ func TestSilentServer(t *testing.T) {
 		s.drain()
 	})
 	p, err := New(Config{Config: volc.Config{
-		AppID: "app-1", AccessToken: testToken, Endpoint: url, ResponseTimeoutMS: 100,
+		AppID: "app-1", Secret: testToken, Endpoint: url, ResponseTimeoutMS: 100,
 	}}, nil)
 	require.NoError(t, err)
 	s, err := p.Open(t.Context(), options)
@@ -348,16 +350,16 @@ func TestSilentServer(t *testing.T) {
 	require.NoError(t, s.Write("hello"))
 	recv(t, s)
 	_, err = s.Recv()
-	require.ErrorIs(t, err, tts.ErrTimeout)
+	require.ErrorIs(t, err, provider.ErrTimeout)
 	waitClosed(t, closed)
 }
 
 func TestBadCredentials(t *testing.T) {
 	url, _ := serve(t, func(*server, http.Header) {})
-	p, err := New(Config{Config: volc.Config{AppID: "app-1", AccessToken: "wrong-secret", Endpoint: url}}, nil)
+	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: "wrong-secret", Endpoint: url}}, nil)
 	require.NoError(t, err)
 	_, err = p.Open(t.Context(), options)
-	require.ErrorIs(t, err, tts.ErrAuth)
+	require.ErrorIs(t, err, provider.ErrAuth)
 	require.NotContains(t, err.Error(), "wrong-secret")
 }
 
@@ -377,14 +379,14 @@ func TestConnectionFailed(t *testing.T) {
 			}
 			s.drain()
 		})
-		_, err := provider(t, url).Open(t.Context(), options)
-		require.ErrorIs(t, err, tts.ErrAuth, "with id %v", withID)
+		_, err := newProvider(t, url).Open(t.Context(), options)
+		require.ErrorIs(t, err, provider.ErrAuth, "with id %v", withID)
 		waitClosed(t, closed)
 	}
 }
 
 func TestOptions(t *testing.T) {
-	p := provider(t, "ws://127.0.0.1:1")
+	p := newProvider(t, "ws://127.0.0.1:1")
 	for _, opts := range []tts.Options{
 		{SampleRate: 24000},
 		{Voice: "v"},
@@ -393,8 +395,48 @@ func TestOptions(t *testing.T) {
 		{Voice: "v", SampleRate: 24000, Volume: -1},
 	} {
 		_, err := p.Open(t.Context(), opts)
-		require.ErrorIs(t, err, tts.ErrRequest, "%+v", opts)
+		require.ErrorIs(t, err, provider.ErrInvalidRequest, "%+v", opts)
 	}
+	_, err := p.Open(t.Context(), tts.Options{Voice: "v", SampleRate: 24000, Language: "bn"})
+	require.ErrorIs(t, err, provider.ErrUnsupportedLanguage)
+}
+
+func TestLanguageMapping(t *testing.T) {
+	const multilingual, native = "zh_female_vv_uranus_bigtts", "ja_female_x_uranus_bigtts"
+	at := func(resource string) *Provider {
+		p, err := New(Config{Config: volc.Config{Secret: "k", ResourceID: resource}}, nil)
+		require.NoError(t, err)
+		return p
+	}
+	v2, v1 := at("seed-tts-2.0"), at("seed-tts-1.0-concurr")
+	for tag, want := range map[string]string{
+		"": "", "zh": "zh-cn", "zh-CN": "zh-cn", "zh-Hant-TW": "zh-cn", "en-GB": "en", "ja-JP": "ja",
+		"es": "es-mx", "es-419": "es-mx", "es-ES": "es-es", "pt": "pt-br", "pt-PT": "pt",
+		"nb-NO": "no", "tl": "fil", "hi-IN": "hi", "ko": "ko",
+	} {
+		got, err := v2.vendorLanguage(tag, multilingual)
+		require.NoError(t, err, tag)
+		require.Equal(t, want, got, tag)
+	}
+	for _, tc := range []struct {
+		p          *Provider
+		tag, voice string
+	}{
+		{v2, "zh-HK", multilingual},
+		{v2, "yue", multilingual},
+		{v2, "bn", multilingual},
+		{v2, "not a tag", multilingual},
+		{v2, "es-ES", native},
+		{v2, "hi", native},
+		{v1, "ko", multilingual},
+		{v1, "pt-PT", multilingual},
+	} {
+		_, err := tc.p.vendorLanguage(tc.tag, tc.voice)
+		require.ErrorIs(t, err, provider.ErrUnsupportedLanguage, "%s %s %s", tc.p.cfg.ResourceID, tc.tag, tc.voice)
+	}
+	got, err := v1.vendorLanguage("ja", native)
+	require.NoError(t, err)
+	require.Equal(t, "ja", got)
 }
 
 func FuzzDecodeResponse(f *testing.F) {

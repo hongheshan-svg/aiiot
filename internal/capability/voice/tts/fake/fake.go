@@ -5,7 +5,6 @@ package fake
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"slices"
 	"strings"
@@ -13,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speech"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
-	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 )
 
 const (
@@ -55,16 +54,14 @@ func New(script Script) *Provider {
 }
 
 func init() {
-	// The configuration is {"per_char_ms": 200, "delay_ms": 0}.
-	tts.Register("fake", func(_ context.Context, raw json.RawMessage, _ driver.Env) (tts.Provider, error) {
+	// The settings are {"per_char_ms": 200, "delay_ms": 0}.
+	tts.Register("fake", func(_ context.Context, c provider.Config, _ provider.Env) (tts.Provider, error) {
 		var cfg struct {
 			PerCharMS int `json:"per_char_ms"`
 			DelayMS   int `json:"delay_ms"`
 		}
-		if len(raw) > 0 {
-			if err := json.Unmarshal(raw, &cfg); err != nil {
-				return nil, err
-			}
+		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
+			return nil, err
 		}
 		return New(Script{
 			PerChar: time.Duration(cfg.PerCharMS) * time.Millisecond,
@@ -80,18 +77,19 @@ func (p *Provider) Sessions() []*Session {
 	return slices.Clone(p.sessions)
 }
 
-// Open implements tts.Provider. Any voice is accepted.
+// Open implements tts.Provider. Any voice and language are accepted and
+// recorded in the session's Options.
 func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, provider.ContextError("fake", err)
 	}
 	if p.script.OpenErr != nil {
 		return nil, p.script.OpenErr
 	}
 	if opts.SampleRate <= 0 {
-		return nil, &speech.Error{Kind: speech.ErrRequest, Provider: "fake", Message: "no sample rate"}
+		return nil, &provider.Error{Kind: provider.KindInvalidRequest, Provider: "fake", Message: "no sample rate"}
 	}
-	s := &Session{Options: opts, stream: speech.NewStream[tts.Event](ctx, nil), changed: make(chan struct{}, 1)}
+	s := &Session{Options: opts, stream: speech.NewStream[tts.Event](ctx, "fake", nil), changed: make(chan struct{}, 1)}
 	p.mu.Lock()
 	p.sessions = append(p.sessions, s)
 	p.mu.Unlock()

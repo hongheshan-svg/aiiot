@@ -1,7 +1,9 @@
 // Package llm is the language-model layer of the voice pipeline: a
 // vendor-neutral contract for one streamed model turn, and a registry of
 // providers. Providers live in subpackages and register themselves; business
-// code depends only on this package.
+// code depends only on this package and on package provider, which holds the
+// configuration and errors common to all voice vendors. No language option is
+// needed: the pipeline writes the language into the system prompt.
 //
 // The caller owns the tool loop. One Stream call is one model turn. When the
 // turn stops with StopToolUse, the caller appends Response.Message unchanged,
@@ -135,7 +137,7 @@ type Provider interface {
 	// is returned unchanged.
 	//
 	// Cancelling ctx stops the stream at once: onText is not called again and
-	// the error matches context.Canceled. Other failures are *Error.
+	// the error matches context.Canceled. Other failures are *provider.Error.
 	//
 	// On success the Response is non-nil and the error nil. On failure the
 	// Response is nil if nothing was received; otherwise it carries only Model
