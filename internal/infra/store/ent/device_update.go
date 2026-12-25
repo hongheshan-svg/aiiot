@@ -4,16 +4,18 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 )
@@ -237,23 +239,69 @@ func (_u *DeviceUpdate) ClearActivatedAt() *DeviceUpdate {
 	return _u
 }
 
-// SetAgentID sets the "agent_id" field.
-func (_u *DeviceUpdate) SetAgentID(v uuid.UUID) *DeviceUpdate {
-	_u.mutation.SetAgentID(v)
+// SetGroupID sets the "group_id" field.
+func (_u *DeviceUpdate) SetGroupID(v uuid.UUID) *DeviceUpdate {
+	_u.mutation.SetGroupID(v)
 	return _u
 }
 
-// SetNillableAgentID sets the "agent_id" field if the given value is not nil.
-func (_u *DeviceUpdate) SetNillableAgentID(v *uuid.UUID) *DeviceUpdate {
+// SetNillableGroupID sets the "group_id" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableGroupID(v *uuid.UUID) *DeviceUpdate {
 	if v != nil {
-		_u.SetAgentID(*v)
+		_u.SetGroupID(*v)
 	}
 	return _u
 }
 
-// ClearAgentID clears the value of the "agent_id" field.
-func (_u *DeviceUpdate) ClearAgentID() *DeviceUpdate {
-	_u.mutation.ClearAgentID()
+// ClearGroupID clears the value of the "group_id" field.
+func (_u *DeviceUpdate) ClearGroupID() *DeviceUpdate {
+	_u.mutation.ClearGroupID()
+	return _u
+}
+
+// SetParentID sets the "parent_id" field.
+func (_u *DeviceUpdate) SetParentID(v uuid.UUID) *DeviceUpdate {
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableParentID(v *uuid.UUID) *DeviceUpdate {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DeviceUpdate) ClearParentID() *DeviceUpdate {
+	_u.mutation.ClearParentID()
+	return _u
+}
+
+// SetAddress sets the "address" field.
+func (_u *DeviceUpdate) SetAddress(v string) *DeviceUpdate {
+	_u.mutation.SetAddress(v)
+	return _u
+}
+
+// SetNillableAddress sets the "address" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableAddress(v *string) *DeviceUpdate {
+	if v != nil {
+		_u.SetAddress(*v)
+	}
+	return _u
+}
+
+// SetProtocolConfig sets the "protocol_config" field.
+func (_u *DeviceUpdate) SetProtocolConfig(v jsontext.Value) *DeviceUpdate {
+	_u.mutation.SetProtocolConfig(v)
+	return _u
+}
+
+// AppendProtocolConfig appends value to the "protocol_config" field.
+func (_u *DeviceUpdate) AppendProtocolConfig(v jsontext.Value) *DeviceUpdate {
+	_u.mutation.AppendProtocolConfig(v)
 	return _u
 }
 
@@ -303,9 +351,14 @@ func (_u *DeviceUpdate) SetProduct(v *Product) *DeviceUpdate {
 	return _u.SetProductID(v.ID)
 }
 
-// SetAgent sets the "agent" edge to the Agent entity.
-func (_u *DeviceUpdate) SetAgent(v *Agent) *DeviceUpdate {
-	return _u.SetAgentID(v.ID)
+// SetGroup sets the "group" edge to the DeviceGroup entity.
+func (_u *DeviceUpdate) SetGroup(v *DeviceGroup) *DeviceUpdate {
+	return _u.SetGroupID(v.ID)
+}
+
+// SetParent sets the "parent" edge to the Device entity.
+func (_u *DeviceUpdate) SetParent(v *Device) *DeviceUpdate {
+	return _u.SetParentID(v.ID)
 }
 
 // Mutation returns the DeviceMutation object of the builder.
@@ -319,9 +372,15 @@ func (_u *DeviceUpdate) ClearProduct() *DeviceUpdate {
 	return _u
 }
 
-// ClearAgent clears the "agent" edge to the Agent entity.
-func (_u *DeviceUpdate) ClearAgent() *DeviceUpdate {
-	_u.mutation.ClearAgent()
+// ClearGroup clears the "group" edge to the DeviceGroup entity.
+func (_u *DeviceUpdate) ClearGroup() *DeviceUpdate {
+	_u.mutation.ClearGroup()
+	return _u
+}
+
+// ClearParent clears the "parent" edge to the Device entity.
+func (_u *DeviceUpdate) ClearParent() *DeviceUpdate {
+	_u.mutation.ClearParent()
 	return _u
 }
 
@@ -377,6 +436,11 @@ func (_u *DeviceUpdate) check() error {
 	if v, ok := _u.mutation.Status(); ok {
 		if err := device.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Device.status": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Address(); ok {
+		if err := device.AddressValidator(v); err != nil {
+			return &ValidationError{Name: "address", err: fmt.Errorf(`ent: validator failed for field "Device.address": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.Language(); ok {
@@ -458,6 +522,17 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.ActivatedAtCleared() {
 		_spec.ClearField(device.FieldActivatedAt, field.TypeTime)
 	}
+	if value, ok := _u.mutation.Address(); ok {
+		_spec.SetField(device.FieldAddress, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ProtocolConfig(); ok {
+		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedProtocolConfig(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, device.FieldProtocolConfig, value)
+		})
+	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(device.FieldLanguage, field.TypeString, value)
 	}
@@ -499,28 +574,57 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
-	if _u.mutation.AgentCleared() {
+	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   device.AgentTable,
-			Columns: []string{device.AgentColumn},
+			Table:   device.GroupTable,
+			Columns: []string{device.GroupColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
 			},
 		}
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
-	if nodes := _u.mutation.AgentIDs(); len(nodes) > 0 {
+	if nodes := _u.mutation.GroupIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   device.AgentTable,
-			Columns: []string{device.AgentColumn},
+			Table:   device.GroupTable,
+			Columns: []string{device.GroupColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ParentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   device.ParentTable,
+			Columns: []string{device.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ParentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   device.ParentTable,
+			Columns: []string{device.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
@@ -754,23 +858,69 @@ func (_u *DeviceUpdateOne) ClearActivatedAt() *DeviceUpdateOne {
 	return _u
 }
 
-// SetAgentID sets the "agent_id" field.
-func (_u *DeviceUpdateOne) SetAgentID(v uuid.UUID) *DeviceUpdateOne {
-	_u.mutation.SetAgentID(v)
+// SetGroupID sets the "group_id" field.
+func (_u *DeviceUpdateOne) SetGroupID(v uuid.UUID) *DeviceUpdateOne {
+	_u.mutation.SetGroupID(v)
 	return _u
 }
 
-// SetNillableAgentID sets the "agent_id" field if the given value is not nil.
-func (_u *DeviceUpdateOne) SetNillableAgentID(v *uuid.UUID) *DeviceUpdateOne {
+// SetNillableGroupID sets the "group_id" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableGroupID(v *uuid.UUID) *DeviceUpdateOne {
 	if v != nil {
-		_u.SetAgentID(*v)
+		_u.SetGroupID(*v)
 	}
 	return _u
 }
 
-// ClearAgentID clears the value of the "agent_id" field.
-func (_u *DeviceUpdateOne) ClearAgentID() *DeviceUpdateOne {
-	_u.mutation.ClearAgentID()
+// ClearGroupID clears the value of the "group_id" field.
+func (_u *DeviceUpdateOne) ClearGroupID() *DeviceUpdateOne {
+	_u.mutation.ClearGroupID()
+	return _u
+}
+
+// SetParentID sets the "parent_id" field.
+func (_u *DeviceUpdateOne) SetParentID(v uuid.UUID) *DeviceUpdateOne {
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableParentID(v *uuid.UUID) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DeviceUpdateOne) ClearParentID() *DeviceUpdateOne {
+	_u.mutation.ClearParentID()
+	return _u
+}
+
+// SetAddress sets the "address" field.
+func (_u *DeviceUpdateOne) SetAddress(v string) *DeviceUpdateOne {
+	_u.mutation.SetAddress(v)
+	return _u
+}
+
+// SetNillableAddress sets the "address" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableAddress(v *string) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetAddress(*v)
+	}
+	return _u
+}
+
+// SetProtocolConfig sets the "protocol_config" field.
+func (_u *DeviceUpdateOne) SetProtocolConfig(v jsontext.Value) *DeviceUpdateOne {
+	_u.mutation.SetProtocolConfig(v)
+	return _u
+}
+
+// AppendProtocolConfig appends value to the "protocol_config" field.
+func (_u *DeviceUpdateOne) AppendProtocolConfig(v jsontext.Value) *DeviceUpdateOne {
+	_u.mutation.AppendProtocolConfig(v)
 	return _u
 }
 
@@ -820,9 +970,14 @@ func (_u *DeviceUpdateOne) SetProduct(v *Product) *DeviceUpdateOne {
 	return _u.SetProductID(v.ID)
 }
 
-// SetAgent sets the "agent" edge to the Agent entity.
-func (_u *DeviceUpdateOne) SetAgent(v *Agent) *DeviceUpdateOne {
-	return _u.SetAgentID(v.ID)
+// SetGroup sets the "group" edge to the DeviceGroup entity.
+func (_u *DeviceUpdateOne) SetGroup(v *DeviceGroup) *DeviceUpdateOne {
+	return _u.SetGroupID(v.ID)
+}
+
+// SetParent sets the "parent" edge to the Device entity.
+func (_u *DeviceUpdateOne) SetParent(v *Device) *DeviceUpdateOne {
+	return _u.SetParentID(v.ID)
 }
 
 // Mutation returns the DeviceMutation object of the builder.
@@ -836,9 +991,15 @@ func (_u *DeviceUpdateOne) ClearProduct() *DeviceUpdateOne {
 	return _u
 }
 
-// ClearAgent clears the "agent" edge to the Agent entity.
-func (_u *DeviceUpdateOne) ClearAgent() *DeviceUpdateOne {
-	_u.mutation.ClearAgent()
+// ClearGroup clears the "group" edge to the DeviceGroup entity.
+func (_u *DeviceUpdateOne) ClearGroup() *DeviceUpdateOne {
+	_u.mutation.ClearGroup()
+	return _u
+}
+
+// ClearParent clears the "parent" edge to the Device entity.
+func (_u *DeviceUpdateOne) ClearParent() *DeviceUpdateOne {
+	_u.mutation.ClearParent()
 	return _u
 }
 
@@ -907,6 +1068,11 @@ func (_u *DeviceUpdateOne) check() error {
 	if v, ok := _u.mutation.Status(); ok {
 		if err := device.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Device.status": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Address(); ok {
+		if err := device.AddressValidator(v); err != nil {
+			return &ValidationError{Name: "address", err: fmt.Errorf(`ent: validator failed for field "Device.address": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.Language(); ok {
@@ -1005,6 +1171,17 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	if _u.mutation.ActivatedAtCleared() {
 		_spec.ClearField(device.FieldActivatedAt, field.TypeTime)
 	}
+	if value, ok := _u.mutation.Address(); ok {
+		_spec.SetField(device.FieldAddress, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ProtocolConfig(); ok {
+		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedProtocolConfig(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, device.FieldProtocolConfig, value)
+		})
+	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(device.FieldLanguage, field.TypeString, value)
 	}
@@ -1046,28 +1223,57 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
-	if _u.mutation.AgentCleared() {
+	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   device.AgentTable,
-			Columns: []string{device.AgentColumn},
+			Table:   device.GroupTable,
+			Columns: []string{device.GroupColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
 			},
 		}
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
-	if nodes := _u.mutation.AgentIDs(); len(nodes) > 0 {
+	if nodes := _u.mutation.GroupIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   device.AgentTable,
-			Columns: []string{device.AgentColumn},
+			Table:   device.GroupTable,
+			Columns: []string{device.GroupColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ParentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   device.ParentTable,
+			Columns: []string{device.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ParentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   device.ParentTable,
+			Columns: []string{device.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

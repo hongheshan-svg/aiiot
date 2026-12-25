@@ -4,6 +4,7 @@ package ent
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"time"
@@ -11,8 +12,8 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
@@ -55,8 +56,14 @@ type Device struct {
 	IP string `json:"ip,omitempty"`
 	// ActivatedAt holds the value of the "activated_at" field.
 	ActivatedAt *time.Time `json:"activated_at,omitempty"`
-	// Null means the product's default agent.
-	AgentID *uuid.UUID `json:"agent_id,omitempty"`
+	// The DeviceGroup that holds the device, such as a project or a site.
+	GroupID *uuid.UUID `json:"group_id,omitempty"`
+	// The gateway the device sits behind.
+	ParentID *uuid.UUID `json:"parent_id,omitempty"`
+	// Where the device is on its gateway; empty exactly when it has none.
+	Address string `json:"address,omitempty"`
+	// Read by the protocol adapter: a JSON object of at most 256 KiB.
+	ProtocolConfig jsontext.Value `json:"protocol_config,omitempty"`
 	// What the firmware reported at its last check-in.
 	Language string `json:"language,omitempty"`
 	// Generation of the device's tokens; raising it revokes those issued before.
@@ -75,15 +82,19 @@ type DeviceEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// Product holds the value of the product edge.
 	Product *Product `json:"product,omitempty"`
-	// Agent holds the value of the agent edge.
-	Agent *Agent `json:"agent,omitempty"`
+	// Group holds the value of the group edge.
+	Group *DeviceGroup `json:"group,omitempty"`
+	// Parent holds the value of the parent edge.
+	Parent *Device `json:"parent,omitempty"`
+	// Children holds the value of the children edge.
+	Children []*Device `json:"children,omitempty"`
 	// Bindings holds the value of the bindings edge.
 	Bindings []*DeviceBinding `json:"bindings,omitempty"`
 	// Shadow holds the value of the shadow edge.
 	Shadow *DeviceShadow `json:"shadow,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -108,21 +119,41 @@ func (e DeviceEdges) ProductOrErr() (*Product, error) {
 	return nil, &NotLoadedError{edge: "product"}
 }
 
-// AgentOrErr returns the Agent value or an error if the edge
+// GroupOrErr returns the Group value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
-func (e DeviceEdges) AgentOrErr() (*Agent, error) {
-	if e.Agent != nil {
-		return e.Agent, nil
+func (e DeviceEdges) GroupOrErr() (*DeviceGroup, error) {
+	if e.Group != nil {
+		return e.Group, nil
 	} else if e.loadedTypes[2] {
-		return nil, &NotFoundError{label: agent.Label}
+		return nil, &NotFoundError{label: devicegroup.Label}
 	}
-	return nil, &NotLoadedError{edge: "agent"}
+	return nil, &NotLoadedError{edge: "group"}
+}
+
+// ParentOrErr returns the Parent value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e DeviceEdges) ParentOrErr() (*Device, error) {
+	if e.Parent != nil {
+		return e.Parent, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: device.Label}
+	}
+	return nil, &NotLoadedError{edge: "parent"}
+}
+
+// ChildrenOrErr returns the Children value or an error if the edge
+// was not loaded in eager-loading.
+func (e DeviceEdges) ChildrenOrErr() ([]*Device, error) {
+	if e.loadedTypes[4] {
+		return e.Children, nil
+	}
+	return nil, &NotLoadedError{edge: "children"}
 }
 
 // BindingsOrErr returns the Bindings value or an error if the edge
 // was not loaded in eager-loading.
 func (e DeviceEdges) BindingsOrErr() ([]*DeviceBinding, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[5] {
 		return e.Bindings, nil
 	}
 	return nil, &NotLoadedError{edge: "bindings"}
@@ -133,7 +164,7 @@ func (e DeviceEdges) BindingsOrErr() ([]*DeviceBinding, error) {
 func (e DeviceEdges) ShadowOrErr() (*DeviceShadow, error) {
 	if e.Shadow != nil {
 		return e.Shadow, nil
-	} else if e.loadedTypes[4] {
+	} else if e.loadedTypes[6] {
 		return nil, &NotFoundError{label: deviceshadow.Label}
 	}
 	return nil, &NotLoadedError{edge: "shadow"}
@@ -144,15 +175,15 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case device.FieldAgentID:
+		case device.FieldGroupID, device.FieldParentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case device.FieldMetadata:
+		case device.FieldProtocolConfig, device.FieldMetadata:
 			values[i] = new([]byte)
 		case device.FieldOnline:
 			values[i] = new(sql.NullBool)
 		case device.FieldCredentialEpoch:
 			values[i] = new(sql.NullInt64)
-		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP, device.FieldLanguage:
+		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP, device.FieldAddress, device.FieldLanguage:
 			values[i] = new(sql.NullString)
 		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt:
 			values[i] = new(sql.NullTime)
@@ -278,12 +309,33 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 				_m.ActivatedAt = new(time.Time)
 				*_m.ActivatedAt = value.Time
 			}
-		case device.FieldAgentID:
+		case device.FieldGroupID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
-				return fmt.Errorf("unexpected type %T for field agent_id", values[i])
+				return fmt.Errorf("unexpected type %T for field group_id", values[i])
 			} else if value.Valid {
-				_m.AgentID = new(uuid.UUID)
-				*_m.AgentID = *value.S.(*uuid.UUID)
+				_m.GroupID = new(uuid.UUID)
+				*_m.GroupID = *value.S.(*uuid.UUID)
+			}
+		case device.FieldParentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field parent_id", values[i])
+			} else if value.Valid {
+				_m.ParentID = new(uuid.UUID)
+				*_m.ParentID = *value.S.(*uuid.UUID)
+			}
+		case device.FieldAddress:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field address", values[i])
+			} else if value.Valid {
+				_m.Address = value.String
+			}
+		case device.FieldProtocolConfig:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field protocol_config", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ProtocolConfig); err != nil {
+					return fmt.Errorf("unmarshal field protocol_config: %w", err)
+				}
 			}
 		case device.FieldLanguage:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -328,9 +380,19 @@ func (_m *Device) QueryProduct() *ProductQuery {
 	return NewDeviceClient(_m.config).QueryProduct(_m)
 }
 
-// QueryAgent queries the "agent" edge of the Device entity.
-func (_m *Device) QueryAgent() *AgentQuery {
-	return NewDeviceClient(_m.config).QueryAgent(_m)
+// QueryGroup queries the "group" edge of the Device entity.
+func (_m *Device) QueryGroup() *DeviceGroupQuery {
+	return NewDeviceClient(_m.config).QueryGroup(_m)
+}
+
+// QueryParent queries the "parent" edge of the Device entity.
+func (_m *Device) QueryParent() *DeviceQuery {
+	return NewDeviceClient(_m.config).QueryParent(_m)
+}
+
+// QueryChildren queries the "children" edge of the Device entity.
+func (_m *Device) QueryChildren() *DeviceQuery {
+	return NewDeviceClient(_m.config).QueryChildren(_m)
 }
 
 // QueryBindings queries the "bindings" edge of the Device entity.
@@ -420,10 +482,21 @@ func (_m *Device) String() string {
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")
-	if v := _m.AgentID; v != nil {
-		builder.WriteString("agent_id=")
+	if v := _m.GroupID; v != nil {
+		builder.WriteString("group_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	if v := _m.ParentID; v != nil {
+		builder.WriteString("parent_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("address=")
+	builder.WriteString(_m.Address)
+	builder.WriteString(", ")
+	builder.WriteString("protocol_config=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ProtocolConfig))
 	builder.WriteString(", ")
 	builder.WriteString("language=")
 	builder.WriteString(_m.Language)

@@ -29,6 +29,8 @@ const (
 	FieldVersion = "version"
 	// FieldBoardType holds the string denoting the board_type field in the database.
 	FieldBoardType = "board_type"
+	// FieldComponent holds the string denoting the component field in the database.
+	FieldComponent = "component"
 	// FieldBlobKey holds the string denoting the blob_key field in the database.
 	FieldBlobKey = "blob_key"
 	// FieldSize holds the string denoting the size field in the database.
@@ -72,6 +74,7 @@ var Columns = []string{
 	FieldProductID,
 	FieldVersion,
 	FieldBoardType,
+	FieldComponent,
 	FieldBlobKey,
 	FieldSize,
 	FieldSha256,
@@ -108,6 +111,8 @@ var (
 	VersionValidator func(string) error
 	// DefaultBoardType holds the default value on creation for the "board_type" field.
 	DefaultBoardType string
+	// DefaultComponent holds the default value on creation for the "component" field.
+	DefaultComponent string
 	// BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
 	BlobKeyValidator func(string) error
 	// SizeValidator is a validator for the "size" field. It is called by the builders before save.
@@ -185,6 +190,11 @@ func ByVersion(opts ...sql.OrderTermOption) OrderOption {
 // ByBoardType orders the results by the board_type field.
 func ByBoardType(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBoardType, opts...).ToFunc()
+}
+
+// ByComponent orders the results by the component field.
+func ByComponent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldComponent, opts...).ToFunc()
 }
 
 // ByBlobKey orders the results by the blob_key field.

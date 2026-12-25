@@ -36,6 +36,9 @@ type Device func(*sql.Selector)
 // DeviceBinding is the predicate function for devicebinding builders.
 type DeviceBinding func(*sql.Selector)
 
+// DeviceGroup is the predicate function for devicegroup builders.
+type DeviceGroup func(*sql.Selector)
+
 // DeviceShadow is the predicate function for deviceshadow builders.
 type DeviceShadow func(*sql.Selector)
 
@@ -50,6 +53,9 @@ type OTACampaign func(*sql.Selector)
 
 // OTARecord is the predicate function for otarecord builders.
 type OTARecord func(*sql.Selector)
+
+// PendingCommand is the predicate function for pendingcommand builders.
+type PendingCommand func(*sql.Selector)
 
 // Product is the predicate function for product builders.
 type Product func(*sql.Selector)
@@ -68,3 +74,9 @@ type UsageRecord func(*sql.Selector)
 
 // Voice is the predicate function for voice builders.
 type Voice func(*sql.Selector)
+
+// VoiceDeviceSetting is the predicate function for voicedevicesetting builders.
+type VoiceDeviceSetting func(*sql.Selector)
+
+// VoiceProductSetting is the predicate function for voiceproductsetting builders.
+type VoiceProductSetting func(*sql.Selector)

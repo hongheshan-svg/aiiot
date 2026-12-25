@@ -161,9 +161,9 @@ func TestNoDrift(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			migrated, created := empty(t), empty(t)
 			require.NoError(t, migrated.open(t))
-			tables, err := migrations.Tables()
+			tables, options, err := created.dialect.Plan()
 			require.NoError(t, err)
-			m, err := schema.NewMigrate(entsql.OpenDB(created.dialect.Name, created.raw))
+			m, err := schema.NewMigrate(entsql.OpenDB(created.dialect.Name, created.raw), options...)
 			require.NoError(t, err)
 			require.NoError(t, m.Create(t.Context(), tables...))
 

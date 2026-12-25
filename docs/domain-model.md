@@ -34,7 +34,11 @@
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（`ai_toy` / `generic`，以后扩展）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`default_agent_id`、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
+
+**品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。默认值只在创建时抄进产品，之后两者无关。
+
+**协议配置** `protocol_config` 是协议适配器在物模型之外需要的内容（如点表、从站地址），产品和设备各一份，默认 `{}`。必须是 JSON 对象，至多 256 KiB，只能整体替换；平台不解释它，由适配器解释和校验。
 
 `thing_model` 的结构：
 ```json
@@ -48,9 +52,31 @@
 `type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
 
 ### Device 设备
-`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`agent_id`（当前使用的角色）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
+`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
-设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
+设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
+
+#### 开通方式
+
+产品的 `provisioning` 决定设备怎样产生。
+
+- `activation_code`（默认）：设备首次签到时创建，得到 6 位激活码，有人确认后变为 `active`。
+- `preregistered`：运维事先登记（`Register`）：产品、设备号，可选序列号、名称、分组、上级与地址、协议配置；登记后为 `inactive`。签到**永远不会**创建设备，任何设备都拿不到激活码：没登记的是 `unregistered`，登记了还没连过的是 `registered`，两者的签到都不写任何数据。首次通过认证的连接调用 `Activate`，设备变为 `active`，记下 `activated_at` 和本次出示的客户端标识（协议没有这个概念时为空）。停用的设备不能激活。
+- 只有预登记产品能用 `Register` 和 `Activate`。产品改为预登记后，之前发出的激活码不能再确认。
+
+#### 网关下挂设备
+
+`parent_id` 指向它挂在哪台网关设备上，`address` 是它在网关上的地址。
+
+- 两者同时有或同时没有；地址在同一网关下唯一，至多 128 字节，不含控制字符和首尾空白。
+- 只有一层：上级自己不能有上级；已经带下挂设备的设备不能再指定上级；设备不能是自己的上级。
+- 上级必须是同一租户的设备。还有下挂设备的网关不能删。
+- 注册表提供：列出网关的下挂设备（按地址排序）、按（网关，地址）找到设备、挂上或摘下。
+
+前两条里的“同时有无”“地址唯一”“不是自己”“同一租户”和删除限制由数据库保证；“只有一层”由注册表保证，改上级一律经过它。
+
+### DeviceGroup 设备分组
+`id`、`parent_id`（上级分组，可空，创建后不可改，因此不会成环）、`name`、`kind`（自由文本，如项目、站点；默认空串）。分组是租户内的一棵树，用来给没有 App 用户的设备表达归属。还有设备或子分组时不能删。
 
 ### DeviceBinding 设备绑定
 `id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。
@@ -64,8 +90,15 @@
 ### Agent 角色（智能体）
 `id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
 
+### VoiceProductSetting / VoiceDeviceSetting 语音能力的设置
+语音能力自己的表，让其他品类的产品和设备不带任何语音字段；以后的设置（如 `voice_lock`）也放这里。
+- 产品级：`product_id`（唯一）、`default_agent_id`（可空）。
+- 设备级：`device_id`（唯一）、`agent_id`（可空）。
+
+一台设备用哪个角色：设备级的 `agent_id` → 所属产品的 `default_agent_id` → 没有角色（用系统默认行为）。没有对应的行与字段为空等价。
+
 ### Voice 音色
-`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`、`sample_url`、`tags`、`enabled`。
+`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`。
 
 ### ProviderCredential 厂商配置
 `id`、`kind`（`asr` / `llm` / `tts`）、`provider`（`doubao`、`anthropic`、`openai_compat` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`、`languages`（这份配置是哪些语言的默认；为空表示不限语言）。
@@ -77,11 +110,14 @@
 `id`、`session_id`、`role`（`user` / `assistant` / `tool`）、`text`、`audio_key`（对象存储键，可空）、`emotion`、`tool_name`、`latency_ms`（JSON：各环节耗时）、`created_at`。
 
 ### Firmware 固件
-`id`、`product_id`、`version`（点分整数，如 `2.6.1`）、`board_type`、`blob_key`、`size`、`sha256`、`release_notes`、`force`、`status`（`draft` / `released` / `withdrawn`）。
+`id`、`product_id`、`version`（点分整数，如 `2.6.1`）、`component`（固件所属部件，如应用或系统镜像；空串是设备的主固件；不可改）、`board_type`、`blob_key`、`size`、`sha256`、`release_notes`、`force`、`status`（`draft` / `released` / `withdrawn`）。
 
 ### OTACampaign 升级任务 / OTARecord 升级记录
 任务：`id`、`firmware_id`、`target`（`all` / `percent` / `devices`）、`percent`、`device_ids`、`status`（`draft` / `running` / `paused` / `done`）。
 记录：`id`、`campaign_id`、`device_id`、`from_version`、`to_version`、`status`（`pending` / `downloading` / `succeeded` / `failed`）、`error`。
+
+### PendingCommand 待下发指令
+发给当时不在线的设备的服务调用，目前只有表，投递逻辑尚未实现。`id`、`device_id`、`service`（服务 id）、`arguments`（JSON，默认 `{}`）、`status`（`pending` 默认 / `delivered` / `succeeded` / `failed` / `expired` / `cancelled`）、`result`（JSON，可空）、`error`、`expires_at`、`delivered_at`、`finished_at`（后两项可空）、`created_by`（自由文本，可空串）。按（`device_id`，`status`）建索引。
 
 ### UsageRecord 用量
 按租户、设备、自然日（租户 `timezone` 的自然日）聚合：`day`、`device_id`、`asr_seconds`、`tts_chars`、`llm_input_tokens`、`llm_output_tokens`。
@@ -113,8 +149,10 @@
 |---|---|
 | 全局 | 租户 `slug`、产品 `key`（不可改）、品牌 `app_key` 与 `custom_domain`、后台账号 `username` 与 `email` |
 | 租户内 | 用户手机号、用户邮箱、音色 `(provider, provider_voice_id)`、厂商配置 `(kind, name)`、每种 `kind` 至多一个默认配置 |
-| 产品内 | `device_key`、固件 `(board_type, version)` |
-| 设备内 | 一个 `owner`、一个影子、一个未使用的激活码 |
+| 产品内 | `device_key`、固件 `(component, board_type, version)` |
+| 产品内（语音） | 一行产品级语音设置 |
+| 设备内 | 一个 `owner`、一个影子、一个未使用的激活码、一行设备级语音设置 |
+| 网关内 | 下挂设备的 `address` |
 | 成对 | 每个用户与设备一条绑定、每个升级任务与设备一条记录、每个租户每天每设备一条用量 |
 
 激活码在租户的未使用激活码里唯一；过期未用的码仍占着号，签发新码前要先删掉。
@@ -129,9 +167,10 @@
 
 **删除**
 
-- 删设备会连带删除它的绑定、激活码、影子、会话、消息和升级记录；用量保留。
-- 还有设备或固件的产品不能删。
-- 被引用的角色不能直接删：先在同一事务里清掉设备的 `agent_id`、产品的 `default_agent_id` 和会话的 `agent_id`，再删。
+- 删设备会连带删除它的绑定、激活码、影子、会话、消息、升级记录、语音设置和待下发指令；用量保留。还有下挂设备的网关不能删。
+- 还有设备或固件的产品不能删；删产品连带删除它的语音设置。
+- 还有设备或子分组的分组不能删。
+- 被引用的角色不能直接删：先在同一事务里清掉语音设置里的 `agent_id`、`default_agent_id` 和会话的 `agent_id`，再删。
 
 **不进数据库的**
 
@@ -142,14 +181,14 @@
 
 - 请求、消息或设备会话进入进程时，用 `tenancy.WithTenant` 绑定一次租户，然后把 `ctx` 一路传下去。没有绑定也没有声明越权的 `ctx`，任何读写都会报错。
 - 确实要跨租户的地方（设备首次按产品 `key` 查归属、登录前按 `app_key` 查品牌、后台账号登录、平台管理员、后台任务）用 `tenancy.Bypass(ctx, 原因)`，原因只能在 `tenancy` 包里登记。
-- 租户表之间的外键在数据库里是 `(tenant_id, x_id)` 复合键，即使越权写入也无法指向别的租户的行。
+- 租户表之间的外键在数据库里是 `(tenant_id, x_id)` 复合键，即使越权写入也无法指向别的租户的行。表指向自己的这种键（设备的上级、分组的上级），PostgreSQL 要求先有 `(tenant_id, id)` 唯一索引，所以迁移里用 `ALTER TABLE` 在建表之后添加（见 `migrations/selfref.go`）。
 - 不写原生 SQL，不用 ent 的 upsert（按全局唯一键冲突时可能改到别的租户的行）；计数类更新用“先更新，没有则创建，冲突再重试”。
 
 ## 角色定制
 
 - **品牌方定制**：品牌方（租户）在管理后台维护模板角色（`is_template`，没有归属用户）。该品牌的所有 App 用户都能看到并选用，但不能修改。品牌之间互相看不到。
 - **平台预置**：平台方准备一套预置角色，新建租户时复制成该租户的模板，之后各改各的，互不影响。
-- **出厂默认**：每款产品有默认角色（`Product.default_agent_id`），设备没有选过角色时用它。
+- **出厂默认**：每款产品有默认角色（`VoiceProductSetting.default_agent_id`），设备没有选过角色（`VoiceDeviceSetting.agent_id`）时用它。
 - **家长自建**：品牌的功能开关里有 `custom_agents` 时，App 用户可以新建角色，修改和删除自己的角色。没有这一项时，新建和修改被拒绝，App 不显示这些入口；已有的自建角色保留，仍可选用和删除。默认开启。
 - 随 M2 要补：限定某款产品可选用哪些模板角色；角色可用的工具清单。
 
@@ -162,7 +201,7 @@
 | Voice | `kind`、`owner_user_id`、`status`、`failure_code`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed` 与失败原因；录音样本；确认授权的时间 |
 | FamilyMember（新） | `owner_user_id`、`name`、`role`、`avatar_url` | 家庭成员档案，不是账号；`role` 为 `adult` 或 `child` |
 | Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
-| Device | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
+| VoiceDeviceSetting | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
 | ChatMessage | `speaker_member_id`、`speaker_name` | 认出的说话人及其当时的称呼，可空；删除成员时清掉 id、保留称呼 |
 | Brand | `voice_clone_limit`、`terms_version`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；协议版本；两项功能的开关 |
 
@@ -288,7 +327,7 @@
 
 ## 与小智协议的对应
 
-- 设备首次出现时创建 `Device`（`status: inactive`），同时签发 `ActivationCode`，设备播报 6 位激活码。
+- 开通方式为 `activation_code` 时，设备首次出现时创建 `Device`（`status: inactive`），同时签发 `ActivationCode`，设备播报 6 位激活码。
 - 用户在 App 里输入激活码 → `POST /devices/bind` → 设备变为 `active`，生成 `owner` 绑定，设备侧的激活轮询随即返回 200。
 - 设备上报的 MCP 工具写入产品物模型的 `services`；App 调用服务时，后端向设备发 `tools/call`。
 - WebSocket 模式下设备只在对话时连接，`online` 在此模式下表示“近期有过对话或签到”；MQTT 模式下才是真正的长连接在线。

@@ -1,9 +1,10 @@
 package main
 
-// Commands that create what a conversation needs: tenant, product, character,
+// Commands that create what devices need: tenant, product, character,
 // voice and vendor credentials.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -18,12 +19,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
@@ -35,6 +36,7 @@ import (
 	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	entvoice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
@@ -79,15 +81,33 @@ func (t tenantSpec) create(ctx context.Context, s *store.Store) (tenantID, brand
 }
 
 type productSpec struct {
-	name, key, protocol, category, agent string
-	capabilities                         []string
-	isDefault, requireProof              bool
+	name, key, category, agent string
+	isDefault, requireProof    bool
+	// Empty and nil take the category's defaults.
+	protocol, provisioning string
+	capabilities           []string
 }
 
 // newProductKey returns a random key that is safe in a URL.
 func newProductKey() string { return "p" + strings.ToLower(rand.Text()[:11]) }
 
 func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, error) {
+	kind, ok := category.Lookup(p.category)
+	if !ok {
+		return nil, fmt.Errorf("unknown category %q (known: %s)", p.category, strings.Join(category.Names(), ", "))
+	}
+	p.protocol = cmp.Or(p.protocol, kind.Protocol)
+	p.provisioning = cmp.Or(p.provisioning, kind.Provisioning)
+	if p.capabilities == nil {
+		p.capabilities = append([]string{}, kind.Capabilities...)
+	}
+	if p.protocol == "" {
+		return nil, fmt.Errorf("the category %q has no protocol of its own: give --protocol", p.category)
+	}
+	if p.provisioning != category.ProvisioningActivationCode && p.provisioning != category.ProvisioningPreregistered {
+		return nil, fmt.Errorf("--provisioning: %s or %s, not %q",
+			category.ProvisioningActivationCode, category.ProvisioningPreregistered, p.provisioning)
+	}
 	if !slices.Contains(protocol.Registered().Names(), p.protocol) {
 		return nil, fmt.Errorf("unknown protocol %q (known: %s)", p.protocol, strings.Join(protocol.Registered().Names(), ", "))
 	}
@@ -117,10 +137,16 @@ func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, 
 				return err
 			}
 		}
-		out, err = c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(entproduct.Category(p.category)).
-			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetNillableDefaultAgentID(agent).
-			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof).Save(ctx)
-		return err
+		create := c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(p.category).
+			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetProvisioning(p.provisioning).
+			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof)
+		if kind.ThingModel != nil {
+			create.SetThingModel(kind.ThingModel)
+		}
+		if out, err = create.Save(ctx); err != nil || agent == nil {
+			return err
+		}
+		return setDefaultAgent(ctx, c, out.ID, *agent)
 	})
 	return out, friendly("create the product", err)
 }
@@ -136,6 +162,47 @@ func offered(ctx context.Context, c *ent.Client, id uuid.UUID) error {
 		return fmt.Errorf("there is no character %s of this tenant's own", id)
 	}
 	return nil
+}
+
+// setDefaultAgent sets the character of the product's devices that have none of
+// their own.
+func setDefaultAgent(ctx context.Context, c *ent.Client, productID, agentID uuid.UUID) error {
+	n, err := c.VoiceProductSetting.Update().Where(voiceproductsetting.ProductID(productID)).
+		SetDefaultAgentID(agentID).Save(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	return c.VoiceProductSetting.Create().SetProductID(productID).SetDefaultAgentID(agentID).Exec(ctx)
+}
+
+// protocolConfig is the flags of a protocol_config. --config is taken: it names
+// the server's configuration file.
+type protocolConfig struct{ inline, file string }
+
+func (j *protocolConfig) flags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&j.inline, "protocol-config", "", "configuration for the protocol adapter, a JSON object")
+	cmd.Flags().StringVar(&j.file, "protocol-config-file", "", "file with that configuration")
+}
+
+// read returns nil when neither flag is given.
+func (j protocolConfig) read() (json.RawMessage, error) {
+	raw := []byte(j.inline)
+	if j.file != "" {
+		if j.inline != "" {
+			return nil, errors.New("give --protocol-config or --protocol-config-file, not both")
+		}
+		var err error
+		if raw, err = os.ReadFile(j.file); err != nil {
+			return nil, err
+		}
+	} else if j.inline == "" {
+		return nil, nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil, errors.New("the protocol configuration must be a JSON object")
+	}
+	return raw, nil
 }
 
 type agentSpec struct {
@@ -174,12 +241,10 @@ type voiceSpec struct {
 func (v voiceSpec) create(ctx context.Context, s *store.Store) (uuid.UUID, error) {
 	id := store.NewID()
 	create := s.Client(ctx).Voice.Create().SetID(id).SetProvider(v.provider).SetProviderVoiceID(v.voiceID).SetName(v.name)
-	if v.language != "" {
-		if core.ParseLanguage(v.language) != v.language {
-			return uuid.Nil, fmt.Errorf("--language: %q is not a canonical language tag such as zh-CN", v.language)
-		}
-		create.SetLanguage(v.language)
+	if v.language == "" || core.ParseLanguage(v.language) != v.language {
+		return uuid.Nil, fmt.Errorf("--language: %q is not a canonical language tag such as en-US", v.language)
 	}
+	create.SetLanguage(v.language)
 	if v.gender != "" {
 		create.SetGender(entvoice.Gender(v.gender))
 	}
@@ -341,14 +406,20 @@ func newProductCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return o.print(product.Key, o.productJSON(product))
+			out, err := o.productJSON(ctx, product)
+			if err != nil {
+				return err
+			}
+			return o.print(product.Key, out)
 		})
 	f := create.Flags()
 	f.StringVar(&p.name, "name", "", "name of the product")
 	f.StringVar(&p.key, "key", "", "product key, part of the check-in address (default: random)")
-	f.StringVar(&p.protocol, "protocol", xiaozhi.Name, "protocol adapter")
-	f.StringVar(&p.category, "category", "ai_toy", "ai_toy or generic")
-	f.StringSliceVar(&p.capabilities, "capability", []string{voice.Name}, "capabilities of its devices")
+	f.StringVar(&p.category, "category", "ai_toy", "kind of product: "+strings.Join(category.Names(), ", "))
+	f.StringVar(&p.protocol, "protocol", "", "protocol adapter (default: the category's)")
+	f.StringSliceVar(&p.capabilities, "capability", nil, "capabilities of its devices (default: the category's)")
+	f.StringVar(&p.provisioning, "provisioning", "",
+		"how devices come into being: activation_code or preregistered (default: the category's)")
 	f.StringVar(&p.agent, "agent", "", "id of the default character")
 	f.BoolVar(&p.isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	f.BoolVar(&p.requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
@@ -358,9 +429,14 @@ func newProductCmd() *cobra.Command {
 	var agent string
 	var isDefault, requireProof bool
 	var set *cobra.Command
-	set = so.tenantCommand("set <product-key>", "Change a product's default character or switches", cobra.ExactArgs(1),
-		func(ctx context.Context, args []string) error {
+	var config protocolConfig
+	set = so.tenantCommand("set <product-key>", "Change a product's default character, protocol configuration or switches",
+		cobra.ExactArgs(1), func(ctx context.Context, args []string) error {
 			agentID, err := parseID("agent", agent)
+			if err != nil {
+				return err
+			}
+			protocolJSON, err := config.read()
 			if err != nil {
 				return err
 			}
@@ -378,7 +454,12 @@ func newProductCmd() *cobra.Command {
 					if err := offered(ctx, c, *agentID); err != nil {
 						return err
 					}
-					u.SetDefaultAgentID(*agentID)
+					if err := setDefaultAgent(ctx, c, current.ID, *agentID); err != nil {
+						return err
+					}
+				}
+				if protocolJSON != nil {
+					u.SetProtocolConfig(protocolJSON)
 				}
 				if set.Flags().Changed("require-proof") {
 					u.SetRequireProof(requireProof)
@@ -399,11 +480,16 @@ func newProductCmd() *cobra.Command {
 			if err != nil {
 				return friendly("change the product", err)
 			}
-			return so.print(out.Key, so.productJSON(out))
+			result, err := so.productJSON(ctx, out)
+			if err != nil {
+				return err
+			}
+			return so.print(out.Key, result)
 		})
 	set.Flags().StringVar(&agent, "agent", "", "id of the default character")
 	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	set.Flags().BoolVar(&requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	config.flags(set)
 	return group("product", "Manage products", create, set)
 }
 
@@ -411,11 +497,21 @@ func (o *operator) checkInURL(productKey string) string {
 	return strings.TrimRight(o.cfg.HTTP.PublicURL, "/") + "/d/" + productKey + xiaozhi.OTAPath
 }
 
-func (o *operator) productJSON(p *ent.Product) map[string]any {
-	return map[string]any{
-		"product_id": p.ID, "product_key": p.Key, "require_proof": p.RequireProof,
-		"default_agent_id": p.DefaultAgentID, "check_in_url": o.checkInURL(p.Key),
+func (o *operator) productJSON(ctx context.Context, p *ent.Product) (map[string]any, error) {
+	var agentID *uuid.UUID
+	settings, err := o.store.Client(ctx).VoiceProductSetting.Query().Where(voiceproductsetting.ProductID(p.ID)).Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+	case err != nil:
+		return nil, fmt.Errorf("read the product: %w", err)
+	default:
+		agentID = settings.DefaultAgentID
 	}
+	return map[string]any{
+		"product_id": p.ID, "product_key": p.Key, "category": p.Category, "protocol": p.Protocol,
+		"provisioning": p.Provisioning, "require_proof": p.RequireProof,
+		"default_agent_id": agentID, "check_in_url": o.checkInURL(p.Key),
+	}, nil
 }
 
 func newAgentCmd() *cobra.Command {
@@ -467,9 +563,9 @@ func newVoiceCmd() *cobra.Command {
 	f.StringVar(&v.name, "name", "", "name of the voice")
 	f.StringVar(&v.provider, "provider", "", "speech synthesis provider, such as doubao")
 	f.StringVar(&v.voiceID, "voice-id", "", "the provider's id of the voice")
-	f.StringVar(&v.language, "language", "", "language it speaks (default zh-CN)")
+	f.StringVar(&v.language, "language", "", "language it speaks, such as en-US")
 	f.StringVar(&v.gender, "gender", "", "female, male, child or neutral")
-	mustSet(create, "name", "provider", "voice-id")
+	mustSet(create, "name", "provider", "voice-id", "language")
 	return group("voice", "Manage voices", create)
 }
 

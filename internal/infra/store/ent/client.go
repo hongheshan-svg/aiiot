@@ -26,17 +26,21 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 )
 
 // Client is the client that holds all ent builders.
@@ -64,6 +68,8 @@ type Client struct {
 	Device *DeviceClient
 	// DeviceBinding is the client for interacting with the DeviceBinding builders.
 	DeviceBinding *DeviceBindingClient
+	// DeviceGroup is the client for interacting with the DeviceGroup builders.
+	DeviceGroup *DeviceGroupClient
 	// DeviceShadow is the client for interacting with the DeviceShadow builders.
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
@@ -74,6 +80,8 @@ type Client struct {
 	OTACampaign *OTACampaignClient
 	// OTARecord is the client for interacting with the OTARecord builders.
 	OTARecord *OTARecordClient
+	// PendingCommand is the client for interacting with the PendingCommand builders.
+	PendingCommand *PendingCommandClient
 	// Product is the client for interacting with the Product builders.
 	Product *ProductClient
 	// ProviderCredential is the client for interacting with the ProviderCredential builders.
@@ -86,6 +94,10 @@ type Client struct {
 	UsageRecord *UsageRecordClient
 	// Voice is the client for interacting with the Voice builders.
 	Voice *VoiceClient
+	// VoiceDeviceSetting is the client for interacting with the VoiceDeviceSetting builders.
+	VoiceDeviceSetting *VoiceDeviceSettingClient
+	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
+	VoiceProductSetting *VoiceProductSettingClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -107,17 +119,21 @@ func (c *Client) init() {
 	c.ChatSession = NewChatSessionClient(c.config)
 	c.Device = NewDeviceClient(c.config)
 	c.DeviceBinding = NewDeviceBindingClient(c.config)
+	c.DeviceGroup = NewDeviceGroupClient(c.config)
 	c.DeviceShadow = NewDeviceShadowClient(c.config)
 	c.EndUser = NewEndUserClient(c.config)
 	c.Firmware = NewFirmwareClient(c.config)
 	c.OTACampaign = NewOTACampaignClient(c.config)
 	c.OTARecord = NewOTARecordClient(c.config)
+	c.PendingCommand = NewPendingCommandClient(c.config)
 	c.Product = NewProductClient(c.config)
 	c.ProviderCredential = NewProviderCredentialClient(c.config)
 	c.RefreshToken = NewRefreshTokenClient(c.config)
 	c.Tenant = NewTenantClient(c.config)
 	c.UsageRecord = NewUsageRecordClient(c.config)
 	c.Voice = NewVoiceClient(c.config)
+	c.VoiceDeviceSetting = NewVoiceDeviceSettingClient(c.config)
+	c.VoiceProductSetting = NewVoiceProductSettingClient(c.config)
 }
 
 type (
@@ -208,29 +224,33 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:                ctx,
-		config:             cfg,
-		ActivationCode:     NewActivationCodeClient(cfg),
-		AdminRefreshToken:  NewAdminRefreshTokenClient(cfg),
-		AdminUser:          NewAdminUserClient(cfg),
-		Agent:              NewAgentClient(cfg),
-		AuditLog:           NewAuditLogClient(cfg),
-		Brand:              NewBrandClient(cfg),
-		ChatMessage:        NewChatMessageClient(cfg),
-		ChatSession:        NewChatSessionClient(cfg),
-		Device:             NewDeviceClient(cfg),
-		DeviceBinding:      NewDeviceBindingClient(cfg),
-		DeviceShadow:       NewDeviceShadowClient(cfg),
-		EndUser:            NewEndUserClient(cfg),
-		Firmware:           NewFirmwareClient(cfg),
-		OTACampaign:        NewOTACampaignClient(cfg),
-		OTARecord:          NewOTARecordClient(cfg),
-		Product:            NewProductClient(cfg),
-		ProviderCredential: NewProviderCredentialClient(cfg),
-		RefreshToken:       NewRefreshTokenClient(cfg),
-		Tenant:             NewTenantClient(cfg),
-		UsageRecord:        NewUsageRecordClient(cfg),
-		Voice:              NewVoiceClient(cfg),
+		ctx:                 ctx,
+		config:              cfg,
+		ActivationCode:      NewActivationCodeClient(cfg),
+		AdminRefreshToken:   NewAdminRefreshTokenClient(cfg),
+		AdminUser:           NewAdminUserClient(cfg),
+		Agent:               NewAgentClient(cfg),
+		AuditLog:            NewAuditLogClient(cfg),
+		Brand:               NewBrandClient(cfg),
+		ChatMessage:         NewChatMessageClient(cfg),
+		ChatSession:         NewChatSessionClient(cfg),
+		Device:              NewDeviceClient(cfg),
+		DeviceBinding:       NewDeviceBindingClient(cfg),
+		DeviceGroup:         NewDeviceGroupClient(cfg),
+		DeviceShadow:        NewDeviceShadowClient(cfg),
+		EndUser:             NewEndUserClient(cfg),
+		Firmware:            NewFirmwareClient(cfg),
+		OTACampaign:         NewOTACampaignClient(cfg),
+		OTARecord:           NewOTARecordClient(cfg),
+		PendingCommand:      NewPendingCommandClient(cfg),
+		Product:             NewProductClient(cfg),
+		ProviderCredential:  NewProviderCredentialClient(cfg),
+		RefreshToken:        NewRefreshTokenClient(cfg),
+		Tenant:              NewTenantClient(cfg),
+		UsageRecord:         NewUsageRecordClient(cfg),
+		Voice:               NewVoiceClient(cfg),
+		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
+		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
 	}, nil
 }
 
@@ -248,29 +268,33 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:                ctx,
-		config:             cfg,
-		ActivationCode:     NewActivationCodeClient(cfg),
-		AdminRefreshToken:  NewAdminRefreshTokenClient(cfg),
-		AdminUser:          NewAdminUserClient(cfg),
-		Agent:              NewAgentClient(cfg),
-		AuditLog:           NewAuditLogClient(cfg),
-		Brand:              NewBrandClient(cfg),
-		ChatMessage:        NewChatMessageClient(cfg),
-		ChatSession:        NewChatSessionClient(cfg),
-		Device:             NewDeviceClient(cfg),
-		DeviceBinding:      NewDeviceBindingClient(cfg),
-		DeviceShadow:       NewDeviceShadowClient(cfg),
-		EndUser:            NewEndUserClient(cfg),
-		Firmware:           NewFirmwareClient(cfg),
-		OTACampaign:        NewOTACampaignClient(cfg),
-		OTARecord:          NewOTARecordClient(cfg),
-		Product:            NewProductClient(cfg),
-		ProviderCredential: NewProviderCredentialClient(cfg),
-		RefreshToken:       NewRefreshTokenClient(cfg),
-		Tenant:             NewTenantClient(cfg),
-		UsageRecord:        NewUsageRecordClient(cfg),
-		Voice:              NewVoiceClient(cfg),
+		ctx:                 ctx,
+		config:              cfg,
+		ActivationCode:      NewActivationCodeClient(cfg),
+		AdminRefreshToken:   NewAdminRefreshTokenClient(cfg),
+		AdminUser:           NewAdminUserClient(cfg),
+		Agent:               NewAgentClient(cfg),
+		AuditLog:            NewAuditLogClient(cfg),
+		Brand:               NewBrandClient(cfg),
+		ChatMessage:         NewChatMessageClient(cfg),
+		ChatSession:         NewChatSessionClient(cfg),
+		Device:              NewDeviceClient(cfg),
+		DeviceBinding:       NewDeviceBindingClient(cfg),
+		DeviceGroup:         NewDeviceGroupClient(cfg),
+		DeviceShadow:        NewDeviceShadowClient(cfg),
+		EndUser:             NewEndUserClient(cfg),
+		Firmware:            NewFirmwareClient(cfg),
+		OTACampaign:         NewOTACampaignClient(cfg),
+		OTARecord:           NewOTARecordClient(cfg),
+		PendingCommand:      NewPendingCommandClient(cfg),
+		Product:             NewProductClient(cfg),
+		ProviderCredential:  NewProviderCredentialClient(cfg),
+		RefreshToken:        NewRefreshTokenClient(cfg),
+		Tenant:              NewTenantClient(cfg),
+		UsageRecord:         NewUsageRecordClient(cfg),
+		Voice:               NewVoiceClient(cfg),
+		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
+		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
 	}, nil
 }
 
@@ -302,8 +326,9 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.AuditLog,
 		c.Brand, c.ChatMessage, c.ChatSession, c.Device, c.DeviceBinding,
-		c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign, c.OTARecord, c.Product,
-		c.ProviderCredential, c.RefreshToken, c.Tenant, c.UsageRecord, c.Voice,
+		c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign,
+		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Use(hooks...)
 	}
@@ -315,8 +340,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.AuditLog,
 		c.Brand, c.ChatMessage, c.ChatSession, c.Device, c.DeviceBinding,
-		c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign, c.OTARecord, c.Product,
-		c.ProviderCredential, c.RefreshToken, c.Tenant, c.UsageRecord, c.Voice,
+		c.DeviceGroup, c.DeviceShadow, c.EndUser, c.Firmware, c.OTACampaign,
+		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
+		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -345,6 +371,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Device.mutate(ctx, m)
 	case *DeviceBindingMutation:
 		return c.DeviceBinding.mutate(ctx, m)
+	case *DeviceGroupMutation:
+		return c.DeviceGroup.mutate(ctx, m)
 	case *DeviceShadowMutation:
 		return c.DeviceShadow.mutate(ctx, m)
 	case *EndUserMutation:
@@ -355,6 +383,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.OTACampaign.mutate(ctx, m)
 	case *OTARecordMutation:
 		return c.OTARecord.mutate(ctx, m)
+	case *PendingCommandMutation:
+		return c.PendingCommand.mutate(ctx, m)
 	case *ProductMutation:
 		return c.Product.mutate(ctx, m)
 	case *ProviderCredentialMutation:
@@ -367,6 +397,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.UsageRecord.mutate(ctx, m)
 	case *VoiceMutation:
 		return c.Voice.mutate(ctx, m)
+	case *VoiceDeviceSettingMutation:
+		return c.VoiceDeviceSetting.mutate(ctx, m)
+	case *VoiceProductSettingMutation:
+		return c.VoiceProductSetting.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -1896,15 +1930,47 @@ func (c *DeviceClient) QueryProduct(_m *Device) *ProductQuery {
 	return query
 }
 
-// QueryAgent queries the agent edge of a Device.
-func (c *DeviceClient) QueryAgent(_m *Device) *AgentQuery {
-	query := (&AgentClient{config: c.config}).Query()
+// QueryGroup queries the group edge of a Device.
+func (c *DeviceClient) QueryGroup(_m *Device) *DeviceGroupQuery {
+	query := (&DeviceGroupClient{config: c.config}).Query()
 	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
 		id := _m.ID
 		step := sqlgraph.NewStep(
 			sqlgraph.From(device.Table, device.FieldID, id),
-			sqlgraph.To(agent.Table, agent.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, device.AgentTable, device.AgentColumn),
+			sqlgraph.To(devicegroup.Table, devicegroup.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, device.GroupTable, device.GroupColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryParent queries the parent edge of a Device.
+func (c *DeviceClient) QueryParent(_m *Device) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(device.Table, device.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, device.ParentTable, device.ParentColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChildren queries the children edge of a Device.
+func (c *DeviceClient) QueryChildren(_m *Device) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(device.Table, device.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, device.ChildrenTable, device.ChildrenColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -2151,6 +2217,189 @@ func (c *DeviceBindingClient) mutate(ctx context.Context, m *DeviceBindingMutati
 		return (&DeviceBindingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DeviceBinding mutation op: %q", m.Op())
+	}
+}
+
+// DeviceGroupClient is a client for the DeviceGroup schema.
+type DeviceGroupClient struct {
+	config
+}
+
+// NewDeviceGroupClient returns a client for the DeviceGroup from the given config.
+func NewDeviceGroupClient(c config) *DeviceGroupClient {
+	return &DeviceGroupClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `devicegroup.Hooks(f(g(h())))`.
+func (c *DeviceGroupClient) Use(hooks ...Hook) {
+	c.hooks.DeviceGroup = append(c.hooks.DeviceGroup, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `devicegroup.Intercept(f(g(h())))`.
+func (c *DeviceGroupClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DeviceGroup = append(c.inters.DeviceGroup, interceptors...)
+}
+
+// Create returns a builder for creating a DeviceGroup entity.
+func (c *DeviceGroupClient) Create() *DeviceGroupCreate {
+	mutation := newDeviceGroupMutation(c.config, OpCreate)
+	return &DeviceGroupCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DeviceGroup entities.
+func (c *DeviceGroupClient) CreateBulk(builders ...*DeviceGroupCreate) *DeviceGroupCreateBulk {
+	return &DeviceGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DeviceGroupClient) MapCreateBulk(slice any, setFunc func(*DeviceGroupCreate, int)) *DeviceGroupCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DeviceGroupCreateBulk{err: fmt.Errorf("calling to DeviceGroupClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DeviceGroupCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DeviceGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DeviceGroup.
+func (c *DeviceGroupClient) Update() *DeviceGroupUpdate {
+	mutation := newDeviceGroupMutation(c.config, OpUpdate)
+	return &DeviceGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DeviceGroupClient) UpdateOne(_m *DeviceGroup) *DeviceGroupUpdateOne {
+	mutation := newDeviceGroupMutation(c.config, OpUpdateOne, withDeviceGroup(_m))
+	return &DeviceGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DeviceGroupClient) UpdateOneID(id uuid.UUID) *DeviceGroupUpdateOne {
+	mutation := newDeviceGroupMutation(c.config, OpUpdateOne, withDeviceGroupID(id))
+	return &DeviceGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DeviceGroup.
+func (c *DeviceGroupClient) Delete() *DeviceGroupDelete {
+	mutation := newDeviceGroupMutation(c.config, OpDelete)
+	return &DeviceGroupDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DeviceGroupClient) DeleteOne(_m *DeviceGroup) *DeviceGroupDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DeviceGroupClient) DeleteOneID(id uuid.UUID) *DeviceGroupDeleteOne {
+	builder := c.Delete().Where(devicegroup.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DeviceGroupDeleteOne{builder}
+}
+
+// Query returns a query builder for DeviceGroup.
+func (c *DeviceGroupClient) Query() *DeviceGroupQuery {
+	return &DeviceGroupQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDeviceGroup},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DeviceGroup entity by its id.
+func (c *DeviceGroupClient) Get(ctx context.Context, id uuid.UUID) (*DeviceGroup, error) {
+	return c.Query().Where(devicegroup.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DeviceGroupClient) GetX(ctx context.Context, id uuid.UUID) *DeviceGroup {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a DeviceGroup.
+func (c *DeviceGroupClient) QueryTenant(_m *DeviceGroup) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(devicegroup.Table, devicegroup.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, devicegroup.TenantTable, devicegroup.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryParent queries the parent edge of a DeviceGroup.
+func (c *DeviceGroupClient) QueryParent(_m *DeviceGroup) *DeviceGroupQuery {
+	query := (&DeviceGroupClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(devicegroup.Table, devicegroup.FieldID, id),
+			sqlgraph.To(devicegroup.Table, devicegroup.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, devicegroup.ParentTable, devicegroup.ParentColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChildren queries the children edge of a DeviceGroup.
+func (c *DeviceGroupClient) QueryChildren(_m *DeviceGroup) *DeviceGroupQuery {
+	query := (&DeviceGroupClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(devicegroup.Table, devicegroup.FieldID, id),
+			sqlgraph.To(devicegroup.Table, devicegroup.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, devicegroup.ChildrenTable, devicegroup.ChildrenColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DeviceGroupClient) Hooks() []Hook {
+	hooks := c.hooks.DeviceGroup
+	return append(hooks[:len(hooks):len(hooks)], devicegroup.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *DeviceGroupClient) Interceptors() []Interceptor {
+	inters := c.inters.DeviceGroup
+	return append(inters[:len(inters):len(inters)], devicegroup.Interceptors[:]...)
+}
+
+func (c *DeviceGroupClient) mutate(ctx context.Context, m *DeviceGroupMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DeviceGroupCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DeviceGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DeviceGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DeviceGroupDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DeviceGroup mutation op: %q", m.Op())
 	}
 }
 
@@ -3021,6 +3270,173 @@ func (c *OTARecordClient) mutate(ctx context.Context, m *OTARecordMutation) (Val
 	}
 }
 
+// PendingCommandClient is a client for the PendingCommand schema.
+type PendingCommandClient struct {
+	config
+}
+
+// NewPendingCommandClient returns a client for the PendingCommand from the given config.
+func NewPendingCommandClient(c config) *PendingCommandClient {
+	return &PendingCommandClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pendingcommand.Hooks(f(g(h())))`.
+func (c *PendingCommandClient) Use(hooks ...Hook) {
+	c.hooks.PendingCommand = append(c.hooks.PendingCommand, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pendingcommand.Intercept(f(g(h())))`.
+func (c *PendingCommandClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PendingCommand = append(c.inters.PendingCommand, interceptors...)
+}
+
+// Create returns a builder for creating a PendingCommand entity.
+func (c *PendingCommandClient) Create() *PendingCommandCreate {
+	mutation := newPendingCommandMutation(c.config, OpCreate)
+	return &PendingCommandCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PendingCommand entities.
+func (c *PendingCommandClient) CreateBulk(builders ...*PendingCommandCreate) *PendingCommandCreateBulk {
+	return &PendingCommandCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PendingCommandClient) MapCreateBulk(slice any, setFunc func(*PendingCommandCreate, int)) *PendingCommandCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PendingCommandCreateBulk{err: fmt.Errorf("calling to PendingCommandClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PendingCommandCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PendingCommandCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PendingCommand.
+func (c *PendingCommandClient) Update() *PendingCommandUpdate {
+	mutation := newPendingCommandMutation(c.config, OpUpdate)
+	return &PendingCommandUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PendingCommandClient) UpdateOne(_m *PendingCommand) *PendingCommandUpdateOne {
+	mutation := newPendingCommandMutation(c.config, OpUpdateOne, withPendingCommand(_m))
+	return &PendingCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PendingCommandClient) UpdateOneID(id uuid.UUID) *PendingCommandUpdateOne {
+	mutation := newPendingCommandMutation(c.config, OpUpdateOne, withPendingCommandID(id))
+	return &PendingCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PendingCommand.
+func (c *PendingCommandClient) Delete() *PendingCommandDelete {
+	mutation := newPendingCommandMutation(c.config, OpDelete)
+	return &PendingCommandDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PendingCommandClient) DeleteOne(_m *PendingCommand) *PendingCommandDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PendingCommandClient) DeleteOneID(id uuid.UUID) *PendingCommandDeleteOne {
+	builder := c.Delete().Where(pendingcommand.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PendingCommandDeleteOne{builder}
+}
+
+// Query returns a query builder for PendingCommand.
+func (c *PendingCommandClient) Query() *PendingCommandQuery {
+	return &PendingCommandQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePendingCommand},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PendingCommand entity by its id.
+func (c *PendingCommandClient) Get(ctx context.Context, id uuid.UUID) (*PendingCommand, error) {
+	return c.Query().Where(pendingcommand.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PendingCommandClient) GetX(ctx context.Context, id uuid.UUID) *PendingCommand {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PendingCommand.
+func (c *PendingCommandClient) QueryTenant(_m *PendingCommand) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pendingcommand.Table, pendingcommand.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pendingcommand.TenantTable, pendingcommand.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a PendingCommand.
+func (c *PendingCommandClient) QueryDevice(_m *PendingCommand) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pendingcommand.Table, pendingcommand.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pendingcommand.DeviceTable, pendingcommand.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PendingCommandClient) Hooks() []Hook {
+	hooks := c.hooks.PendingCommand
+	return append(hooks[:len(hooks):len(hooks)], pendingcommand.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PendingCommandClient) Interceptors() []Interceptor {
+	inters := c.inters.PendingCommand
+	return append(inters[:len(inters):len(inters)], pendingcommand.Interceptors[:]...)
+}
+
+func (c *PendingCommandClient) mutate(ctx context.Context, m *PendingCommandMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PendingCommandCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PendingCommandUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PendingCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PendingCommandDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PendingCommand mutation op: %q", m.Op())
+	}
+}
+
 // ProductClient is a client for the Product schema.
 type ProductClient struct {
 	config
@@ -3138,22 +3554,6 @@ func (c *ProductClient) QueryTenant(_m *Product) *TenantQuery {
 			sqlgraph.From(product.Table, product.FieldID, id),
 			sqlgraph.To(tenant.Table, tenant.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, product.TenantTable, product.TenantColumn),
-		)
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QueryDefaultAgent queries the default_agent edge of a Product.
-func (c *ProductClient) QueryDefaultAgent(_m *Product) *AgentQuery {
-	query := (&AgentClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(product.Table, product.FieldID, id),
-			sqlgraph.To(agent.Table, agent.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, product.DefaultAgentTable, product.DefaultAgentColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -3975,18 +4375,386 @@ func (c *VoiceClient) mutate(ctx context.Context, m *VoiceMutation) (Value, erro
 	}
 }
 
+// VoiceDeviceSettingClient is a client for the VoiceDeviceSetting schema.
+type VoiceDeviceSettingClient struct {
+	config
+}
+
+// NewVoiceDeviceSettingClient returns a client for the VoiceDeviceSetting from the given config.
+func NewVoiceDeviceSettingClient(c config) *VoiceDeviceSettingClient {
+	return &VoiceDeviceSettingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `voicedevicesetting.Hooks(f(g(h())))`.
+func (c *VoiceDeviceSettingClient) Use(hooks ...Hook) {
+	c.hooks.VoiceDeviceSetting = append(c.hooks.VoiceDeviceSetting, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `voicedevicesetting.Intercept(f(g(h())))`.
+func (c *VoiceDeviceSettingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.VoiceDeviceSetting = append(c.inters.VoiceDeviceSetting, interceptors...)
+}
+
+// Create returns a builder for creating a VoiceDeviceSetting entity.
+func (c *VoiceDeviceSettingClient) Create() *VoiceDeviceSettingCreate {
+	mutation := newVoiceDeviceSettingMutation(c.config, OpCreate)
+	return &VoiceDeviceSettingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of VoiceDeviceSetting entities.
+func (c *VoiceDeviceSettingClient) CreateBulk(builders ...*VoiceDeviceSettingCreate) *VoiceDeviceSettingCreateBulk {
+	return &VoiceDeviceSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *VoiceDeviceSettingClient) MapCreateBulk(slice any, setFunc func(*VoiceDeviceSettingCreate, int)) *VoiceDeviceSettingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &VoiceDeviceSettingCreateBulk{err: fmt.Errorf("calling to VoiceDeviceSettingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*VoiceDeviceSettingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &VoiceDeviceSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) Update() *VoiceDeviceSettingUpdate {
+	mutation := newVoiceDeviceSettingMutation(c.config, OpUpdate)
+	return &VoiceDeviceSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *VoiceDeviceSettingClient) UpdateOne(_m *VoiceDeviceSetting) *VoiceDeviceSettingUpdateOne {
+	mutation := newVoiceDeviceSettingMutation(c.config, OpUpdateOne, withVoiceDeviceSetting(_m))
+	return &VoiceDeviceSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *VoiceDeviceSettingClient) UpdateOneID(id uuid.UUID) *VoiceDeviceSettingUpdateOne {
+	mutation := newVoiceDeviceSettingMutation(c.config, OpUpdateOne, withVoiceDeviceSettingID(id))
+	return &VoiceDeviceSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) Delete() *VoiceDeviceSettingDelete {
+	mutation := newVoiceDeviceSettingMutation(c.config, OpDelete)
+	return &VoiceDeviceSettingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *VoiceDeviceSettingClient) DeleteOne(_m *VoiceDeviceSetting) *VoiceDeviceSettingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *VoiceDeviceSettingClient) DeleteOneID(id uuid.UUID) *VoiceDeviceSettingDeleteOne {
+	builder := c.Delete().Where(voicedevicesetting.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &VoiceDeviceSettingDeleteOne{builder}
+}
+
+// Query returns a query builder for VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) Query() *VoiceDeviceSettingQuery {
+	return &VoiceDeviceSettingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeVoiceDeviceSetting},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a VoiceDeviceSetting entity by its id.
+func (c *VoiceDeviceSettingClient) Get(ctx context.Context, id uuid.UUID) (*VoiceDeviceSetting, error) {
+	return c.Query().Where(voicedevicesetting.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *VoiceDeviceSettingClient) GetX(ctx context.Context, id uuid.UUID) *VoiceDeviceSetting {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) QueryTenant(_m *VoiceDeviceSetting) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voicedevicesetting.Table, voicedevicesetting.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voicedevicesetting.TenantTable, voicedevicesetting.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) QueryDevice(_m *VoiceDeviceSetting) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voicedevicesetting.Table, voicedevicesetting.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voicedevicesetting.DeviceTable, voicedevicesetting.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAgent queries the agent edge of a VoiceDeviceSetting.
+func (c *VoiceDeviceSettingClient) QueryAgent(_m *VoiceDeviceSetting) *AgentQuery {
+	query := (&AgentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voicedevicesetting.Table, voicedevicesetting.FieldID, id),
+			sqlgraph.To(agent.Table, agent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voicedevicesetting.AgentTable, voicedevicesetting.AgentColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *VoiceDeviceSettingClient) Hooks() []Hook {
+	hooks := c.hooks.VoiceDeviceSetting
+	return append(hooks[:len(hooks):len(hooks)], voicedevicesetting.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *VoiceDeviceSettingClient) Interceptors() []Interceptor {
+	inters := c.inters.VoiceDeviceSetting
+	return append(inters[:len(inters):len(inters)], voicedevicesetting.Interceptors[:]...)
+}
+
+func (c *VoiceDeviceSettingClient) mutate(ctx context.Context, m *VoiceDeviceSettingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&VoiceDeviceSettingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&VoiceDeviceSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&VoiceDeviceSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&VoiceDeviceSettingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown VoiceDeviceSetting mutation op: %q", m.Op())
+	}
+}
+
+// VoiceProductSettingClient is a client for the VoiceProductSetting schema.
+type VoiceProductSettingClient struct {
+	config
+}
+
+// NewVoiceProductSettingClient returns a client for the VoiceProductSetting from the given config.
+func NewVoiceProductSettingClient(c config) *VoiceProductSettingClient {
+	return &VoiceProductSettingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `voiceproductsetting.Hooks(f(g(h())))`.
+func (c *VoiceProductSettingClient) Use(hooks ...Hook) {
+	c.hooks.VoiceProductSetting = append(c.hooks.VoiceProductSetting, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `voiceproductsetting.Intercept(f(g(h())))`.
+func (c *VoiceProductSettingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.VoiceProductSetting = append(c.inters.VoiceProductSetting, interceptors...)
+}
+
+// Create returns a builder for creating a VoiceProductSetting entity.
+func (c *VoiceProductSettingClient) Create() *VoiceProductSettingCreate {
+	mutation := newVoiceProductSettingMutation(c.config, OpCreate)
+	return &VoiceProductSettingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of VoiceProductSetting entities.
+func (c *VoiceProductSettingClient) CreateBulk(builders ...*VoiceProductSettingCreate) *VoiceProductSettingCreateBulk {
+	return &VoiceProductSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *VoiceProductSettingClient) MapCreateBulk(slice any, setFunc func(*VoiceProductSettingCreate, int)) *VoiceProductSettingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &VoiceProductSettingCreateBulk{err: fmt.Errorf("calling to VoiceProductSettingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*VoiceProductSettingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &VoiceProductSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for VoiceProductSetting.
+func (c *VoiceProductSettingClient) Update() *VoiceProductSettingUpdate {
+	mutation := newVoiceProductSettingMutation(c.config, OpUpdate)
+	return &VoiceProductSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *VoiceProductSettingClient) UpdateOne(_m *VoiceProductSetting) *VoiceProductSettingUpdateOne {
+	mutation := newVoiceProductSettingMutation(c.config, OpUpdateOne, withVoiceProductSetting(_m))
+	return &VoiceProductSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *VoiceProductSettingClient) UpdateOneID(id uuid.UUID) *VoiceProductSettingUpdateOne {
+	mutation := newVoiceProductSettingMutation(c.config, OpUpdateOne, withVoiceProductSettingID(id))
+	return &VoiceProductSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for VoiceProductSetting.
+func (c *VoiceProductSettingClient) Delete() *VoiceProductSettingDelete {
+	mutation := newVoiceProductSettingMutation(c.config, OpDelete)
+	return &VoiceProductSettingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *VoiceProductSettingClient) DeleteOne(_m *VoiceProductSetting) *VoiceProductSettingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *VoiceProductSettingClient) DeleteOneID(id uuid.UUID) *VoiceProductSettingDeleteOne {
+	builder := c.Delete().Where(voiceproductsetting.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &VoiceProductSettingDeleteOne{builder}
+}
+
+// Query returns a query builder for VoiceProductSetting.
+func (c *VoiceProductSettingClient) Query() *VoiceProductSettingQuery {
+	return &VoiceProductSettingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeVoiceProductSetting},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a VoiceProductSetting entity by its id.
+func (c *VoiceProductSettingClient) Get(ctx context.Context, id uuid.UUID) (*VoiceProductSetting, error) {
+	return c.Query().Where(voiceproductsetting.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *VoiceProductSettingClient) GetX(ctx context.Context, id uuid.UUID) *VoiceProductSetting {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a VoiceProductSetting.
+func (c *VoiceProductSettingClient) QueryTenant(_m *VoiceProductSetting) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.TenantTable, voiceproductsetting.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProduct queries the product edge of a VoiceProductSetting.
+func (c *VoiceProductSettingClient) QueryProduct(_m *VoiceProductSetting) *ProductQuery {
+	query := (&ProductClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, id),
+			sqlgraph.To(product.Table, product.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.ProductTable, voiceproductsetting.ProductColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDefaultAgent queries the default_agent edge of a VoiceProductSetting.
+func (c *VoiceProductSettingClient) QueryDefaultAgent(_m *VoiceProductSetting) *AgentQuery {
+	query := (&AgentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, id),
+			sqlgraph.To(agent.Table, agent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.DefaultAgentTable, voiceproductsetting.DefaultAgentColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *VoiceProductSettingClient) Hooks() []Hook {
+	hooks := c.hooks.VoiceProductSetting
+	return append(hooks[:len(hooks):len(hooks)], voiceproductsetting.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *VoiceProductSettingClient) Interceptors() []Interceptor {
+	inters := c.inters.VoiceProductSetting
+	return append(inters[:len(inters):len(inters)], voiceproductsetting.Interceptors[:]...)
+}
+
+func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductSettingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&VoiceProductSettingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&VoiceProductSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&VoiceProductSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&VoiceProductSettingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown VoiceProductSetting mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, AuditLog, Brand,
-		ChatMessage, ChatSession, Device, DeviceBinding, DeviceShadow, EndUser,
-		Firmware, OTACampaign, OTARecord, Product, ProviderCredential, RefreshToken,
-		Tenant, UsageRecord, Voice []ent.Hook
+		ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup, DeviceShadow,
+		EndUser, Firmware, OTACampaign, OTARecord, PendingCommand, Product,
+		ProviderCredential, RefreshToken, Tenant, UsageRecord, Voice,
+		VoiceDeviceSetting, VoiceProductSetting []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, AuditLog, Brand,
-		ChatMessage, ChatSession, Device, DeviceBinding, DeviceShadow, EndUser,
-		Firmware, OTACampaign, OTARecord, Product, ProviderCredential, RefreshToken,
-		Tenant, UsageRecord, Voice []ent.Interceptor
+		ChatMessage, ChatSession, Device, DeviceBinding, DeviceGroup, DeviceShadow,
+		EndUser, Firmware, OTACampaign, OTARecord, PendingCommand, Product,
+		ProviderCredential, RefreshToken, Tenant, UsageRecord, Voice,
+		VoiceDeviceSetting, VoiceProductSetting []ent.Interceptor
 	}
 )

@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/migrations"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
@@ -28,6 +31,9 @@ type fixture struct {
 	product *ent.Product
 	device  *ent.Device
 	session *ent.ChatSession
+
+	group   *ent.DeviceGroup
+	command *ent.PendingCommand
 }
 
 func newFixture(t *testing.T, s *store.Store) fixture {
@@ -38,8 +44,12 @@ func newFixture(t *testing.T, s *store.Store) fixture {
 	f.tenant, _ = tenancy.Tenant(ctx)
 	f.user = c.EndUser.Create().SetPhone("+8613800000000").SaveX(ctx)
 	f.agent = c.Agent.Create().SetName("Bear").SetIsTemplate(true).SaveX(ctx)
-	f.product = newProduct(c).SetDefaultAgent(f.agent).SaveX(ctx)
-	f.device = c.Device.Create().SetProduct(f.product).SetDeviceKey(store.NewID().String()).SetAgent(f.agent).SaveX(ctx)
+	f.product = newProduct(c).SaveX(ctx)
+	c.VoiceProductSetting.Create().SetProduct(f.product).SetDefaultAgent(f.agent).ExecX(ctx)
+	f.group = c.DeviceGroup.Create().SetName("Home").SaveX(ctx)
+	f.device = c.Device.Create().SetProduct(f.product).SetDeviceKey(store.NewID().String()).SetGroup(f.group).SaveX(ctx)
+	c.VoiceDeviceSetting.Create().SetDevice(f.device).SetAgent(f.agent).ExecX(ctx)
+	f.command = c.PendingCommand.Create().SetDevice(f.device).SetService("reboot").SetExpiresAt(time.Now()).SaveX(ctx)
 	c.DeviceBinding.Create().SetDevice(f.device).SetUser(f.user).SetRole(devicebinding.RoleOwner).ExecX(ctx)
 	f.session = c.ChatSession.Create().SetDevice(f.device).SetAgent(f.agent).SetUser(f.user).SaveX(ctx)
 	c.ChatMessage.Create().SetSession(f.session).SetRole("user").SetText("hi").ExecX(ctx)
@@ -48,7 +58,7 @@ func newFixture(t *testing.T, s *store.Store) fixture {
 
 func newProduct(c *ent.Client) *ent.ProductCreate {
 	return c.Product.Create().SetKey(store.NewID().String()).SetName("Toy").
-		SetCategory(product.CategoryAiToy).SetProtocol("xiaozhi")
+		SetCategory("ai_toy").SetProtocol("xiaozhi")
 }
 
 func bypass(t testing.TB) context.Context { return tenancy.Bypass(t.Context(), tenancy.Background) }
@@ -151,11 +161,21 @@ func TestReadsStayInTenant(t *testing.T) {
 		// Over several edges, starting from everything the tenant may see.
 		require.Equal(t, []uuid.UUID{a.user.ID}, c.Product.Query().QueryDevices().QueryBindings().QueryUser().IDsX(a.ctx))
 
-		p := c.Product.Query().WithDevices(func(q *ent.DeviceQuery) { q.WithBindings().WithAgent() }).OnlyX(a.ctx)
+		p := c.Product.Query().WithDevices(func(q *ent.DeviceQuery) { q.WithBindings().WithGroup() }).OnlyX(a.ctx)
 		require.Len(t, p.Edges.Devices, 1)
 		require.Equal(t, a.device.ID, p.Edges.Devices[0].ID)
 		require.Len(t, p.Edges.Devices[0].Edges.Bindings, 1)
-		require.Equal(t, a.agent.ID, p.Edges.Devices[0].Edges.Agent.ID)
+		require.Equal(t, a.group.ID, p.Edges.Devices[0].Edges.Group.ID)
+
+		// The tables of the voice capability, the groups and the commands.
+		own := c.VoiceDeviceSetting.Query().WithAgent().WithDevice().OnlyX(a.ctx)
+		require.Equal(t, a.agent.ID, own.Edges.Agent.ID)
+		require.Equal(t, a.device.ID, own.Edges.Device.ID)
+		require.Equal(t, a.agent.ID, *c.VoiceProductSetting.Query().OnlyX(a.ctx).DefaultAgentID)
+		require.Equal(t, a.group.ID, c.DeviceGroup.Query().OnlyIDX(a.ctx))
+		require.Equal(t, a.command.ID, c.PendingCommand.Query().OnlyIDX(a.ctx))
+		require.Zero(t, b.group.QueryChildren().CountX(a.ctx))
+		require.Zero(t, c.PendingCommand.QueryDevice(b.command).CountX(a.ctx))
 
 		require.Zero(t, c.Device.Query().Where(device.HasBindingsWith(devicebinding.UserID(b.user.ID))).CountX(a.ctx))
 		require.Equal(t, 1, c.Device.Query().Where(device.HasBindingsWith(devicebinding.UserID(a.user.ID))).CountX(a.ctx))
@@ -181,7 +201,7 @@ func TestWritesStayInTenant(t *testing.T) {
 		require.True(t, ent.IsNotFound(err), "%v", err)
 		err = b.device.Update().SetName("stolen").Exec(a.ctx)
 		require.True(t, ent.IsNotFound(err), "%v", err)
-		err = b.device.Update().ClearAgent().Exec(a.ctx)
+		err = b.device.Update().ClearGroup().Exec(a.ctx)
 		require.True(t, ent.IsNotFound(err), "%v", err)
 		require.Zero(t, c.Device.Update().Where(device.ID(b.device.ID)).SetName("stolen").SaveX(a.ctx))
 		require.Equal(t, 1, c.Device.Update().SetName("mine").SaveX(a.ctx))
@@ -194,9 +214,16 @@ func TestWritesStayInTenant(t *testing.T) {
 		require.Zero(t, c.ChatMessage.Delete().Where().ExecX(tenancy.WithTenant(t.Context(), store.NewID())))
 		require.Equal(t, 1, c.ChatMessage.Delete().ExecX(a.ctx))
 
+		require.Zero(t, c.VoiceDeviceSetting.Update().Where(voicedevicesetting.DeviceID(b.device.ID)).ClearAgentID().SaveX(a.ctx))
+		require.Zero(t, c.VoiceProductSetting.Delete().Where(voiceproductsetting.ProductID(b.product.ID)).ExecX(a.ctx))
+		require.True(t, ent.IsNotFound(c.PendingCommand.UpdateOneID(b.command.ID).SetStatus("cancelled").Exec(a.ctx)))
+		require.True(t, ent.IsNotFound(c.DeviceGroup.DeleteOneID(b.group.ID).Exec(a.ctx)))
+
 		got := c.Device.GetX(b.ctx, b.device.ID)
 		require.Empty(t, got.Name)
-		require.Equal(t, b.agent.ID, *got.AgentID)
+		require.Equal(t, b.group.ID, *got.GroupID)
+		require.Equal(t, b.agent.ID, *c.VoiceDeviceSetting.Query().OnlyX(b.ctx).AgentID)
+		require.EqualValues(t, "pending", c.PendingCommand.GetX(b.ctx, b.command.ID).Status)
 		require.Equal(t, 1, c.ChatMessage.Query().CountX(b.ctx))
 		require.Equal(t, 1, c.ChatSession.Query().CountX(b.ctx))
 
@@ -214,15 +241,26 @@ func TestReferencesStayInTenant(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		a, b := newFixture(t, s), newFixture(t, s)
 		c, free := s.Client(a.ctx), bypass(t)
+		// Without voice settings yet, so that only the reference is wrong.
+		bare := newProduct(s.Client(b.ctx)).SaveX(b.ctx)
+		unset := s.Client(b.ctx).Device.Create().SetProduct(bare).SetDeviceKey("unset").SaveX(b.ctx)
 		for name, err := range map[string]error{
 			"create by id":     c.Device.Create().SetProductID(b.product.ID).SetDeviceKey("k").Exec(a.ctx),
 			"create by edge":   c.ChatSession.Create().SetDevice(b.device).Exec(a.ctx),
 			"optional edge":    c.ChatSession.Create().SetDevice(a.device).SetAgent(b.agent).Exec(a.ctx),
-			"update one":       a.device.Update().SetAgentID(b.agent.ID).Exec(a.ctx),
+			"update one":       a.device.Update().SetGroupID(b.group.ID).Exec(a.ctx),
+			"parent":           a.device.Update().SetParentID(b.device.ID).SetAddress("1").Exec(a.ctx),
+			"parent group":     c.DeviceGroup.Create().SetName("x").SetParentID(b.group.ID).Exec(a.ctx),
+			"voice device":     c.VoiceDeviceSetting.Create().SetDeviceID(unset.ID).Exec(a.ctx),
+			"voice product":    c.VoiceProductSetting.Create().SetProductID(bare.ID).Exec(a.ctx),
+			"voice agent":      c.VoiceDeviceSetting.Update().SetAgentID(b.agent.ID).Exec(a.ctx),
+			"default agent":    c.VoiceProductSetting.Update().SetDefaultAgentID(b.agent.ID).Exec(a.ctx),
+			"command":          c.PendingCommand.Create().SetDeviceID(b.device.ID).SetService("s").SetExpiresAt(time.Now()).Exec(a.ctx),
 			"bulk update":      c.Device.Update().SetProductID(b.product.ID).Exec(a.ctx),
 			"binding":          c.DeviceBinding.Create().SetDevice(a.device).SetUser(b.user).SetRole("member").Exec(a.ctx),
 			"bypass create":    c.ChatMessage.Create().SetTenantID(a.tenant).SetSession(b.session).SetRole("user").Exec(free),
-			"bypass update":    c.Device.UpdateOneID(a.device.ID).SetAgent(b.agent).Exec(free),
+			"bypass update":    c.Device.UpdateOneID(a.device.ID).SetGroup(b.group).Exec(free),
+			"bypass parent":    c.Device.UpdateOneID(a.device.ID).SetParent(b.device).SetAddress("1").Exec(free),
 			"create bulk":      c.ChatMessage.CreateBulk(c.ChatMessage.Create().SetSession(b.session).SetRole("user")).Exec(a.ctx),
 			"many from parent": c.ChatSession.Create().SetDevice(a.device).AddMessageIDs(b.session.QueryMessages().OnlyIDX(b.ctx)).Exec(a.ctx),
 		} {

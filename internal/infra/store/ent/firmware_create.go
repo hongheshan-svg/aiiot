@@ -83,6 +83,20 @@ func (_c *FirmwareCreate) SetNillableBoardType(v *string) *FirmwareCreate {
 	return _c
 }
 
+// SetComponent sets the "component" field.
+func (_c *FirmwareCreate) SetComponent(v string) *FirmwareCreate {
+	_c.mutation.SetComponent(v)
+	return _c
+}
+
+// SetNillableComponent sets the "component" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableComponent(v *string) *FirmwareCreate {
+	if v != nil {
+		_c.SetComponent(*v)
+	}
+	return _c
+}
+
 // SetBlobKey sets the "blob_key" field.
 func (_c *FirmwareCreate) SetBlobKey(v string) *FirmwareCreate {
 	_c.mutation.SetBlobKey(v)
@@ -222,6 +236,10 @@ func (_c *FirmwareCreate) defaults() error {
 		v := firmware.DefaultBoardType
 		_c.mutation.SetBoardType(v)
 	}
+	if _, ok := _c.mutation.Component(); !ok {
+		v := firmware.DefaultComponent
+		_c.mutation.SetComponent(v)
+	}
 	if _, ok := _c.mutation.ReleaseNotes(); !ok {
 		v := firmware.DefaultReleaseNotes
 		_c.mutation.SetReleaseNotes(v)
@@ -268,6 +286,9 @@ func (_c *FirmwareCreate) check() error {
 	}
 	if _, ok := _c.mutation.BoardType(); !ok {
 		return &ValidationError{Name: "board_type", err: errors.New(`ent: missing required field "Firmware.board_type"`)}
+	}
+	if _, ok := _c.mutation.Component(); !ok {
+		return &ValidationError{Name: "component", err: errors.New(`ent: missing required field "Firmware.component"`)}
 	}
 	if _, ok := _c.mutation.BlobKey(); !ok {
 		return &ValidationError{Name: "blob_key", err: errors.New(`ent: missing required field "Firmware.blob_key"`)}
@@ -363,6 +384,10 @@ func (_c *FirmwareCreate) createSpec() (*Firmware, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.BoardType(); ok {
 		_spec.SetField(firmware.FieldBoardType, field.TypeString, value)
 		_node.BoardType = value
+	}
+	if value, ok := _c.mutation.Component(); ok {
+		_spec.SetField(firmware.FieldComponent, field.TypeString, value)
+		_node.Component = value
 	}
 	if value, ok := _c.mutation.BlobKey(); ok {
 		_spec.SetField(firmware.FieldBlobKey, field.TypeString, value)

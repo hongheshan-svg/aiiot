@@ -10,8 +10,8 @@ import (
 )
 
 // Agent is the persona a device talks as. Before deleting one, clear it from
-// Device.agent_id, Product.default_agent_id and ChatSession.agent_id in the
-// same transaction.
+// VoiceDeviceSetting.agent_id, VoiceProductSetting.default_agent_id and
+// ChatSession.agent_id in the same transaction.
 type Agent struct{ ent.Schema }
 
 func (Agent) Mixin() []ent.Mixin { return scoped() }
@@ -69,7 +69,7 @@ func (Voice) Fields() []ent.Field {
 		field.String("provider_voice_id").NotEmpty(),
 		field.String("name").NotEmpty(),
 		field.Enum("gender").Values("female", "male", "child", "neutral").Default("neutral"),
-		field.String("language").Default("zh-CN"),
+		field.String("language").Validate(locale),
 		field.String("sample_url").Default(""),
 		field.Strings("tags").Default([]string{}),
 		field.Bool("enabled").Default(true),

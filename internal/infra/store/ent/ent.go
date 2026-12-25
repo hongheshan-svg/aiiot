@@ -22,17 +22,21 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -93,27 +97,31 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			activationcode.Table:     activationcode.ValidColumn,
-			adminrefreshtoken.Table:  adminrefreshtoken.ValidColumn,
-			adminuser.Table:          adminuser.ValidColumn,
-			agent.Table:              agent.ValidColumn,
-			auditlog.Table:           auditlog.ValidColumn,
-			brand.Table:              brand.ValidColumn,
-			chatmessage.Table:        chatmessage.ValidColumn,
-			chatsession.Table:        chatsession.ValidColumn,
-			device.Table:             device.ValidColumn,
-			devicebinding.Table:      devicebinding.ValidColumn,
-			deviceshadow.Table:       deviceshadow.ValidColumn,
-			enduser.Table:            enduser.ValidColumn,
-			firmware.Table:           firmware.ValidColumn,
-			otacampaign.Table:        otacampaign.ValidColumn,
-			otarecord.Table:          otarecord.ValidColumn,
-			product.Table:            product.ValidColumn,
-			providercredential.Table: providercredential.ValidColumn,
-			refreshtoken.Table:       refreshtoken.ValidColumn,
-			tenant.Table:             tenant.ValidColumn,
-			usagerecord.Table:        usagerecord.ValidColumn,
-			voice.Table:              voice.ValidColumn,
+			activationcode.Table:      activationcode.ValidColumn,
+			adminrefreshtoken.Table:   adminrefreshtoken.ValidColumn,
+			adminuser.Table:           adminuser.ValidColumn,
+			agent.Table:               agent.ValidColumn,
+			auditlog.Table:            auditlog.ValidColumn,
+			brand.Table:               brand.ValidColumn,
+			chatmessage.Table:         chatmessage.ValidColumn,
+			chatsession.Table:         chatsession.ValidColumn,
+			device.Table:              device.ValidColumn,
+			devicebinding.Table:       devicebinding.ValidColumn,
+			devicegroup.Table:         devicegroup.ValidColumn,
+			deviceshadow.Table:        deviceshadow.ValidColumn,
+			enduser.Table:             enduser.ValidColumn,
+			firmware.Table:            firmware.ValidColumn,
+			otacampaign.Table:         otacampaign.ValidColumn,
+			otarecord.Table:           otarecord.ValidColumn,
+			pendingcommand.Table:      pendingcommand.ValidColumn,
+			product.Table:             product.ValidColumn,
+			providercredential.Table:  providercredential.ValidColumn,
+			refreshtoken.Table:        refreshtoken.ValidColumn,
+			tenant.Table:              tenant.ValidColumn,
+			usagerecord.Table:         usagerecord.ValidColumn,
+			voice.Table:               voice.ValidColumn,
+			voicedevicesetting.Table:  voicedevicesetting.ValidColumn,
+			voiceproductsetting.Table: voiceproductsetting.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

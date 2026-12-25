@@ -120,17 +120,22 @@ func TestSettings(t *testing.T) {
 
 		// The product's agent, then the device's own.
 		a := w.c.Agent.Create().SetIsTemplate(true).SetName("A").SetLanguage("en-GB").SetVoiceID(mine.ID).SaveX(w.ctx)
-		w.c.Product.UpdateOneID(w.ref.ProductID).SetDefaultAgentID(a.ID).ExecX(w.ctx)
+		w.c.VoiceProductSetting.Create().SetProductID(w.ref.ProductID).SetDefaultAgentID(a.ID).ExecX(w.ctx)
 		v = w.load(settings, "zh-CN")
 		require.Equal(t, "A", v.AgentName)
 		require.Equal(t, "en-GB", v.Language, "the agent's wins")
 		require.Equal(t, "cloned-1", v.Voice)
 		own := w.c.Agent.Create().SetIsTemplate(true).SetName("B").SetLanguage("").SetVoiceID(en.ID).SetMemoryEnabled(false).SaveX(w.ctx)
-		w.c.Device.UpdateOneID(w.ref.DeviceID).SetAgentID(own.ID).ExecX(w.ctx)
+		w.c.VoiceDeviceSetting.Create().SetDeviceID(w.ref.DeviceID).SetAgentID(own.ID).ExecX(w.ctx)
 		v = w.load(settings, "en-US")
 		require.Equal(t, "B", v.AgentName)
 		require.Equal(t, "en-US", v.Language)
 		require.False(t, v.Remember)
+
+		// Settings without a character fall back to the product's.
+		w.c.VoiceDeviceSetting.Update().ClearAgentID().ExecX(w.ctx)
+		require.Equal(t, "A", w.load(settings, "en-US").AgentName)
+		w.c.VoiceDeviceSetting.Update().SetAgentID(own.ID).ExecX(w.ctx)
 
 		// A disabled voice is replaced by another of the language.
 		w.c.Voice.UpdateOneID(en.ID).SetEnabled(false).ExecX(w.ctx)

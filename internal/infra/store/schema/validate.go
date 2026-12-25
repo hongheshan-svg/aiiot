@@ -1,6 +1,9 @@
 package schema
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -9,7 +12,11 @@ import (
 	// Time zone names must validate also where the system has no database.
 	_ "time/tzdata"
 
+	"entgo.io/ent"
+	"entgo.io/ent/schema/field"
 	"golang.org/x/text/language"
+
+	"github.com/hongheshan-svg/aiiot/internal/category"
 )
 
 const defaultLocale = "zh-CN"
@@ -66,6 +73,56 @@ func protocolName(s string) error {
 		return errors.New("must be a lower-case name of at most 32 characters")
 	}
 	return nil
+}
+
+// categoryName accepts the same form of name as protocolName.
+func categoryName(s string) error { return protocolName(s) }
+
+func provisioning(s string) error {
+	if s != category.ProvisioningActivationCode && s != category.ProvisioningPreregistered {
+		return fmt.Errorf("%q is not a way of provisioning", s)
+	}
+	return nil
+}
+
+func maxBytes(n int) func(string) error {
+	return func(s string) error {
+		if len(s) > n {
+			return fmt.Errorf("must be at most %d bytes", n)
+		}
+		return nil
+	}
+}
+
+// maxProtocolConfig bounds a protocol_config, in bytes.
+const maxProtocolConfig = 256 << 10
+
+// protocolConfig is what a protocol adapter needs beyond the thing model, such
+// as a register map or a slave address. The store does not interpret it.
+func protocolConfig() ent.Field {
+	return field.JSON("protocol_config", json.RawMessage{}).Default(json.RawMessage(`{}`)).
+		Comment("Read by the protocol adapter: a JSON object of at most 256 KiB.")
+}
+
+// checkProtocolConfig validates protocol_config, for which ent has no field
+// validator. Appending is refused: it would get past the check.
+func checkProtocolConfig(next ent.Mutator) ent.Mutator {
+	return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+		if a, ok := m.(interface {
+			AppendedProtocolConfig() (json.RawMessage, bool)
+		}); ok {
+			if _, appended := a.AppendedProtocolConfig(); appended {
+				return nil, fmt.Errorf("%s %s: protocol_config can only be replaced", m.Op(), m.Type())
+			}
+		}
+		if v, ok := m.Field("protocol_config"); ok {
+			raw, ok := v.(json.RawMessage)
+			if !ok || len(raw) > maxProtocolConfig || !json.Valid(raw) || bytes.TrimSpace(raw)[0] != '{' {
+				return nil, fmt.Errorf("%s %s: protocol_config must be a JSON object of at most %d bytes", m.Op(), m.Type(), maxProtocolConfig)
+			}
+		}
+		return next.Mutate(ctx, m)
+	})
 }
 
 // optional lets the empty string, meaning unknown, pass.

@@ -98,8 +98,8 @@ var (
 	ProviderVoiceIDValidator func(string) error
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
 	NameValidator func(string) error
-	// DefaultLanguage holds the default value on creation for the "language" field.
-	DefaultLanguage string
+	// LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	LanguageValidator func(string) error
 	// DefaultSampleURL holds the default value on creation for the "sample_url" field.
 	DefaultSampleURL string
 	// DefaultTags holds the default value on creation for the "tags" field.

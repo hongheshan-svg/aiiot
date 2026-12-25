@@ -23,8 +23,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
@@ -200,12 +201,18 @@ func TestDeletes(t *testing.T) {
 		f := newFixture(t, s)
 		c := s.Client(f.ctx)
 
+		// A group with devices or child groups stays.
+		child := c.DeviceGroup.Create().SetName("Room").SetParent(f.group).SaveX(f.ctx)
+		require.True(t, store.IsBadReference(c.DeviceGroup.DeleteOne(f.group).Exec(f.ctx)))
+		c.DeviceGroup.DeleteOne(child).ExecX(f.ctx)
+		require.True(t, store.IsBadReference(c.DeviceGroup.DeleteOne(f.group).Exec(f.ctx)), "a device")
+
 		// An agent in use cannot go until it is cleared everywhere.
 		err := c.Agent.DeleteOne(f.agent).Exec(f.ctx)
 		require.True(t, store.IsBadReference(err), "%v", err)
 		require.NoError(t, s.WithTx(f.ctx, func(ctx context.Context, c *ent.Client) error {
-			c.Device.Update().Where(device.AgentID(f.agent.ID)).ClearAgentID().ExecX(ctx)
-			c.Product.Update().Where(product.DefaultAgentID(f.agent.ID)).ClearDefaultAgentID().ExecX(ctx)
+			c.VoiceDeviceSetting.Update().Where(voicedevicesetting.AgentID(f.agent.ID)).ClearAgentID().ExecX(ctx)
+			c.VoiceProductSetting.Update().Where(voiceproductsetting.DefaultAgentID(f.agent.ID)).ClearDefaultAgentID().ExecX(ctx)
 			c.ChatSession.Update().Where(chatsession.AgentID(f.agent.ID)).ClearAgentID().ExecX(ctx)
 			return c.Agent.DeleteOne(f.agent).Exec(ctx)
 		}))
@@ -218,7 +225,15 @@ func TestDeletes(t *testing.T) {
 		require.Zero(t, c.ChatMessage.Query().CountX(f.ctx))
 		require.Zero(t, c.DeviceBinding.Query().CountX(f.ctx))
 		require.Zero(t, c.DeviceShadow.Query().CountX(f.ctx))
+		require.Zero(t, c.VoiceDeviceSetting.Query().CountX(f.ctx))
+		require.Zero(t, c.PendingCommand.Query().CountX(f.ctx))
 		require.Equal(t, 1, c.UsageRecord.Query().CountX(f.ctx))
+
+		// Now the group and the product are free, and take their settings along.
+		c.DeviceGroup.DeleteOne(f.group).ExecX(f.ctx)
+		require.Equal(t, 1, c.VoiceProductSetting.Query().CountX(f.ctx))
+		c.Product.DeleteOne(f.product).ExecX(f.ctx)
+		require.Zero(t, c.VoiceProductSetting.Query().CountX(f.ctx))
 	})
 }
 

@@ -1,10 +1,13 @@
 package store_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -94,6 +97,43 @@ func TestLocaleFields(t *testing.T) {
 		invalid(pc.Update().SetLanguages([]string{"xx_"}).Exec(ctx))
 		for _, v := range []string{"", "MQTT", "a b", "-a", "abcdefghijklmnopqrstuvwxyz0123456"} {
 			invalid(newProduct(c).SetProtocol(v).Exec(ctx))
+			invalid(newProduct(c).SetCategory(v).Exec(ctx))
 		}
+		require.Equal(t, category.ProvisioningActivationCode, p.Provisioning)
+		p.Update().SetProvisioning(category.ProvisioningPreregistered).ExecX(ctx)
+		for _, v := range []string{"", "magic"} {
+			invalid(p.Update().SetProvisioning(v).Exec(ctx))
+		}
+
+		// A voice needs a language: none is assumed.
+		voice := func() *ent.VoiceCreate {
+			return c.Voice.Create().SetProvider("p").SetProviderVoiceID(store.NewID().String()).SetName("n")
+		}
+		require.Error(t, voice().Exec(ctx))
+		for _, v := range []string{"", "zh-cn", "und"} {
+			invalid(voice().SetLanguage(v).Exec(ctx))
+		}
+		voice().SetLanguage("ja-JP").ExecX(ctx)
+
+		// protocol_config is a bounded JSON object, on products and devices.
+		require.JSONEq(t, `{}`, string(c.Device.GetX(ctx, d.ID).ProtocolConfig))
+		require.JSONEq(t, `{}`, string(c.Product.GetX(ctx, p.ID).ProtocolConfig))
+		largest := json.RawMessage(`{"a":"` + strings.Repeat("x", 256<<10-8) + `"}`)
+		p.Update().SetProtocolConfig(largest).ExecX(ctx)
+		d.Update().SetProtocolConfig(largest).ExecX(ctx)
+		for _, v := range []string{"", "null", "[1]", "{", `{"a":"` + strings.Repeat("x", 256<<10-7) + `"}`} {
+			require.Error(t, p.Update().SetProtocolConfig(json.RawMessage(v)).Exec(ctx))
+			require.Error(t, d.Update().SetProtocolConfig(json.RawMessage(v)).Exec(ctx))
+		}
+		require.Error(t, d.Update().AppendProtocolConfig(json.RawMessage(`[1]`)).Exec(ctx))
+
+		// Firmware of different parts may share a version.
+		firmware := func(component string) error {
+			return c.Firmware.Create().SetProduct(p).SetVersion("1.0").SetComponent(component).
+				SetBlobKey("k").SetSize(1).SetSha256(strings.Repeat("a", 64)).Exec(ctx)
+		}
+		require.NoError(t, firmware(""))
+		require.NoError(t, firmware("app"))
+		require.True(t, store.IsDuplicate(firmware("app")))
 	})
 }

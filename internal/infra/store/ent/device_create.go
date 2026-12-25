@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"time"
@@ -11,9 +12,9 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
@@ -226,17 +227,51 @@ func (_c *DeviceCreate) SetNillableActivatedAt(v *time.Time) *DeviceCreate {
 	return _c
 }
 
-// SetAgentID sets the "agent_id" field.
-func (_c *DeviceCreate) SetAgentID(v uuid.UUID) *DeviceCreate {
-	_c.mutation.SetAgentID(v)
+// SetGroupID sets the "group_id" field.
+func (_c *DeviceCreate) SetGroupID(v uuid.UUID) *DeviceCreate {
+	_c.mutation.SetGroupID(v)
 	return _c
 }
 
-// SetNillableAgentID sets the "agent_id" field if the given value is not nil.
-func (_c *DeviceCreate) SetNillableAgentID(v *uuid.UUID) *DeviceCreate {
+// SetNillableGroupID sets the "group_id" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableGroupID(v *uuid.UUID) *DeviceCreate {
 	if v != nil {
-		_c.SetAgentID(*v)
+		_c.SetGroupID(*v)
 	}
+	return _c
+}
+
+// SetParentID sets the "parent_id" field.
+func (_c *DeviceCreate) SetParentID(v uuid.UUID) *DeviceCreate {
+	_c.mutation.SetParentID(v)
+	return _c
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableParentID(v *uuid.UUID) *DeviceCreate {
+	if v != nil {
+		_c.SetParentID(*v)
+	}
+	return _c
+}
+
+// SetAddress sets the "address" field.
+func (_c *DeviceCreate) SetAddress(v string) *DeviceCreate {
+	_c.mutation.SetAddress(v)
+	return _c
+}
+
+// SetNillableAddress sets the "address" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableAddress(v *string) *DeviceCreate {
+	if v != nil {
+		_c.SetAddress(*v)
+	}
+	return _c
+}
+
+// SetProtocolConfig sets the "protocol_config" field.
+func (_c *DeviceCreate) SetProtocolConfig(v jsontext.Value) *DeviceCreate {
+	_c.mutation.SetProtocolConfig(v)
 	return _c
 }
 
@@ -298,9 +333,29 @@ func (_c *DeviceCreate) SetProduct(v *Product) *DeviceCreate {
 	return _c.SetProductID(v.ID)
 }
 
-// SetAgent sets the "agent" edge to the Agent entity.
-func (_c *DeviceCreate) SetAgent(v *Agent) *DeviceCreate {
-	return _c.SetAgentID(v.ID)
+// SetGroup sets the "group" edge to the DeviceGroup entity.
+func (_c *DeviceCreate) SetGroup(v *DeviceGroup) *DeviceCreate {
+	return _c.SetGroupID(v.ID)
+}
+
+// SetParent sets the "parent" edge to the Device entity.
+func (_c *DeviceCreate) SetParent(v *Device) *DeviceCreate {
+	return _c.SetParentID(v.ID)
+}
+
+// AddChildIDs adds the "children" edge to the Device entity by IDs.
+func (_c *DeviceCreate) AddChildIDs(ids ...uuid.UUID) *DeviceCreate {
+	_c.mutation.AddChildIDs(ids...)
+	return _c
+}
+
+// AddChildren adds the "children" edges to the Device entity.
+func (_c *DeviceCreate) AddChildren(v ...*Device) *DeviceCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddChildIDs(ids...)
 }
 
 // AddBindingIDs adds the "bindings" edge to the DeviceBinding entity by IDs.
@@ -420,6 +475,14 @@ func (_c *DeviceCreate) defaults() error {
 		v := device.DefaultIP
 		_c.mutation.SetIP(v)
 	}
+	if _, ok := _c.mutation.Address(); !ok {
+		v := device.DefaultAddress
+		_c.mutation.SetAddress(v)
+	}
+	if _, ok := _c.mutation.ProtocolConfig(); !ok {
+		v := device.DefaultProtocolConfig
+		_c.mutation.SetProtocolConfig(v)
+	}
 	if _, ok := _c.mutation.Language(); !ok {
 		v := device.DefaultLanguage
 		_c.mutation.SetLanguage(v)
@@ -492,6 +555,17 @@ func (_c *DeviceCreate) check() error {
 	}
 	if _, ok := _c.mutation.IP(); !ok {
 		return &ValidationError{Name: "ip", err: errors.New(`ent: missing required field "Device.ip"`)}
+	}
+	if _, ok := _c.mutation.Address(); !ok {
+		return &ValidationError{Name: "address", err: errors.New(`ent: missing required field "Device.address"`)}
+	}
+	if v, ok := _c.mutation.Address(); ok {
+		if err := device.AddressValidator(v); err != nil {
+			return &ValidationError{Name: "address", err: fmt.Errorf(`ent: validator failed for field "Device.address": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ProtocolConfig(); !ok {
+		return &ValidationError{Name: "protocol_config", err: errors.New(`ent: missing required field "Device.protocol_config"`)}
 	}
 	if _, ok := _c.mutation.Language(); !ok {
 		return &ValidationError{Name: "language", err: errors.New(`ent: missing required field "Device.language"`)}
@@ -609,6 +683,14 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 		_spec.SetField(device.FieldActivatedAt, field.TypeTime, value)
 		_node.ActivatedAt = &value
 	}
+	if value, ok := _c.mutation.Address(); ok {
+		_spec.SetField(device.FieldAddress, field.TypeString, value)
+		_node.Address = value
+	}
+	if value, ok := _c.mutation.ProtocolConfig(); ok {
+		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)
+		_node.ProtocolConfig = value
+	}
 	if value, ok := _c.mutation.Language(); ok {
 		_spec.SetField(device.FieldLanguage, field.TypeString, value)
 		_node.Language = value
@@ -655,21 +737,54 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 		_node.ProductID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
-	if nodes := _c.mutation.AgentIDs(); len(nodes) > 0 {
+	if nodes := _c.mutation.GroupIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   device.AgentTable,
-			Columns: []string{device.AgentColumn},
+			Table:   device.GroupTable,
+			Columns: []string{device.GroupColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.AgentID = &nodes[0]
+		_node.GroupID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ParentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   device.ParentTable,
+			Columns: []string{device.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.ParentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ChildrenIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   device.ChildrenTable,
+			Columns: []string{device.ChildrenColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(device.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.BindingsIDs(); len(nodes) > 0 {

@@ -465,11 +465,14 @@ var (
 		{Name: "board_type", Type: field.TypeString, Default: ""},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "address", Type: field.TypeString, Default: ""},
+		{Name: "protocol_config", Type: field.TypeJSON},
 		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "credential_epoch", Type: field.TypeInt64, Default: 0},
 		{Name: "metadata", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
-		{Name: "agent_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "group_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "parent_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "product_id", Type: field.TypeUUID},
 	}
 	// DevicesTable holds the schema information for the "devices" table.
@@ -480,19 +483,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[18]},
+				Columns:    []*schema.Column{DevicesColumns[20]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
-				Symbol:     "devices_agents_agent",
-				Columns:    []*schema.Column{DevicesColumns[19]},
-				RefColumns: []*schema.Column{AgentsColumns[0]},
+				Symbol:     "devices_device_groups_group",
+				Columns:    []*schema.Column{DevicesColumns[21]},
+				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "devices_devices_children",
+				Columns:    []*schema.Column{DevicesColumns[22]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[20]},
+				Columns:    []*schema.Column{DevicesColumns[23]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -501,27 +510,35 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[23], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[20], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[23], DevicesColumns[0]},
 			},
 			{
-				Name:    "device_agent_id",
+				Name:    "device_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[19]},
+				Columns: []*schema.Column{DevicesColumns[21]},
+			},
+			{
+				Name:    "device_parent_address",
+				Unique:  true,
+				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[15]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "parent_id IS NOT NULL",
+				},
 			},
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -529,7 +546,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[20], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[23], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -602,6 +619,48 @@ var (
 				Annotation: &entsql.IndexAnnotation{
 					Where: "role = 'owner'",
 				},
+			},
+		},
+	}
+	// DeviceGroupsColumns holds the columns for the "device_groups" table.
+	DeviceGroupsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "parent_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// DeviceGroupsTable holds the schema information for the "device_groups" table.
+	DeviceGroupsTable = &schema.Table{
+		Name:       "device_groups",
+		Columns:    DeviceGroupsColumns,
+		PrimaryKey: []*schema.Column{DeviceGroupsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "device_groups_tenants_tenant",
+				Columns:    []*schema.Column{DeviceGroupsColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "device_groups_device_groups_children",
+				Columns:    []*schema.Column{DeviceGroupsColumns[6]},
+				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "devicegroup_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{DeviceGroupsColumns[5], DeviceGroupsColumns[0]},
+			},
+			{
+				Name:    "devicegroup_parent_id",
+				Unique:  false,
+				Columns: []*schema.Column{DeviceGroupsColumns[6]},
 			},
 		},
 	}
@@ -697,6 +756,7 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "version", Type: field.TypeString},
 		{Name: "board_type", Type: field.TypeString, Default: ""},
+		{Name: "component", Type: field.TypeString, Default: ""},
 		{Name: "blob_key", Type: field.TypeString},
 		{Name: "size", Type: field.TypeInt64},
 		{Name: "sha256", Type: field.TypeString},
@@ -714,13 +774,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "firmwares_tenants_tenant",
-				Columns:    []*schema.Column{FirmwaresColumns[11]},
+				Columns:    []*schema.Column{FirmwaresColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "firmwares_products_firmwares",
-				Columns:    []*schema.Column{FirmwaresColumns[12]},
+				Columns:    []*schema.Column{FirmwaresColumns[13]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -729,12 +789,12 @@ var (
 			{
 				Name:    "firmware_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{FirmwaresColumns[11], FirmwaresColumns[0]},
+				Columns: []*schema.Column{FirmwaresColumns[12], FirmwaresColumns[0]},
 			},
 			{
-				Name:    "firmware_product_id_board_type_version",
+				Name:    "firmware_product_id_component_board_type_version",
 				Unique:  true,
-				Columns: []*schema.Column{FirmwaresColumns[12], FirmwaresColumns[4], FirmwaresColumns[3]},
+				Columns: []*schema.Column{FirmwaresColumns[13], FirmwaresColumns[5], FirmwaresColumns[4], FirmwaresColumns[3]},
 			},
 		},
 	}
@@ -848,6 +908,55 @@ var (
 			},
 		},
 	}
+	// PendingCommandsColumns holds the columns for the "pending_commands" table.
+	PendingCommandsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "service", Type: field.TypeString},
+		{Name: "arguments", Type: field.TypeJSON},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "delivered", "succeeded", "failed", "expired", "cancelled"}, Default: "pending"},
+		{Name: "result", Type: field.TypeJSON, Nullable: true},
+		{Name: "error", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "delivered_at", Type: field.TypeTime, Nullable: true},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_by", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+	}
+	// PendingCommandsTable holds the schema information for the "pending_commands" table.
+	PendingCommandsTable = &schema.Table{
+		Name:       "pending_commands",
+		Columns:    PendingCommandsColumns,
+		PrimaryKey: []*schema.Column{PendingCommandsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "pending_commands_tenants_tenant",
+				Columns:    []*schema.Column{PendingCommandsColumns[12]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "pending_commands_devices_device",
+				Columns:    []*schema.Column{PendingCommandsColumns[13]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pendingcommand_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PendingCommandsColumns[12], PendingCommandsColumns[0]},
+			},
+			{
+				Name:    "pendingcommand_device_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{PendingCommandsColumns[13], PendingCommandsColumns[5]},
+			},
+		},
+	}
 	// ProductsColumns holds the columns for the "products" table.
 	ProductsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -855,16 +964,17 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "key", Type: field.TypeString, Unique: true},
 		{Name: "name", Type: field.TypeString},
-		{Name: "category", Type: field.TypeEnum, Enums: []string{"ai_toy", "generic"}},
+		{Name: "category", Type: field.TypeString},
 		{Name: "protocol", Type: field.TypeString},
 		{Name: "capabilities", Type: field.TypeJSON},
 		{Name: "thing_model", Type: field.TypeJSON},
 		{Name: "board_types", Type: field.TypeJSON},
+		{Name: "provisioning", Type: field.TypeString, Default: "activation_code"},
+		{Name: "protocol_config", Type: field.TypeJSON},
 		{Name: "is_default", Type: field.TypeBool, Default: false},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "require_proof", Type: field.TypeBool, Default: false},
 		{Name: "tenant_id", Type: field.TypeUUID},
-		{Name: "default_agent_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// ProductsTable holds the schema information for the "products" table.
 	ProductsTable = &schema.Table{
@@ -874,14 +984,8 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[13]},
+				Columns:    []*schema.Column{ProductsColumns[15]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
-			},
-			{
-				Symbol:     "products_agents_default_agent",
-				Columns:    []*schema.Column{ProductsColumns[14]},
-				RefColumns: []*schema.Column{AgentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 		},
@@ -889,17 +993,12 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[13], ProductsColumns[0]},
-			},
-			{
-				Name:    "product_default_agent_id",
-				Unique:  false,
-				Columns: []*schema.Column{ProductsColumns[14]},
+				Columns: []*schema.Column{ProductsColumns[15], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[13]},
+				Columns: []*schema.Column{ProductsColumns[15]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},
@@ -1081,7 +1180,7 @@ var (
 		{Name: "provider_voice_id", Type: field.TypeString},
 		{Name: "name", Type: field.TypeString},
 		{Name: "gender", Type: field.TypeEnum, Enums: []string{"female", "male", "child", "neutral"}, Default: "neutral"},
-		{Name: "language", Type: field.TypeString, Default: "zh-CN"},
+		{Name: "language", Type: field.TypeString},
 		{Name: "sample_url", Type: field.TypeString, Default: ""},
 		{Name: "tags", Type: field.TypeJSON},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
@@ -1113,6 +1212,110 @@ var (
 			},
 		},
 	}
+	// VoiceDeviceSettingsColumns holds the columns for the "voice_device_settings" table.
+	VoiceDeviceSettingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "agent_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// VoiceDeviceSettingsTable holds the schema information for the "voice_device_settings" table.
+	VoiceDeviceSettingsTable = &schema.Table{
+		Name:       "voice_device_settings",
+		Columns:    VoiceDeviceSettingsColumns,
+		PrimaryKey: []*schema.Column{VoiceDeviceSettingsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "voice_device_settings_tenants_tenant",
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[3]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "voice_device_settings_devices_device",
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[4]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "voice_device_settings_agents_agent",
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[5]},
+				RefColumns: []*schema.Column{AgentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "voicedevicesetting_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[3], VoiceDeviceSettingsColumns[0]},
+			},
+			{
+				Name:    "voicedevicesetting_device_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[4]},
+			},
+			{
+				Name:    "voicedevicesetting_agent_id",
+				Unique:  false,
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[5]},
+			},
+		},
+	}
+	// VoiceProductSettingsColumns holds the columns for the "voice_product_settings" table.
+	VoiceProductSettingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "product_id", Type: field.TypeUUID},
+		{Name: "default_agent_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// VoiceProductSettingsTable holds the schema information for the "voice_product_settings" table.
+	VoiceProductSettingsTable = &schema.Table{
+		Name:       "voice_product_settings",
+		Columns:    VoiceProductSettingsColumns,
+		PrimaryKey: []*schema.Column{VoiceProductSettingsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "voice_product_settings_tenants_tenant",
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[3]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "voice_product_settings_products_product",
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[4]},
+				RefColumns: []*schema.Column{ProductsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "voice_product_settings_agents_default_agent",
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[5]},
+				RefColumns: []*schema.Column{AgentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "voiceproductsetting_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceProductSettingsColumns[3], VoiceProductSettingsColumns[0]},
+			},
+			{
+				Name:    "voiceproductsetting_product_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceProductSettingsColumns[4]},
+			},
+			{
+				Name:    "voiceproductsetting_default_agent_id",
+				Unique:  false,
+				Columns: []*schema.Column{VoiceProductSettingsColumns[5]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		ActivationCodesTable,
@@ -1125,17 +1328,21 @@ var (
 		ChatSessionsTable,
 		DevicesTable,
 		DeviceBindingsTable,
+		DeviceGroupsTable,
 		DeviceShadowsTable,
 		EndUsersTable,
 		FirmwaresTable,
 		OtaCampaignsTable,
 		OtaRecordsTable,
+		PendingCommandsTable,
 		ProductsTable,
 		ProviderCredentialsTable,
 		RefreshTokensTable,
 		TenantsTable,
 		UsageRecordsTable,
 		VoicesTable,
+		VoiceDeviceSettingsTable,
+		VoiceProductSettingsTable,
 	}
 )
 
@@ -1167,11 +1374,23 @@ func init() {
 	ChatSessionsTable.ForeignKeys[2].RefTable = AgentsTable
 	ChatSessionsTable.ForeignKeys[3].RefTable = EndUsersTable
 	DevicesTable.ForeignKeys[0].RefTable = TenantsTable
-	DevicesTable.ForeignKeys[1].RefTable = AgentsTable
-	DevicesTable.ForeignKeys[2].RefTable = ProductsTable
+	DevicesTable.ForeignKeys[1].RefTable = DeviceGroupsTable
+	DevicesTable.ForeignKeys[2].RefTable = DevicesTable
+	DevicesTable.ForeignKeys[3].RefTable = ProductsTable
+	DevicesTable.Annotation = &entsql.Annotation{}
+	DevicesTable.Annotation.Checks = map[string]string{
+		"devices_not_own_parent": "parent_id IS NULL OR parent_id <> id",
+		"devices_parent_address": "((parent_id IS NULL) = (address = ''))",
+	}
 	DeviceBindingsTable.ForeignKeys[0].RefTable = DevicesTable
 	DeviceBindingsTable.ForeignKeys[1].RefTable = TenantsTable
 	DeviceBindingsTable.ForeignKeys[2].RefTable = EndUsersTable
+	DeviceGroupsTable.ForeignKeys[0].RefTable = TenantsTable
+	DeviceGroupsTable.ForeignKeys[1].RefTable = DeviceGroupsTable
+	DeviceGroupsTable.Annotation = &entsql.Annotation{}
+	DeviceGroupsTable.Annotation.Checks = map[string]string{
+		"device_groups_not_own_parent": "parent_id IS NULL OR parent_id <> id",
+	}
 	DeviceShadowsTable.ForeignKeys[0].RefTable = DevicesTable
 	DeviceShadowsTable.ForeignKeys[1].RefTable = TenantsTable
 	EndUsersTable.ForeignKeys[0].RefTable = TenantsTable
@@ -1186,11 +1405,18 @@ func init() {
 	OtaRecordsTable.ForeignKeys[0].RefTable = OtaCampaignsTable
 	OtaRecordsTable.ForeignKeys[1].RefTable = TenantsTable
 	OtaRecordsTable.ForeignKeys[2].RefTable = DevicesTable
+	PendingCommandsTable.ForeignKeys[0].RefTable = TenantsTable
+	PendingCommandsTable.ForeignKeys[1].RefTable = DevicesTable
 	ProductsTable.ForeignKeys[0].RefTable = TenantsTable
-	ProductsTable.ForeignKeys[1].RefTable = AgentsTable
 	ProviderCredentialsTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[1].RefTable = EndUsersTable
 	UsageRecordsTable.ForeignKeys[0].RefTable = TenantsTable
 	VoicesTable.ForeignKeys[0].RefTable = TenantsTable
+	VoiceDeviceSettingsTable.ForeignKeys[0].RefTable = TenantsTable
+	VoiceDeviceSettingsTable.ForeignKeys[1].RefTable = DevicesTable
+	VoiceDeviceSettingsTable.ForeignKeys[2].RefTable = AgentsTable
+	VoiceProductSettingsTable.ForeignKeys[0].RefTable = TenantsTable
+	VoiceProductSettingsTable.ForeignKeys[1].RefTable = ProductsTable
+	VoiceProductSettingsTable.ForeignKeys[2].RefTable = AgentsTable
 }

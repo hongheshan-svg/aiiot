@@ -128,6 +128,24 @@ bin/aiiotd tenant create --name <名称> --slug <短名>
 bin/aiiotd product create --tenant <短名> --name <产品名>
 ```
 
+`product create` 按品类（`--category`，默认 `ai_toy`）取协议、能力和开通方式，可用 `--protocol`、`--capability`、`--provisioning` 覆盖；`generic` 品类没有默认协议，必须给 `--protocol`。`voice create` 必须给 `--language`。
+
+### 预登记设备、分组与网关下挂
+
+开通方式为 `preregistered` 的产品，设备由运维先登记，签到不会创建设备，也没有激活码（目前还没有协议适配器用到这种方式）：
+
+```sh
+bin/aiiotd product create --name 电表 --key meter --category generic --protocol <协议名> --provisioning preregistered
+bin/aiiotd group create --name 一号厂区 --kind site        # 打印分组 id；--parent 建子分组
+bin/aiiotd group list
+bin/aiiotd device add --product meter --key gw-01 --serial <序列号> --group <分组 id>
+bin/aiiotd device add --product meter --key m-01 --parent gw-01 --address 1 --protocol-config '{"slave":1}'
+bin/aiiotd device set <设备 id 或设备号> --name 总表 --group <分组 id>    # --group "" 移出分组
+bin/aiiotd product set meter --protocol-config-file registers.json
+```
+
+`--protocol-config`、`--protocol-config-file` 给协议适配器的配置（JSON 对象）；`--config` 仍然是服务的配置文件。
+
 ### 要求设备出示密钥证明（默认关闭）
 
 设备号（MAC）不是秘密。量产时给每台玩具烧录序列号和密钥，并在产品上打开开关后，没有通过证明的设备拿不到激活码和令牌：

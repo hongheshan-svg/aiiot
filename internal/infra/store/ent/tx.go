@@ -32,6 +32,8 @@ type Tx struct {
 	Device *DeviceClient
 	// DeviceBinding is the client for interacting with the DeviceBinding builders.
 	DeviceBinding *DeviceBindingClient
+	// DeviceGroup is the client for interacting with the DeviceGroup builders.
+	DeviceGroup *DeviceGroupClient
 	// DeviceShadow is the client for interacting with the DeviceShadow builders.
 	DeviceShadow *DeviceShadowClient
 	// EndUser is the client for interacting with the EndUser builders.
@@ -42,6 +44,8 @@ type Tx struct {
 	OTACampaign *OTACampaignClient
 	// OTARecord is the client for interacting with the OTARecord builders.
 	OTARecord *OTARecordClient
+	// PendingCommand is the client for interacting with the PendingCommand builders.
+	PendingCommand *PendingCommandClient
 	// Product is the client for interacting with the Product builders.
 	Product *ProductClient
 	// ProviderCredential is the client for interacting with the ProviderCredential builders.
@@ -54,6 +58,10 @@ type Tx struct {
 	UsageRecord *UsageRecordClient
 	// Voice is the client for interacting with the Voice builders.
 	Voice *VoiceClient
+	// VoiceDeviceSetting is the client for interacting with the VoiceDeviceSetting builders.
+	VoiceDeviceSetting *VoiceDeviceSettingClient
+	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
+	VoiceProductSetting *VoiceProductSettingClient
 
 	// lazily loaded.
 	client     *Client
@@ -195,17 +203,21 @@ func (tx *Tx) init() {
 	tx.ChatSession = NewChatSessionClient(tx.config)
 	tx.Device = NewDeviceClient(tx.config)
 	tx.DeviceBinding = NewDeviceBindingClient(tx.config)
+	tx.DeviceGroup = NewDeviceGroupClient(tx.config)
 	tx.DeviceShadow = NewDeviceShadowClient(tx.config)
 	tx.EndUser = NewEndUserClient(tx.config)
 	tx.Firmware = NewFirmwareClient(tx.config)
 	tx.OTACampaign = NewOTACampaignClient(tx.config)
 	tx.OTARecord = NewOTARecordClient(tx.config)
+	tx.PendingCommand = NewPendingCommandClient(tx.config)
 	tx.Product = NewProductClient(tx.config)
 	tx.ProviderCredential = NewProviderCredentialClient(tx.config)
 	tx.RefreshToken = NewRefreshTokenClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
 	tx.UsageRecord = NewUsageRecordClient(tx.config)
 	tx.Voice = NewVoiceClient(tx.config)
+	tx.VoiceDeviceSetting = NewVoiceDeviceSettingClient(tx.config)
+	tx.VoiceProductSetting = NewVoiceProductSettingClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.
