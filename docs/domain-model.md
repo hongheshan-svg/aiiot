@@ -5,14 +5,14 @@
 ## 通用约定
 
 - **标识**：所有主键是 UUIDv7 字符串。
-- **时间**：RFC 3339，UTC，例如 `2026-12-25T06:30:00Z`。
+- **时间**：RFC 3339，UTC，例如 `2026-12-25T06:30:00Z`。按天的统计用租户时区的自然日；显示时由客户端换成本机时区。
 - **JSON 字段**：snake_case。可空字段省略或为 `null`，客户端两种都要能处理。
 - **路径前缀**：App 用 `/api/app/v1`，管理后台用 `/api/admin/v1`。
 - **分页**：`?limit=`（默认 20，最大 100）和 `?cursor=`；响应为 `{"items": [...], "next_cursor": ""}`，空串表示没有下一页。
 - **错误**：RFC 9457 的 `application/problem+json`，含 `type`、`title`、`status`、`detail`，另加稳定的 `code`（如 `auth.invalid_code`、`device.activation_code_expired`）。客户端按 `code` 分支和本地化，不解析 `detail`。
-- **鉴权**：`Authorization: Bearer <access_token>`。access token 有效 15 分钟；refresh token 有效 30 天，每次刷新轮换，旧的立即作废。
+- **鉴权**：`Authorization: Bearer <access_token>`。access token 有效 15 分钟；refresh token 有效 30 天，每次刷新轮换（细则见“接口语义”）。
 - **品牌识别**：App 的每个请求带 `X-App-Key`，由它确定租户和品牌；登录后令牌里也带租户，两者不一致时拒绝。
-- **语言**：`Accept-Language`，后端据此返回本地化的提示文案。
+- **语言**：一律用 BCP 47 标识（`zh-CN`、`en-US`）。请求带 `Accept-Language`，后端据此返回本地化的提示文案；匹配不到时逐级回退（`en-GB` → `en` → 品牌默认语言）。整体方案见 `docs/plan-phase1.md` 的“国际化”。
 - **幂等**：创建类请求可带 `Idempotency-Key`，相同键在 24 小时内返回同一结果。
 
 ## 实体
@@ -132,6 +132,22 @@
 - 确实要跨租户的地方（设备首次按产品 `key` 查归属、登录前按 `app_key` 查品牌、后台账号登录、平台管理员、后台任务）用 `tenancy.Bypass(ctx, 原因)`，原因只能在 `tenancy` 包里登记。
 - 租户表之间的外键在数据库里是 `(tenant_id, x_id)` 复合键，即使越权写入也无法指向别的租户的行。
 - 不写原生 SQL，不用 ent 的 upsert（按全局唯一键冲突时可能改到别的租户的行）；计数类更新用“先更新，没有则创建，冲突再重试”。
+
+## 国际化要补的字段
+
+方案见 `docs/plan-phase1.md` 的“国际化”。下列字段尚未落表，随 M1、M2 的相应工作加入，加入后移到上面各实体里。
+
+| 实体 | 字段 | 说明 |
+|---|---|---|
+| Tenant | `timezone`、`default_locale` | IANA 时区名，默认 `Asia/Shanghai`；默认语言，默认 `zh-CN` |
+| Brand | `default_locale`、`supported_locales` | 品牌的默认语言和支持的语言列表 |
+| Brand | `localized` | 按语言保存展示给用户的内容：品牌名、激活提示、协议链接、隐私链接。现有的单值字段作为默认语言的值 |
+| Brand | `phone_country_codes`、`login_methods` | 允许的国家区号；可用的登录方式（手机验证码、邮箱） |
+| Brand | `regions` | 地区列表：代号、名称、接口地址。App 据此选择连哪个地区 |
+| EndUser | `locale`、`country` | 用户的界面语言（发短信、邮件时用）；注册时选的国家或地区 |
+| Device | `language` | 固件在 OTA 请求里上报的语言 |
+| ProviderCredential | `languages` | 这份配置是哪些语言的默认；为空表示不限语言 |
+| UsageRecord | `day` | 改为租户时区的自然日 |
 
 ## App 接口清单（`/api/app/v1`）
 
