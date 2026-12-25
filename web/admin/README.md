@@ -23,7 +23,9 @@ pnpm install && pnpm dev
 
 右上角烧瓶图标是演示场景菜单：网络很慢、列表为空、请求失败（第一次失败 / 一直失败）。也可以在地址后面加 `?scenario=slow|empty|error|broken|off`。
 
-其他状态靠预置数据：全品类租户里有超长名称、未激活、停用、离线的设备，一台不应答的电表（`1 号柜 3 路电表`），带无效值和存疑值的电表（`1 号柜 2 路电表`），离线且有排队指令的网关（`华南 3 号泵站网关`），两千多台玩具用于分页。
+其他状态靠预置数据：全品类租户里有超长名称、未激活、停用、离线的设备，一台不应答的电表（`1 号柜 3 路电表`），带无效值和存疑值的电表（`1 号柜 2 路电表`），离线且有排队指令的网关（`华南 3 号泵站网关`），两千多台玩具用于分页；智能插座产品线走通用控制台；“仅工业”租户登录后直接进入工业工作台；“刚开通”租户用来走接入向导。
+
+向导和物模型编辑的结果只在内存里，刷新即丢，所以要在页面内点击跳转去看效果。
 
 ## 构建与检查
 
@@ -45,9 +47,23 @@ pnpm preview    # 本地预览产物
 
 ## 视觉变量
 
-`src/styles/tokens.css` 是 App 设计变量（`app/lib/core/theme/tokens.dart`）的 CSS 版；随品牌主色变化的部分由 `src/theme/brand.ts` 计算；映射到 Element Plus 的规则在 `src/styles/element.css`。页面里不直接写颜色（拍学机图鉴的占位图除外）。
+`src/styles/tokens.css` 是 App 设计变量（`app/lib/core/theme/tokens.dart`）的 CSS 版；随品牌主色变化的部分由 `src/theme/brand.ts` 计算；映射到 Element Plus 的规则在 `src/styles/element.css`。页面里不直接写颜色（拍学机看板的主卡片和图鉴占位图除外）。
 
 图标在 `src/assets/icons/`：大部分复制自 `app/assets/icons/`，`search`、`globe`、`monitor`、`flask`、`camera`、`trash` 是按同样风格补画的。
+
+## 产品线工作台
+
+每类硬件的控制台是 `src/workspaces/<id>/` 下的一个模块，自动发现，外壳、路由和公共页面不用改。契约见 `src/workspaces/types.ts`，设计见 `docs/admin-design.md`。
+
+| 文件 | 内容 |
+|---|---|
+| `index.ts` | 默认导出 `Workspace`：`id`、`order`、覆盖的品类、图标与颜色、菜单、看板、列表定义、设备页头、总览卡片数字 |
+| `messages.ts` | 中英文文案，挂在 `ws.<目录名>` 下；英文按中文做类型约束 |
+| `Dashboard.vue` | 看板，属性为 `DashboardProps` |
+| `ListCell.vue` | 列表单元格，属性为 `column` 和 `row` |
+| `Header.vue` | 设备页头，属性为 `HeaderProps`；`preview` 为真时不能下发任何东西 |
+
+没有模块的品类用 `src/workspaces/generic/`，页面由物模型和展示设置生成（推导规则在 `src/derive/model.ts`）。品类键只允许出现在模块目录和假数据里，`tests/workspaces.test.ts` 会检查。
 
 ## 能力面板
 
@@ -60,8 +76,6 @@ pnpm preview    # 本地预览产物
 3. 在两份文案里加 `panels.<id>`（`src/i18n/locales/`）。
 4. 新能力名加到 `src/api/types.ts` 的 `Capability`，并加文案 `capability.<名字>`。
 
-新品类只需在 `src/registry/categories.ts` 给图标和颜色、在文案里加 `category.<名字>`；没加的按“通用设备”显示，页面照常可用。
-
 ## 文案与语言
 
-所有界面文字在 `src/i18n/locales/`，英文目录按中文目录做类型约束，缺键编译不过。语言用 BCP 47 标识。新增语言：加一份目录并登记到 `src/i18n/index.ts`。测试会拦住源码里写死的中文。
+公共界面文字在 `src/i18n/locales/`，各产品线的在它自己的 `messages.ts`，英文目录按中文目录做类型约束，缺键编译不过。语言用 BCP 47 标识。新增语言：加一份目录并登记到 `src/i18n/index.ts`。测试会拦住源码里写死的中文。

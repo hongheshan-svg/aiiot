@@ -1,11 +1,14 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { navigation, visibleNavigation } from '@/lib/nav'
+import { createRouter, createWebHistory } from 'vue-router'
+import { visibleNavigation } from '@/lib/nav'
+import { linePath } from '@/lib/paths'
 import { useSession } from '@/stores/session'
 
-const placeholders: RouteRecordRaw[] = navigation
-  .flatMap((g) => g.items)
-  .filter((i) => !i.built)
-  .map((i) => ({ path: i.id, component: () => import('@/views/Placeholder.vue'), meta: { nav: i.id } }))
+const platformPages: Record<string, () => Promise<unknown>> = {
+  overview: () => import('@/views/platform/Overview.vue'),
+  onboarding: () => import('@/views/platform/Onboarding.vue'),
+  catalog: () => import('@/views/platform/Catalog.vue'),
+  search: () => import('@/views/platform/Search.vue'),
+}
 
 export const router = createRouter({
   // The sub-path the console is served under comes from <base href>.
@@ -17,14 +20,15 @@ export const router = createRouter({
       path: '/',
       component: () => import('@/components/Shell.vue'),
       children: [
-        { path: '', redirect: '/overview' },
-        { path: 'overview', component: () => import('@/views/Overview.vue'), meta: { nav: 'overview' } },
-        { path: 'devices', component: () => import('@/views/devices/DeviceList.vue'), meta: { nav: 'devices' } },
-        { path: 'devices/:id', component: () => import('@/views/devices/DeviceDetail.vue'), meta: { nav: 'devices' } },
-        { path: 'products', component: () => import('@/views/products/ProductList.vue'), meta: { nav: 'products' } },
-        { path: 'products/:id', component: () => import('@/views/products/ProductDetail.vue'), meta: { nav: 'products' } },
-        { path: 'characters', component: () => import('@/views/characters/CharacterList.vue'), meta: { nav: 'characters' } },
-        ...placeholders,
+        // Filled in by the guard: it depends on the tenant's product lines.
+        { path: '', component: () => import('@/views/NotFound.vue'), meta: { home: true } },
+        ...Object.entries(platformPages).map(([id, component]) => ({ path: `platform/${id}`, component, meta: { nav: id } })),
+        { path: 'platform/:page', component: () => import('@/views/platform/Unbuilt.vue') },
+        { path: 'find/:id', component: () => import('@/views/platform/Find.vue') },
+        { path: 'w/:line', redirect: (to) => linePath(String(to.params.line)) },
+        { path: 'w/:line/devices/:id', component: () => import('@/views/workspace/DeviceDetail.vue'), meta: { page: 'devices' } },
+        { path: 'w/:line/products/:id', component: () => import('@/views/workspace/ProductDetail.vue'), meta: { page: 'products' } },
+        { path: 'w/:line/:page', component: () => import('@/views/workspace/LinePage.vue') },
         { path: ':rest(.*)*', component: () => import('@/views/NotFound.vue') },
       ],
     },
@@ -33,12 +37,14 @@ export const router = createRouter({
 
 router.beforeEach((to) => {
   const session = useSession()
-  if (to.path === '/login') return session.user ? '/overview' : true
+  if (to.path === '/login') return session.user ? session.home : true
   if (!session.user || !session.context) return { path: '/login', query: { next: to.fullPath } }
-  const nav = to.meta.nav as string | undefined
-  if (nav) {
-    const allowed = visibleNavigation(session.context, session.user).some((g) => g.items.some((i) => i.id === nav))
-    if (!allowed) return '/overview'
+  if (to.meta.home) return session.home
+  // A line the tenant does not have, for example after switching tenants.
+  if (to.params.line && !session.lines.some((l) => l.id === to.params.line)) return session.home
+  if (to.path.startsWith('/platform/')) {
+    const id = to.path.split('/')[2]
+    if (!visibleNavigation(session.user).some((g) => g.items.some((i) => i.id === id))) return session.home
   }
   return true
 })

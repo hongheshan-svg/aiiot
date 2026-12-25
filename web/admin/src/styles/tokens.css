@@ -37,6 +37,7 @@
   --tone-green: linear-gradient(160deg, #4cd38c, #1fa463);
   --tone-red: linear-gradient(160deg, #ff7b73, #e5352b);
   --tone-gray: linear-gradient(160deg, #c9ced8, #c9ced8);
+  --tone-slate: linear-gradient(160deg, #7d879a, #556074);
   --logo-gradient: linear-gradient(135deg, #2563eb, #5b8dff);
   --halo-left: #e9e0ff;
   --halo-right: #d3e2ff;

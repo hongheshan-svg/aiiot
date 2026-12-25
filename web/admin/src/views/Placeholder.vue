@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useSession } from '@/stores/session'
 
+defineOptions({ inheritAttrs: false })
+defineProps<{ title: string; text: string }>()
 const { t } = useI18n()
-const route = useRoute()
+const session = useSession()
 </script>
 
 <template>
-  <PageHeader :title="t(`nav.${String(route.meta.nav)}`)" />
+  <PageHeader :title="title" />
   <div class="card box">
     <span class="bubble"><AppIcon name="bulb" :size="28" /></span>
     <h2>{{ t('placeholder.title') }}</h2>
-    <p class="muted">{{ t(`placeholder.${String(route.meta.nav)}`) }}</p>
-    <router-link to="/overview"><el-button>{{ t('placeholder.back') }}</el-button></router-link>
+    <p class="muted">{{ text }}</p>
+    <router-link :to="session.home"><el-button>{{ t('placeholder.back') }}</el-button></router-link>
   </div>
 </template>
 

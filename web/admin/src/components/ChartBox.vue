@@ -38,17 +38,22 @@ function render(): void {
     splitLine: { lineStyle: { color: v('--c-hairline') } },
   }
   const option = props.option(theme) as Record<string, unknown>
+  // The axis name carries the unit, so it must stay readable in both themes.
+  const styled = (given: unknown) => {
+    const own = given as { nameTextStyle?: object }
+    return { ...axis, ...own, nameTextStyle: { color: v('--c-secondary'), ...own.nameTextStyle } }
+  }
   chart.setOption(
     {
       color: theme.series,
       textStyle: { fontFamily: v('--font') },
       animationDuration: 240,
       ...option,
-      grid: { left: 8, right: 16, top: 36, bottom: 0, containLabel: true, ...(option.grid as object) },
+      grid: { left: 8, right: 16, top: option.legend ? 56 : 36, bottom: 0, containLabel: true, ...(option.grid as object) },
       legend: option.legend && { top: 0, left: 0, textStyle: { color: v('--c-regular') }, ...(option.legend as object) },
       tooltip: { backgroundColor: v('--c-surface'), borderColor: v('--c-hairline'), textStyle: { color: v('--c-ink') }, ...(option.tooltip as object) },
-      xAxis: option.xAxis && { ...axis, ...(option.xAxis as object) },
-      yAxis: option.yAxis && { ...axis, ...(option.yAxis as object) },
+      xAxis: option.xAxis && styled(option.xAxis),
+      yAxis: option.yAxis && styled(option.yAxis),
     },
     true,
   )

@@ -2,13 +2,12 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
-import type { PropertyReport } from '@/api/types'
 import AsyncState from '@/components/AsyncState.vue'
+import DataCards from '@/components/DataCards.vue'
 import ChartBox, { type ChartTheme } from '@/components/ChartBox.vue'
 import QualityTag from '@/components/QualityTag.vue'
 import { useFormat } from '@/lib/format'
 import { useAsync } from '@/lib/useAsync'
-import { formatValue } from '@/lib/values'
 import type { PanelProps } from './props'
 
 const props = defineProps<PanelProps>()
@@ -22,8 +21,6 @@ const latest = useAsync(() => api.devices.properties(props.device.id))
 const history = useAsync(() => api.devices.history(props.device.id, selected.value, hours.value), [selected, hours])
 
 const spec = computed(() => numeric.find((p) => p.id === selected.value))
-const bool = computed<[string, string]>(() => [t('common.on'), t('common.off')])
-const report = (id: string): PropertyReport | undefined => latest.data.value?.find((r) => r.property_id === id)
 
 const clock = (iso: string) =>
   new Intl.DateTimeFormat(locale.value, hours.value > 24 ? { month: 'numeric', day: 'numeric', hour: '2-digit' } : { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -32,11 +29,12 @@ const option = computed(() => {
   const samples = history.data.value ?? []
   const name = spec.value?.name ?? ''
   const doubtful = t('quality.uncertain')
+  const unit = spec.value?.unit ?? ''
   return (theme: ChartTheme) => ({
     legend: {},
     tooltip: { trigger: 'axis' },
     xAxis: { type: 'category', boundaryGap: false, data: samples.map((s) => clock(s.time)) },
-    yAxis: { type: 'value', scale: true },
+    yAxis: { type: 'value', scale: true, name: unit, nameTextStyle: { align: 'right' } },
     series: [
       // A gap in the line is missing or bad data; it is never drawn as zero.
       { name, type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 2 }, data: samples.map((s) => (s.quality === 'bad' ? null : s.value)) },
@@ -49,25 +47,7 @@ const option = computed(() => {
 <template>
   <div class="stack">
     <AsyncState :loading="latest.loading.value" :error="latest.error.value" :empty="!latest.data.value?.length" :empty-text="t('data.never')" @retry="latest.reload">
-      <div class="tiles">
-        <button
-          v-for="p in product.thing_model.properties"
-          :key="p.id"
-          type="button"
-          class="card tile"
-          :class="{ on: p.id === selected, bad: report(p.id)?.quality === 'bad' }"
-          :disabled="p.type !== 'int' && p.type !== 'float'"
-          @click="selected = p.id"
-        >
-          <span class="small muted">{{ p.name }}</span>
-          <strong class="num">{{ formatValue(report(p.id), p, locale, bool) }}</strong>
-          <span class="row">
-            <QualityTag v-if="report(p.id)" :quality="report(p.id)!.quality" />
-            <el-tag v-if="report(p.id)?.backfill" type="info" size="small">{{ t('data.backfilled') }}</el-tag>
-          </span>
-          <span class="tiny muted">{{ report(p.id) ? fmt.relative(report(p.id)!.device_time) : t('data.never') }}</span>
-        </button>
-      </div>
+      <DataCards :properties="product.thing_model.properties" :reports="latest.data.value ?? []" :selected="selected" @select="(id: string) => (selected = id)" />
     </AsyncState>
 
     <section v-if="numeric.length" class="card">
@@ -101,36 +81,6 @@ const option = computed(() => {
 </template>
 
 <style scoped>
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--s-m);
-}
-.tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-xxs);
-  padding: var(--s-ml) var(--s-l);
-  border: 1.5px solid transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.tile:disabled {
-  cursor: default;
-}
-.tile.on {
-  border-color: var(--c-primary);
-}
-.tile.bad {
-  background: var(--c-alert-tint);
-}
-strong {
-  font-size: 22px;
-  line-height: 28px;
-  color: var(--c-ink);
-}
 .prop {
   width: 240px;
 }

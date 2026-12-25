@@ -3,6 +3,7 @@ import type {
   AdminUser,
   Agent,
   Brand,
+  CategoryInfo,
   ChatMessage,
   ChatSession,
   Device,
@@ -11,7 +12,9 @@ import type {
   Id,
   LearningItem,
   LlmProfile,
+  Alarm,
   PendingCommand,
+  Presentation,
   Product,
   PropertyReport,
   Tenant,
@@ -24,6 +27,8 @@ export interface TenantData {
   tenant: Tenant
   brand: Brand
   products: Product[]
+  categories: Omit<CategoryInfo, 'capabilities' | 'provisioning'>[]
+  alarms: Alarm[]
   groups: DeviceGroup[]
   devices: Device[]
   agents: Agent[]
@@ -87,9 +92,9 @@ const models: Record<string, ThingModel> = {
   },
   meter: {
     properties: [
-      { id: 'voltage_a', name: tx('A 相电压', 'Phase A voltage'), type: 'float', access: r, unit: 'V' },
-      { id: 'current_a', name: tx('A 相电流', 'Phase A current'), type: 'float', access: r, unit: 'A' },
-      { id: 'active_power', name: tx('有功功率', 'Active power'), type: 'float', access: r, unit: 'kW' },
+      { id: 'voltage_a', name: tx('A 相电压', 'Phase A voltage'), type: 'float', access: r, unit: 'V', min: 0, max: 300 },
+      { id: 'current_a', name: tx('A 相电流', 'Phase A current'), type: 'float', access: r, unit: 'A', min: 0, max: 100 },
+      { id: 'active_power', name: tx('有功功率', 'Active power'), type: 'float', access: r, unit: 'kW', min: 0, max: 60 },
       { id: 'energy_total', name: tx('正向有功总电能', 'Total imported energy'), type: 'float', access: r, unit: 'kWh' },
       { id: 'relay', name: tx('拉合闸', 'Relay closed'), type: 'bool', access: rw },
       { id: 'ct_ratio', name: tx('互感器变比', 'CT ratio'), type: 'int', access: rw, min: 1, max: 1000 },
@@ -113,18 +118,49 @@ const models: Record<string, ThingModel> = {
     events: [],
     services: [],
   },
+  plug: {
+    properties: [
+      { id: 'power_on', name: tx('开关', 'Power'), type: 'bool', access: rw },
+      { id: 'power', name: tx('当前功率', 'Current power'), type: 'float', access: r, unit: 'W', min: 0, max: 2500 },
+      { id: 'voltage', name: tx('电压', 'Voltage'), type: 'float', access: r, unit: 'V' },
+      { id: 'energy_today', name: tx('今日电量', 'Energy today'), type: 'float', access: r, unit: 'kWh' },
+    ],
+    events: [{ id: 'overload', name: tx('功率过载', 'Overload') }],
+    services: [{ id: 'countdown', name: tx('倒计时关闭', 'Switch off after a delay'), source: 'model', input_schema: { type: 'object', properties: { minutes: { type: 'integer' } } } }],
+  },
+}
+
+/** How each seeded model is shown; kept apart from the model on purpose. */
+const hints: Record<string, Presentation> = {
+  toy: { battery: { key: true, list: true, widget: 'gauge' }, volume: { key: true, widget: 'gauge' } },
+  gateway: { rsrp: { key: true, list: true, widget: 'number' }, cpu_temp: { key: true, widget: 'number' } },
+  meter: {
+    voltage_a: { key: true, list: true, widget: 'gauge' },
+    current_a: { key: true, list: true, widget: 'gauge' },
+    active_power: { key: true, list: true, widget: 'gauge', aggregate: 'sum' },
+    energy_total: { key: true, widget: 'number', aggregate: 'sum' },
+    relay: { key: true, widget: 'switch' },
+  },
+  sensor: { temperature: { key: true, list: true, widget: 'number' }, humidity: { key: true, list: true, widget: 'number' } },
+  learning: { battery: { key: true, list: true, widget: 'gauge' } },
+  plug: {
+    power_on: { key: true, list: true, widget: 'switch' },
+    power: { key: true, list: true, widget: 'gauge', aggregate: 'sum' },
+    energy_today: { key: true, list: true, widget: 'number', aggregate: 'sum' },
+    voltage: { widget: 'number', aggregate: 'avg' },
+  },
 }
 
 const base: Record<string, number | boolean> = {
   volume: 60, brightness: 70, battery: 82, rsrp: -86, sinr: 12.4, cpu_temp: 46.2, sim_traffic: 318.5,
   report_interval: 60, voltage_a: 229.6, current_a: 18.42, active_power: 11.7, energy_total: 48213.6,
-  relay: true, ct_ratio: 40, temperature: 24.6, humidity: 58,
+  relay: true, ct_ratio: 40, temperature: 24.6, humidity: 58, power_on: true, power: 640, voltage: 228.4, energy_today: 2.35,
 }
 
-type ProductSpec = Pick<Product, 'id' | 'key' | 'name' | 'category' | 'protocol' | 'capabilities' | 'provisioning' | 'thing_model'> &
-  Partial<Product>
+type ProductSpec = Pick<Product, 'id' | 'key' | 'name' | 'category' | 'protocol' | 'capabilities' | 'provisioning'> &
+  Partial<Product> & { model: keyof typeof models }
 
-function product(spec: ProductSpec): Product {
+function product({ model, ...spec }: ProductSpec): Product {
   const path = spec.protocol === 'xiaozhi' ? 'xiaozhi/ota/' : `${spec.protocol}/check-in`
   return {
     require_proof: false,
@@ -135,6 +171,8 @@ function product(spec: ProductSpec): Product {
     check_in_url: `https://iot.example.com/d/${spec.key}/${path}`,
     device_count: 0,
     created_at: ago(60 * 24 * 90),
+    thing_model: models[model]!,
+    presentation: hints[model] ?? {},
     ...spec,
   }
 }
@@ -193,9 +231,9 @@ const linkConfig: Product['protocol_config'] = {
 
 function industrialProducts(prefix: string): Product[] {
   return [
-    product({ id: `${prefix}gw`, key: `${prefix}edge-g4`, name: tx('边缘网关 G4', 'Edge gateway G4'), category: 'industrial_gateway', protocol: 'mqtt-thing', capabilities: ['telemetry', 'gateway', 'ota'], provisioning: 'pre_registered', require_proof: true, thing_model: models.gateway!, protocol_config: linkConfig }),
-    product({ id: `${prefix}meter`, key: `${prefix}meter-m3`, name: tx('三相多功能电表 M3', 'Three-phase meter M3'), category: 'field_meter', protocol: 'modbus-rtu', capabilities: ['telemetry'], provisioning: 'pre_registered', thing_model: models.meter!, protocol_config: meterPoints }),
-    product({ id: `${prefix}sensor`, key: `${prefix}sensor-t2`, name: tx('温湿度变送器 T2', 'Temperature and humidity sensor T2'), category: 'field_meter', protocol: 'modbus-rtu', capabilities: ['telemetry'], provisioning: 'pre_registered', thing_model: models.sensor!, protocol_config: sensorPoints }),
+    product({ id: `${prefix}gw`, key: `${prefix}edge-g4`, name: tx('边缘网关 G4', 'Edge gateway G4'), category: 'industrial_gateway', protocol: 'mqtt-thing', capabilities: ['telemetry', 'gateway', 'ota'], provisioning: 'pre_registered', require_proof: true, model: 'gateway', protocol_config: linkConfig }),
+    product({ id: `${prefix}meter`, key: `${prefix}meter-m3`, name: tx('三相多功能电表 M3', 'Three-phase meter M3'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'meter', protocol_config: meterPoints }),
+    product({ id: `${prefix}sensor`, key: `${prefix}sensor-t2`, name: tx('温湿度变送器 T2', 'Temperature and humidity sensor T2'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'sensor', protocol_config: sensorPoints }),
   ]
 }
 
@@ -237,7 +275,7 @@ function reportsFor(d: Device, model: ThingModel, rand: () => number): PropertyR
 
 function empty(tenant: Tenant, brand: Brand): TenantData {
   return {
-    tenant, brand, products: [], groups: [], devices: [], agents: [], voices: [], llms: [], firmware: [],
+    tenant, brand, products: [], categories: [], alarms: [], groups: [], devices: [], agents: [], voices: [], llms: [], firmware: [],
     commands: [], reports: new Map(), sessions: new Map(), messages: new Map(), learning: new Map(),
   }
 }
@@ -270,6 +308,13 @@ function site(data: TenantData, prefix: string, n: number, name: string, groupId
   }
 }
 
+function industrialCategories(): TenantData['categories'] {
+  return [
+    { key: 'industrial_gateway', name: tx('工业网关', 'Industrial gateways'), icon: 'wifi', tone: 'orange' },
+    { key: 'field_meter', name: tx('现场仪表', 'Field instruments'), icon: 'gauge', tone: 'green' },
+  ]
+}
+
 function industrialGroups(): DeviceGroup[] {
   return [
     { id: 'grp-east', parent_id: null, name: tx('华东园区', 'East campus'), device_count: 0 },
@@ -292,7 +337,25 @@ function finish(data: TenantData): TenantData {
     }
     data.reports.set(d.id, reportsFor(d, p.thing_model, rand))
   }
+  data.alarms = alarmsFor(data)
   return data
+}
+
+function alarmsFor(data: TenantData): Alarm[] {
+  const category = new Map(data.products.map((p) => [p.id, p.category]))
+  const alarms: Alarm[] = []
+  const add = (d: Device | undefined, title: string, level: Alarm['level'], minutes: number, acknowledged = false) => {
+    if (d) alarms.push({ id: `al-${data.tenant.id}-${alarms.length + 1}`, device_id: d.id, device_name: d.name, category: category.get(d.product_id)!, title, level, started_at: ago(minutes), acknowledged })
+  }
+  const gateways = data.devices.filter((d) => d.child_count > 0)
+  for (const d of gateways) if (!d.online) add(d, tx('网关离线超过 3 小时', 'Gateway offline for over 3 hours'), 'critical', 190)
+  for (const d of data.devices) if (d.answering === false) add(d, tx('仪表在总线上不应答', 'Instrument not answering on the bus'), 'warning', 47)
+  const first = gateways[0]
+  if (first) {
+    add(data.devices.find((d) => d.parent_id === first.id), tx('A 相电压超过 242 V', 'Phase A voltage above 242 V'), 'warning', 26, true)
+    add(data.devices.find((d) => d.parent_id === gateways[2]?.id), tx('有功功率超过需量上限', 'Active power above the demand limit'), 'critical', 12)
+  }
+  return alarms.sort((a, b) => b.started_at.localeCompare(a.started_at))
 }
 
 function mainTenant(): TenantData {
@@ -301,10 +364,17 @@ function mainTenant(): TenantData {
     { name: '小伴', logo_url: null, primary_color: '#2563eb', secondary_color: '#6d4ae0' },
   )
   data.products = [
-    product({ id: 'toy', key: 'story-s1', name: tx('小伴故事机 S1', 'Xiaoban story buddy S1'), category: 'ai_toy', protocol: 'xiaozhi', capabilities: ['voice', 'ota', 'mcp'], provisioning: 'activation_code', thing_model: models.toy!, default_agent_id: 'ag-bear', board_types: ['bread-compact-wifi', 'esp32s3-cam'] }),
-    product({ id: 'toy-pro', key: 'story-pro', name: tx('小伴双语陪伴机器人 Pro 摄像头版（节日礼盒装 · 2027 年春季第一批次）', 'Xiaoban bilingual companion robot Pro with camera (holiday gift box, first batch of spring 2027)'), category: 'ai_toy', protocol: 'xiaozhi', capabilities: ['voice', 'ota', 'mcp'], provisioning: 'activation_code', require_proof: true, thing_model: models.toy!, default_agent_id: 'ag-teacher', board_types: ['esp32s3-cam'] }),
+    product({ id: 'toy', key: 'story-s1', name: tx('小伴故事机 S1', 'Xiaoban story buddy S1'), category: 'ai_toy', protocol: 'xiaozhi', capabilities: ['voice', 'ota', 'mcp'], provisioning: 'activation_code', model: 'toy', default_agent_id: 'ag-bear', board_types: ['bread-compact-wifi', 'esp32s3-cam'] }),
+    product({ id: 'toy-pro', key: 'story-pro', name: tx('小伴双语陪伴机器人 Pro 摄像头版（节日礼盒装 · 2027 年春季第一批次）', 'Xiaoban bilingual companion robot Pro with camera (holiday gift box, first batch of spring 2027)'), category: 'ai_toy', protocol: 'xiaozhi', capabilities: ['voice', 'ota', 'mcp'], provisioning: 'activation_code', require_proof: true, model: 'toy', default_agent_id: 'ag-teacher', board_types: ['esp32s3-cam'] }),
     ...industrialProducts(''),
-    product({ id: 'learn', key: 'snap-p1', name: tx('小伴拍学机 P1', 'Xiaoban snap-and-learn P1'), category: 'learning_device', protocol: 'aiiot-native', capabilities: ['voice', 'learning', 'ota'], provisioning: 'activation_code', thing_model: models.learning!, default_agent_id: 'ag-teacher', board_types: ['android-p1'] }),
+    product({ id: 'learn', key: 'snap-p1', name: tx('小伴拍学机 P1', 'Xiaoban snap-and-learn P1'), category: 'learning_device', protocol: 'aiiot-native', capabilities: ['voice', 'camera', 'learning', 'ota'], provisioning: 'activation_code', model: 'learning', default_agent_id: 'ag-teacher', board_types: ['android-p1'] }),
+    product({ id: 'plug', key: 'plug-p2', name: tx('智能插座 P2', 'Smart plug P2'), category: 'smart_plug', protocol: 'mqtt-thing', capabilities: ['telemetry', 'ota'], provisioning: 'pre_registered', model: 'plug' }),
+  ]
+  data.categories = [
+    { key: 'ai_toy', name: tx('AI 玩具', 'AI toys'), icon: 'sparkle', tone: 'blue' },
+    ...industrialCategories(),
+    { key: 'learning_device', name: tx('拍学机', 'Learning cameras'), icon: 'camera', tone: 'purple' },
+    { key: 'smart_plug', name: tx('智能插座', 'Smart plugs'), icon: 'power', tone: 'slate' },
   ]
   data.groups = industrialGroups()
 
@@ -348,6 +418,13 @@ function mainTenant(): TenantData {
   for (let n = 2; n <= 140; n++) {
     const online = rand() < 0.4
     data.devices.push(device({ id: `learn-${n}`, product_id: 'learn', name: tx(`拍学机 ${String(n).padStart(4, '0')}`, `Learning camera ${String(n).padStart(4, '0')}`), device_key: `p1-${String(n).padStart(6, '0')}`, serial_number: `P1${String(n).padStart(8, '0')}`, online, last_seen_at: online ? ago(rand() * 4) : ago(30 + rand() * 4000), firmware_version: '0.9.3', board_type: 'android-p1', agent_id: 'ag-teacher', language: 'zh-CN', owner_label: `+86 100****${String(n).padStart(4, '0')}` }))
+  }
+
+  const rooms: [string, string][] = [['前台', 'Front desk'], ['茶水间', 'Pantry'], ['会议室', 'Meeting room'], ['机房', 'Server room'], ['打印区', 'Print corner'], ['展厅', 'Showroom']]
+  for (let n = 1; n <= 24; n++) {
+    const [zh, en] = rooms[(n - 1) % rooms.length]!
+    const online = n % 7 !== 0
+    data.devices.push(device({ id: `plug-${n}`, product_id: 'plug', name: tx(`${zh}插座 ${n}`, `${en} plug ${n}`), device_key: `p2-${String(n).padStart(5, '0')}`, serial_number: `P2${String(n).padStart(8, '0')}`, online, last_seen_at: online ? ago(rand()) : ago(60 * 5 + n), firmware_version: '1.1.0', board_type: 'plug-wifi', ip: `198.51.100.${100 + n}` }))
   }
 
   data.voices = [
@@ -434,6 +511,7 @@ function industrialTenant(): TenantData {
     { name: tx('小伴工业', 'Xiaoban Industrial'), logo_url: null, primary_color: '#0f766e', secondary_color: '#b45309' },
   )
   data.products = industrialProducts('i-')
+  data.categories = industrialCategories()
   data.groups = industrialGroups()
   for (let n = 1; n <= 6; n++) site(data, 'i-', n, tx(`水厂网关 ${n}`, `Waterworks gateway ${n}`), n % 2 ? 'grp-b1' : 'grp-south', n !== 4, 3)
   return finish(data)

@@ -1,4 +1,5 @@
 // An in-memory admin API with small delays, able to fail on purpose.
+import { sampleValue } from '@/derive/model'
 import { requestContext } from '../context'
 import { ApiError, type Services } from '../services'
 import type {
@@ -8,14 +9,16 @@ import type {
   Device,
   DeviceEvent,
   Id,
-  Overview,
+  NewProduct,
   PendingCommand,
   Product,
   UpgradeStatus,
 } from '../types'
+import { catalog } from './catalog'
+import { metrics, reportsOf, siteTree, summarise, summaryMap } from './insight'
 import { scenario } from './scenario'
 import { ago, random, seed, users, type TenantData } from './seed'
-import { localize, tx } from './text'
+import { localize } from './text'
 
 export function createFakeServices(options: { delay?: number } = {}): Services {
   const failedOnce = new Set<string>()
@@ -97,48 +100,53 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     })
   }
 
-  function overview(): Overview {
+  /** Devices get plausible values for new properties and lose removed ones. */
+  function fillReports(product: Product): void {
     const t = data()
-    const devices = listOf(t.devices)
-    const counts = new Map<string, { total: number; online: number }>()
-    const category = new Map(t.products.map((p) => [p.id, p.category]))
-    for (const d of devices) {
-      const c = counts.get(category.get(d.product_id)!) ?? { total: 0, online: 0 }
-      c.total++
-      if (d.online) c.online++
-      counts.set(category.get(d.product_id)!, c)
+    for (const d of t.devices) {
+      if (d.product_id !== product.id || d.status === 'inactive') continue
+      const old = t.reports.get(d.id) ?? []
+      const time = ago(d.online ? 0.2 : 190)
+      t.reports.set(d.id, product.thing_model.properties.map((p) =>
+        old.find((r) => r.property_id === p.id) ??
+        { property_id: p.id, value: sampleValue(p, `${d.id}.${p.id}`), quality: d.online ? 'good' : 'uncertain', device_time: time, received_at: time, backfill: false },
+      ))
     }
-    const hasVoice = t.products.some((p) => p.capabilities.includes('voice'))
-    const rand = random(t.devices.length + 3)
-    const scale = hasVoice ? devices.length / 2 : 0
-    const trend = Array.from({ length: 14 }, (_, i) => {
-      const day = ago(60 * 24 * (13 - i)).slice(0, 10)
-      return { day, conversations: Math.round(scale * (0.55 + rand() * 0.5)), photos: Math.round(scale * (0.08 + rand() * 0.12)) }
-    })
-    const gateway = devices.find((d) => d.id === 'gw-1' || d.id === 'i-gw-1')
-    const offline = devices.find((d) => d.id === 'gw-2' || d.id === 'i-gw-4')
-    const toy = devices.find((d) => d.id === 'toy-1')
-    const silent = devices.find((d) => d.answering === false)
-    const recent: DeviceEvent[] = []
-    const add = (d: Device | undefined, type: DeviceEvent['type'], detail: string, minutes: number) => {
-      if (d) recent.push({ id: `recent-${recent.length}`, time: ago(minutes), type, device_id: d.id, device_name: d.name, detail })
+  }
+
+  function createProduct(input: NewProduct): Product {
+    const t = data()
+    const name = input.name.trim()
+    if (!name || !input.category) throw new ApiError(422, 'request.validation_failed')
+    if (t.products.some((p) => localize(p.name, requestContext.locale) === name)) throw new ApiError(409, 'product.name_taken')
+    if (!t.categories.some((c) => c.key === input.category)) {
+      const known = tenants.flatMap((x) => x.categories).find((c) => c.key === input.category)
+      const fresh = input.new_category
+      if (!known && !fresh) throw new ApiError(422, 'request.validation_failed')
+      t.categories.push(known ?? { key: input.category, ...fresh! })
     }
-    add(toy, 'message', tx('开始了一段对话', 'Started a conversation'), 12)
-    add(gateway, 'alarm', tx('A 相电压超过 242 V', 'Phase A voltage above 242 V'), 26)
-    add(silent, 'offline', tx('总线上不应答', 'No answer on the bus'), 47)
-    add(offline, 'offline', tx('网关离线', 'Gateway went offline'), 190)
-    add(gateway, 'command', tx('时间同步成功', 'Clock synced'), 300)
-    const alarms: Overview['open_alarms'] = []
-    if (offline) alarms.push({ id: 'al-1', device_id: offline.id, device_name: offline.name, title: tx('网关离线超过 3 小时', 'Gateway offline for over 3 hours'), level: 'critical', started_at: ago(190), acknowledged: false })
-    if (silent) alarms.push({ id: 'al-2', device_id: silent.id, device_name: silent.name, title: tx('仪表不应答', 'Meter not answering'), level: 'warning', started_at: ago(47), acknowledged: false })
-    if (gateway) alarms.push({ id: 'al-3', device_id: gateway.id, device_name: gateway.name, title: tx('A 相电压偏高', 'Phase A voltage high'), level: 'warning', started_at: ago(26), acknowledged: true })
-    return {
-      by_category: [...counts].map(([c, v]) => ({ category: c, ...v })),
-      conversations_today: trend[trend.length - 1]!.conversations,
-      open_alarms: alarms,
-      trend: devices.length ? trend : [],
-      recent_events: recent,
+    const id = newId('prd')
+    const product: Product = {
+      id, key: id, name, category: input.category, protocol: input.protocol, capabilities: input.capabilities,
+      provisioning: input.provisioning, require_proof: false, thing_model: input.thing_model, presentation: input.presentation,
+      protocol_config: null, default_agent_id: null, board_types: [], status: 'active',
+      check_in_url: `https://iot.example.com/d/${id}/${input.protocol}/check-in`, device_count: 0, created_at: ago(0),
     }
+    t.products.push(product)
+    // Two sample devices, so that the new console has something to show.
+    for (let n = 1; n <= 2; n++) {
+      const serial = `DEMO-${id}-${n}`
+      const d: Device = {
+        id: `${id}-d${n}`, product_id: id, device_key: serial.toLowerCase(), serial_number: serial,
+        name: `${name} ${n}`, status: 'active', online: n === 1, answering: null, last_seen_at: ago(n === 1 ? 0.2 : 190),
+        firmware_version: '1.0.0', board_type: '', ip: n === 1 ? '198.51.100.200' : '', activated_at: ago(5), agent_id: null, language: '',
+        parent_id: null, address: '', group_id: null, owner_label: '', child_count: 0,
+      }
+      t.devices.unshift(d)
+      product.device_count++
+    }
+    fillReports(product)
+    return product
   }
 
   function saveAgent(input: AgentInput, id?: Id): Agent {
@@ -185,19 +193,47 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
                 brand: t.brand,
                 capabilities: [...new Set<Capability>(t.products.flatMap((p) => p.capabilities))],
                 provisioning: [...new Set(t.products.map((p) => p.provisioning))],
+                categories: t.categories.flatMap((c) => {
+                  const own = t.products.filter((p) => p.category === c.key)
+                  return own.length
+                    ? [{ ...c, capabilities: [...new Set(own.flatMap((p) => p.capabilities))], provisioning: [...new Set(own.map((p) => p.provisioning))] }]
+                    : []
+                }),
               },
               requestContext.locale,
             ),
           )
         }),
     },
-    overview: { get: () => read('overview', overview) },
+    lines: { metrics: (categories) => read('lines.metrics', () => metrics(data(), categories, scenario.empty, requestContext.locale)) },
+    alarms: {
+      list: (categories) => read('alarms.list', () => listOf(data().alarms).filter((a) => !categories || categories.includes(a.category))),
+      acknowledge: (id) =>
+        write('alarms.acknowledge', () => {
+          const alarm = data().alarms.find((a) => a.id === id)
+          if (!alarm) throw new ApiError(404, 'resource.not_found')
+          alarm.acknowledged = true
+        }),
+    },
+    catalog: { get: () => read('catalog.get', () => catalog) },
     devices: {
       list: (query) =>
         read('devices.list', () => {
           const groups = query.group_id ? subtree(query.group_id) : null
           const needle = query.search?.trim().toLowerCase()
-          const all = listOf(data().devices).filter((d) => {
+          const t = data()
+          const wanted = query.categories
+            ? new Set(t.products.filter((p) => query.categories!.includes(p.category)).map((p) => p.id))
+            : null
+          let all = listOf(t.devices).filter((d) => {
+            if (wanted && !wanted.has(d.product_id)) return false
+            if (query.agent_id && (d.agent_id ?? findProduct(d.product_id).default_agent_id) !== query.agent_id) return false
+            if (query.bound !== undefined && !!d.owner_label !== query.bound) return false
+            if (query.firmware && d.firmware_version !== query.firmware) return false
+            if (query.low_battery) {
+              const battery = summarise(t, d).values.battery?.value
+              if (typeof battery !== 'number' || battery >= 20) return false
+            }
             if (query.product_id && d.product_id !== query.product_id) return false
             if (query.status && d.status !== query.status) return false
             if (query.online !== undefined && d.online !== query.online) return false
@@ -210,6 +246,21 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             }
             return true
           })
+          if (query.sort) {
+            const keys = new Map<Id, number | string>()
+            const key = (d: Device): number | string => {
+              if (query.sort === 'name') return localize(d.name, requestContext.locale)
+              if (query.sort === 'last_seen') return d.last_seen_at ? Date.parse(d.last_seen_at) : 0
+              const summary = summarise(t, d)
+              return query.sort === 'learning_time' ? (summary.learning_minutes_today ?? 0) : summary.last_conversation_at ? Date.parse(summary.last_conversation_at) : 0
+            }
+            for (const d of all) keys.set(d.id, key(d))
+            all = [...all].sort((a, b) =>
+              query.sort === 'name'
+                ? String(keys.get(a.id)).localeCompare(String(keys.get(b.id)), requestContext.locale)
+                : Number(keys.get(b.id)) - Number(keys.get(a.id)),
+            )
+          }
           const start = Number(query.cursor || 0)
           const limit = Math.min(Math.max(query.limit, 1), 100)
           const items = all.slice(start, start + limit)
@@ -225,6 +276,8 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           })
         }),
       update: (id, patch) => write('devices.update', () => Object.assign(findDevice(id), patch)),
+      summaries: (ids) => read('devices.summaries', () => summaryMap(data(), ids)),
+      tree: (query) => read('devices.tree', () => (scenario.empty ? [] : siteTree(data(), query, requestContext.locale))),
       remove: (ids) =>
         write('devices.remove', () => {
           const t = data()
@@ -291,17 +344,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         }
         return write('devices.import', () => ({ created, errors }))
       },
-      properties: (id) =>
-        read('devices.properties', () => {
-          const d = findDevice(id)
-          const reports = data().reports.get(id) ?? []
-          // Seeded faults, so that bad and doubtful values can be seen.
-          return reports.map((r) => {
-            if (id.endsWith('gw-1-m2') && r.property_id === 'current_a') return { ...r, value: null, quality: 'bad' as const }
-            if (id.endsWith('gw-1-m2') && r.property_id === 'active_power') return { ...r, quality: 'uncertain' as const, backfill: true }
-            return d.answering === false ? { ...r, quality: 'bad' as const } : r
-          })
-        }),
+      properties: (id) => read('devices.properties', () => reportsOf(data(), findDevice(id))),
       history: (id, propertyId, hours) =>
         read('devices.history', () => {
           const d = findDevice(id)
@@ -387,8 +430,15 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     products: {
       list: () => read('products.list', () => listOf(data().products)),
       get: (id) => read('products.get', () => findProduct(id)),
+      create: (input) => write('products.create', () => createProduct(input)),
       updateThingModel: (id, model) =>
-        write('products.updateThingModel', () => Object.assign(findProduct(id), { thing_model: model })),
+        write('products.updateThingModel', () => {
+          const product = Object.assign(findProduct(id), { thing_model: model })
+          fillReports(product)
+          return product
+        }),
+      updatePresentation: (id, presentation) =>
+        write('products.updatePresentation', () => Object.assign(findProduct(id), { presentation })),
       update: (id, patch) => write('products.update', () => Object.assign(findProduct(id), patch)),
     },
     agents: {

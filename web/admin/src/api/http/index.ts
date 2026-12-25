@@ -14,7 +14,9 @@ export function createHttpServices(): Services {
   return {
     auth: stub(),
     tenants: stub(),
-    overview: stub(),
+    lines: stub(),
+    alarms: stub(),
+    catalog: stub(),
     devices: stub(),
     products: stub(),
     agents: stub(),

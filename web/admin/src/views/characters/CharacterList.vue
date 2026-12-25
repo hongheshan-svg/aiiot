@@ -10,6 +10,7 @@ import { act, confirmDanger } from '@/lib/actions'
 import { useAsync } from '@/lib/useAsync'
 import CharacterForm from './CharacterForm.vue'
 
+defineOptions({ inheritAttrs: false })
 const { t } = useI18n()
 const { data, loading, error, reload } = useAsync(async () => {
   const [agents, voices, llms, products] = await Promise.all([

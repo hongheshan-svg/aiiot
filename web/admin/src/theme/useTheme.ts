@@ -4,12 +4,13 @@ import { brandVariables, DEFAULT_PRIMARY, DEFAULT_SECONDARY } from './brand'
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 const STORAGE_KEY = 'aiiot.admin.theme'
-const media = window.matchMedia('(prefers-color-scheme: dark)')
+// Absent in unit tests, which load modules without a browser.
+const media = globalThis.window?.matchMedia('(prefers-color-scheme: dark)')
 
-const systemDark = ref(media.matches)
-media.addEventListener('change', (e) => (systemDark.value = e.matches))
+const systemDark = ref(media?.matches ?? false)
+media?.addEventListener('change', (e) => (systemDark.value = e.matches))
 
-export const themeChoice = ref<ThemeChoice>((localStorage.getItem(STORAGE_KEY) as ThemeChoice) || 'system')
+export const themeChoice = ref<ThemeChoice>((globalThis.localStorage?.getItem(STORAGE_KEY) as ThemeChoice) || 'system')
 export const brandColors = ref({ primary: DEFAULT_PRIMARY, secondary: DEFAULT_SECONDARY })
 export const isDark = computed(() =>
   themeChoice.value === 'system' ? systemDark.value : themeChoice.value === 'dark',

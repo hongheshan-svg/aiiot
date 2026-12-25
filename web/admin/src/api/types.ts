@@ -40,10 +40,27 @@ export interface TenantContext {
   brand: Brand
   capabilities: Capability[]
   provisioning: ProvisioningMode[]
+  /** Gap: the kinds of hardware the tenant has products of. */
+  categories: CategoryInfo[]
 }
 
-/** `gateway` and `learning` are gaps: the domain model lists only the first four. */
-export type Capability = 'voice' | 'ota' | 'mcp' | 'telemetry' | 'gateway' | 'learning'
+export type Tone = 'blue' | 'orange' | 'green' | 'purple' | 'yellow' | 'slate'
+
+/**
+ * A kind of hardware, as the server knows it. A console module for it, if there
+ * is one, overrides the name, icon and colour.
+ */
+export interface CategoryInfo {
+  key: string
+  name: string
+  icon: string
+  tone: Tone
+  capabilities: Capability[]
+  provisioning: ProvisioningMode[]
+}
+
+/** `gateway`, `learning` and `camera` are gaps: the domain model lists only the first four. */
+export type Capability = 'voice' | 'ota' | 'mcp' | 'telemetry' | 'gateway' | 'learning' | 'camera'
 
 export type ProvisioningMode = 'activation_code' | 'pre_registered'
 
@@ -115,6 +132,36 @@ export type ProtocolConfig =
   | { kind: 'link'; version: number; link: LinkSettings }
   | { kind: 'point_table'; version: number; groups: PointGroup[] }
 
+export type Widget = 'number' | 'gauge' | 'switch' | 'state'
+
+/**
+ * Gap: how the console shows a property. A setting of the product, kept apart
+ * from the thing model, which describes the hardware only.
+ */
+export interface PropertyHint {
+  /** Shown on the device header and the dashboard. */
+  key?: boolean
+  /** A column of the device list. */
+  list?: boolean
+  widget?: Widget
+  /** How the dashboard adds up a numeric property over devices. */
+  aggregate?: 'sum' | 'avg'
+}
+
+export type Presentation = Record<string, PropertyHint>
+
+export interface NewProduct {
+  name: string
+  category: string
+  /** Set when the category is new: it gets the generic console. */
+  new_category: { name: string; icon: string; tone: Tone } | null
+  protocol: string
+  capabilities: Capability[]
+  provisioning: ProvisioningMode
+  thing_model: ThingModel
+  presentation: Presentation
+}
+
 export interface Product {
   id: Id
   key: string
@@ -126,6 +173,7 @@ export interface Product {
   provisioning: ProvisioningMode
   require_proof: boolean
   thing_model: ThingModel
+  presentation: Presentation
   protocol_config: ProtocolConfig | null
   default_agent_id: Id | null
   board_types: string[]
@@ -179,8 +227,122 @@ export interface DeviceQuery {
   group_id?: Id
   parent_id?: Id
   include_sub_devices?: boolean
+  /** Gap: the kinds of hardware to list, one product line. */
+  categories?: string[]
+  /** Gap: the filters and orders the product lines need. */
+  agent_id?: Id
+  bound?: boolean
+  low_battery?: boolean
+  firmware?: string
+  alarm?: 'any' | 'critical' | 'none'
+  silent?: boolean
+  sort?: DeviceSort
   limit: number
   cursor?: string
+}
+
+export type DeviceSort = 'name' | 'last_seen' | 'last_conversation' | 'learning_time'
+
+/**
+ * Gap: what lists and headers show about a device besides its own record, so
+ * that a page of rows is one request. Fields a device has no use for are absent.
+ */
+export interface DeviceSummary {
+  values: Record<string, PropertyReport>
+  active_alarms: number
+  alarm_level: Alarm['level'] | null
+  /** Voice devices. */
+  talking?: boolean
+  conversations_today?: number
+  last_conversation_at?: string | null
+  character?: { id: Id; name: string; hue: number } | null
+  /** Gateways. */
+  instruments_total?: number
+  instruments_answering?: number
+  /** Learning devices. */
+  learning_minutes_today?: number
+  items_total?: number
+  recognised_today?: number
+  mode?: 'bilingual' | 'single' | 'reading'
+  recent_items?: LearningItem[]
+}
+
+export type SiteState = 'ok' | 'warning' | 'critical'
+
+export interface SiteReason {
+  code: 'gateway_offline' | 'instrument_silent' | 'alarm'
+  device_name: string
+}
+
+/** Gap: the sites, gateways and instruments of one line, as a tree. */
+export interface SiteNode {
+  id: Id
+  name: string
+  state: SiteState
+  reasons: SiteReason[]
+  gateways: { device: Device; instruments: Device[] }[]
+}
+
+export interface TreeQuery {
+  categories: string[]
+  search?: string
+  group_id?: Id
+  alarm?: DeviceQuery['alarm']
+  silent?: boolean
+}
+
+export interface Series {
+  labels: string[]
+  values: number[]
+}
+
+export interface Slice {
+  id: string
+  label: string
+  value: number
+  hue?: number
+}
+
+/**
+ * Gap: the figures of one product line, by name. A console module reads the
+ * names it knows; the generic console reads the ones every line has.
+ */
+export interface LineMetrics {
+  values: Record<string, number>
+  series: Record<string, Series>
+  breakdowns: Record<string, Slice[]>
+}
+
+export type Transport = 'websocket' | 'mqtt' | 'tcp' | 'https'
+export type Media = 'audio' | 'video' | 'image'
+
+/** Gap: what the installed protocol adapters can do. */
+export interface ProtocolAdapter {
+  id: string
+  transports: Transport[]
+  opened_by: 'device' | 'platform'
+  media: Media[]
+  sub_devices: boolean
+  /** Devices connect only while in use, so being offline is normal. */
+  on_demand: boolean
+  config: ('activation' | 'link' | 'point_table' | 'credentials' | 'topics')[]
+  capabilities: Capability[]
+  provisioning: ProvisioningMode[]
+  state: 'built' | 'building'
+}
+
+/** Gap: the installed capability plugins. */
+export interface CapabilityPlugin {
+  id: Capability
+  requires_media: Media[]
+  requires_sub_devices: boolean
+  requires: Capability[]
+  state: 'built' | 'building'
+}
+
+export interface Catalog {
+  protocols: ProtocolAdapter[]
+  capabilities: CapabilityPlugin[]
 }
 
 export interface Page<T> {
@@ -282,18 +444,11 @@ export interface Alarm {
   id: Id
   device_id: Id
   device_name: string
+  category: string
   title: string
   level: 'critical' | 'warning'
   started_at: string
   acknowledged: boolean
-}
-
-export interface Overview {
-  by_category: { category: string; total: number; online: number }[]
-  conversations_today: number
-  open_alarms: Alarm[]
-  trend: { day: string; conversations: number; photos: number }[]
-  recent_events: DeviceEvent[]
 }
 
 export interface Voice {

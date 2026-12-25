@@ -38,6 +38,11 @@ export function registerPanel(panel: DevicePanel): void {
   registry.push(panel)
 }
 
+/** The tabs a capability or trait brings to the device page. */
+export function panelsOfTrait(trait: Trait): DevicePanel[] {
+  return registry.filter((p) => p.trait === trait).sort((a, b) => a.order - b.order)
+}
+
 export function panelsFor(context: PanelContext): DevicePanel[] {
   const traits = traitsOf(context)
   return registry.filter((p) => traits.has(p.trait)).sort((a, b) => a.order - b.order)

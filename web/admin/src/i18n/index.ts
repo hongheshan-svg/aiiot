@@ -3,8 +3,14 @@ import { requestContext } from '@/api/context'
 import en from './locales/en'
 import zhCN from './locales/zh-CN'
 
-/** BCP 47 tags. Adding a language is adding a catalogue here. */
-export const messages = { 'zh-CN': zhCN, en }
+type Catalogue = Record<'zh-CN' | 'en', Record<string, unknown>>
+// Each product line brings its own words, under `ws.<folder>`.
+const lines = import.meta.glob<Catalogue>('../workspaces/*/messages.ts', { eager: true, import: 'default' })
+const words = (tag: keyof Catalogue) =>
+  Object.fromEntries(Object.entries(lines).map(([path, catalogue]) => [path.split('/').at(-2)!, catalogue[tag]]))
+
+/** BCP 47 tags. Adding a language is adding a catalogue here and in each line. */
+export const messages = { 'zh-CN': { ...zhCN, ws: words('zh-CN') }, en: { ...en, ws: words('en') } }
 export type Locale = keyof typeof messages
 export const locales: { tag: Locale; label: string }[] = [
   { tag: 'zh-CN', label: '简体中文' },

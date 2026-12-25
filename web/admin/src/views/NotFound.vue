@@ -9,7 +9,7 @@ const { t } = useI18n()
   <div class="card">
     <AsyncState :loading="false" :error="null" empty :empty-text="t('errors.resource.not_found')">
       <template #empty-action>
-        <router-link to="/overview"><el-button>{{ t('placeholder.back') }}</el-button></router-link>
+        <router-link to="/"><el-button>{{ t('placeholder.back') }}</el-button></router-link>
       </template>
     </AsyncState>
   </div>
