@@ -58,8 +58,18 @@ type Scenario struct {
 	// NoAbortReason aborts as a button press does: no reason and no
 	// listen/start afterwards. The default is the wake word behaviour.
 	NoAbortReason bool
-	// WakeWord, if set, is announced with listen/detect before the first turn.
+	// WakeWord, if set, wakes the device before the first turn, as the firmware
+	// does: the audio of the wake word, listen/detect with this text, and in the
+	// modes auto and realtime listen/start at once.
 	WakeWord string
+	// WakeAudio is what is sent of the wake word, 16 kHz mono.
+	WakeAudio []int16
+	// AwaitAck waits for the server to answer the wake word and for that reply
+	// to end before the first turn. It needs the mode auto or realtime.
+	AwaitAck bool
+	// SpeakOverAck starts the first turn as soon as the answer to the wake word
+	// begins to play, without abort. Only realtime devices hear then.
+	SpeakOverAck bool
 	// Linger keeps the channel open after the last turn, serving MCP.
 	Linger time.Duration
 	// Expect lists what every turn must receive; nil means tts and audio.

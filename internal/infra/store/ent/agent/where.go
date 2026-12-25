@@ -101,6 +101,11 @@ func Greeting(v string) predicate.Agent {
 	return predicate.Agent(sql.FieldEQ(FieldGreeting, v))
 }
 
+// WakeReply applies equality check predicate on the "wake_reply" field. It's identical to WakeReplyEQ.
+func WakeReply(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldEQ(FieldWakeReply, v))
+}
+
 // Language applies equality check predicate on the "language" field. It's identical to LanguageEQ.
 func Language(v string) predicate.Agent {
 	return predicate.Agent(sql.FieldEQ(FieldLanguage, v))
@@ -579,6 +584,16 @@ func GreetingEqualFold(v string) predicate.Agent {
 // GreetingContainsFold applies the ContainsFold predicate on the "greeting" field.
 func GreetingContainsFold(v string) predicate.Agent {
 	return predicate.Agent(sql.FieldContainsFold(FieldGreeting, v))
+}
+
+// WakeReplyEQ applies the EQ predicate on the "wake_reply" field.
+func WakeReplyEQ(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldEQ(FieldWakeReply, v))
+}
+
+// WakeReplyNEQ applies the NEQ predicate on the "wake_reply" field.
+func WakeReplyNEQ(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldNEQ(FieldWakeReply, v))
 }
 
 // LanguageEQ applies the EQ predicate on the "language" field.

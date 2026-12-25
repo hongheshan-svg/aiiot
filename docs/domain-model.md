@@ -56,7 +56,7 @@
 ### Device 设备
 `id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
-设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
+设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用，且受保护（见下文“换了客户端标识的设备”）；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
 
 #### 开通方式
 
@@ -105,7 +105,7 @@
 `device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
 
 ### Agent 角色（智能体）
-`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
+`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`wake_reply`（唤醒后是否应答，默认开；应答用开场白，没有开场白用一句短语。后台接口和命令行暂时还不能改）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
 
 ### 链路加密与控制
 
@@ -218,6 +218,19 @@
 **设备令牌的代号**
 
 设备令牌有效期长（固件只在开机时取一次），靠代号作废：签发时写入设备当前的 `credential_epoch`，连接时与库里的值不一致就按未认证拒绝；没有带代号的认证结果同样拒绝。解绑设备时代号加一，并让现有会话结束。
+
+**换了客户端标识的设备**
+
+擦除或整片重刷过的小智设备会带着新的 `client_id` 回来。要保护的是绑定：
+
+| 设备 | 另一个客户端标识签到时 |
+|---|---|
+| 未激活 | 以最后签到者为准：记下新标识，换发激活码（产品要求证明且别人已通过时仍要先证明） |
+| 已激活、没有任何绑定 | 直接接纳：换成新标识，`credential_epoch` 加一作废旧令牌 |
+| 已激活、有绑定 | `foreign`：不给令牌、不给激活码，什么都不改。指标 `aiiot_xiaozhi_foreign_client_checkins_total`，日志每台设备每 10 分钟至多一条，不含客户端标识 |
+| 已激活、没有绑定，但记有序列号、产品要求证明或为预登记、或挂在网关下 | 同样是 `foreign`：凭密钥证明取回（`Reclaim`），或由运维重置 |
+
+**运维重置**（`aiiotd device reset <设备号或 id> [--yes]`，`device.Registry.Reset`）：让设备回到“从未激活”。与 `owner` 解绑删除同样的内容（同一段代码），另外清掉客户端标识、删除全部激活码、`credential_epoch` 加一；设备行、产品、序列号、分组和名称保留，停用的仍停用。有绑定时不带 `--yes` 会拒绝，只列出数量。写审计 `device.reset`。之后任何客户端标识签到都拿到新激活码（预登记产品则由下一次连接直接激活）；正在进行的会话最迟在下次续期时结束。
 
 **唯一性**
 

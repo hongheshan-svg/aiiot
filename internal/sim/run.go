@@ -13,6 +13,8 @@ type Result struct {
 	Device  string
 	HelloMS float64
 	Turns   []*TurnResult
+	// Ack is the reply to the wake word, if one was awaited.
+	Ack *TurnResult
 	// SampleRate of the reply audio; zero if never connected.
 	SampleRate int
 	Err        error
@@ -67,7 +69,9 @@ func (d *Device) run(ctx context.Context, r *Result) (err error) {
 	r.HelloMS, r.SampleRate = s.HelloMS, s.hello.SampleRate
 	sc := d.cfg.Scenario
 	if sc.WakeWord != "" {
-		if err := s.Detect(ctx, sc.WakeWord); err != nil {
+		ack, err := s.Wake(ctx)
+		r.Ack = ack
+		if err != nil {
 			return err
 		}
 	}

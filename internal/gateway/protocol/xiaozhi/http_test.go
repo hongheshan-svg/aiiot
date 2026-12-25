@@ -17,12 +17,14 @@ import (
 )
 
 // confirmed registers the default hand-made device and activates it.
+// confirmed checks device 1 in and binds it to a new user.
 func (s *server) confirmed() {
 	s.t.Helper()
 	_, res := s.post(request{})
 	code, ok := section(res, "activation")["code"].(string)
 	require.True(s.t, ok, "%v", res)
-	_, err := s.devices.Confirm(s.ctx, code, nil)
+	user := s.store.Client(s.ctx).EndUser.Create().SetEmail(uuid.NewString() + "@example.com").SaveX(s.ctx)
+	_, err := s.devices.Confirm(s.ctx, code, &user.ID)
 	require.NoError(s.t, err)
 }
 
@@ -220,4 +222,25 @@ func TestAddressesBehindAProxy(t *testing.T) {
 			require.Equal(t, c.ip, srv.device("02:00:00:00:00:01").IP)
 		})
 	}
+}
+
+// A bound device under another client id is counted each time and logged once,
+// without either client id.
+func TestForeignCheckInIsReported(t *testing.T) {
+	srv := newServer(t, storetest.New(t), options{})
+	srv.confirmed()
+	other := uuid.NewString()
+	for range 3 {
+		status, _ := srv.post(request{headers: map[string]string{"Client-Id": other}})
+		require.Equal(t, http.StatusOK, status)
+	}
+	families, err := srv.metrics.Gather()
+	require.NoError(t, err)
+	require.Len(t, families, 1)
+	require.Equal(t, "aiiot_xiaozhi_foreign_client_checkins_total", families[0].GetName())
+	require.EqualValues(t, 3, families[0].GetMetric()[0].GetCounter().GetValue())
+	logs := srv.logs.String()
+	require.Equal(t, 1, strings.Count(logs, "check-in with another client id"))
+	require.NotContains(t, logs, other)
+	require.NotContains(t, logs, clientID)
 }

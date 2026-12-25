@@ -65,6 +65,7 @@ func (l *logBuffer) String() string {
 }
 
 type server struct {
+	metrics *prometheus.Registry
 	t       *testing.T
 	url     string
 	store   *store.Store
@@ -100,7 +101,8 @@ func random(t *testing.T) []byte {
 
 func newServer(t *testing.T, s *store.Store, o options) *server {
 	t.Helper()
-	srv := &server{t: t, store: s, master: random(t), jwt: random(t), logs: &logBuffer{}, ctx: storetest.Tenant(t, s)}
+	srv := &server{t: t, store: s, master: random(t), jwt: random(t), logs: &logBuffer{}, ctx: storetest.Tenant(t, s),
+		metrics: prometheus.NewRegistry()}
 	cfg, err := config.Load("", config.WithEnviron(append([]string{
 		"AIIOT_SECURITY__MASTER_KEY=" + base64.StdEncoding.EncodeToString(srv.master),
 		"AIIOT_SECURITY__JWT_SECRET=" + base64.StdEncoding.EncodeToString(srv.jwt),
@@ -119,6 +121,7 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	require.NoError(t, err)
 	adapter, err := xiaozhi.New(protocol.Env{
 		Infra: &infra.Infra{Config: cfg, Log: log, Store: s, Bus: b, KV: kvs}, Tokens: srv.tokens, Log: log,
+		Metrics: srv.metrics,
 	})
 	require.NoError(t, err)
 	require.Equal(t, "xiaozhi", adapter.Name())
