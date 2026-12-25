@@ -151,12 +151,12 @@
 |---|---|---|
 | Voice | `kind`、`owner_user_id`、`status`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed`；录音样本；确认授权的时间 |
 | FamilyMember（新） | `owner_user_id`、`name`、`role`、`avatar_url` | 家庭成员档案，不是账号；`role` 为 `adult` 或 `child` |
-| Voiceprint（新） | `member_id`、`model`、`vector`、`sample_count`、`consented_at` | 成员的声纹向量和产生它的模型；换模型要重新登记 |
+| Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型要重新登记 |
 | Device | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
 | ChatMessage | `speaker_member_id` | 认出的说话人，可空 |
 | Brand | `voice_clone_limit`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；两项功能的开关 |
 
-计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`POST/GET/DELETE /members/{id}/voiceprint/enrolment`（在指定玩具上发起登记、查询进度、取消；登记时对着玩具说话）、`DELETE /members/{id}/voiceprint`（删除已有声纹）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
+计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`PUT /members/{id}/voiceprint`（上传在手机上录的几段录音并登记）、`DELETE /members/{id}/voiceprint`（删除声纹）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
 
 ## App 接口清单（`/api/app/v1`）
 
