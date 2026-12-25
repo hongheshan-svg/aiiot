@@ -841,6 +841,47 @@ var (
 			},
 		},
 	}
+	// DeviceManifestsColumns holds the columns for the "device_manifests" table.
+	DeviceManifestsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "services", Type: field.TypeJSON},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+	}
+	// DeviceManifestsTable holds the schema information for the "device_manifests" table.
+	DeviceManifestsTable = &schema.Table{
+		Name:       "device_manifests",
+		Columns:    DeviceManifestsColumns,
+		PrimaryKey: []*schema.Column{DeviceManifestsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "device_manifests_tenants_tenant",
+				Columns:    []*schema.Column{DeviceManifestsColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "device_manifests_devices_device",
+				Columns:    []*schema.Column{DeviceManifestsColumns[5]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "devicemanifest_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{DeviceManifestsColumns[4], DeviceManifestsColumns[0]},
+			},
+			{
+				Name:    "devicemanifest_device_id",
+				Unique:  true,
+				Columns: []*schema.Column{DeviceManifestsColumns[5]},
+			},
+		},
+	}
 	// DeviceShadowsColumns holds the columns for the "device_shadows" table.
 	DeviceShadowsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1727,6 +1768,7 @@ var (
 		DevicesTable,
 		DeviceBindingsTable,
 		DeviceGroupsTable,
+		DeviceManifestsTable,
 		DeviceShadowsTable,
 		EndUsersTable,
 		FamilyMembersTable,
@@ -1801,6 +1843,8 @@ func init() {
 	DeviceGroupsTable.Annotation.Checks = map[string]string{
 		"device_groups_not_own_parent": "parent_id IS NULL OR parent_id <> id",
 	}
+	DeviceManifestsTable.ForeignKeys[0].RefTable = TenantsTable
+	DeviceManifestsTable.ForeignKeys[1].RefTable = DevicesTable
 	DeviceShadowsTable.ForeignKeys[0].RefTable = DevicesTable
 	DeviceShadowsTable.ForeignKeys[1].RefTable = TenantsTable
 	EndUsersTable.ForeignKeys[0].RefTable = TenantsTable

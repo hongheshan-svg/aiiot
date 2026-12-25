@@ -48,6 +48,9 @@ type DeviceBinding func(*sql.Selector)
 // DeviceGroup is the predicate function for devicegroup builders.
 type DeviceGroup func(*sql.Selector)
 
+// DeviceManifest is the predicate function for devicemanifest builders.
+type DeviceManifest func(*sql.Selector)
+
 // DeviceShadow is the predicate function for deviceshadow builders.
 type DeviceShadow func(*sql.Selector)
 

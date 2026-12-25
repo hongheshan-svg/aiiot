@@ -73,11 +73,7 @@ func TestMCP(t *testing.T) {
 }
 
 func TestMCPPagination(t *testing.T) {
-	var tools []Tool
-	for i := range 20 {
-		tools = append(tools, Tool{Name: fmt.Sprintf("self.test.t%02d", i), Description: strings.Repeat("d", 900)})
-	}
-	d := newTestDevice(t, Config{OTAURL: "http://example.invalid/", Tools: tools})
+	d := newTestDevice(t, Config{OTAURL: "http://example.invalid/", Tools: FillerTools(20)})
 	var names []string
 	cursor, pages := "", 0
 	for {
@@ -98,7 +94,7 @@ func TestMCPPagination(t *testing.T) {
 			break
 		}
 	}
-	require.Len(t, names, 22) // two built-in visible tools
+	require.Len(t, names, 23) // three built-in visible tools
 	require.Greater(t, pages, 1)
 
 	d = newTestDevice(t, Config{OTAURL: "http://example.invalid/",

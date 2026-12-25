@@ -5,6 +5,7 @@ package device
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,10 +16,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 )
 
 // The reasons of a refusal; they are the codes of a FieldError of the API.
@@ -35,6 +40,9 @@ const (
 const (
 	maxString = 4 << 10
 	maxJSON   = 16 << 10
+	// maxArguments bounds the arguments of a call, in bytes: checking them
+	// costs time for each of their elements.
+	maxArguments = 16 << 10
 	// maxArgumentPath bounds the name of a refused argument.
 	maxArgumentPath = 100
 )
@@ -219,6 +227,167 @@ func compileInputSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
 	return c.Compile("mem:///input.json")
 }
 
+// Limits on an input schema that a device sends. Those of real devices are far
+// below.
+const (
+	maxSchemaBytes = 16 << 10
+	maxSchemaDepth = 16
+	// maxSchemaNodes counts every value of the JSON.
+	maxSchemaNodes = 500
+	// maxJSONDepth bounds the nesting of other JSON from a device or a caller.
+	maxJSONDepth = 64
+)
+
+// CheckDeviceSchema reports why the input schema that a device has given for one
+// of its services cannot be used. Beyond CheckInputSchema it is an object
+// schema, bounded in size, and without references: with them a small schema can
+// take hours to check a value against. What a person has declared in a product
+// may refer to itself; see docs/device-tools.md.
+func CheckDeviceSchema(raw json.RawMessage) error {
+	if noSchema(raw) {
+		return nil
+	}
+	if len(raw) > maxSchemaBytes {
+		return fmt.Errorf("device: input schema: larger than %d KiB", maxSchemaBytes>>10)
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("device: input schema: %w", err)
+	}
+	object, ok := doc.(map[string]any)
+	if !ok {
+		return errors.New("device: input schema: not an object")
+	}
+	if t, ok := object["type"]; ok && t != "object" {
+		return errors.New("device: input schema: the arguments are not an object")
+	}
+	nodes := 0
+	if err := boundSchema(doc, 1, &nodes); err != nil {
+		return fmt.Errorf("device: input schema: %w", err)
+	}
+	if _, err := tame(doc, 0, nil); err != nil {
+		return fmt.Errorf("device: input schema: %w", err)
+	}
+	return CheckInputSchema(raw)
+}
+
+func boundSchema(v any, depth int, nodes *int) error {
+	if *nodes++; *nodes > maxSchemaNodes {
+		return fmt.Errorf("more than %d values", maxSchemaNodes)
+	}
+	if depth > maxSchemaDepth {
+		return fmt.Errorf("nested deeper than %d levels", maxSchemaDepth)
+	}
+	switch v := v.(type) {
+	case []any:
+		for _, e := range v {
+			if err := boundSchema(e, depth+1, nodes); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for key, e := range v {
+			switch key { // also as the name of an argument: nobody needs these
+			case "$ref", "$dynamicRef", "$recursiveRef", "$defs", "definitions":
+				return fmt.Errorf("%q is not accepted from a device", key)
+			}
+			if err := boundSchema(e, depth+1, nodes); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ObjectSchema returns the input schema of a service in the form that every
+// consumer of tools takes: it names the type object and has properties. It is
+// false for one that describes something else than an object.
+func ObjectSchema(raw json.RawMessage) (json.RawMessage, bool) {
+	members := map[string]json.RawMessage{}
+	if !noSchema(raw) && (json.Unmarshal(raw, &members) != nil || members == nil) {
+		return nil, false
+	}
+	var t string
+	switch kind, ok := members["type"]; {
+	case !ok:
+		members["type"] = json.RawMessage(`"object"`)
+	case json.Unmarshal(kind, &t) != nil || t != "object":
+		return nil, false
+	}
+	if _, ok := members["properties"]; !ok {
+		members["properties"] = json.RawMessage(`{}`)
+	}
+	out, err := json.Marshal(members)
+	return out, err == nil
+}
+
+// CleanText makes a text from a device fit to be stored and shown: valid UTF-8
+// without NUL.
+func CleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
+}
+
+// CleanJSON does the same for the texts within JSON from a device, whose escapes
+// can stand for a NUL or for half a character, neither of which PostgreSQL
+// takes. It refuses JSON that is nested too deep, or has a number beyond what
+// can be calculated with.
+func CleanJSON(raw json.RawMessage) (json.RawMessage, error) {
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	// Decoding has replaced halves of characters.
+	if doc, err = tame(doc, 0, CleanText); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(doc); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSpace(out.Bytes()), nil
+}
+
+// tame checks decoded JSON for its depth and its numbers, and applies text, if
+// set, to every string and member name.
+func tame(v any, depth int, text func(string) string) (any, error) {
+	if depth > maxJSONDepth {
+		return nil, fmt.Errorf("nested deeper than %d levels", maxJSONDepth)
+	}
+	switch v := v.(type) {
+	case json.Number:
+		if _, ok := rational(string(v)); !ok {
+			return nil, errors.New("a number is out of range")
+		}
+	case string:
+		if text != nil {
+			return text(v), nil
+		}
+	case []any:
+		for i := range v {
+			e, err := tame(v[i], depth+1, text)
+			if err != nil {
+				return nil, err
+			}
+			v[i] = e
+		}
+	case map[string]any:
+		for _, key := range slices.Collect(maps.Keys(v)) {
+			e, err := tame(v[key], depth+1, text)
+			if err != nil {
+				return nil, err
+			}
+			if text != nil {
+				delete(v, key)
+				key = text(key)
+			}
+			v[key] = e
+		}
+	}
+	return v, nil
+}
+
 // CheckInputSchema reports why arguments could not be checked against the input
 // schema of a service. An absent schema is fine.
 func CheckInputSchema(raw json.RawMessage) error {
@@ -266,9 +435,15 @@ func CheckServiceArguments(spec core.ServiceSpec, arguments json.RawMessage) err
 	if !storable(compact.Bytes()) {
 		return refusedArguments(RefusedType, errors.New("the arguments hold a NUL character"))
 	}
+	if compact.Len() > maxArguments {
+		return refusedArguments(RefusedTooLong, fmt.Errorf("the arguments are larger than %d KiB", maxArguments>>10))
+	}
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(arguments))
 	if err != nil {
 		return refusedArguments(RefusedType, fmt.Errorf("arguments: %w", err))
+	}
+	if _, err := tame(value, 0, nil); err != nil {
+		return refusedArguments(RefusedOutOfRange, fmt.Errorf("arguments: %w", err))
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
@@ -311,4 +486,76 @@ func CheckServiceArguments(spec core.ServiceSpec, arguments json.RawMessage) err
 		out.Field = field
 	}
 	return out
+}
+
+// Model is the thing model of one device: what its product declares together
+// with the services that the device reported when it was last connected. The
+// product of d has to be loaded.
+func Model(ctx context.Context, s *store.Store, d *ent.Device) (core.ThingModel, error) {
+	if d.Edges.Product == nil {
+		return core.ThingModel{}, errors.New("device: the product is not loaded")
+	}
+	model, err := core.ParseThingModel(d.Edges.Product.ThingModel)
+	if err != nil {
+		return core.ThingModel{}, err
+	}
+	row, err := s.Client(ctx).DeviceManifest.Query().Where(devicemanifest.DeviceID(d.ID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return model, nil
+	}
+	if err != nil {
+		return core.ThingModel{}, fmt.Errorf("device: read what the device offers: %w", err)
+	}
+	// The list may have been stored before a check that there is now.
+	services := slices.DeleteFunc(row.Services, func(s core.ServiceSpec) bool { return CheckDeviceSchema(s.InputSchema) != nil })
+	return model.WithDiscovered(services), nil
+}
+
+// ForgetServices deletes the list of a device that does not report one any more.
+func ForgetServices(ctx context.Context, s *store.Store, deviceID uuid.UUID) error {
+	if _, err := s.Client(ctx).DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
+		return fmt.Errorf("device: forget what the device offers: %w", err)
+	}
+	return nil
+}
+
+// SaveServices records the complete list of services that a device reports. An
+// unchanged list writes nothing.
+func SaveServices(ctx context.Context, s *store.Store, deviceID uuid.UUID, services []core.ServiceSpec) error {
+	if services == nil {
+		services = []core.ServiceSpec{}
+	}
+	db := s.Client(ctx)
+	fail := func(err error) error { return fmt.Errorf("device: save what the device offers: %w", err) }
+	for first := true; ; first = false {
+		row, err := db.DeviceManifest.Query().Where(devicemanifest.DeviceID(deviceID)).Only(ctx)
+		if ent.IsNotFound(err) {
+			err = db.DeviceManifest.Create().SetDeviceID(deviceID).SetServices(services).Exec(ctx)
+			if store.IsDuplicate(err) && first {
+				continue // another session of the device was faster
+			}
+			if err != nil {
+				return fail(err)
+			}
+			return nil
+		}
+		if err != nil {
+			return fail(err)
+		}
+		before, err := json.Marshal(row.Services)
+		if err != nil {
+			return fail(err)
+		}
+		after, err := json.Marshal(services)
+		if err != nil {
+			return fail(err)
+		}
+		if SameValue(before, after) { // a database may have changed the form of the JSON
+			return nil
+		}
+		if err := db.DeviceManifest.UpdateOneID(row.ID).SetServices(services).Exec(ctx); err != nil {
+			return fail(err)
+		}
+		return nil
+	}
 }

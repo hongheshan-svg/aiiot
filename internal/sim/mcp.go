@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -93,6 +94,15 @@ func builtinTools(st *statusStore) []Tool {
 			},
 		},
 		{
+			Name:        "self.screen.set_brightness",
+			Description: "Set the brightness of the screen.",
+			Properties:  []Property{{Name: "brightness", Type: TypeInteger, Min: bound(0), Max: bound(100)}},
+			Call: func(args map[string]any) (any, error) {
+				st.update(func(s *DeviceStatus) { s.Brightness = args["brightness"].(int) })
+				return true, nil
+			},
+		},
+		{
 			Name:        "self.reboot",
 			Description: "Reboot the device (simulated: only counted).",
 			UserOnly:    true,
@@ -102,6 +112,17 @@ func builtinTools(st *statusStore) []Tool {
 			},
 		},
 	}
+}
+
+// FillerTools returns n tools that do nothing. Their descriptions are so long
+// that a few of them make tools/list answer in pages.
+func FillerTools(n int) []Tool {
+	tools := make([]Tool, n)
+	for i := range tools {
+		tools[i] = Tool{Name: fmt.Sprintf("self.extra.t%02d", i), Description: strings.Repeat("Does nothing. ", 64),
+			Call: func(map[string]any) (any, error) { return true, nil }}
+	}
+	return tools
 }
 
 const (

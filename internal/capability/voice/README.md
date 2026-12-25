@@ -10,6 +10,7 @@
 | `conversation.go` | 状态机：设备消息、定时器、打断 |
 | `listen.go` | 一段话：识别与断句 |
 | `turn.go` | 一次回答：执行、结算、说话人、预开的合成会话 |
+| `tools.go` | 把会话里设备的服务提供给模型（默认的 `Tools`） |
 | `model.go` | 提示词、模型流、工具循环、逐句审核、摘要 |
 | `output.go` | 合成、编码、按实时节奏下发 |
 | `settings.go` / `archive.go` / `recorder.go` | 读配置 / 写聊天与用量 / 后台写入队列 |
