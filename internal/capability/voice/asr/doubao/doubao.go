@@ -1,0 +1,403 @@
+// Package doubao recognises speech with Volcengine's Doubao large-model
+// streaming recognition API, in its optimised bidirectional mode
+// (/api/v3/sauc/bigmodel_async). Importing it registers "doubao".
+//
+// Sources, read 2026-12-25 (vendor pages dated 2026-12-24):
+//   - https://docs.volcengine.com/docs/6561/1354869
+//     (headers, binary protocol, request and response fields, error codes)
+//   - https://docs.volcengine.com/docs/doubao-voice/bidirectional-streaming-automatic-speech-recognition-websocket
+//     (request fields, end-of-utterance detection)
+//   - the vendor's sauc_go sample linked from the first page, read only to
+//     confirm the response flags; no code is taken from it.
+package doubao
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/audio"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/speech"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/volc"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+)
+
+const (
+	defaultEndpoint   = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
+	defaultResourceID = "volc.seedasr.sauc.duration" // model 2.0, billed by the hour
+	defaultChunkMS    = 200                          // the documented optimum
+	defaultEndMS      = 800
+	minEndMS          = 200
+)
+
+// Config is the JSON of a ProviderCredential for this provider.
+type Config struct {
+	volc.Config
+	// ChunkMS is the audio packet length, 20 to 1000; the vendor advises 100
+	// to 200. Default 200.
+	ChunkMS int `json:"chunk_ms,omitempty"`
+	// EndWindowMS is the silence that ends an utterance, at least 200.
+	// Default 800.
+	EndWindowMS int `json:"end_window_ms,omitempty"`
+	// EnableNonstream re-recognises each finished sentence for accuracy.
+	EnableNonstream bool `json:"enable_nonstream,omitempty"`
+}
+
+func init() {
+	asr.Register(volc.Provider, func(_ context.Context, raw json.RawMessage, env driver.Env) (asr.Provider, error) {
+		var cfg Config
+		if err := volc.Decode(raw, &cfg); err != nil {
+			return nil, err
+		}
+		return New(cfg, env.Logger)
+	})
+}
+
+// Provider opens Doubao recognition sessions.
+type Provider struct {
+	cfg Config
+	log *slog.Logger
+}
+
+// New validates cfg. logger may be nil.
+func New(cfg Config, logger *slog.Logger) (*Provider, error) {
+	if err := cfg.Prepare(defaultResourceID, defaultEndpoint); err != nil {
+		return nil, err
+	}
+	if cfg.ChunkMS == 0 {
+		cfg.ChunkMS = defaultChunkMS
+	}
+	if cfg.EndWindowMS == 0 {
+		cfg.EndWindowMS = defaultEndMS
+	}
+	if cfg.ChunkMS < 20 || cfg.ChunkMS > 1000 {
+		return nil, fmt.Errorf("doubao: chunk_ms %d is outside 20 to 1000", cfg.ChunkMS)
+	}
+	if cfg.EndWindowMS < minEndMS {
+		return nil, fmt.Errorf("doubao: end_window_ms %d is below %d", cfg.EndWindowMS, minEndMS)
+	}
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &Provider{cfg: cfg, log: logger}, nil
+}
+
+type fullRequest struct {
+	User struct {
+		UID string `json:"uid,omitempty"`
+	} `json:"user"`
+	Audio struct {
+		Format  string `json:"format"`
+		Codec   string `json:"codec"`
+		Rate    int    `json:"rate"`
+		Bits    int    `json:"bits"`
+		Channel int    `json:"channel"`
+	} `json:"audio"`
+	Request struct {
+		ModelName       string `json:"model_name"`
+		EnableITN       bool   `json:"enable_itn"`
+		EnablePunc      bool   `json:"enable_punc"`
+		EnableNonstream bool   `json:"enable_nonstream"`
+		ShowUtterances  bool   `json:"show_utterances"`
+		ResultType      string `json:"result_type"`
+		EndWindowSize   int    `json:"end_window_size"`
+	} `json:"request"`
+}
+
+// Open connects and sends the full client request. It does not wait for an
+// answer: in this mode the server replies only when the result changes.
+func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, error) {
+	h := http.Header{}
+	id := uuid.NewString()
+	h.Set("X-Api-Request-Id", id)
+	h.Set("X-Api-Connect-Id", id)
+	h.Set("X-Api-Sequence", "-1")
+	conn, logID, err := p.cfg.Dial(ctx, "X-Api-App-Key", h)
+	if err != nil {
+		return nil, err
+	}
+	p.log.DebugContext(ctx, "doubao asr connected", "logid", logID)
+
+	s := &session{cfg: &p.cfg, conn: conn, logID: logID, chunk: asr.SampleRate * 2 * p.cfg.ChunkMS / 1000}
+	s.stream = speech.NewStream[asr.Event](ctx, func() { _ = conn.CloseNow() })
+	s.ctx = ctx
+
+	var req fullRequest
+	req.User.UID = opts.UserID
+	req.Audio.Format, req.Audio.Codec = "pcm", "raw"
+	req.Audio.Rate, req.Audio.Bits, req.Audio.Channel = asr.SampleRate, 16, 1
+	req.Request.ModelName = "bigmodel"
+	req.Request.EnableITN, req.Request.EnablePunc = true, true
+	req.Request.EnableNonstream = p.cfg.EnableNonstream
+	req.Request.ShowUtterances = true
+	req.Request.ResultType = "full"
+	req.Request.EndWindowSize = p.cfg.EndWindowMS
+	payload, err := json.Marshal(req)
+	if err == nil {
+		err = s.send(encodeRequest(msgFullRequest, 0, serialJSON, payload))
+	}
+	if err != nil {
+		_ = s.stream.Close()
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		return nil, s.failure(speech.ErrUnavailable, "sending the request failed", err)
+	}
+	go s.read()
+	return s, nil
+}
+
+type session struct {
+	ctx    context.Context
+	cfg    *Config
+	conn   *websocket.Conn
+	stream *speech.Stream[asr.Event]
+	logID  string
+	chunk  int // bytes per audio packet
+
+	wmu      sync.Mutex // guards pending and finished, orders audio packets
+	pending  []byte
+	finished bool
+
+	sent      atomic.Int64 // audio bytes sent
+	finishing atomic.Bool
+	empty     atomic.Bool // finished without any audio
+	timedOut  atomic.Bool
+
+	tmu   sync.Mutex
+	timer *time.Timer // runs only after Finish
+}
+
+func (s *session) failure(kind error, message string, err error) *speech.Error {
+	return &speech.Error{Kind: kind, Provider: volc.Provider, Message: message, LogID: s.logID, Err: err}
+}
+
+func (s *session) send(frame []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.ResponseTimeout())
+	defer cancel()
+	return s.conn.Write(ctx, websocket.MessageBinary, frame)
+}
+
+// sendError explains a failed write. The server usually states the reason in an
+// error frame before closing, so the reader gets a moment to deliver it.
+func (s *session) sendError(err error) error {
+	for range 20 {
+		if serr := s.stream.Err(); serr != nil && !errors.Is(serr, io.EOF) {
+			return serr
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	kind := speech.ErrUnavailable
+	if errors.Is(err, context.DeadlineExceeded) {
+		kind = speech.ErrTimeout
+	}
+	return s.failure(kind, "sending audio failed", err)
+}
+
+func (s *session) usable() error {
+	err := s.stream.Err()
+	if errors.Is(err, io.EOF) || (err == nil && s.finished) {
+		return speech.ErrFinished
+	}
+	return err
+}
+
+// Write buffers audio and sends whole packets. It keeps at least one byte back
+// so that the last packet, sent by Finish, is never empty.
+func (s *session) Write(pcm []int16) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if err := s.usable(); err != nil {
+		return err
+	}
+	s.pending = append(s.pending, audio.Int16ToBytes(pcm)...)
+	for len(s.pending) > s.chunk {
+		if err := s.send(encodeRequest(msgAudioRequest, 0, serialNone, s.pending[:s.chunk])); err != nil {
+			return s.sendError(err)
+		}
+		s.sent.Add(int64(s.chunk))
+		s.pending = s.pending[s.chunk:]
+	}
+	return nil
+}
+
+func (s *session) Finish() error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if err := s.usable(); err != nil {
+		if errors.Is(err, speech.ErrFinished) {
+			return nil
+		}
+		return err
+	}
+	s.finished = true
+	s.finishing.Store(true)
+	if len(s.pending) == 0 && s.sent.Load() == 0 {
+		// The vendor rejects empty audio; answer locally.
+		s.empty.Store(true)
+		_ = s.conn.CloseNow()
+		return nil
+	}
+	s.arm()
+	if err := s.send(encodeRequest(msgAudioRequest, flagLast, serialNone, s.pending)); err != nil {
+		return s.sendError(err)
+	}
+	s.sent.Add(int64(len(s.pending)))
+	s.pending = nil
+	return nil
+}
+
+// arm (re)starts the wait for the server's next message.
+func (s *session) arm() {
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	if s.timer == nil {
+		s.timer = time.AfterFunc(s.cfg.ResponseTimeout(), func() {
+			s.timedOut.Store(true)
+			_ = s.conn.CloseNow()
+		})
+		return
+	}
+	s.timer.Reset(s.cfg.ResponseTimeout())
+}
+
+func (s *session) disarm() {
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+}
+
+func (s *session) read() {
+	err := s.receive()
+	s.disarm()
+	s.stream.End(err)
+	_ = s.conn.Close(websocket.StatusNormalClosure, "")
+}
+
+type result struct {
+	Text       string `json:"text"`
+	Utterances []struct {
+		Definite bool `json:"definite"`
+	} `json:"utterances"`
+}
+
+// parseResult accepts result as an object, as in the documented example, or as
+// a list, as the field table says.
+func parseResult(payload []byte) (result, bool, error) {
+	var body struct {
+		Result json.RawMessage `json:"result"`
+	}
+	var r result
+	if err := json.Unmarshal(payload, &body); err != nil {
+		return r, false, err
+	}
+	if len(body.Result) == 0 || string(body.Result) == "null" {
+		return r, false, nil
+	}
+	if body.Result[0] != '[' {
+		return r, true, json.Unmarshal(body.Result, &r)
+	}
+	var list []result
+	if err := json.Unmarshal(body.Result, &list); err != nil || len(list) == 0 {
+		return r, false, err
+	}
+	return list[0], true, nil
+}
+
+// receive turns server messages into events and returns the terminal error.
+func (s *session) receive() error {
+	var text string
+	var definite int
+	for {
+		typ, data, err := s.conn.Read(context.Background())
+		if err != nil {
+			switch {
+			case s.empty.Load():
+				s.stream.Emit(asr.Event{Type: asr.Final})
+				return io.EOF
+			case s.ctx.Err() != nil:
+				return s.ctx.Err()
+			case s.timedOut.Load():
+				return s.failure(speech.ErrTimeout, "no result from the server", nil)
+			}
+			return s.failure(speech.ErrUnavailable, "connection lost", err)
+		}
+		if s.finishing.Load() {
+			s.arm()
+		}
+		if typ != websocket.MessageBinary {
+			return s.failure(speech.ErrUnavailable, "unexpected text message: "+s.cfg.Redact(string(data[:min(len(data), 256)])), nil)
+		}
+		resp, err := decodeResponse(data)
+		if err != nil {
+			return s.failure(speech.ErrUnavailable, "bad response", err)
+		}
+		switch resp.msgType {
+		case msgError:
+			return s.cfg.Failure(resp.code, string(resp.payload), s.logID)
+		case msgFullResponse:
+		default:
+			continue
+		}
+		var res result
+		var ok bool
+		if len(resp.payload) > 0 {
+			if res, ok, err = parseResult(resp.payload); err != nil {
+				return s.failure(speech.ErrUnavailable, "bad result", err)
+			}
+		}
+		changed, ended := false, false
+		if ok {
+			n := 0
+			for _, u := range res.Utterances {
+				if u.Definite {
+					n++
+				}
+			}
+			changed, ended = res.Text != text, n > definite
+			text, definite = res.Text, max(n, definite)
+		}
+		var ev asr.Event
+		switch {
+		case resp.last:
+			ev = asr.Event{Type: asr.Final, Text: text}
+		case ended && !s.finishing.Load():
+			ev = asr.Event{Type: asr.EndOfUtterance, Text: text}
+		case changed:
+			ev = asr.Event{Type: asr.Partial, Text: text}
+		default:
+			continue
+		}
+		if !s.stream.Emit(ev) {
+			return speech.ErrClosed
+		}
+		if resp.last {
+			return io.EOF
+		}
+	}
+}
+
+func (s *session) Recv() (asr.Event, error) { return s.stream.Recv() }
+
+func (s *session) Usage() asr.Usage {
+	samples := s.sent.Load() / 2
+	return asr.Usage{Audio: time.Duration(samples) * time.Second / asr.SampleRate}
+}
+
+func (s *session) Close() error {
+	s.disarm()
+	return s.stream.Close()
+}
