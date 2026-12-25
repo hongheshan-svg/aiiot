@@ -24,11 +24,13 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
@@ -36,6 +38,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 )
 
 const (
@@ -47,27 +51,31 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeActivationCode     = "ActivationCode"
-	TypeAdminRefreshToken  = "AdminRefreshToken"
-	TypeAdminUser          = "AdminUser"
-	TypeAgent              = "Agent"
-	TypeAuditLog           = "AuditLog"
-	TypeBrand              = "Brand"
-	TypeChatMessage        = "ChatMessage"
-	TypeChatSession        = "ChatSession"
-	TypeDevice             = "Device"
-	TypeDeviceBinding      = "DeviceBinding"
-	TypeDeviceShadow       = "DeviceShadow"
-	TypeEndUser            = "EndUser"
-	TypeFirmware           = "Firmware"
-	TypeOTACampaign        = "OTACampaign"
-	TypeOTARecord          = "OTARecord"
-	TypeProduct            = "Product"
-	TypeProviderCredential = "ProviderCredential"
-	TypeRefreshToken       = "RefreshToken"
-	TypeTenant             = "Tenant"
-	TypeUsageRecord        = "UsageRecord"
-	TypeVoice              = "Voice"
+	TypeActivationCode      = "ActivationCode"
+	TypeAdminRefreshToken   = "AdminRefreshToken"
+	TypeAdminUser           = "AdminUser"
+	TypeAgent               = "Agent"
+	TypeAuditLog            = "AuditLog"
+	TypeBrand               = "Brand"
+	TypeChatMessage         = "ChatMessage"
+	TypeChatSession         = "ChatSession"
+	TypeDevice              = "Device"
+	TypeDeviceBinding       = "DeviceBinding"
+	TypeDeviceGroup         = "DeviceGroup"
+	TypeDeviceShadow        = "DeviceShadow"
+	TypeEndUser             = "EndUser"
+	TypeFirmware            = "Firmware"
+	TypeOTACampaign         = "OTACampaign"
+	TypeOTARecord           = "OTARecord"
+	TypePendingCommand      = "PendingCommand"
+	TypeProduct             = "Product"
+	TypeProviderCredential  = "ProviderCredential"
+	TypeRefreshToken        = "RefreshToken"
+	TypeTenant              = "Tenant"
+	TypeUsageRecord         = "UsageRecord"
+	TypeVoice               = "Voice"
+	TypeVoiceDeviceSetting  = "VoiceDeviceSetting"
+	TypeVoiceProductSetting = "VoiceProductSetting"
 )
 
 // ActivationCodeMutation represents an operation that mutates the ActivationCode nodes in the graph.
@@ -8804,42 +8812,50 @@ func (m *ChatSessionMutation) ResetEdge(name string) error {
 // DeviceMutation represents an operation that mutates the Device nodes in the graph.
 type DeviceMutation struct {
 	config
-	op                  Op
-	typ                 string
-	id                  *uuid.UUID
-	created_at          *time.Time
-	updated_at          *time.Time
-	device_key          *string
-	client_id           *string
-	serial_number       *string
-	name                *string
-	status              *device.Status
-	online              *bool
-	connection_id       *string
-	last_seen_at        *time.Time
-	firmware_version    *string
-	board_type          *string
-	ip                  *string
-	activated_at        *time.Time
-	language            *string
-	credential_epoch    *int64
-	addcredential_epoch *int64
-	metadata            *map[string]interface{}
-	clearedFields       map[string]struct{}
-	tenant              *uuid.UUID
-	clearedtenant       bool
-	product             *uuid.UUID
-	clearedproduct      bool
-	agent               *uuid.UUID
-	clearedagent        bool
-	bindings            map[uuid.UUID]struct{}
-	removedbindings     map[uuid.UUID]struct{}
-	clearedbindings     bool
-	shadow              *uuid.UUID
-	clearedshadow       bool
-	done                bool
-	oldValue            func(context.Context) (*Device, error)
-	predicates          []predicate.Device
+	op                    Op
+	typ                   string
+	id                    *uuid.UUID
+	created_at            *time.Time
+	updated_at            *time.Time
+	device_key            *string
+	client_id             *string
+	serial_number         *string
+	name                  *string
+	status                *device.Status
+	online                *bool
+	connection_id         *string
+	last_seen_at          *time.Time
+	firmware_version      *string
+	board_type            *string
+	ip                    *string
+	activated_at          *time.Time
+	address               *string
+	protocol_config       *jsontext.Value
+	appendprotocol_config jsontext.Value
+	language              *string
+	credential_epoch      *int64
+	addcredential_epoch   *int64
+	metadata              *map[string]interface{}
+	clearedFields         map[string]struct{}
+	tenant                *uuid.UUID
+	clearedtenant         bool
+	product               *uuid.UUID
+	clearedproduct        bool
+	group                 *uuid.UUID
+	clearedgroup          bool
+	parent                *uuid.UUID
+	clearedparent         bool
+	children              map[uuid.UUID]struct{}
+	removedchildren       map[uuid.UUID]struct{}
+	clearedchildren       bool
+	bindings              map[uuid.UUID]struct{}
+	removedbindings       map[uuid.UUID]struct{}
+	clearedbindings       bool
+	shadow                *uuid.UUID
+	clearedshadow         bool
+	done                  bool
+	oldValue              func(context.Context) (*Device, error)
+	predicates            []predicate.Device
 }
 
 var _ ent.Mutation = (*DeviceMutation)(nil)
@@ -9561,53 +9577,189 @@ func (m *DeviceMutation) ResetActivatedAt() {
 	delete(m.clearedFields, device.FieldActivatedAt)
 }
 
-// SetAgentID sets the "agent_id" field.
-func (m *DeviceMutation) SetAgentID(u uuid.UUID) {
-	m.agent = &u
+// SetGroupID sets the "group_id" field.
+func (m *DeviceMutation) SetGroupID(u uuid.UUID) {
+	m.group = &u
 }
 
-// AgentID returns the value of the "agent_id" field in the mutation.
-func (m *DeviceMutation) AgentID() (r uuid.UUID, exists bool) {
-	v := m.agent
+// GroupID returns the value of the "group_id" field in the mutation.
+func (m *DeviceMutation) GroupID() (r uuid.UUID, exists bool) {
+	v := m.group
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldAgentID returns the old "agent_id" field's value of the Device entity.
+// OldGroupID returns the old "group_id" field's value of the Device entity.
 // If the Device object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *DeviceMutation) OldAgentID(ctx context.Context) (v *uuid.UUID, err error) {
+func (m *DeviceMutation) OldGroupID(ctx context.Context) (v *uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldAgentID is only allowed on UpdateOne operations")
+		return v, errors.New("OldGroupID is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldAgentID requires an ID field in the mutation")
+		return v, errors.New("OldGroupID requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldAgentID: %w", err)
+		return v, fmt.Errorf("querying old value for OldGroupID: %w", err)
 	}
-	return oldValue.AgentID, nil
+	return oldValue.GroupID, nil
 }
 
-// ClearAgentID clears the value of the "agent_id" field.
-func (m *DeviceMutation) ClearAgentID() {
-	m.agent = nil
-	m.clearedFields[device.FieldAgentID] = struct{}{}
+// ClearGroupID clears the value of the "group_id" field.
+func (m *DeviceMutation) ClearGroupID() {
+	m.group = nil
+	m.clearedFields[device.FieldGroupID] = struct{}{}
 }
 
-// AgentIDCleared returns if the "agent_id" field was cleared in this mutation.
-func (m *DeviceMutation) AgentIDCleared() bool {
-	_, ok := m.clearedFields[device.FieldAgentID]
+// GroupIDCleared returns if the "group_id" field was cleared in this mutation.
+func (m *DeviceMutation) GroupIDCleared() bool {
+	_, ok := m.clearedFields[device.FieldGroupID]
 	return ok
 }
 
-// ResetAgentID resets all changes to the "agent_id" field.
-func (m *DeviceMutation) ResetAgentID() {
-	m.agent = nil
-	delete(m.clearedFields, device.FieldAgentID)
+// ResetGroupID resets all changes to the "group_id" field.
+func (m *DeviceMutation) ResetGroupID() {
+	m.group = nil
+	delete(m.clearedFields, device.FieldGroupID)
+}
+
+// SetParentID sets the "parent_id" field.
+func (m *DeviceMutation) SetParentID(u uuid.UUID) {
+	m.parent = &u
+}
+
+// ParentID returns the value of the "parent_id" field in the mutation.
+func (m *DeviceMutation) ParentID() (r uuid.UUID, exists bool) {
+	v := m.parent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentID returns the old "parent_id" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldParentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentID: %w", err)
+	}
+	return oldValue.ParentID, nil
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (m *DeviceMutation) ClearParentID() {
+	m.parent = nil
+	m.clearedFields[device.FieldParentID] = struct{}{}
+}
+
+// ParentIDCleared returns if the "parent_id" field was cleared in this mutation.
+func (m *DeviceMutation) ParentIDCleared() bool {
+	_, ok := m.clearedFields[device.FieldParentID]
+	return ok
+}
+
+// ResetParentID resets all changes to the "parent_id" field.
+func (m *DeviceMutation) ResetParentID() {
+	m.parent = nil
+	delete(m.clearedFields, device.FieldParentID)
+}
+
+// SetAddress sets the "address" field.
+func (m *DeviceMutation) SetAddress(s string) {
+	m.address = &s
+}
+
+// Address returns the value of the "address" field in the mutation.
+func (m *DeviceMutation) Address() (r string, exists bool) {
+	v := m.address
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAddress returns the old "address" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldAddress(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAddress is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAddress requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAddress: %w", err)
+	}
+	return oldValue.Address, nil
+}
+
+// ResetAddress resets all changes to the "address" field.
+func (m *DeviceMutation) ResetAddress() {
+	m.address = nil
+}
+
+// SetProtocolConfig sets the "protocol_config" field.
+func (m *DeviceMutation) SetProtocolConfig(j jsontext.Value) {
+	m.protocol_config = &j
+	m.appendprotocol_config = nil
+}
+
+// ProtocolConfig returns the value of the "protocol_config" field in the mutation.
+func (m *DeviceMutation) ProtocolConfig() (r jsontext.Value, exists bool) {
+	v := m.protocol_config
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProtocolConfig returns the old "protocol_config" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldProtocolConfig(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProtocolConfig is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProtocolConfig requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProtocolConfig: %w", err)
+	}
+	return oldValue.ProtocolConfig, nil
+}
+
+// AppendProtocolConfig adds j to the "protocol_config" field.
+func (m *DeviceMutation) AppendProtocolConfig(j jsontext.Value) {
+	m.appendprotocol_config = append(m.appendprotocol_config, j...)
+}
+
+// AppendedProtocolConfig returns the list of values that were appended to the "protocol_config" field in this mutation.
+func (m *DeviceMutation) AppendedProtocolConfig() (jsontext.Value, bool) {
+	if len(m.appendprotocol_config) == 0 {
+		return nil, false
+	}
+	return m.appendprotocol_config, true
+}
+
+// ResetProtocolConfig resets all changes to the "protocol_config" field.
+func (m *DeviceMutation) ResetProtocolConfig() {
+	m.protocol_config = nil
+	m.appendprotocol_config = nil
 }
 
 // SetLanguage sets the "language" field.
@@ -9792,31 +9944,112 @@ func (m *DeviceMutation) ResetProduct() {
 	m.clearedproduct = false
 }
 
-// ClearAgent clears the "agent" edge to the Agent entity.
-func (m *DeviceMutation) ClearAgent() {
-	m.clearedagent = true
-	m.clearedFields[device.FieldAgentID] = struct{}{}
+// ClearGroup clears the "group" edge to the DeviceGroup entity.
+func (m *DeviceMutation) ClearGroup() {
+	m.clearedgroup = true
+	m.clearedFields[device.FieldGroupID] = struct{}{}
 }
 
-// AgentCleared reports if the "agent" edge to the Agent entity was cleared.
-func (m *DeviceMutation) AgentCleared() bool {
-	return m.AgentIDCleared() || m.clearedagent
+// GroupCleared reports if the "group" edge to the DeviceGroup entity was cleared.
+func (m *DeviceMutation) GroupCleared() bool {
+	return m.GroupIDCleared() || m.clearedgroup
 }
 
-// AgentIDs returns the "agent" edge IDs in the mutation.
+// GroupIDs returns the "group" edge IDs in the mutation.
 // Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// AgentID instead. It exists only for internal usage by the builders.
-func (m *DeviceMutation) AgentIDs() (ids []uuid.UUID) {
-	if id := m.agent; id != nil {
+// GroupID instead. It exists only for internal usage by the builders.
+func (m *DeviceMutation) GroupIDs() (ids []uuid.UUID) {
+	if id := m.group; id != nil {
 		ids = append(ids, *id)
 	}
 	return
 }
 
-// ResetAgent resets all changes to the "agent" edge.
-func (m *DeviceMutation) ResetAgent() {
-	m.agent = nil
-	m.clearedagent = false
+// ResetGroup resets all changes to the "group" edge.
+func (m *DeviceMutation) ResetGroup() {
+	m.group = nil
+	m.clearedgroup = false
+}
+
+// ClearParent clears the "parent" edge to the Device entity.
+func (m *DeviceMutation) ClearParent() {
+	m.clearedparent = true
+	m.clearedFields[device.FieldParentID] = struct{}{}
+}
+
+// ParentCleared reports if the "parent" edge to the Device entity was cleared.
+func (m *DeviceMutation) ParentCleared() bool {
+	return m.ParentIDCleared() || m.clearedparent
+}
+
+// ParentIDs returns the "parent" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ParentID instead. It exists only for internal usage by the builders.
+func (m *DeviceMutation) ParentIDs() (ids []uuid.UUID) {
+	if id := m.parent; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetParent resets all changes to the "parent" edge.
+func (m *DeviceMutation) ResetParent() {
+	m.parent = nil
+	m.clearedparent = false
+}
+
+// AddChildIDs adds the "children" edge to the Device entity by ids.
+func (m *DeviceMutation) AddChildIDs(ids ...uuid.UUID) {
+	if m.children == nil {
+		m.children = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.children[ids[i]] = struct{}{}
+	}
+}
+
+// ClearChildren clears the "children" edge to the Device entity.
+func (m *DeviceMutation) ClearChildren() {
+	m.clearedchildren = true
+}
+
+// ChildrenCleared reports if the "children" edge to the Device entity was cleared.
+func (m *DeviceMutation) ChildrenCleared() bool {
+	return m.clearedchildren
+}
+
+// RemoveChildIDs removes the "children" edge to the Device entity by IDs.
+func (m *DeviceMutation) RemoveChildIDs(ids ...uuid.UUID) {
+	if m.removedchildren == nil {
+		m.removedchildren = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.children, ids[i])
+		m.removedchildren[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedChildren returns the removed IDs of the "children" edge to the Device entity.
+func (m *DeviceMutation) RemovedChildrenIDs() (ids []uuid.UUID) {
+	for id := range m.removedchildren {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ChildrenIDs returns the "children" edge IDs in the mutation.
+func (m *DeviceMutation) ChildrenIDs() (ids []uuid.UUID) {
+	for id := range m.children {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetChildren resets all changes to the "children" edge.
+func (m *DeviceMutation) ResetChildren() {
+	m.children = nil
+	m.clearedchildren = false
+	m.removedchildren = nil
 }
 
 // AddBindingIDs adds the "bindings" edge to the DeviceBinding entity by ids.
@@ -9946,7 +10179,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 20)
+	fields := make([]string, 0, 23)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -9995,8 +10228,17 @@ func (m *DeviceMutation) Fields() []string {
 	if m.activated_at != nil {
 		fields = append(fields, device.FieldActivatedAt)
 	}
-	if m.agent != nil {
-		fields = append(fields, device.FieldAgentID)
+	if m.group != nil {
+		fields = append(fields, device.FieldGroupID)
+	}
+	if m.parent != nil {
+		fields = append(fields, device.FieldParentID)
+	}
+	if m.address != nil {
+		fields = append(fields, device.FieldAddress)
+	}
+	if m.protocol_config != nil {
+		fields = append(fields, device.FieldProtocolConfig)
 	}
 	if m.language != nil {
 		fields = append(fields, device.FieldLanguage)
@@ -10047,8 +10289,14 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.IP()
 	case device.FieldActivatedAt:
 		return m.ActivatedAt()
-	case device.FieldAgentID:
-		return m.AgentID()
+	case device.FieldGroupID:
+		return m.GroupID()
+	case device.FieldParentID:
+		return m.ParentID()
+	case device.FieldAddress:
+		return m.Address()
+	case device.FieldProtocolConfig:
+		return m.ProtocolConfig()
 	case device.FieldLanguage:
 		return m.Language()
 	case device.FieldCredentialEpoch:
@@ -10096,8 +10344,14 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldIP(ctx)
 	case device.FieldActivatedAt:
 		return m.OldActivatedAt(ctx)
-	case device.FieldAgentID:
-		return m.OldAgentID(ctx)
+	case device.FieldGroupID:
+		return m.OldGroupID(ctx)
+	case device.FieldParentID:
+		return m.OldParentID(ctx)
+	case device.FieldAddress:
+		return m.OldAddress(ctx)
+	case device.FieldProtocolConfig:
+		return m.OldProtocolConfig(ctx)
 	case device.FieldLanguage:
 		return m.OldLanguage(ctx)
 	case device.FieldCredentialEpoch:
@@ -10225,12 +10479,33 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetActivatedAt(v)
 		return nil
-	case device.FieldAgentID:
+	case device.FieldGroupID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetAgentID(v)
+		m.SetGroupID(v)
+		return nil
+	case device.FieldParentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentID(v)
+		return nil
+	case device.FieldAddress:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAddress(v)
+		return nil
+	case device.FieldProtocolConfig:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProtocolConfig(v)
 		return nil
 	case device.FieldLanguage:
 		v, ok := value.(string)
@@ -10307,8 +10582,11 @@ func (m *DeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(device.FieldActivatedAt) {
 		fields = append(fields, device.FieldActivatedAt)
 	}
-	if m.FieldCleared(device.FieldAgentID) {
-		fields = append(fields, device.FieldAgentID)
+	if m.FieldCleared(device.FieldGroupID) {
+		fields = append(fields, device.FieldGroupID)
+	}
+	if m.FieldCleared(device.FieldParentID) {
+		fields = append(fields, device.FieldParentID)
 	}
 	return fields
 }
@@ -10333,8 +10611,11 @@ func (m *DeviceMutation) ClearField(name string) error {
 	case device.FieldActivatedAt:
 		m.ClearActivatedAt()
 		return nil
-	case device.FieldAgentID:
-		m.ClearAgentID()
+	case device.FieldGroupID:
+		m.ClearGroupID()
+		return nil
+	case device.FieldParentID:
+		m.ClearParentID()
 		return nil
 	}
 	return fmt.Errorf("unknown Device nullable field %s", name)
@@ -10392,8 +10673,17 @@ func (m *DeviceMutation) ResetField(name string) error {
 	case device.FieldActivatedAt:
 		m.ResetActivatedAt()
 		return nil
-	case device.FieldAgentID:
-		m.ResetAgentID()
+	case device.FieldGroupID:
+		m.ResetGroupID()
+		return nil
+	case device.FieldParentID:
+		m.ResetParentID()
+		return nil
+	case device.FieldAddress:
+		m.ResetAddress()
+		return nil
+	case device.FieldProtocolConfig:
+		m.ResetProtocolConfig()
 		return nil
 	case device.FieldLanguage:
 		m.ResetLanguage()
@@ -10410,15 +10700,21 @@ func (m *DeviceMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *DeviceMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, device.EdgeTenant)
 	}
 	if m.product != nil {
 		edges = append(edges, device.EdgeProduct)
 	}
-	if m.agent != nil {
-		edges = append(edges, device.EdgeAgent)
+	if m.group != nil {
+		edges = append(edges, device.EdgeGroup)
+	}
+	if m.parent != nil {
+		edges = append(edges, device.EdgeParent)
+	}
+	if m.children != nil {
+		edges = append(edges, device.EdgeChildren)
 	}
 	if m.bindings != nil {
 		edges = append(edges, device.EdgeBindings)
@@ -10441,10 +10737,20 @@ func (m *DeviceMutation) AddedIDs(name string) []ent.Value {
 		if id := m.product; id != nil {
 			return []ent.Value{*id}
 		}
-	case device.EdgeAgent:
-		if id := m.agent; id != nil {
+	case device.EdgeGroup:
+		if id := m.group; id != nil {
 			return []ent.Value{*id}
 		}
+	case device.EdgeParent:
+		if id := m.parent; id != nil {
+			return []ent.Value{*id}
+		}
+	case device.EdgeChildren:
+		ids := make([]ent.Value, 0, len(m.children))
+		for id := range m.children {
+			ids = append(ids, id)
+		}
+		return ids
 	case device.EdgeBindings:
 		ids := make([]ent.Value, 0, len(m.bindings))
 		for id := range m.bindings {
@@ -10461,7 +10767,10 @@ func (m *DeviceMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *DeviceMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
+	if m.removedchildren != nil {
+		edges = append(edges, device.EdgeChildren)
+	}
 	if m.removedbindings != nil {
 		edges = append(edges, device.EdgeBindings)
 	}
@@ -10472,6 +10781,12 @@ func (m *DeviceMutation) RemovedEdges() []string {
 // the given name in this mutation.
 func (m *DeviceMutation) RemovedIDs(name string) []ent.Value {
 	switch name {
+	case device.EdgeChildren:
+		ids := make([]ent.Value, 0, len(m.removedchildren))
+		for id := range m.removedchildren {
+			ids = append(ids, id)
+		}
+		return ids
 	case device.EdgeBindings:
 		ids := make([]ent.Value, 0, len(m.removedbindings))
 		for id := range m.removedbindings {
@@ -10484,15 +10799,21 @@ func (m *DeviceMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *DeviceMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, device.EdgeTenant)
 	}
 	if m.clearedproduct {
 		edges = append(edges, device.EdgeProduct)
 	}
-	if m.clearedagent {
-		edges = append(edges, device.EdgeAgent)
+	if m.clearedgroup {
+		edges = append(edges, device.EdgeGroup)
+	}
+	if m.clearedparent {
+		edges = append(edges, device.EdgeParent)
+	}
+	if m.clearedchildren {
+		edges = append(edges, device.EdgeChildren)
 	}
 	if m.clearedbindings {
 		edges = append(edges, device.EdgeBindings)
@@ -10511,8 +10832,12 @@ func (m *DeviceMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case device.EdgeProduct:
 		return m.clearedproduct
-	case device.EdgeAgent:
-		return m.clearedagent
+	case device.EdgeGroup:
+		return m.clearedgroup
+	case device.EdgeParent:
+		return m.clearedparent
+	case device.EdgeChildren:
+		return m.clearedchildren
 	case device.EdgeBindings:
 		return m.clearedbindings
 	case device.EdgeShadow:
@@ -10531,8 +10856,11 @@ func (m *DeviceMutation) ClearEdge(name string) error {
 	case device.EdgeProduct:
 		m.ClearProduct()
 		return nil
-	case device.EdgeAgent:
-		m.ClearAgent()
+	case device.EdgeGroup:
+		m.ClearGroup()
+		return nil
+	case device.EdgeParent:
+		m.ClearParent()
 		return nil
 	case device.EdgeShadow:
 		m.ClearShadow()
@@ -10551,8 +10879,14 @@ func (m *DeviceMutation) ResetEdge(name string) error {
 	case device.EdgeProduct:
 		m.ResetProduct()
 		return nil
-	case device.EdgeAgent:
-		m.ResetAgent()
+	case device.EdgeGroup:
+		m.ResetGroup()
+		return nil
+	case device.EdgeParent:
+		m.ResetParent()
+		return nil
+	case device.EdgeChildren:
+		m.ResetChildren()
 		return nil
 	case device.EdgeBindings:
 		m.ResetBindings()
@@ -11310,6 +11644,815 @@ func (m *DeviceBindingMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceBinding edge %s", name)
+}
+
+// DeviceGroupMutation represents an operation that mutates the DeviceGroup nodes in the graph.
+type DeviceGroupMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	created_at      *time.Time
+	updated_at      *time.Time
+	name            *string
+	kind            *string
+	clearedFields   map[string]struct{}
+	tenant          *uuid.UUID
+	clearedtenant   bool
+	parent          *uuid.UUID
+	clearedparent   bool
+	children        map[uuid.UUID]struct{}
+	removedchildren map[uuid.UUID]struct{}
+	clearedchildren bool
+	done            bool
+	oldValue        func(context.Context) (*DeviceGroup, error)
+	predicates      []predicate.DeviceGroup
+}
+
+var _ ent.Mutation = (*DeviceGroupMutation)(nil)
+
+// devicegroupOption allows management of the mutation configuration using functional options.
+type devicegroupOption func(*DeviceGroupMutation)
+
+// newDeviceGroupMutation creates new mutation for the DeviceGroup entity.
+func newDeviceGroupMutation(c config, op Op, opts ...devicegroupOption) *DeviceGroupMutation {
+	m := &DeviceGroupMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDeviceGroup,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDeviceGroupID sets the ID field of the mutation.
+func withDeviceGroupID(id uuid.UUID) devicegroupOption {
+	return func(m *DeviceGroupMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DeviceGroup
+		)
+		m.oldValue = func(ctx context.Context) (*DeviceGroup, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DeviceGroup.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDeviceGroup sets the old DeviceGroup of the mutation.
+func withDeviceGroup(node *DeviceGroup) devicegroupOption {
+	return func(m *DeviceGroupMutation) {
+		m.oldValue = func(context.Context) (*DeviceGroup, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DeviceGroupMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DeviceGroupMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of DeviceGroup entities.
+func (m *DeviceGroupMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DeviceGroupMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DeviceGroupMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DeviceGroup.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DeviceGroupMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DeviceGroupMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DeviceGroupMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *DeviceGroupMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *DeviceGroupMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *DeviceGroupMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *DeviceGroupMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *DeviceGroupMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *DeviceGroupMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetParentID sets the "parent_id" field.
+func (m *DeviceGroupMutation) SetParentID(u uuid.UUID) {
+	m.parent = &u
+}
+
+// ParentID returns the value of the "parent_id" field in the mutation.
+func (m *DeviceGroupMutation) ParentID() (r uuid.UUID, exists bool) {
+	v := m.parent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentID returns the old "parent_id" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldParentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentID: %w", err)
+	}
+	return oldValue.ParentID, nil
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (m *DeviceGroupMutation) ClearParentID() {
+	m.parent = nil
+	m.clearedFields[devicegroup.FieldParentID] = struct{}{}
+}
+
+// ParentIDCleared returns if the "parent_id" field was cleared in this mutation.
+func (m *DeviceGroupMutation) ParentIDCleared() bool {
+	_, ok := m.clearedFields[devicegroup.FieldParentID]
+	return ok
+}
+
+// ResetParentID resets all changes to the "parent_id" field.
+func (m *DeviceGroupMutation) ResetParentID() {
+	m.parent = nil
+	delete(m.clearedFields, devicegroup.FieldParentID)
+}
+
+// SetName sets the "name" field.
+func (m *DeviceGroupMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *DeviceGroupMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *DeviceGroupMutation) ResetName() {
+	m.name = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *DeviceGroupMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *DeviceGroupMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the DeviceGroup entity.
+// If the DeviceGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceGroupMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *DeviceGroupMutation) ResetKind() {
+	m.kind = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *DeviceGroupMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[devicegroup.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *DeviceGroupMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *DeviceGroupMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *DeviceGroupMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearParent clears the "parent" edge to the DeviceGroup entity.
+func (m *DeviceGroupMutation) ClearParent() {
+	m.clearedparent = true
+	m.clearedFields[devicegroup.FieldParentID] = struct{}{}
+}
+
+// ParentCleared reports if the "parent" edge to the DeviceGroup entity was cleared.
+func (m *DeviceGroupMutation) ParentCleared() bool {
+	return m.ParentIDCleared() || m.clearedparent
+}
+
+// ParentIDs returns the "parent" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ParentID instead. It exists only for internal usage by the builders.
+func (m *DeviceGroupMutation) ParentIDs() (ids []uuid.UUID) {
+	if id := m.parent; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetParent resets all changes to the "parent" edge.
+func (m *DeviceGroupMutation) ResetParent() {
+	m.parent = nil
+	m.clearedparent = false
+}
+
+// AddChildIDs adds the "children" edge to the DeviceGroup entity by ids.
+func (m *DeviceGroupMutation) AddChildIDs(ids ...uuid.UUID) {
+	if m.children == nil {
+		m.children = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.children[ids[i]] = struct{}{}
+	}
+}
+
+// ClearChildren clears the "children" edge to the DeviceGroup entity.
+func (m *DeviceGroupMutation) ClearChildren() {
+	m.clearedchildren = true
+}
+
+// ChildrenCleared reports if the "children" edge to the DeviceGroup entity was cleared.
+func (m *DeviceGroupMutation) ChildrenCleared() bool {
+	return m.clearedchildren
+}
+
+// RemoveChildIDs removes the "children" edge to the DeviceGroup entity by IDs.
+func (m *DeviceGroupMutation) RemoveChildIDs(ids ...uuid.UUID) {
+	if m.removedchildren == nil {
+		m.removedchildren = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.children, ids[i])
+		m.removedchildren[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedChildren returns the removed IDs of the "children" edge to the DeviceGroup entity.
+func (m *DeviceGroupMutation) RemovedChildrenIDs() (ids []uuid.UUID) {
+	for id := range m.removedchildren {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ChildrenIDs returns the "children" edge IDs in the mutation.
+func (m *DeviceGroupMutation) ChildrenIDs() (ids []uuid.UUID) {
+	for id := range m.children {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetChildren resets all changes to the "children" edge.
+func (m *DeviceGroupMutation) ResetChildren() {
+	m.children = nil
+	m.clearedchildren = false
+	m.removedchildren = nil
+}
+
+// Where appends a list predicates to the DeviceGroupMutation builder.
+func (m *DeviceGroupMutation) Where(ps ...predicate.DeviceGroup) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DeviceGroupMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DeviceGroupMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DeviceGroup, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DeviceGroupMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DeviceGroupMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DeviceGroup).
+func (m *DeviceGroupMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DeviceGroupMutation) Fields() []string {
+	fields := make([]string, 0, 6)
+	if m.created_at != nil {
+		fields = append(fields, devicegroup.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, devicegroup.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, devicegroup.FieldTenantID)
+	}
+	if m.parent != nil {
+		fields = append(fields, devicegroup.FieldParentID)
+	}
+	if m.name != nil {
+		fields = append(fields, devicegroup.FieldName)
+	}
+	if m.kind != nil {
+		fields = append(fields, devicegroup.FieldKind)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DeviceGroupMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case devicegroup.FieldCreatedAt:
+		return m.CreatedAt()
+	case devicegroup.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case devicegroup.FieldTenantID:
+		return m.TenantID()
+	case devicegroup.FieldParentID:
+		return m.ParentID()
+	case devicegroup.FieldName:
+		return m.Name()
+	case devicegroup.FieldKind:
+		return m.Kind()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DeviceGroupMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case devicegroup.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case devicegroup.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case devicegroup.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case devicegroup.FieldParentID:
+		return m.OldParentID(ctx)
+	case devicegroup.FieldName:
+		return m.OldName(ctx)
+	case devicegroup.FieldKind:
+		return m.OldKind(ctx)
+	}
+	return nil, fmt.Errorf("unknown DeviceGroup field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DeviceGroupMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case devicegroup.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case devicegroup.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case devicegroup.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case devicegroup.FieldParentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentID(v)
+		return nil
+	case devicegroup.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case devicegroup.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceGroup field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DeviceGroupMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DeviceGroupMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DeviceGroupMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown DeviceGroup numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DeviceGroupMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(devicegroup.FieldParentID) {
+		fields = append(fields, devicegroup.FieldParentID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DeviceGroupMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DeviceGroupMutation) ClearField(name string) error {
+	switch name {
+	case devicegroup.FieldParentID:
+		m.ClearParentID()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceGroup nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DeviceGroupMutation) ResetField(name string) error {
+	switch name {
+	case devicegroup.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case devicegroup.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case devicegroup.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case devicegroup.FieldParentID:
+		m.ResetParentID()
+		return nil
+	case devicegroup.FieldName:
+		m.ResetName()
+		return nil
+	case devicegroup.FieldKind:
+		m.ResetKind()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceGroup field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DeviceGroupMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, devicegroup.EdgeTenant)
+	}
+	if m.parent != nil {
+		edges = append(edges, devicegroup.EdgeParent)
+	}
+	if m.children != nil {
+		edges = append(edges, devicegroup.EdgeChildren)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DeviceGroupMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case devicegroup.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case devicegroup.EdgeParent:
+		if id := m.parent; id != nil {
+			return []ent.Value{*id}
+		}
+	case devicegroup.EdgeChildren:
+		ids := make([]ent.Value, 0, len(m.children))
+		for id := range m.children {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DeviceGroupMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.removedchildren != nil {
+		edges = append(edges, devicegroup.EdgeChildren)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DeviceGroupMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case devicegroup.EdgeChildren:
+		ids := make([]ent.Value, 0, len(m.removedchildren))
+		for id := range m.removedchildren {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DeviceGroupMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, devicegroup.EdgeTenant)
+	}
+	if m.clearedparent {
+		edges = append(edges, devicegroup.EdgeParent)
+	}
+	if m.clearedchildren {
+		edges = append(edges, devicegroup.EdgeChildren)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DeviceGroupMutation) EdgeCleared(name string) bool {
+	switch name {
+	case devicegroup.EdgeTenant:
+		return m.clearedtenant
+	case devicegroup.EdgeParent:
+		return m.clearedparent
+	case devicegroup.EdgeChildren:
+		return m.clearedchildren
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DeviceGroupMutation) ClearEdge(name string) error {
+	switch name {
+	case devicegroup.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case devicegroup.EdgeParent:
+		m.ClearParent()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceGroup unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DeviceGroupMutation) ResetEdge(name string) error {
+	switch name {
+	case devicegroup.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case devicegroup.EdgeParent:
+		m.ResetParent()
+		return nil
+	case devicegroup.EdgeChildren:
+		m.ResetChildren()
+		return nil
+	}
+	return fmt.Errorf("unknown DeviceGroup edge %s", name)
 }
 
 // DeviceShadowMutation represents an operation that mutates the DeviceShadow nodes in the graph.
@@ -13258,6 +14401,7 @@ type FirmwareMutation struct {
 	updated_at     *time.Time
 	version        *string
 	board_type     *string
+	component      *string
 	blob_key       *string
 	size           *int64
 	addsize        *int64
@@ -13595,6 +14739,42 @@ func (m *FirmwareMutation) ResetBoardType() {
 	m.board_type = nil
 }
 
+// SetComponent sets the "component" field.
+func (m *FirmwareMutation) SetComponent(s string) {
+	m.component = &s
+}
+
+// Component returns the value of the "component" field in the mutation.
+func (m *FirmwareMutation) Component() (r string, exists bool) {
+	v := m.component
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComponent returns the old "component" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldComponent(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComponent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComponent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComponent: %w", err)
+	}
+	return oldValue.Component, nil
+}
+
+// ResetComponent resets all changes to the "component" field.
+func (m *FirmwareMutation) ResetComponent() {
+	m.component = nil
+}
+
 // SetBlobKey sets the "blob_key" field.
 func (m *FirmwareMutation) SetBlobKey(s string) {
 	m.blob_key = &s
@@ -13919,7 +15099,7 @@ func (m *FirmwareMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *FirmwareMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.created_at != nil {
 		fields = append(fields, firmware.FieldCreatedAt)
 	}
@@ -13937,6 +15117,9 @@ func (m *FirmwareMutation) Fields() []string {
 	}
 	if m.board_type != nil {
 		fields = append(fields, firmware.FieldBoardType)
+	}
+	if m.component != nil {
+		fields = append(fields, firmware.FieldComponent)
 	}
 	if m.blob_key != nil {
 		fields = append(fields, firmware.FieldBlobKey)
@@ -13976,6 +15159,8 @@ func (m *FirmwareMutation) Field(name string) (ent.Value, bool) {
 		return m.Version()
 	case firmware.FieldBoardType:
 		return m.BoardType()
+	case firmware.FieldComponent:
+		return m.Component()
 	case firmware.FieldBlobKey:
 		return m.BlobKey()
 	case firmware.FieldSize:
@@ -14009,6 +15194,8 @@ func (m *FirmwareMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldVersion(ctx)
 	case firmware.FieldBoardType:
 		return m.OldBoardType(ctx)
+	case firmware.FieldComponent:
+		return m.OldComponent(ctx)
 	case firmware.FieldBlobKey:
 		return m.OldBlobKey(ctx)
 	case firmware.FieldSize:
@@ -14071,6 +15258,13 @@ func (m *FirmwareMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBoardType(v)
+		return nil
+	case firmware.FieldComponent:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComponent(v)
 		return nil
 	case firmware.FieldBlobKey:
 		v, ok := value.(string)
@@ -14195,6 +15389,9 @@ func (m *FirmwareMutation) ResetField(name string) error {
 		return nil
 	case firmware.FieldBoardType:
 		m.ResetBoardType()
+		return nil
+	case firmware.FieldComponent:
+		m.ResetComponent()
 		return nil
 	case firmware.FieldBlobKey:
 		m.ResetBlobKey()
@@ -16167,41 +17364,1215 @@ func (m *OTARecordMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown OTARecord edge %s", name)
 }
 
+// PendingCommandMutation represents an operation that mutates the PendingCommand nodes in the graph.
+type PendingCommandMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	created_at      *time.Time
+	updated_at      *time.Time
+	service         *string
+	arguments       *jsontext.Value
+	appendarguments jsontext.Value
+	status          *pendingcommand.Status
+	result          *jsontext.Value
+	appendresult    jsontext.Value
+	error           *string
+	expires_at      *time.Time
+	delivered_at    *time.Time
+	finished_at     *time.Time
+	created_by      *string
+	clearedFields   map[string]struct{}
+	tenant          *uuid.UUID
+	clearedtenant   bool
+	device          *uuid.UUID
+	cleareddevice   bool
+	done            bool
+	oldValue        func(context.Context) (*PendingCommand, error)
+	predicates      []predicate.PendingCommand
+}
+
+var _ ent.Mutation = (*PendingCommandMutation)(nil)
+
+// pendingcommandOption allows management of the mutation configuration using functional options.
+type pendingcommandOption func(*PendingCommandMutation)
+
+// newPendingCommandMutation creates new mutation for the PendingCommand entity.
+func newPendingCommandMutation(c config, op Op, opts ...pendingcommandOption) *PendingCommandMutation {
+	m := &PendingCommandMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePendingCommand,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPendingCommandID sets the ID field of the mutation.
+func withPendingCommandID(id uuid.UUID) pendingcommandOption {
+	return func(m *PendingCommandMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PendingCommand
+		)
+		m.oldValue = func(ctx context.Context) (*PendingCommand, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PendingCommand.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPendingCommand sets the old PendingCommand of the mutation.
+func withPendingCommand(node *PendingCommand) pendingcommandOption {
+	return func(m *PendingCommandMutation) {
+		m.oldValue = func(context.Context) (*PendingCommand, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PendingCommandMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PendingCommandMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of PendingCommand entities.
+func (m *PendingCommandMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PendingCommandMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PendingCommandMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PendingCommand.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *PendingCommandMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *PendingCommandMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *PendingCommandMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *PendingCommandMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *PendingCommandMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *PendingCommandMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *PendingCommandMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *PendingCommandMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *PendingCommandMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *PendingCommandMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *PendingCommandMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *PendingCommandMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetService sets the "service" field.
+func (m *PendingCommandMutation) SetService(s string) {
+	m.service = &s
+}
+
+// Service returns the value of the "service" field in the mutation.
+func (m *PendingCommandMutation) Service() (r string, exists bool) {
+	v := m.service
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldService returns the old "service" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldService(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldService is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldService requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldService: %w", err)
+	}
+	return oldValue.Service, nil
+}
+
+// ResetService resets all changes to the "service" field.
+func (m *PendingCommandMutation) ResetService() {
+	m.service = nil
+}
+
+// SetArguments sets the "arguments" field.
+func (m *PendingCommandMutation) SetArguments(j jsontext.Value) {
+	m.arguments = &j
+	m.appendarguments = nil
+}
+
+// Arguments returns the value of the "arguments" field in the mutation.
+func (m *PendingCommandMutation) Arguments() (r jsontext.Value, exists bool) {
+	v := m.arguments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldArguments returns the old "arguments" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldArguments(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldArguments is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldArguments requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldArguments: %w", err)
+	}
+	return oldValue.Arguments, nil
+}
+
+// AppendArguments adds j to the "arguments" field.
+func (m *PendingCommandMutation) AppendArguments(j jsontext.Value) {
+	m.appendarguments = append(m.appendarguments, j...)
+}
+
+// AppendedArguments returns the list of values that were appended to the "arguments" field in this mutation.
+func (m *PendingCommandMutation) AppendedArguments() (jsontext.Value, bool) {
+	if len(m.appendarguments) == 0 {
+		return nil, false
+	}
+	return m.appendarguments, true
+}
+
+// ResetArguments resets all changes to the "arguments" field.
+func (m *PendingCommandMutation) ResetArguments() {
+	m.arguments = nil
+	m.appendarguments = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *PendingCommandMutation) SetStatus(pe pendingcommand.Status) {
+	m.status = &pe
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *PendingCommandMutation) Status() (r pendingcommand.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldStatus(ctx context.Context) (v pendingcommand.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *PendingCommandMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetResult sets the "result" field.
+func (m *PendingCommandMutation) SetResult(j jsontext.Value) {
+	m.result = &j
+	m.appendresult = nil
+}
+
+// Result returns the value of the "result" field in the mutation.
+func (m *PendingCommandMutation) Result() (r jsontext.Value, exists bool) {
+	v := m.result
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldResult returns the old "result" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldResult(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldResult is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldResult requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldResult: %w", err)
+	}
+	return oldValue.Result, nil
+}
+
+// AppendResult adds j to the "result" field.
+func (m *PendingCommandMutation) AppendResult(j jsontext.Value) {
+	m.appendresult = append(m.appendresult, j...)
+}
+
+// AppendedResult returns the list of values that were appended to the "result" field in this mutation.
+func (m *PendingCommandMutation) AppendedResult() (jsontext.Value, bool) {
+	if len(m.appendresult) == 0 {
+		return nil, false
+	}
+	return m.appendresult, true
+}
+
+// ClearResult clears the value of the "result" field.
+func (m *PendingCommandMutation) ClearResult() {
+	m.result = nil
+	m.appendresult = nil
+	m.clearedFields[pendingcommand.FieldResult] = struct{}{}
+}
+
+// ResultCleared returns if the "result" field was cleared in this mutation.
+func (m *PendingCommandMutation) ResultCleared() bool {
+	_, ok := m.clearedFields[pendingcommand.FieldResult]
+	return ok
+}
+
+// ResetResult resets all changes to the "result" field.
+func (m *PendingCommandMutation) ResetResult() {
+	m.result = nil
+	m.appendresult = nil
+	delete(m.clearedFields, pendingcommand.FieldResult)
+}
+
+// SetError sets the "error" field.
+func (m *PendingCommandMutation) SetError(s string) {
+	m.error = &s
+}
+
+// Error returns the value of the "error" field in the mutation.
+func (m *PendingCommandMutation) Error() (r string, exists bool) {
+	v := m.error
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldError returns the old "error" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldError(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldError is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldError requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldError: %w", err)
+	}
+	return oldValue.Error, nil
+}
+
+// ResetError resets all changes to the "error" field.
+func (m *PendingCommandMutation) ResetError() {
+	m.error = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *PendingCommandMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *PendingCommandMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *PendingCommandMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// SetDeliveredAt sets the "delivered_at" field.
+func (m *PendingCommandMutation) SetDeliveredAt(t time.Time) {
+	m.delivered_at = &t
+}
+
+// DeliveredAt returns the value of the "delivered_at" field in the mutation.
+func (m *PendingCommandMutation) DeliveredAt() (r time.Time, exists bool) {
+	v := m.delivered_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeliveredAt returns the old "delivered_at" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldDeliveredAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeliveredAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeliveredAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeliveredAt: %w", err)
+	}
+	return oldValue.DeliveredAt, nil
+}
+
+// ClearDeliveredAt clears the value of the "delivered_at" field.
+func (m *PendingCommandMutation) ClearDeliveredAt() {
+	m.delivered_at = nil
+	m.clearedFields[pendingcommand.FieldDeliveredAt] = struct{}{}
+}
+
+// DeliveredAtCleared returns if the "delivered_at" field was cleared in this mutation.
+func (m *PendingCommandMutation) DeliveredAtCleared() bool {
+	_, ok := m.clearedFields[pendingcommand.FieldDeliveredAt]
+	return ok
+}
+
+// ResetDeliveredAt resets all changes to the "delivered_at" field.
+func (m *PendingCommandMutation) ResetDeliveredAt() {
+	m.delivered_at = nil
+	delete(m.clearedFields, pendingcommand.FieldDeliveredAt)
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (m *PendingCommandMutation) SetFinishedAt(t time.Time) {
+	m.finished_at = &t
+}
+
+// FinishedAt returns the value of the "finished_at" field in the mutation.
+func (m *PendingCommandMutation) FinishedAt() (r time.Time, exists bool) {
+	v := m.finished_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFinishedAt returns the old "finished_at" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldFinishedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFinishedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFinishedAt: %w", err)
+	}
+	return oldValue.FinishedAt, nil
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (m *PendingCommandMutation) ClearFinishedAt() {
+	m.finished_at = nil
+	m.clearedFields[pendingcommand.FieldFinishedAt] = struct{}{}
+}
+
+// FinishedAtCleared returns if the "finished_at" field was cleared in this mutation.
+func (m *PendingCommandMutation) FinishedAtCleared() bool {
+	_, ok := m.clearedFields[pendingcommand.FieldFinishedAt]
+	return ok
+}
+
+// ResetFinishedAt resets all changes to the "finished_at" field.
+func (m *PendingCommandMutation) ResetFinishedAt() {
+	m.finished_at = nil
+	delete(m.clearedFields, pendingcommand.FieldFinishedAt)
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *PendingCommandMutation) SetCreatedBy(s string) {
+	m.created_by = &s
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *PendingCommandMutation) CreatedBy() (r string, exists bool) {
+	v := m.created_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldCreatedBy(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *PendingCommandMutation) ResetCreatedBy() {
+	m.created_by = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *PendingCommandMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[pendingcommand.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *PendingCommandMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *PendingCommandMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *PendingCommandMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *PendingCommandMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[pendingcommand.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *PendingCommandMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *PendingCommandMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *PendingCommandMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// Where appends a list predicates to the PendingCommandMutation builder.
+func (m *PendingCommandMutation) Where(ps ...predicate.PendingCommand) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PendingCommandMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PendingCommandMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PendingCommand, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PendingCommandMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PendingCommandMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PendingCommand).
+func (m *PendingCommandMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PendingCommandMutation) Fields() []string {
+	fields := make([]string, 0, 13)
+	if m.created_at != nil {
+		fields = append(fields, pendingcommand.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, pendingcommand.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, pendingcommand.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, pendingcommand.FieldDeviceID)
+	}
+	if m.service != nil {
+		fields = append(fields, pendingcommand.FieldService)
+	}
+	if m.arguments != nil {
+		fields = append(fields, pendingcommand.FieldArguments)
+	}
+	if m.status != nil {
+		fields = append(fields, pendingcommand.FieldStatus)
+	}
+	if m.result != nil {
+		fields = append(fields, pendingcommand.FieldResult)
+	}
+	if m.error != nil {
+		fields = append(fields, pendingcommand.FieldError)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, pendingcommand.FieldExpiresAt)
+	}
+	if m.delivered_at != nil {
+		fields = append(fields, pendingcommand.FieldDeliveredAt)
+	}
+	if m.finished_at != nil {
+		fields = append(fields, pendingcommand.FieldFinishedAt)
+	}
+	if m.created_by != nil {
+		fields = append(fields, pendingcommand.FieldCreatedBy)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PendingCommandMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case pendingcommand.FieldCreatedAt:
+		return m.CreatedAt()
+	case pendingcommand.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case pendingcommand.FieldTenantID:
+		return m.TenantID()
+	case pendingcommand.FieldDeviceID:
+		return m.DeviceID()
+	case pendingcommand.FieldService:
+		return m.Service()
+	case pendingcommand.FieldArguments:
+		return m.Arguments()
+	case pendingcommand.FieldStatus:
+		return m.Status()
+	case pendingcommand.FieldResult:
+		return m.Result()
+	case pendingcommand.FieldError:
+		return m.Error()
+	case pendingcommand.FieldExpiresAt:
+		return m.ExpiresAt()
+	case pendingcommand.FieldDeliveredAt:
+		return m.DeliveredAt()
+	case pendingcommand.FieldFinishedAt:
+		return m.FinishedAt()
+	case pendingcommand.FieldCreatedBy:
+		return m.CreatedBy()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PendingCommandMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case pendingcommand.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case pendingcommand.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case pendingcommand.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case pendingcommand.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case pendingcommand.FieldService:
+		return m.OldService(ctx)
+	case pendingcommand.FieldArguments:
+		return m.OldArguments(ctx)
+	case pendingcommand.FieldStatus:
+		return m.OldStatus(ctx)
+	case pendingcommand.FieldResult:
+		return m.OldResult(ctx)
+	case pendingcommand.FieldError:
+		return m.OldError(ctx)
+	case pendingcommand.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case pendingcommand.FieldDeliveredAt:
+		return m.OldDeliveredAt(ctx)
+	case pendingcommand.FieldFinishedAt:
+		return m.OldFinishedAt(ctx)
+	case pendingcommand.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	}
+	return nil, fmt.Errorf("unknown PendingCommand field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PendingCommandMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case pendingcommand.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case pendingcommand.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case pendingcommand.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case pendingcommand.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case pendingcommand.FieldService:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetService(v)
+		return nil
+	case pendingcommand.FieldArguments:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetArguments(v)
+		return nil
+	case pendingcommand.FieldStatus:
+		v, ok := value.(pendingcommand.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case pendingcommand.FieldResult:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetResult(v)
+		return nil
+	case pendingcommand.FieldError:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetError(v)
+		return nil
+	case pendingcommand.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case pendingcommand.FieldDeliveredAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeliveredAt(v)
+		return nil
+	case pendingcommand.FieldFinishedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFinishedAt(v)
+		return nil
+	case pendingcommand.FieldCreatedBy:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PendingCommand field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PendingCommandMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PendingCommandMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PendingCommandMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown PendingCommand numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PendingCommandMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(pendingcommand.FieldResult) {
+		fields = append(fields, pendingcommand.FieldResult)
+	}
+	if m.FieldCleared(pendingcommand.FieldDeliveredAt) {
+		fields = append(fields, pendingcommand.FieldDeliveredAt)
+	}
+	if m.FieldCleared(pendingcommand.FieldFinishedAt) {
+		fields = append(fields, pendingcommand.FieldFinishedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PendingCommandMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PendingCommandMutation) ClearField(name string) error {
+	switch name {
+	case pendingcommand.FieldResult:
+		m.ClearResult()
+		return nil
+	case pendingcommand.FieldDeliveredAt:
+		m.ClearDeliveredAt()
+		return nil
+	case pendingcommand.FieldFinishedAt:
+		m.ClearFinishedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PendingCommand nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PendingCommandMutation) ResetField(name string) error {
+	switch name {
+	case pendingcommand.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case pendingcommand.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case pendingcommand.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case pendingcommand.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case pendingcommand.FieldService:
+		m.ResetService()
+		return nil
+	case pendingcommand.FieldArguments:
+		m.ResetArguments()
+		return nil
+	case pendingcommand.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case pendingcommand.FieldResult:
+		m.ResetResult()
+		return nil
+	case pendingcommand.FieldError:
+		m.ResetError()
+		return nil
+	case pendingcommand.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case pendingcommand.FieldDeliveredAt:
+		m.ResetDeliveredAt()
+		return nil
+	case pendingcommand.FieldFinishedAt:
+		m.ResetFinishedAt()
+		return nil
+	case pendingcommand.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown PendingCommand field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PendingCommandMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, pendingcommand.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, pendingcommand.EdgeDevice)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PendingCommandMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case pendingcommand.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case pendingcommand.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PendingCommandMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PendingCommandMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PendingCommandMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, pendingcommand.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, pendingcommand.EdgeDevice)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PendingCommandMutation) EdgeCleared(name string) bool {
+	switch name {
+	case pendingcommand.EdgeTenant:
+		return m.clearedtenant
+	case pendingcommand.EdgeDevice:
+		return m.cleareddevice
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PendingCommandMutation) ClearEdge(name string) error {
+	switch name {
+	case pendingcommand.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case pendingcommand.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	}
+	return fmt.Errorf("unknown PendingCommand unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PendingCommandMutation) ResetEdge(name string) error {
+	switch name {
+	case pendingcommand.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case pendingcommand.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	}
+	return fmt.Errorf("unknown PendingCommand edge %s", name)
+}
+
 // ProductMutation represents an operation that mutates the Product nodes in the graph.
 type ProductMutation struct {
 	config
-	op                   Op
-	typ                  string
-	id                   *uuid.UUID
-	created_at           *time.Time
-	updated_at           *time.Time
-	key                  *string
-	name                 *string
-	category             *product.Category
-	protocol             *string
-	capabilities         *[]string
-	appendcapabilities   []string
-	thing_model          *jsontext.Value
-	appendthing_model    jsontext.Value
-	board_types          *[]string
-	appendboard_types    []string
-	is_default           *bool
-	status               *product.Status
-	require_proof        *bool
-	clearedFields        map[string]struct{}
-	tenant               *uuid.UUID
-	clearedtenant        bool
-	default_agent        *uuid.UUID
-	cleareddefault_agent bool
-	devices              map[uuid.UUID]struct{}
-	removeddevices       map[uuid.UUID]struct{}
-	cleareddevices       bool
-	firmwares            map[uuid.UUID]struct{}
-	removedfirmwares     map[uuid.UUID]struct{}
-	clearedfirmwares     bool
-	done                 bool
-	oldValue             func(context.Context) (*Product, error)
-	predicates           []predicate.Product
+	op                    Op
+	typ                   string
+	id                    *uuid.UUID
+	created_at            *time.Time
+	updated_at            *time.Time
+	key                   *string
+	name                  *string
+	category              *string
+	protocol              *string
+	capabilities          *[]string
+	appendcapabilities    []string
+	thing_model           *jsontext.Value
+	appendthing_model     jsontext.Value
+	board_types           *[]string
+	appendboard_types     []string
+	provisioning          *string
+	protocol_config       *jsontext.Value
+	appendprotocol_config jsontext.Value
+	is_default            *bool
+	status                *product.Status
+	require_proof         *bool
+	clearedFields         map[string]struct{}
+	tenant                *uuid.UUID
+	clearedtenant         bool
+	devices               map[uuid.UUID]struct{}
+	removeddevices        map[uuid.UUID]struct{}
+	cleareddevices        bool
+	firmwares             map[uuid.UUID]struct{}
+	removedfirmwares      map[uuid.UUID]struct{}
+	clearedfirmwares      bool
+	done                  bool
+	oldValue              func(context.Context) (*Product, error)
+	predicates            []predicate.Product
 }
 
 var _ ent.Mutation = (*ProductMutation)(nil)
@@ -16489,12 +18860,12 @@ func (m *ProductMutation) ResetName() {
 }
 
 // SetCategory sets the "category" field.
-func (m *ProductMutation) SetCategory(pr product.Category) {
-	m.category = &pr
+func (m *ProductMutation) SetCategory(s string) {
+	m.category = &s
 }
 
 // Category returns the value of the "category" field in the mutation.
-func (m *ProductMutation) Category() (r product.Category, exists bool) {
+func (m *ProductMutation) Category() (r string, exists bool) {
 	v := m.category
 	if v == nil {
 		return
@@ -16505,7 +18876,7 @@ func (m *ProductMutation) Category() (r product.Category, exists bool) {
 // OldCategory returns the old "category" field's value of the Product entity.
 // If the Product object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ProductMutation) OldCategory(ctx context.Context) (v product.Category, err error) {
+func (m *ProductMutation) OldCategory(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldCategory is only allowed on UpdateOne operations")
 	}
@@ -16713,53 +19084,91 @@ func (m *ProductMutation) ResetBoardTypes() {
 	m.appendboard_types = nil
 }
 
-// SetDefaultAgentID sets the "default_agent_id" field.
-func (m *ProductMutation) SetDefaultAgentID(u uuid.UUID) {
-	m.default_agent = &u
+// SetProvisioning sets the "provisioning" field.
+func (m *ProductMutation) SetProvisioning(s string) {
+	m.provisioning = &s
 }
 
-// DefaultAgentID returns the value of the "default_agent_id" field in the mutation.
-func (m *ProductMutation) DefaultAgentID() (r uuid.UUID, exists bool) {
-	v := m.default_agent
+// Provisioning returns the value of the "provisioning" field in the mutation.
+func (m *ProductMutation) Provisioning() (r string, exists bool) {
+	v := m.provisioning
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldDefaultAgentID returns the old "default_agent_id" field's value of the Product entity.
+// OldProvisioning returns the old "provisioning" field's value of the Product entity.
 // If the Product object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ProductMutation) OldDefaultAgentID(ctx context.Context) (v *uuid.UUID, err error) {
+func (m *ProductMutation) OldProvisioning(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldDefaultAgentID is only allowed on UpdateOne operations")
+		return v, errors.New("OldProvisioning is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldDefaultAgentID requires an ID field in the mutation")
+		return v, errors.New("OldProvisioning requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldDefaultAgentID: %w", err)
+		return v, fmt.Errorf("querying old value for OldProvisioning: %w", err)
 	}
-	return oldValue.DefaultAgentID, nil
+	return oldValue.Provisioning, nil
 }
 
-// ClearDefaultAgentID clears the value of the "default_agent_id" field.
-func (m *ProductMutation) ClearDefaultAgentID() {
-	m.default_agent = nil
-	m.clearedFields[product.FieldDefaultAgentID] = struct{}{}
+// ResetProvisioning resets all changes to the "provisioning" field.
+func (m *ProductMutation) ResetProvisioning() {
+	m.provisioning = nil
 }
 
-// DefaultAgentIDCleared returns if the "default_agent_id" field was cleared in this mutation.
-func (m *ProductMutation) DefaultAgentIDCleared() bool {
-	_, ok := m.clearedFields[product.FieldDefaultAgentID]
-	return ok
+// SetProtocolConfig sets the "protocol_config" field.
+func (m *ProductMutation) SetProtocolConfig(j jsontext.Value) {
+	m.protocol_config = &j
+	m.appendprotocol_config = nil
 }
 
-// ResetDefaultAgentID resets all changes to the "default_agent_id" field.
-func (m *ProductMutation) ResetDefaultAgentID() {
-	m.default_agent = nil
-	delete(m.clearedFields, product.FieldDefaultAgentID)
+// ProtocolConfig returns the value of the "protocol_config" field in the mutation.
+func (m *ProductMutation) ProtocolConfig() (r jsontext.Value, exists bool) {
+	v := m.protocol_config
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProtocolConfig returns the old "protocol_config" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldProtocolConfig(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProtocolConfig is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProtocolConfig requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProtocolConfig: %w", err)
+	}
+	return oldValue.ProtocolConfig, nil
+}
+
+// AppendProtocolConfig adds j to the "protocol_config" field.
+func (m *ProductMutation) AppendProtocolConfig(j jsontext.Value) {
+	m.appendprotocol_config = append(m.appendprotocol_config, j...)
+}
+
+// AppendedProtocolConfig returns the list of values that were appended to the "protocol_config" field in this mutation.
+func (m *ProductMutation) AppendedProtocolConfig() (jsontext.Value, bool) {
+	if len(m.appendprotocol_config) == 0 {
+		return nil, false
+	}
+	return m.appendprotocol_config, true
+}
+
+// ResetProtocolConfig resets all changes to the "protocol_config" field.
+func (m *ProductMutation) ResetProtocolConfig() {
+	m.protocol_config = nil
+	m.appendprotocol_config = nil
 }
 
 // SetIsDefault sets the "is_default" field.
@@ -16895,33 +19304,6 @@ func (m *ProductMutation) TenantIDs() (ids []uuid.UUID) {
 func (m *ProductMutation) ResetTenant() {
 	m.tenant = nil
 	m.clearedtenant = false
-}
-
-// ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
-func (m *ProductMutation) ClearDefaultAgent() {
-	m.cleareddefault_agent = true
-	m.clearedFields[product.FieldDefaultAgentID] = struct{}{}
-}
-
-// DefaultAgentCleared reports if the "default_agent" edge to the Agent entity was cleared.
-func (m *ProductMutation) DefaultAgentCleared() bool {
-	return m.DefaultAgentIDCleared() || m.cleareddefault_agent
-}
-
-// DefaultAgentIDs returns the "default_agent" edge IDs in the mutation.
-// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// DefaultAgentID instead. It exists only for internal usage by the builders.
-func (m *ProductMutation) DefaultAgentIDs() (ids []uuid.UUID) {
-	if id := m.default_agent; id != nil {
-		ids = append(ids, *id)
-	}
-	return
-}
-
-// ResetDefaultAgent resets all changes to the "default_agent" edge.
-func (m *ProductMutation) ResetDefaultAgent() {
-	m.default_agent = nil
-	m.cleareddefault_agent = false
 }
 
 // AddDeviceIDs adds the "devices" edge to the Device entity by ids.
@@ -17066,7 +19448,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 14)
+	fields := make([]string, 0, 15)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -17097,8 +19479,11 @@ func (m *ProductMutation) Fields() []string {
 	if m.board_types != nil {
 		fields = append(fields, product.FieldBoardTypes)
 	}
-	if m.default_agent != nil {
-		fields = append(fields, product.FieldDefaultAgentID)
+	if m.provisioning != nil {
+		fields = append(fields, product.FieldProvisioning)
+	}
+	if m.protocol_config != nil {
+		fields = append(fields, product.FieldProtocolConfig)
 	}
 	if m.is_default != nil {
 		fields = append(fields, product.FieldIsDefault)
@@ -17137,8 +19522,10 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.ThingModel()
 	case product.FieldBoardTypes:
 		return m.BoardTypes()
-	case product.FieldDefaultAgentID:
-		return m.DefaultAgentID()
+	case product.FieldProvisioning:
+		return m.Provisioning()
+	case product.FieldProtocolConfig:
+		return m.ProtocolConfig()
 	case product.FieldIsDefault:
 		return m.IsDefault()
 	case product.FieldStatus:
@@ -17174,8 +19561,10 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldThingModel(ctx)
 	case product.FieldBoardTypes:
 		return m.OldBoardTypes(ctx)
-	case product.FieldDefaultAgentID:
-		return m.OldDefaultAgentID(ctx)
+	case product.FieldProvisioning:
+		return m.OldProvisioning(ctx)
+	case product.FieldProtocolConfig:
+		return m.OldProtocolConfig(ctx)
 	case product.FieldIsDefault:
 		return m.OldIsDefault(ctx)
 	case product.FieldStatus:
@@ -17227,7 +19616,7 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		m.SetName(v)
 		return nil
 	case product.FieldCategory:
-		v, ok := value.(product.Category)
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -17261,12 +19650,19 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetBoardTypes(v)
 		return nil
-	case product.FieldDefaultAgentID:
-		v, ok := value.(uuid.UUID)
+	case product.FieldProvisioning:
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetDefaultAgentID(v)
+		m.SetProvisioning(v)
+		return nil
+	case product.FieldProtocolConfig:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProtocolConfig(v)
 		return nil
 	case product.FieldIsDefault:
 		v, ok := value.(bool)
@@ -17318,11 +19714,7 @@ func (m *ProductMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *ProductMutation) ClearedFields() []string {
-	var fields []string
-	if m.FieldCleared(product.FieldDefaultAgentID) {
-		fields = append(fields, product.FieldDefaultAgentID)
-	}
-	return fields
+	return nil
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -17335,11 +19727,6 @@ func (m *ProductMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *ProductMutation) ClearField(name string) error {
-	switch name {
-	case product.FieldDefaultAgentID:
-		m.ClearDefaultAgentID()
-		return nil
-	}
 	return fmt.Errorf("unknown Product nullable field %s", name)
 }
 
@@ -17377,8 +19764,11 @@ func (m *ProductMutation) ResetField(name string) error {
 	case product.FieldBoardTypes:
 		m.ResetBoardTypes()
 		return nil
-	case product.FieldDefaultAgentID:
-		m.ResetDefaultAgentID()
+	case product.FieldProvisioning:
+		m.ResetProvisioning()
+		return nil
+	case product.FieldProtocolConfig:
+		m.ResetProtocolConfig()
 		return nil
 	case product.FieldIsDefault:
 		m.ResetIsDefault()
@@ -17395,12 +19785,9 @@ func (m *ProductMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ProductMutation) AddedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 3)
 	if m.tenant != nil {
 		edges = append(edges, product.EdgeTenant)
-	}
-	if m.default_agent != nil {
-		edges = append(edges, product.EdgeDefaultAgent)
 	}
 	if m.devices != nil {
 		edges = append(edges, product.EdgeDevices)
@@ -17417,10 +19804,6 @@ func (m *ProductMutation) AddedIDs(name string) []ent.Value {
 	switch name {
 	case product.EdgeTenant:
 		if id := m.tenant; id != nil {
-			return []ent.Value{*id}
-		}
-	case product.EdgeDefaultAgent:
-		if id := m.default_agent; id != nil {
 			return []ent.Value{*id}
 		}
 	case product.EdgeDevices:
@@ -17441,7 +19824,7 @@ func (m *ProductMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ProductMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 3)
 	if m.removeddevices != nil {
 		edges = append(edges, product.EdgeDevices)
 	}
@@ -17473,12 +19856,9 @@ func (m *ProductMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ProductMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 3)
 	if m.clearedtenant {
 		edges = append(edges, product.EdgeTenant)
-	}
-	if m.cleareddefault_agent {
-		edges = append(edges, product.EdgeDefaultAgent)
 	}
 	if m.cleareddevices {
 		edges = append(edges, product.EdgeDevices)
@@ -17495,8 +19875,6 @@ func (m *ProductMutation) EdgeCleared(name string) bool {
 	switch name {
 	case product.EdgeTenant:
 		return m.clearedtenant
-	case product.EdgeDefaultAgent:
-		return m.cleareddefault_agent
 	case product.EdgeDevices:
 		return m.cleareddevices
 	case product.EdgeFirmwares:
@@ -17512,9 +19890,6 @@ func (m *ProductMutation) ClearEdge(name string) error {
 	case product.EdgeTenant:
 		m.ClearTenant()
 		return nil
-	case product.EdgeDefaultAgent:
-		m.ClearDefaultAgent()
-		return nil
 	}
 	return fmt.Errorf("unknown Product unique edge %s", name)
 }
@@ -17525,9 +19900,6 @@ func (m *ProductMutation) ResetEdge(name string) error {
 	switch name {
 	case product.EdgeTenant:
 		m.ResetTenant()
-		return nil
-	case product.EdgeDefaultAgent:
-		m.ResetDefaultAgent()
 		return nil
 	case product.EdgeDevices:
 		m.ResetDevices()
@@ -21992,4 +24364,1436 @@ func (m *VoiceMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown Voice edge %s", name)
+}
+
+// VoiceDeviceSettingMutation represents an operation that mutates the VoiceDeviceSetting nodes in the graph.
+type VoiceDeviceSettingMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	clearedFields map[string]struct{}
+	tenant        *uuid.UUID
+	clearedtenant bool
+	device        *uuid.UUID
+	cleareddevice bool
+	agent         *uuid.UUID
+	clearedagent  bool
+	done          bool
+	oldValue      func(context.Context) (*VoiceDeviceSetting, error)
+	predicates    []predicate.VoiceDeviceSetting
+}
+
+var _ ent.Mutation = (*VoiceDeviceSettingMutation)(nil)
+
+// voicedevicesettingOption allows management of the mutation configuration using functional options.
+type voicedevicesettingOption func(*VoiceDeviceSettingMutation)
+
+// newVoiceDeviceSettingMutation creates new mutation for the VoiceDeviceSetting entity.
+func newVoiceDeviceSettingMutation(c config, op Op, opts ...voicedevicesettingOption) *VoiceDeviceSettingMutation {
+	m := &VoiceDeviceSettingMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeVoiceDeviceSetting,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withVoiceDeviceSettingID sets the ID field of the mutation.
+func withVoiceDeviceSettingID(id uuid.UUID) voicedevicesettingOption {
+	return func(m *VoiceDeviceSettingMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *VoiceDeviceSetting
+		)
+		m.oldValue = func(ctx context.Context) (*VoiceDeviceSetting, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().VoiceDeviceSetting.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withVoiceDeviceSetting sets the old VoiceDeviceSetting of the mutation.
+func withVoiceDeviceSetting(node *VoiceDeviceSetting) voicedevicesettingOption {
+	return func(m *VoiceDeviceSettingMutation) {
+		m.oldValue = func(context.Context) (*VoiceDeviceSetting, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m VoiceDeviceSettingMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m VoiceDeviceSettingMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of VoiceDeviceSetting entities.
+func (m *VoiceDeviceSettingMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *VoiceDeviceSettingMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *VoiceDeviceSettingMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().VoiceDeviceSetting.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *VoiceDeviceSettingMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *VoiceDeviceSettingMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *VoiceDeviceSettingMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *VoiceDeviceSettingMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *VoiceDeviceSettingMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *VoiceDeviceSettingMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *VoiceDeviceSettingMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *VoiceDeviceSettingMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *VoiceDeviceSettingMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *VoiceDeviceSettingMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *VoiceDeviceSettingMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *VoiceDeviceSettingMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetAgentID sets the "agent_id" field.
+func (m *VoiceDeviceSettingMutation) SetAgentID(u uuid.UUID) {
+	m.agent = &u
+}
+
+// AgentID returns the value of the "agent_id" field in the mutation.
+func (m *VoiceDeviceSettingMutation) AgentID() (r uuid.UUID, exists bool) {
+	v := m.agent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAgentID returns the old "agent_id" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldAgentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAgentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAgentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAgentID: %w", err)
+	}
+	return oldValue.AgentID, nil
+}
+
+// ClearAgentID clears the value of the "agent_id" field.
+func (m *VoiceDeviceSettingMutation) ClearAgentID() {
+	m.agent = nil
+	m.clearedFields[voicedevicesetting.FieldAgentID] = struct{}{}
+}
+
+// AgentIDCleared returns if the "agent_id" field was cleared in this mutation.
+func (m *VoiceDeviceSettingMutation) AgentIDCleared() bool {
+	_, ok := m.clearedFields[voicedevicesetting.FieldAgentID]
+	return ok
+}
+
+// ResetAgentID resets all changes to the "agent_id" field.
+func (m *VoiceDeviceSettingMutation) ResetAgentID() {
+	m.agent = nil
+	delete(m.clearedFields, voicedevicesetting.FieldAgentID)
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *VoiceDeviceSettingMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[voicedevicesetting.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *VoiceDeviceSettingMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *VoiceDeviceSettingMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *VoiceDeviceSettingMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *VoiceDeviceSettingMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[voicedevicesetting.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *VoiceDeviceSettingMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *VoiceDeviceSettingMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *VoiceDeviceSettingMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// ClearAgent clears the "agent" edge to the Agent entity.
+func (m *VoiceDeviceSettingMutation) ClearAgent() {
+	m.clearedagent = true
+	m.clearedFields[voicedevicesetting.FieldAgentID] = struct{}{}
+}
+
+// AgentCleared reports if the "agent" edge to the Agent entity was cleared.
+func (m *VoiceDeviceSettingMutation) AgentCleared() bool {
+	return m.AgentIDCleared() || m.clearedagent
+}
+
+// AgentIDs returns the "agent" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// AgentID instead. It exists only for internal usage by the builders.
+func (m *VoiceDeviceSettingMutation) AgentIDs() (ids []uuid.UUID) {
+	if id := m.agent; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetAgent resets all changes to the "agent" edge.
+func (m *VoiceDeviceSettingMutation) ResetAgent() {
+	m.agent = nil
+	m.clearedagent = false
+}
+
+// Where appends a list predicates to the VoiceDeviceSettingMutation builder.
+func (m *VoiceDeviceSettingMutation) Where(ps ...predicate.VoiceDeviceSetting) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the VoiceDeviceSettingMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *VoiceDeviceSettingMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.VoiceDeviceSetting, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *VoiceDeviceSettingMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *VoiceDeviceSettingMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (VoiceDeviceSetting).
+func (m *VoiceDeviceSettingMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *VoiceDeviceSettingMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, voicedevicesetting.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, voicedevicesetting.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, voicedevicesetting.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, voicedevicesetting.FieldDeviceID)
+	}
+	if m.agent != nil {
+		fields = append(fields, voicedevicesetting.FieldAgentID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *VoiceDeviceSettingMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case voicedevicesetting.FieldCreatedAt:
+		return m.CreatedAt()
+	case voicedevicesetting.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case voicedevicesetting.FieldTenantID:
+		return m.TenantID()
+	case voicedevicesetting.FieldDeviceID:
+		return m.DeviceID()
+	case voicedevicesetting.FieldAgentID:
+		return m.AgentID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *VoiceDeviceSettingMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case voicedevicesetting.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case voicedevicesetting.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case voicedevicesetting.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case voicedevicesetting.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case voicedevicesetting.FieldAgentID:
+		return m.OldAgentID(ctx)
+	}
+	return nil, fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceDeviceSettingMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case voicedevicesetting.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case voicedevicesetting.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case voicedevicesetting.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case voicedevicesetting.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case voicedevicesetting.FieldAgentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAgentID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *VoiceDeviceSettingMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *VoiceDeviceSettingMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceDeviceSettingMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *VoiceDeviceSettingMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(voicedevicesetting.FieldAgentID) {
+		fields = append(fields, voicedevicesetting.FieldAgentID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *VoiceDeviceSettingMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *VoiceDeviceSettingMutation) ClearField(name string) error {
+	switch name {
+	case voicedevicesetting.FieldAgentID:
+		m.ClearAgentID()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *VoiceDeviceSettingMutation) ResetField(name string) error {
+	switch name {
+	case voicedevicesetting.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case voicedevicesetting.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case voicedevicesetting.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case voicedevicesetting.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case voicedevicesetting.FieldAgentID:
+		m.ResetAgentID()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *VoiceDeviceSettingMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, voicedevicesetting.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, voicedevicesetting.EdgeDevice)
+	}
+	if m.agent != nil {
+		edges = append(edges, voicedevicesetting.EdgeAgent)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *VoiceDeviceSettingMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case voicedevicesetting.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case voicedevicesetting.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	case voicedevicesetting.EdgeAgent:
+		if id := m.agent; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *VoiceDeviceSettingMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *VoiceDeviceSettingMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *VoiceDeviceSettingMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, voicedevicesetting.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, voicedevicesetting.EdgeDevice)
+	}
+	if m.clearedagent {
+		edges = append(edges, voicedevicesetting.EdgeAgent)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *VoiceDeviceSettingMutation) EdgeCleared(name string) bool {
+	switch name {
+	case voicedevicesetting.EdgeTenant:
+		return m.clearedtenant
+	case voicedevicesetting.EdgeDevice:
+		return m.cleareddevice
+	case voicedevicesetting.EdgeAgent:
+		return m.clearedagent
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *VoiceDeviceSettingMutation) ClearEdge(name string) error {
+	switch name {
+	case voicedevicesetting.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case voicedevicesetting.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	case voicedevicesetting.EdgeAgent:
+		m.ClearAgent()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *VoiceDeviceSettingMutation) ResetEdge(name string) error {
+	switch name {
+	case voicedevicesetting.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case voicedevicesetting.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	case voicedevicesetting.EdgeAgent:
+		m.ResetAgent()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceDeviceSetting edge %s", name)
+}
+
+// VoiceProductSettingMutation represents an operation that mutates the VoiceProductSetting nodes in the graph.
+type VoiceProductSettingMutation struct {
+	config
+	op                   Op
+	typ                  string
+	id                   *uuid.UUID
+	created_at           *time.Time
+	updated_at           *time.Time
+	clearedFields        map[string]struct{}
+	tenant               *uuid.UUID
+	clearedtenant        bool
+	product              *uuid.UUID
+	clearedproduct       bool
+	default_agent        *uuid.UUID
+	cleareddefault_agent bool
+	done                 bool
+	oldValue             func(context.Context) (*VoiceProductSetting, error)
+	predicates           []predicate.VoiceProductSetting
+}
+
+var _ ent.Mutation = (*VoiceProductSettingMutation)(nil)
+
+// voiceproductsettingOption allows management of the mutation configuration using functional options.
+type voiceproductsettingOption func(*VoiceProductSettingMutation)
+
+// newVoiceProductSettingMutation creates new mutation for the VoiceProductSetting entity.
+func newVoiceProductSettingMutation(c config, op Op, opts ...voiceproductsettingOption) *VoiceProductSettingMutation {
+	m := &VoiceProductSettingMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeVoiceProductSetting,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withVoiceProductSettingID sets the ID field of the mutation.
+func withVoiceProductSettingID(id uuid.UUID) voiceproductsettingOption {
+	return func(m *VoiceProductSettingMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *VoiceProductSetting
+		)
+		m.oldValue = func(ctx context.Context) (*VoiceProductSetting, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().VoiceProductSetting.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withVoiceProductSetting sets the old VoiceProductSetting of the mutation.
+func withVoiceProductSetting(node *VoiceProductSetting) voiceproductsettingOption {
+	return func(m *VoiceProductSettingMutation) {
+		m.oldValue = func(context.Context) (*VoiceProductSetting, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m VoiceProductSettingMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m VoiceProductSettingMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of VoiceProductSetting entities.
+func (m *VoiceProductSettingMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *VoiceProductSettingMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *VoiceProductSettingMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().VoiceProductSetting.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *VoiceProductSettingMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *VoiceProductSettingMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *VoiceProductSettingMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *VoiceProductSettingMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *VoiceProductSettingMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *VoiceProductSettingMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *VoiceProductSettingMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *VoiceProductSettingMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *VoiceProductSettingMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetProductID sets the "product_id" field.
+func (m *VoiceProductSettingMutation) SetProductID(u uuid.UUID) {
+	m.product = &u
+}
+
+// ProductID returns the value of the "product_id" field in the mutation.
+func (m *VoiceProductSettingMutation) ProductID() (r uuid.UUID, exists bool) {
+	v := m.product
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductID returns the old "product_id" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldProductID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductID: %w", err)
+	}
+	return oldValue.ProductID, nil
+}
+
+// ResetProductID resets all changes to the "product_id" field.
+func (m *VoiceProductSettingMutation) ResetProductID() {
+	m.product = nil
+}
+
+// SetDefaultAgentID sets the "default_agent_id" field.
+func (m *VoiceProductSettingMutation) SetDefaultAgentID(u uuid.UUID) {
+	m.default_agent = &u
+}
+
+// DefaultAgentID returns the value of the "default_agent_id" field in the mutation.
+func (m *VoiceProductSettingMutation) DefaultAgentID() (r uuid.UUID, exists bool) {
+	v := m.default_agent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultAgentID returns the old "default_agent_id" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldDefaultAgentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultAgentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultAgentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultAgentID: %w", err)
+	}
+	return oldValue.DefaultAgentID, nil
+}
+
+// ClearDefaultAgentID clears the value of the "default_agent_id" field.
+func (m *VoiceProductSettingMutation) ClearDefaultAgentID() {
+	m.default_agent = nil
+	m.clearedFields[voiceproductsetting.FieldDefaultAgentID] = struct{}{}
+}
+
+// DefaultAgentIDCleared returns if the "default_agent_id" field was cleared in this mutation.
+func (m *VoiceProductSettingMutation) DefaultAgentIDCleared() bool {
+	_, ok := m.clearedFields[voiceproductsetting.FieldDefaultAgentID]
+	return ok
+}
+
+// ResetDefaultAgentID resets all changes to the "default_agent_id" field.
+func (m *VoiceProductSettingMutation) ResetDefaultAgentID() {
+	m.default_agent = nil
+	delete(m.clearedFields, voiceproductsetting.FieldDefaultAgentID)
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *VoiceProductSettingMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[voiceproductsetting.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *VoiceProductSettingMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *VoiceProductSettingMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *VoiceProductSettingMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearProduct clears the "product" edge to the Product entity.
+func (m *VoiceProductSettingMutation) ClearProduct() {
+	m.clearedproduct = true
+	m.clearedFields[voiceproductsetting.FieldProductID] = struct{}{}
+}
+
+// ProductCleared reports if the "product" edge to the Product entity was cleared.
+func (m *VoiceProductSettingMutation) ProductCleared() bool {
+	return m.clearedproduct
+}
+
+// ProductIDs returns the "product" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProductID instead. It exists only for internal usage by the builders.
+func (m *VoiceProductSettingMutation) ProductIDs() (ids []uuid.UUID) {
+	if id := m.product; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProduct resets all changes to the "product" edge.
+func (m *VoiceProductSettingMutation) ResetProduct() {
+	m.product = nil
+	m.clearedproduct = false
+}
+
+// ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
+func (m *VoiceProductSettingMutation) ClearDefaultAgent() {
+	m.cleareddefault_agent = true
+	m.clearedFields[voiceproductsetting.FieldDefaultAgentID] = struct{}{}
+}
+
+// DefaultAgentCleared reports if the "default_agent" edge to the Agent entity was cleared.
+func (m *VoiceProductSettingMutation) DefaultAgentCleared() bool {
+	return m.DefaultAgentIDCleared() || m.cleareddefault_agent
+}
+
+// DefaultAgentIDs returns the "default_agent" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DefaultAgentID instead. It exists only for internal usage by the builders.
+func (m *VoiceProductSettingMutation) DefaultAgentIDs() (ids []uuid.UUID) {
+	if id := m.default_agent; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDefaultAgent resets all changes to the "default_agent" edge.
+func (m *VoiceProductSettingMutation) ResetDefaultAgent() {
+	m.default_agent = nil
+	m.cleareddefault_agent = false
+}
+
+// Where appends a list predicates to the VoiceProductSettingMutation builder.
+func (m *VoiceProductSettingMutation) Where(ps ...predicate.VoiceProductSetting) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the VoiceProductSettingMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *VoiceProductSettingMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.VoiceProductSetting, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *VoiceProductSettingMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *VoiceProductSettingMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (VoiceProductSetting).
+func (m *VoiceProductSettingMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *VoiceProductSettingMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, voiceproductsetting.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, voiceproductsetting.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, voiceproductsetting.FieldTenantID)
+	}
+	if m.product != nil {
+		fields = append(fields, voiceproductsetting.FieldProductID)
+	}
+	if m.default_agent != nil {
+		fields = append(fields, voiceproductsetting.FieldDefaultAgentID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *VoiceProductSettingMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case voiceproductsetting.FieldCreatedAt:
+		return m.CreatedAt()
+	case voiceproductsetting.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case voiceproductsetting.FieldTenantID:
+		return m.TenantID()
+	case voiceproductsetting.FieldProductID:
+		return m.ProductID()
+	case voiceproductsetting.FieldDefaultAgentID:
+		return m.DefaultAgentID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *VoiceProductSettingMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case voiceproductsetting.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case voiceproductsetting.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case voiceproductsetting.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case voiceproductsetting.FieldProductID:
+		return m.OldProductID(ctx)
+	case voiceproductsetting.FieldDefaultAgentID:
+		return m.OldDefaultAgentID(ctx)
+	}
+	return nil, fmt.Errorf("unknown VoiceProductSetting field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceProductSettingMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case voiceproductsetting.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case voiceproductsetting.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case voiceproductsetting.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case voiceproductsetting.FieldProductID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductID(v)
+		return nil
+	case voiceproductsetting.FieldDefaultAgentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultAgentID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceProductSetting field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *VoiceProductSettingMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *VoiceProductSettingMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceProductSettingMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown VoiceProductSetting numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *VoiceProductSettingMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(voiceproductsetting.FieldDefaultAgentID) {
+		fields = append(fields, voiceproductsetting.FieldDefaultAgentID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *VoiceProductSettingMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *VoiceProductSettingMutation) ClearField(name string) error {
+	switch name {
+	case voiceproductsetting.FieldDefaultAgentID:
+		m.ClearDefaultAgentID()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceProductSetting nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *VoiceProductSettingMutation) ResetField(name string) error {
+	switch name {
+	case voiceproductsetting.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case voiceproductsetting.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case voiceproductsetting.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case voiceproductsetting.FieldProductID:
+		m.ResetProductID()
+		return nil
+	case voiceproductsetting.FieldDefaultAgentID:
+		m.ResetDefaultAgentID()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceProductSetting field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *VoiceProductSettingMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, voiceproductsetting.EdgeTenant)
+	}
+	if m.product != nil {
+		edges = append(edges, voiceproductsetting.EdgeProduct)
+	}
+	if m.default_agent != nil {
+		edges = append(edges, voiceproductsetting.EdgeDefaultAgent)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *VoiceProductSettingMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case voiceproductsetting.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case voiceproductsetting.EdgeProduct:
+		if id := m.product; id != nil {
+			return []ent.Value{*id}
+		}
+	case voiceproductsetting.EdgeDefaultAgent:
+		if id := m.default_agent; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *VoiceProductSettingMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *VoiceProductSettingMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *VoiceProductSettingMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, voiceproductsetting.EdgeTenant)
+	}
+	if m.clearedproduct {
+		edges = append(edges, voiceproductsetting.EdgeProduct)
+	}
+	if m.cleareddefault_agent {
+		edges = append(edges, voiceproductsetting.EdgeDefaultAgent)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *VoiceProductSettingMutation) EdgeCleared(name string) bool {
+	switch name {
+	case voiceproductsetting.EdgeTenant:
+		return m.clearedtenant
+	case voiceproductsetting.EdgeProduct:
+		return m.clearedproduct
+	case voiceproductsetting.EdgeDefaultAgent:
+		return m.cleareddefault_agent
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *VoiceProductSettingMutation) ClearEdge(name string) error {
+	switch name {
+	case voiceproductsetting.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case voiceproductsetting.EdgeProduct:
+		m.ClearProduct()
+		return nil
+	case voiceproductsetting.EdgeDefaultAgent:
+		m.ClearDefaultAgent()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceProductSetting unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *VoiceProductSettingMutation) ResetEdge(name string) error {
+	switch name {
+	case voiceproductsetting.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case voiceproductsetting.EdgeProduct:
+		m.ResetProduct()
+		return nil
+	case voiceproductsetting.EdgeDefaultAgent:
+		m.ResetDefaultAgent()
+		return nil
+	}
+	return fmt.Errorf("unknown VoiceProductSetting edge %s", name)
 }

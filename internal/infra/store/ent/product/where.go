@@ -81,14 +81,19 @@ func Name(v string) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldName, v))
 }
 
+// Category applies equality check predicate on the "category" field. It's identical to CategoryEQ.
+func Category(v string) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldCategory, v))
+}
+
 // Protocol applies equality check predicate on the "protocol" field. It's identical to ProtocolEQ.
 func Protocol(v string) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldProtocol, v))
 }
 
-// DefaultAgentID applies equality check predicate on the "default_agent_id" field. It's identical to DefaultAgentIDEQ.
-func DefaultAgentID(v uuid.UUID) predicate.Product {
-	return predicate.Product(sql.FieldEQ(FieldDefaultAgentID, v))
+// Provisioning applies equality check predicate on the "provisioning" field. It's identical to ProvisioningEQ.
+func Provisioning(v string) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldProvisioning, v))
 }
 
 // IsDefault applies equality check predicate on the "is_default" field. It's identical to IsDefaultEQ.
@@ -332,23 +337,68 @@ func NameContainsFold(v string) predicate.Product {
 }
 
 // CategoryEQ applies the EQ predicate on the "category" field.
-func CategoryEQ(v Category) predicate.Product {
+func CategoryEQ(v string) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldCategory, v))
 }
 
 // CategoryNEQ applies the NEQ predicate on the "category" field.
-func CategoryNEQ(v Category) predicate.Product {
+func CategoryNEQ(v string) predicate.Product {
 	return predicate.Product(sql.FieldNEQ(FieldCategory, v))
 }
 
 // CategoryIn applies the In predicate on the "category" field.
-func CategoryIn(vs ...Category) predicate.Product {
+func CategoryIn(vs ...string) predicate.Product {
 	return predicate.Product(sql.FieldIn(FieldCategory, vs...))
 }
 
 // CategoryNotIn applies the NotIn predicate on the "category" field.
-func CategoryNotIn(vs ...Category) predicate.Product {
+func CategoryNotIn(vs ...string) predicate.Product {
 	return predicate.Product(sql.FieldNotIn(FieldCategory, vs...))
+}
+
+// CategoryGT applies the GT predicate on the "category" field.
+func CategoryGT(v string) predicate.Product {
+	return predicate.Product(sql.FieldGT(FieldCategory, v))
+}
+
+// CategoryGTE applies the GTE predicate on the "category" field.
+func CategoryGTE(v string) predicate.Product {
+	return predicate.Product(sql.FieldGTE(FieldCategory, v))
+}
+
+// CategoryLT applies the LT predicate on the "category" field.
+func CategoryLT(v string) predicate.Product {
+	return predicate.Product(sql.FieldLT(FieldCategory, v))
+}
+
+// CategoryLTE applies the LTE predicate on the "category" field.
+func CategoryLTE(v string) predicate.Product {
+	return predicate.Product(sql.FieldLTE(FieldCategory, v))
+}
+
+// CategoryContains applies the Contains predicate on the "category" field.
+func CategoryContains(v string) predicate.Product {
+	return predicate.Product(sql.FieldContains(FieldCategory, v))
+}
+
+// CategoryHasPrefix applies the HasPrefix predicate on the "category" field.
+func CategoryHasPrefix(v string) predicate.Product {
+	return predicate.Product(sql.FieldHasPrefix(FieldCategory, v))
+}
+
+// CategoryHasSuffix applies the HasSuffix predicate on the "category" field.
+func CategoryHasSuffix(v string) predicate.Product {
+	return predicate.Product(sql.FieldHasSuffix(FieldCategory, v))
+}
+
+// CategoryEqualFold applies the EqualFold predicate on the "category" field.
+func CategoryEqualFold(v string) predicate.Product {
+	return predicate.Product(sql.FieldEqualFold(FieldCategory, v))
+}
+
+// CategoryContainsFold applies the ContainsFold predicate on the "category" field.
+func CategoryContainsFold(v string) predicate.Product {
+	return predicate.Product(sql.FieldContainsFold(FieldCategory, v))
 }
 
 // ProtocolEQ applies the EQ predicate on the "protocol" field.
@@ -416,34 +466,69 @@ func ProtocolContainsFold(v string) predicate.Product {
 	return predicate.Product(sql.FieldContainsFold(FieldProtocol, v))
 }
 
-// DefaultAgentIDEQ applies the EQ predicate on the "default_agent_id" field.
-func DefaultAgentIDEQ(v uuid.UUID) predicate.Product {
-	return predicate.Product(sql.FieldEQ(FieldDefaultAgentID, v))
+// ProvisioningEQ applies the EQ predicate on the "provisioning" field.
+func ProvisioningEQ(v string) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldProvisioning, v))
 }
 
-// DefaultAgentIDNEQ applies the NEQ predicate on the "default_agent_id" field.
-func DefaultAgentIDNEQ(v uuid.UUID) predicate.Product {
-	return predicate.Product(sql.FieldNEQ(FieldDefaultAgentID, v))
+// ProvisioningNEQ applies the NEQ predicate on the "provisioning" field.
+func ProvisioningNEQ(v string) predicate.Product {
+	return predicate.Product(sql.FieldNEQ(FieldProvisioning, v))
 }
 
-// DefaultAgentIDIn applies the In predicate on the "default_agent_id" field.
-func DefaultAgentIDIn(vs ...uuid.UUID) predicate.Product {
-	return predicate.Product(sql.FieldIn(FieldDefaultAgentID, vs...))
+// ProvisioningIn applies the In predicate on the "provisioning" field.
+func ProvisioningIn(vs ...string) predicate.Product {
+	return predicate.Product(sql.FieldIn(FieldProvisioning, vs...))
 }
 
-// DefaultAgentIDNotIn applies the NotIn predicate on the "default_agent_id" field.
-func DefaultAgentIDNotIn(vs ...uuid.UUID) predicate.Product {
-	return predicate.Product(sql.FieldNotIn(FieldDefaultAgentID, vs...))
+// ProvisioningNotIn applies the NotIn predicate on the "provisioning" field.
+func ProvisioningNotIn(vs ...string) predicate.Product {
+	return predicate.Product(sql.FieldNotIn(FieldProvisioning, vs...))
 }
 
-// DefaultAgentIDIsNil applies the IsNil predicate on the "default_agent_id" field.
-func DefaultAgentIDIsNil() predicate.Product {
-	return predicate.Product(sql.FieldIsNull(FieldDefaultAgentID))
+// ProvisioningGT applies the GT predicate on the "provisioning" field.
+func ProvisioningGT(v string) predicate.Product {
+	return predicate.Product(sql.FieldGT(FieldProvisioning, v))
 }
 
-// DefaultAgentIDNotNil applies the NotNil predicate on the "default_agent_id" field.
-func DefaultAgentIDNotNil() predicate.Product {
-	return predicate.Product(sql.FieldNotNull(FieldDefaultAgentID))
+// ProvisioningGTE applies the GTE predicate on the "provisioning" field.
+func ProvisioningGTE(v string) predicate.Product {
+	return predicate.Product(sql.FieldGTE(FieldProvisioning, v))
+}
+
+// ProvisioningLT applies the LT predicate on the "provisioning" field.
+func ProvisioningLT(v string) predicate.Product {
+	return predicate.Product(sql.FieldLT(FieldProvisioning, v))
+}
+
+// ProvisioningLTE applies the LTE predicate on the "provisioning" field.
+func ProvisioningLTE(v string) predicate.Product {
+	return predicate.Product(sql.FieldLTE(FieldProvisioning, v))
+}
+
+// ProvisioningContains applies the Contains predicate on the "provisioning" field.
+func ProvisioningContains(v string) predicate.Product {
+	return predicate.Product(sql.FieldContains(FieldProvisioning, v))
+}
+
+// ProvisioningHasPrefix applies the HasPrefix predicate on the "provisioning" field.
+func ProvisioningHasPrefix(v string) predicate.Product {
+	return predicate.Product(sql.FieldHasPrefix(FieldProvisioning, v))
+}
+
+// ProvisioningHasSuffix applies the HasSuffix predicate on the "provisioning" field.
+func ProvisioningHasSuffix(v string) predicate.Product {
+	return predicate.Product(sql.FieldHasSuffix(FieldProvisioning, v))
+}
+
+// ProvisioningEqualFold applies the EqualFold predicate on the "provisioning" field.
+func ProvisioningEqualFold(v string) predicate.Product {
+	return predicate.Product(sql.FieldEqualFold(FieldProvisioning, v))
+}
+
+// ProvisioningContainsFold applies the ContainsFold predicate on the "provisioning" field.
+func ProvisioningContainsFold(v string) predicate.Product {
+	return predicate.Product(sql.FieldContainsFold(FieldProvisioning, v))
 }
 
 // IsDefaultEQ applies the EQ predicate on the "is_default" field.
@@ -501,29 +586,6 @@ func HasTenant() predicate.Product {
 func HasTenantWith(preds ...predicate.Tenant) predicate.Product {
 	return predicate.Product(func(s *sql.Selector) {
 		step := newTenantStep()
-		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
-			for _, p := range preds {
-				p(s)
-			}
-		})
-	})
-}
-
-// HasDefaultAgent applies the HasEdge predicate on the "default_agent" edge.
-func HasDefaultAgent() predicate.Product {
-	return predicate.Product(func(s *sql.Selector) {
-		step := sqlgraph.NewStep(
-			sqlgraph.From(Table, FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, DefaultAgentTable, DefaultAgentColumn),
-		)
-		sqlgraph.HasNeighbors(s, step)
-	})
-}
-
-// HasDefaultAgentWith applies the HasEdge predicate on the "default_agent" edge with a given conditions (other predicates).
-func HasDefaultAgentWith(preds ...predicate.Agent) predicate.Product {
-	return predicate.Product(func(s *sql.Selector) {
-		step := newDefaultAgentStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

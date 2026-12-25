@@ -101,7 +101,7 @@ func run(ctx context.Context, name string, reset bool) error {
 				return err
 			}
 		}
-		if err := diff(ctx, entsql.OpenDB(t.Name, t.db), p.from, version, name); err != nil {
+		if err := diff(ctx, entsql.OpenDB(t.Name, t.db), t.Dialect, p.from, version, name); err != nil {
 			return fmt.Errorf("%s: %w", t.Dir, err)
 		}
 		plans = append(plans, p)
@@ -114,22 +114,22 @@ func run(ctx context.Context, name string, reset bool) error {
 	return nil
 }
 
-func diff(ctx context.Context, drv dialect.Driver, path, version, name string) error {
+func diff(ctx context.Context, drv dialect.Driver, d migrations.Dialect, path, version, name string) error {
 	dir, err := migrate.NewLocalDir(path)
 	if err != nil {
 		return err
 	}
-	tables, err := migrations.Tables()
+	tables, options, err := d.Plan()
 	if err != nil {
 		return err
 	}
-	m, err := schema.NewMigrate(drv,
+	m, err := schema.NewMigrate(drv, append(options,
 		schema.WithDir(dir),
 		schema.WithFormatter(formatter{version}),
 		schema.WithMigrationMode(schema.ModeReplay),
 		schema.WithDropColumn(true),
 		schema.WithDropIndex(true),
-	)
+	)...)
 	if err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
 	"github.com/hongheshan-svg/aiiot/internal/device"
@@ -17,7 +18,8 @@ import (
 )
 
 func newDeviceCmd() *cobra.Command {
-	return group("device", "Activate, list and provision devices", newDeviceConfirmCmd(), newDeviceListCmd(), newSerialKeyCmd())
+	return group("device", "Activate, register, change, list and provision devices", newDeviceConfirmCmd(),
+		newDeviceAddCmd(), newDeviceSetCmd(), newDeviceListCmd(), newSerialKeyCmd())
 }
 
 func newDeviceConfirmCmd() *cobra.Command {
@@ -42,6 +44,10 @@ type deviceRow struct {
 	LastSeen *time.Time `json:"last_seen_at"`
 	Firmware string     `json:"firmware_version"`
 	Serial   string     `json:"serial_number"`
+	Name     string     `json:"name"`
+	Group    *uuid.UUID `json:"group_id"`
+	Parent   *uuid.UUID `json:"parent_id"`
+	Address  string     `json:"address"`
 }
 
 // listPage is how many devices are read at a time.
@@ -61,6 +67,7 @@ func newDeviceListCmd() *cobra.Command {
 					rows = append(rows, deviceRow{
 						ID: d.ID.String(), Product: d.Edges.Product.Key, Key: d.DeviceKey, Status: string(d.Status),
 						Online: d.Online, LastSeen: d.LastSeenAt, Firmware: d.FirmwareVersion, Serial: d.SerialNumber,
+						Name: d.Name, Group: d.GroupID, Parent: d.ParentID, Address: d.Address,
 					})
 				}
 				page, err = q().Where(entdevice.IDGT(page[len(page)-1].ID)).All(ctx)
@@ -95,6 +102,130 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// findDevice finds a device by its id or, where only one product has it, by its
+// device key.
+func findDevice(ctx context.Context, c *ent.Client, ref string) (*ent.Device, error) {
+	if id, err := uuid.Parse(ref); err == nil {
+		d, err := c.Device.Query().Where(entdevice.ID(id)).Only(ctx)
+		if err == nil || !ent.IsNotFound(err) {
+			return d, err
+		}
+	}
+	found, err := c.Device.Query().Where(entdevice.DeviceKey(ref)).Limit(2).All(ctx)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("find the device: %w", err)
+	case len(found) == 0:
+		return nil, fmt.Errorf("there is no device %q", ref)
+	case len(found) > 1:
+		return nil, fmt.Errorf("several products have a device %q: use its id", ref)
+	}
+	return found[0], nil
+}
+
+func deviceJSON(d *ent.Device) map[string]any {
+	return map[string]any{
+		"device_id": d.ID, "device_key": d.DeviceKey, "status": d.Status, "name": d.Name,
+		"group_id": d.GroupID, "parent_id": d.ParentID, "address": d.Address,
+	}
+}
+
+func newDeviceAddCmd() *cobra.Command {
+	o := &operator{}
+	in := device.Registration{}
+	var product, groupID, parent string
+	var config protocolConfig
+	cmd := o.tenantCommand("add", "Register a device of a preregistered product; prints its id", cobra.NoArgs,
+		func(ctx context.Context, _ []string) error {
+			var err error
+			if in.ProtocolConfig, err = config.read(); err != nil {
+				return err
+			}
+			if in.GroupID, err = parseID("group", groupID); err != nil {
+				return err
+			}
+			c := o.store.Client(ctx)
+			p, err := c.Product.Query().Where(entproduct.Key(product)).Only(ctx)
+			if ent.IsNotFound(err) {
+				return fmt.Errorf("there is no product %q", product)
+			}
+			if err != nil {
+				return fmt.Errorf("find the product: %w", err)
+			}
+			in.ProductID = p.ID
+			if parent != "" {
+				gateway, err := findDevice(ctx, c, parent)
+				if err != nil {
+					return fmt.Errorf("--parent: %w", err)
+				}
+				in.ParentID = &gateway.ID
+			}
+			// Registering needs no key-value store.
+			d, err := device.New(o.store, nil, device.Options{}).Register(ctx, in)
+			if err != nil {
+				return err
+			}
+			return o.print(d.ID.String(), deviceJSON(d))
+		})
+	f := cmd.Flags()
+	f.StringVar(&product, "product", "", "product key")
+	f.StringVar(&in.Key, "key", "", "device key, unique within the product")
+	f.StringVar(&in.SerialNumber, "serial", "", "serial number")
+	f.StringVar(&in.Name, "name", "", "name of the device")
+	f.StringVar(&groupID, "group", "", "id of its group")
+	f.StringVar(&parent, "parent", "", "id or device key of the gateway it sits behind")
+	f.StringVar(&in.Address, "address", "", "its address on that gateway")
+	config.flags(cmd)
+	mustSet(cmd, "product", "key")
+	return cmd
+}
+
+func newDeviceSetCmd() *cobra.Command {
+	o := &operator{}
+	var groupID, name string
+	var config protocolConfig
+	var cmd *cobra.Command
+	cmd = o.tenantCommand("set <id or key>", "Change a device's group, name or protocol configuration", cobra.ExactArgs(1),
+		func(ctx context.Context, args []string) error {
+			protocolJSON, err := config.read()
+			if err != nil {
+				return err
+			}
+			id, err := parseID("group", groupID)
+			if err != nil {
+				return err
+			}
+			c := o.store.Client(ctx)
+			current, err := findDevice(ctx, c, args[0])
+			if err != nil {
+				return err
+			}
+			u := c.Device.UpdateOne(current)
+			if cmd.Flags().Changed("group") {
+				if id == nil {
+					u.ClearGroupID()
+				} else {
+					u.SetGroupID(*id)
+				}
+			}
+			if cmd.Flags().Changed("name") {
+				u.SetName(name)
+			}
+			if protocolJSON != nil {
+				u.SetProtocolConfig(protocolJSON)
+			}
+			d, err := u.Save(ctx)
+			if err != nil {
+				return friendly("change the device", err)
+			}
+			return o.print(d.ID.String(), deviceJSON(d))
+		})
+	cmd.Flags().StringVar(&groupID, "group", "", `id of its group; "" takes it out`)
+	cmd.Flags().StringVar(&name, "name", "", "name of the device")
+	config.flags(cmd)
+	return cmd
 }
 
 // newSerialKeyCmd is the factory tool. Its output is a secret: it goes to

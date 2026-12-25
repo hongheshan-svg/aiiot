@@ -94,14 +94,6 @@ func (_c *VoiceCreate) SetLanguage(v string) *VoiceCreate {
 	return _c
 }
 
-// SetNillableLanguage sets the "language" field if the given value is not nil.
-func (_c *VoiceCreate) SetNillableLanguage(v *string) *VoiceCreate {
-	if v != nil {
-		_c.SetLanguage(*v)
-	}
-	return _c
-}
-
 // SetSampleURL sets the "sample_url" field.
 func (_c *VoiceCreate) SetSampleURL(v string) *VoiceCreate {
 	_c.mutation.SetSampleURL(v)
@@ -210,10 +202,6 @@ func (_c *VoiceCreate) defaults() error {
 		v := voice.DefaultGender
 		_c.mutation.SetGender(v)
 	}
-	if _, ok := _c.mutation.Language(); !ok {
-		v := voice.DefaultLanguage
-		_c.mutation.SetLanguage(v)
-	}
 	if _, ok := _c.mutation.SampleURL(); !ok {
 		v := voice.DefaultSampleURL
 		_c.mutation.SetSampleURL(v)
@@ -281,6 +269,11 @@ func (_c *VoiceCreate) check() error {
 	}
 	if _, ok := _c.mutation.Language(); !ok {
 		return &ValidationError{Name: "language", err: errors.New(`ent: missing required field "Voice.language"`)}
+	}
+	if v, ok := _c.mutation.Language(); ok {
+		if err := voice.LanguageValidator(v); err != nil {
+			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Voice.language": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.SampleURL(); !ok {
 		return &ValidationError{Name: "sample_url", err: errors.New(`ent: missing required field "Voice.sample_url"`)}

@@ -38,8 +38,10 @@ const (
 	FieldThingModel = "thing_model"
 	// FieldBoardTypes holds the string denoting the board_types field in the database.
 	FieldBoardTypes = "board_types"
-	// FieldDefaultAgentID holds the string denoting the default_agent_id field in the database.
-	FieldDefaultAgentID = "default_agent_id"
+	// FieldProvisioning holds the string denoting the provisioning field in the database.
+	FieldProvisioning = "provisioning"
+	// FieldProtocolConfig holds the string denoting the protocol_config field in the database.
+	FieldProtocolConfig = "protocol_config"
 	// FieldIsDefault holds the string denoting the is_default field in the database.
 	FieldIsDefault = "is_default"
 	// FieldStatus holds the string denoting the status field in the database.
@@ -48,8 +50,6 @@ const (
 	FieldRequireProof = "require_proof"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
-	// EdgeDefaultAgent holds the string denoting the default_agent edge name in mutations.
-	EdgeDefaultAgent = "default_agent"
 	// EdgeDevices holds the string denoting the devices edge name in mutations.
 	EdgeDevices = "devices"
 	// EdgeFirmwares holds the string denoting the firmwares edge name in mutations.
@@ -63,13 +63,6 @@ const (
 	TenantInverseTable = "tenants"
 	// TenantColumn is the table column denoting the tenant relation/edge.
 	TenantColumn = "tenant_id"
-	// DefaultAgentTable is the table that holds the default_agent relation/edge.
-	DefaultAgentTable = "products"
-	// DefaultAgentInverseTable is the table name for the Agent entity.
-	// It exists in this package in order to avoid circular dependency with the "agent" package.
-	DefaultAgentInverseTable = "agents"
-	// DefaultAgentColumn is the table column denoting the default_agent relation/edge.
-	DefaultAgentColumn = "default_agent_id"
 	// DevicesTable is the table that holds the devices relation/edge.
 	DevicesTable = "devices"
 	// DevicesInverseTable is the table name for the Device entity.
@@ -99,7 +92,8 @@ var Columns = []string{
 	FieldCapabilities,
 	FieldThingModel,
 	FieldBoardTypes,
-	FieldDefaultAgentID,
+	FieldProvisioning,
+	FieldProtocolConfig,
 	FieldIsDefault,
 	FieldStatus,
 	FieldRequireProof,
@@ -121,7 +115,7 @@ func ValidColumn(column string) bool {
 //
 //	import _ "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/runtime"
 var (
-	Hooks        [1]ent.Hook
+	Hooks        [2]ent.Hook
 	Interceptors [1]ent.Interceptor
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
@@ -133,6 +127,8 @@ var (
 	KeyValidator func(string) error
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
 	NameValidator func(string) error
+	// CategoryValidator is a validator for the "category" field. It is called by the builders before save.
+	CategoryValidator func(string) error
 	// ProtocolValidator is a validator for the "protocol" field. It is called by the builders before save.
 	ProtocolValidator func(string) error
 	// DefaultCapabilities holds the default value on creation for the "capabilities" field.
@@ -141,6 +137,12 @@ var (
 	DefaultThingModel jsontext.Value
 	// DefaultBoardTypes holds the default value on creation for the "board_types" field.
 	DefaultBoardTypes []string
+	// DefaultProvisioning holds the default value on creation for the "provisioning" field.
+	DefaultProvisioning string
+	// ProvisioningValidator is a validator for the "provisioning" field. It is called by the builders before save.
+	ProvisioningValidator func(string) error
+	// DefaultProtocolConfig holds the default value on creation for the "protocol_config" field.
+	DefaultProtocolConfig jsontext.Value
 	// DefaultIsDefault holds the default value on creation for the "is_default" field.
 	DefaultIsDefault bool
 	// DefaultRequireProof holds the default value on creation for the "require_proof" field.
@@ -148,29 +150,6 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
-
-// Category defines the type for the "category" enum field.
-type Category string
-
-// Category values.
-const (
-	CategoryAiToy   Category = "ai_toy"
-	CategoryGeneric Category = "generic"
-)
-
-func (c Category) String() string {
-	return string(c)
-}
-
-// CategoryValidator is a validator for the "category" field enum values. It is called by the builders before save.
-func CategoryValidator(c Category) error {
-	switch c {
-	case CategoryAiToy, CategoryGeneric:
-		return nil
-	default:
-		return fmt.Errorf("product: invalid enum value for category field: %q", c)
-	}
-}
 
 // Status defines the type for the "status" enum field.
 type Status string
@@ -241,9 +220,9 @@ func ByProtocol(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProtocol, opts...).ToFunc()
 }
 
-// ByDefaultAgentID orders the results by the default_agent_id field.
-func ByDefaultAgentID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldDefaultAgentID, opts...).ToFunc()
+// ByProvisioning orders the results by the provisioning field.
+func ByProvisioning(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProvisioning, opts...).ToFunc()
 }
 
 // ByIsDefault orders the results by the is_default field.
@@ -265,13 +244,6 @@ func ByRequireProof(opts ...sql.OrderTermOption) OrderOption {
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newTenantStep(), sql.OrderByField(field, opts...))
-	}
-}
-
-// ByDefaultAgentField orders the results by default_agent field.
-func ByDefaultAgentField(field string, opts ...sql.OrderTermOption) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborTerms(s, newDefaultAgentStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -307,13 +279,6 @@ func newTenantStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(TenantInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, TenantTable, TenantColumn),
-	)
-}
-func newDefaultAgentStep() *sqlgraph.Step {
-	return sqlgraph.NewStep(
-		sqlgraph.From(Table, FieldID),
-		sqlgraph.To(DefaultAgentInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.M2O, false, DefaultAgentTable, DefaultAgentColumn),
 	)
 }
 func newDevicesStep() *sqlgraph.Step {

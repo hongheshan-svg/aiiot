@@ -6,10 +6,13 @@ import (
 	"regexp"
 
 	"entgo.io/ent"
+	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/category"
 )
 
 // Product is a model of hardware.
@@ -22,13 +25,16 @@ func (Product) Fields() []ent.Field {
 		field.String("key").Unique().Immutable().NotEmpty().
 			Comment("Globally unique and fixed: it is part of the OTA address burnt into devices."),
 		field.String("name").NotEmpty(),
-		field.Enum("category").Values("ai_toy", "generic"),
+		field.String("category").Validate(categoryName).
+			Comment("Name of a product category. Whoever creates products checks that it is registered."),
 		field.String("protocol").Validate(protocolName).
 			Comment("Name of a protocol adapter. Whoever creates products checks that it is registered."),
 		field.Strings("capabilities").Default([]string{}),
 		field.JSON("thing_model", json.RawMessage{}).Default(json.RawMessage(`{"properties":[],"events":[],"services":[]}`)),
 		field.Strings("board_types").Default([]string{}),
-		field.UUID("default_agent_id", uuid.UUID{}).Optional().Nillable(),
+		field.String("provisioning").Default(category.ProvisioningActivationCode).Validate(provisioning).
+			Comment("How the devices of the product come into being."),
+		protocolConfig(),
 		field.Bool("is_default").Default(false).
 			Comment("Receives devices that call in on a tenant's domain without a product key."),
 		field.Enum("status").Values("active", "disabled").Default("active"),
@@ -39,7 +45,6 @@ func (Product) Fields() []ent.Field {
 
 func (Product) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.To("default_agent", Agent.Type).Field("default_agent_id").Unique().Annotations(restrict),
 		edge.To("devices", Device.Type).Immutable().Annotations(restrict),
 		edge.To("firmwares", Firmware.Type).Immutable().Annotations(restrict),
 	}
@@ -47,10 +52,12 @@ func (Product) Edges() []ent.Edge {
 
 func (Product) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("default_agent_id"),
 		uniqueWhere("product_one_default", "is_default", tenantColumn),
 	}
 }
+
+// Hooks checks protocol_config.
+func (Product) Hooks() []ent.Hook { return []ent.Hook{checkProtocolConfig} }
 
 // Device is one piece of hardware.
 //
@@ -61,6 +68,12 @@ func (Product) Indexes() []ent.Index {
 //	connect:    set online, connection_id = new, last_seen_at
 //	disconnect: clear online and connection_id where connection_id = mine
 //	sweep:      the same where online and last_seen_at < limit
+//
+// A device may sit behind a gateway, which is a device itself: parent_id names
+// it and address is where the device is on it. There is one level only. The
+// database checks that parent and address go together, that the address is
+// unique on the gateway and that a gateway with devices cannot be deleted;
+// package device keeps the tree flat.
 //
 // last_seen_at is indexed for online devices; refresh it every few minutes, not
 // on every packet.
@@ -84,8 +97,13 @@ func (Device) Fields() []ent.Field {
 		field.String("board_type").Default(""),
 		field.String("ip").Default(""),
 		field.Time("activated_at").Optional().Nillable(),
-		field.UUID("agent_id", uuid.UUID{}).Optional().Nillable().
-			Comment("Null means the product's default agent."),
+		field.UUID("group_id", uuid.UUID{}).Optional().Nillable().
+			Comment("The DeviceGroup that holds the device, such as a project or a site."),
+		field.UUID("parent_id", uuid.UUID{}).Optional().Nillable().
+			Comment("The gateway the device sits behind."),
+		field.String("address").Default("").Validate(maxBytes(128)).
+			Comment("Where the device is on its gateway; empty exactly when it has none."),
+		protocolConfig(),
 		field.String("language").Default("").Validate(optional(locale)).
 			Comment("What the firmware reported at its last check-in."),
 		field.Int64("credential_epoch").Default(0).NonNegative().
@@ -97,7 +115,9 @@ func (Device) Fields() []ent.Field {
 func (Device) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("product", Product.Type).Ref("devices").Field("product_id").Unique().Required(),
-		edge.To("agent", Agent.Type).Field("agent_id").Unique().Annotations(restrict),
+		edge.To("group", DeviceGroup.Type).Field("group_id").Unique().Annotations(restrict),
+		edge.To("children", Device.Type).Immutable().Annotations(restrict).
+			From("parent").Field("parent_id").Unique(),
 		edge.To("bindings", DeviceBinding.Type).Immutable().Annotations(cascade),
 		edge.To("shadow", DeviceShadow.Type).Unique().Immutable().Annotations(cascade),
 	}
@@ -107,7 +127,8 @@ func (Device) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("product_id", "device_key").Unique(),
 		index.Fields(tenantColumn, "product_id", "id"),
-		index.Fields("agent_id"),
+		index.Fields("group_id"),
+		uniqueWhere("device_parent_address", "parent_id IS NOT NULL", "parent_id", "address"),
 		// Partial, so that they only hold online devices and the offline ones
 		// cost nothing.
 		indexWhere("device_online_tenant", "online", tenantColumn, "id"),
@@ -115,6 +136,16 @@ func (Device) Indexes() []ent.Index {
 		indexWhere("device_online_last_seen", "online", "last_seen_at"),
 	}
 }
+
+func (Device) Annotations() []schema.Annotation {
+	return []schema.Annotation{checks(map[string]string{
+		"devices_parent_address": "((parent_id IS NULL) = (address = ''))",
+		"devices_not_own_parent": "parent_id IS NULL OR parent_id <> id",
+	})}
+}
+
+// Hooks checks protocol_config.
+func (Device) Hooks() []ent.Hook { return []ent.Hook{checkProtocolConfig} }
 
 // DeviceBinding links an app user to a device. To list a user's devices, page
 // through the bindings by device_id and load their devices with WithDevice.
@@ -221,6 +252,8 @@ func (Firmware) Fields() []ent.Field {
 		field.UUID("product_id", uuid.UUID{}).Immutable(),
 		field.String("version").Immutable().Validate(version),
 		field.String("board_type").Default("").Immutable().Comment(`"" fits every board.`),
+		field.String("component").Default("").Immutable().
+			Comment(`The part the image is for, such as an application; "" is the main firmware.`),
 		field.String("blob_key").NotEmpty().Immutable(),
 		field.Int64("size").Positive().Immutable(),
 		field.String("sha256").Immutable().Match(regexp.MustCompile(`^[0-9a-f]{64}$`)),
@@ -235,7 +268,7 @@ func (Firmware) Edges() []ent.Edge {
 }
 
 func (Firmware) Indexes() []ent.Index {
-	return []ent.Index{index.Fields("product_id", "board_type", "version").Unique()}
+	return []ent.Index{index.Fields("product_id", "component", "board_type", "version").Unique()}
 }
 
 // OTACampaign rolls a firmware out.

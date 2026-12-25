@@ -73,15 +73,17 @@ CREATE INDEX `chatsession_agent_id` ON `chat_sessions` (`agent_id`);
 -- Create index "chatsession_user_id" to table: "chat_sessions"
 CREATE INDEX `chatsession_user_id` ON `chat_sessions` (`user_id`);
 -- Create "devices" table
-CREATE TABLE `devices` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `device_key` text NOT NULL, `client_id` text NOT NULL DEFAULT (''), `serial_number` text NOT NULL DEFAULT (''), `name` text NOT NULL DEFAULT (''), `status` text NOT NULL DEFAULT ('inactive'), `online` bool NOT NULL DEFAULT (false), `connection_id` text NULL, `last_seen_at` datetime NULL, `firmware_version` text NOT NULL DEFAULT (''), `board_type` text NOT NULL DEFAULT (''), `ip` text NOT NULL DEFAULT (''), `activated_at` datetime NULL, `language` text NOT NULL DEFAULT (''), `credential_epoch` integer NOT NULL DEFAULT (0), `metadata` json NOT NULL, `tenant_id` uuid NOT NULL, `agent_id` uuid NULL, `product_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `devices_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `devices_agents_agent` FOREIGN KEY (`tenant_id`, `agent_id`) REFERENCES `agents` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_products_devices` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE NO ACTION);
+CREATE TABLE `devices` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `device_key` text NOT NULL, `client_id` text NOT NULL DEFAULT (''), `serial_number` text NOT NULL DEFAULT (''), `name` text NOT NULL DEFAULT (''), `status` text NOT NULL DEFAULT ('inactive'), `online` bool NOT NULL DEFAULT (false), `connection_id` text NULL, `last_seen_at` datetime NULL, `firmware_version` text NOT NULL DEFAULT (''), `board_type` text NOT NULL DEFAULT (''), `ip` text NOT NULL DEFAULT (''), `activated_at` datetime NULL, `address` text NOT NULL DEFAULT (''), `protocol_config` json NOT NULL, `language` text NOT NULL DEFAULT (''), `credential_epoch` integer NOT NULL DEFAULT (0), `metadata` json NOT NULL, `tenant_id` uuid NOT NULL, `group_id` uuid NULL, `parent_id` uuid NULL, `product_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `devices_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `devices_device_groups_group` FOREIGN KEY (`tenant_id`, `group_id`) REFERENCES `device_groups` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_devices_children` FOREIGN KEY (`tenant_id`, `parent_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_products_devices` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_not_own_parent` CHECK (parent_id IS NULL OR parent_id <> id), CONSTRAINT `devices_parent_address` CHECK ((parent_id IS NULL) = (address = '')));
 -- Create index "device_tenant_id_id" to table: "devices"
 CREATE UNIQUE INDEX `device_tenant_id_id` ON `devices` (`tenant_id`, `id`);
 -- Create index "device_product_id_device_key" to table: "devices"
 CREATE UNIQUE INDEX `device_product_id_device_key` ON `devices` (`product_id`, `device_key`);
 -- Create index "device_tenant_id_product_id_id" to table: "devices"
 CREATE INDEX `device_tenant_id_product_id_id` ON `devices` (`tenant_id`, `product_id`, `id`);
--- Create index "device_agent_id" to table: "devices"
-CREATE INDEX `device_agent_id` ON `devices` (`agent_id`);
+-- Create index "device_group_id" to table: "devices"
+CREATE INDEX `device_group_id` ON `devices` (`group_id`);
+-- Create index "device_parent_address" to table: "devices"
+CREATE UNIQUE INDEX `device_parent_address` ON `devices` (`parent_id`, `address`) WHERE parent_id IS NOT NULL;
 -- Create index "device_online_tenant" to table: "devices"
 CREATE INDEX `device_online_tenant` ON `devices` (`tenant_id`, `id`) WHERE online;
 -- Create index "device_online_product" to table: "devices"
@@ -98,6 +100,12 @@ CREATE UNIQUE INDEX `devicebinding_user_id_device_id` ON `device_bindings` (`use
 CREATE INDEX `devicebinding_device_id` ON `device_bindings` (`device_id`);
 -- Create index "devicebinding_one_owner" to table: "device_bindings"
 CREATE UNIQUE INDEX `devicebinding_one_owner` ON `device_bindings` (`device_id`) WHERE role = 'owner';
+-- Create "device_groups" table
+CREATE TABLE `device_groups` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `name` text NOT NULL, `kind` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, `parent_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `device_groups_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `device_groups_device_groups_children` FOREIGN KEY (`tenant_id`, `parent_id`) REFERENCES `device_groups` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `device_groups_not_own_parent` CHECK (parent_id IS NULL OR parent_id <> id));
+-- Create index "devicegroup_tenant_id_id" to table: "device_groups"
+CREATE UNIQUE INDEX `devicegroup_tenant_id_id` ON `device_groups` (`tenant_id`, `id`);
+-- Create index "devicegroup_parent_id" to table: "device_groups"
+CREATE INDEX `devicegroup_parent_id` ON `device_groups` (`parent_id`);
 -- Create "device_shadows" table
 CREATE TABLE `device_shadows` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `reported` json NOT NULL, `desired` json NOT NULL, `version` integer NOT NULL DEFAULT (0), `device_id` uuid NOT NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `device_shadows_devices_shadow` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `device_shadows_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "device_shadows_device_id_key" to table: "device_shadows"
@@ -113,11 +121,11 @@ CREATE UNIQUE INDEX `enduser_tenant_id_phone` ON `end_users` (`tenant_id`, `phon
 -- Create index "enduser_tenant_id_email" to table: "end_users"
 CREATE UNIQUE INDEX `enduser_tenant_id_email` ON `end_users` (`tenant_id`, `email`);
 -- Create "firmwares" table
-CREATE TABLE `firmwares` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `version` text NOT NULL, `board_type` text NOT NULL DEFAULT (''), `blob_key` text NOT NULL, `size` integer NOT NULL, `sha256` text NOT NULL, `release_notes` text NOT NULL DEFAULT (''), `force` bool NOT NULL DEFAULT (false), `status` text NOT NULL DEFAULT ('draft'), `tenant_id` uuid NOT NULL, `product_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `firmwares_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `firmwares_products_firmwares` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE NO ACTION);
+CREATE TABLE `firmwares` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `version` text NOT NULL, `board_type` text NOT NULL DEFAULT (''), `component` text NOT NULL DEFAULT (''), `blob_key` text NOT NULL, `size` integer NOT NULL, `sha256` text NOT NULL, `release_notes` text NOT NULL DEFAULT (''), `force` bool NOT NULL DEFAULT (false), `status` text NOT NULL DEFAULT ('draft'), `tenant_id` uuid NOT NULL, `product_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `firmwares_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `firmwares_products_firmwares` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE NO ACTION);
 -- Create index "firmware_tenant_id_id" to table: "firmwares"
 CREATE UNIQUE INDEX `firmware_tenant_id_id` ON `firmwares` (`tenant_id`, `id`);
--- Create index "firmware_product_id_board_type_version" to table: "firmwares"
-CREATE UNIQUE INDEX `firmware_product_id_board_type_version` ON `firmwares` (`product_id`, `board_type`, `version`);
+-- Create index "firmware_product_id_component_board_type_version" to table: "firmwares"
+CREATE UNIQUE INDEX `firmware_product_id_component_board_type_version` ON `firmwares` (`product_id`, `component`, `board_type`, `version`);
 -- Create "ota_campaigns" table
 CREATE TABLE `ota_campaigns` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `target` text NOT NULL, `percent` integer NOT NULL DEFAULT (100), `device_ids` json NOT NULL, `status` text NOT NULL DEFAULT ('draft'), `tenant_id` uuid NOT NULL, `firmware_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `ota_campaigns_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `ota_campaigns_firmwares_firmware` FOREIGN KEY (`tenant_id`, `firmware_id`) REFERENCES `firmwares` (`tenant_id`, `id`) ON DELETE NO ACTION);
 -- Create index "otacampaign_tenant_id_id" to table: "ota_campaigns"
@@ -136,14 +144,18 @@ CREATE UNIQUE INDEX `otarecord_campaign_id_device_id` ON `ota_records` (`campaig
 CREATE INDEX `otarecord_campaign_id_status` ON `ota_records` (`campaign_id`, `status`);
 -- Create index "otarecord_tenant_id_device_id_id" to table: "ota_records"
 CREATE INDEX `otarecord_tenant_id_device_id_id` ON `ota_records` (`tenant_id`, `device_id`, `id`);
+-- Create "pending_commands" table
+CREATE TABLE `pending_commands` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `service` text NOT NULL, `arguments` json NOT NULL, `status` text NOT NULL DEFAULT ('pending'), `result` json NULL, `error` text NOT NULL DEFAULT (''), `expires_at` datetime NOT NULL, `delivered_at` datetime NULL, `finished_at` datetime NULL, `created_by` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, `device_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `pending_commands_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `pending_commands_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
+-- Create index "pendingcommand_tenant_id_id" to table: "pending_commands"
+CREATE UNIQUE INDEX `pendingcommand_tenant_id_id` ON `pending_commands` (`tenant_id`, `id`);
+-- Create index "pendingcommand_device_id_status" to table: "pending_commands"
+CREATE INDEX `pendingcommand_device_id_status` ON `pending_commands` (`device_id`, `status`);
 -- Create "products" table
-CREATE TABLE `products` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `key` text NOT NULL, `name` text NOT NULL, `category` text NOT NULL, `protocol` text NOT NULL, `capabilities` json NOT NULL, `thing_model` json NOT NULL, `board_types` json NOT NULL, `is_default` bool NOT NULL DEFAULT (false), `status` text NOT NULL DEFAULT ('active'), `require_proof` bool NOT NULL DEFAULT (false), `tenant_id` uuid NOT NULL, `default_agent_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `products_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `products_agents_default_agent` FOREIGN KEY (`tenant_id`, `default_agent_id`) REFERENCES `agents` (`tenant_id`, `id`) ON DELETE NO ACTION);
+CREATE TABLE `products` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `key` text NOT NULL, `name` text NOT NULL, `category` text NOT NULL, `protocol` text NOT NULL, `capabilities` json NOT NULL, `thing_model` json NOT NULL, `board_types` json NOT NULL, `provisioning` text NOT NULL DEFAULT ('activation_code'), `protocol_config` json NOT NULL, `is_default` bool NOT NULL DEFAULT (false), `status` text NOT NULL DEFAULT ('active'), `require_proof` bool NOT NULL DEFAULT (false), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `products_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "products_key_key" to table: "products"
 CREATE UNIQUE INDEX `products_key_key` ON `products` (`key`);
 -- Create index "product_tenant_id_id" to table: "products"
 CREATE UNIQUE INDEX `product_tenant_id_id` ON `products` (`tenant_id`, `id`);
--- Create index "product_default_agent_id" to table: "products"
-CREATE INDEX `product_default_agent_id` ON `products` (`default_agent_id`);
 -- Create index "product_one_default" to table: "products"
 CREATE UNIQUE INDEX `product_one_default` ON `products` (`tenant_id`) WHERE is_default;
 -- Create "provider_credentials" table
@@ -179,8 +191,24 @@ CREATE UNIQUE INDEX `usagerecord_tenant_id_day_device_id` ON `usage_records` (`t
 -- Create index "usagerecord_tenant_id_device_id_day" to table: "usage_records"
 CREATE INDEX `usagerecord_tenant_id_device_id_day` ON `usage_records` (`tenant_id`, `device_id`, `day`);
 -- Create "voices" table
-CREATE TABLE `voices` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `provider` text NOT NULL, `provider_voice_id` text NOT NULL, `name` text NOT NULL, `gender` text NOT NULL DEFAULT ('neutral'), `language` text NOT NULL DEFAULT ('zh-CN'), `sample_url` text NOT NULL DEFAULT (''), `tags` json NOT NULL, `enabled` bool NOT NULL DEFAULT (true), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `voices_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
+CREATE TABLE `voices` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `provider` text NOT NULL, `provider_voice_id` text NOT NULL, `name` text NOT NULL, `gender` text NOT NULL DEFAULT ('neutral'), `language` text NOT NULL, `sample_url` text NOT NULL DEFAULT (''), `tags` json NOT NULL, `enabled` bool NOT NULL DEFAULT (true), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `voices_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "voice_tenant_id_id" to table: "voices"
 CREATE UNIQUE INDEX `voice_tenant_id_id` ON `voices` (`tenant_id`, `id`);
 -- Create index "voice_tenant_id_provider_provider_voice_id" to table: "voices"
 CREATE UNIQUE INDEX `voice_tenant_id_provider_provider_voice_id` ON `voices` (`tenant_id`, `provider`, `provider_voice_id`);
+-- Create "voice_device_settings" table
+CREATE TABLE `voice_device_settings` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `tenant_id` uuid NOT NULL, `device_id` uuid NOT NULL, `agent_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `voice_device_settings_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `voice_device_settings_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `voice_device_settings_agents_agent` FOREIGN KEY (`tenant_id`, `agent_id`) REFERENCES `agents` (`tenant_id`, `id`) ON DELETE NO ACTION);
+-- Create index "voicedevicesetting_tenant_id_id" to table: "voice_device_settings"
+CREATE UNIQUE INDEX `voicedevicesetting_tenant_id_id` ON `voice_device_settings` (`tenant_id`, `id`);
+-- Create index "voicedevicesetting_device_id" to table: "voice_device_settings"
+CREATE UNIQUE INDEX `voicedevicesetting_device_id` ON `voice_device_settings` (`device_id`);
+-- Create index "voicedevicesetting_agent_id" to table: "voice_device_settings"
+CREATE INDEX `voicedevicesetting_agent_id` ON `voice_device_settings` (`agent_id`);
+-- Create "voice_product_settings" table
+CREATE TABLE `voice_product_settings` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `tenant_id` uuid NOT NULL, `product_id` uuid NOT NULL, `default_agent_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `voice_product_settings_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `voice_product_settings_products_product` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `voice_product_settings_agents_default_agent` FOREIGN KEY (`tenant_id`, `default_agent_id`) REFERENCES `agents` (`tenant_id`, `id`) ON DELETE NO ACTION);
+-- Create index "voiceproductsetting_tenant_id_id" to table: "voice_product_settings"
+CREATE UNIQUE INDEX `voiceproductsetting_tenant_id_id` ON `voice_product_settings` (`tenant_id`, `id`);
+-- Create index "voiceproductsetting_product_id" to table: "voice_product_settings"
+CREATE UNIQUE INDEX `voiceproductsetting_product_id` ON `voice_product_settings` (`product_id`);
+-- Create index "voiceproductsetting_default_agent_id" to table: "voice_product_settings"
+CREATE INDEX `voiceproductsetting_default_agent_id` ON `voice_product_settings` (`default_agent_id`);

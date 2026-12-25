@@ -129,6 +129,18 @@ func (f DeviceBindingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Valu
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DeviceBindingMutation", m)
 }
 
+// The DeviceGroupFunc type is an adapter to allow the use of ordinary
+// function as DeviceGroup mutator.
+type DeviceGroupFunc func(context.Context, *ent.DeviceGroupMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DeviceGroupFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DeviceGroupMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DeviceGroupMutation", m)
+}
+
 // The DeviceShadowFunc type is an adapter to allow the use of ordinary
 // function as DeviceShadow mutator.
 type DeviceShadowFunc func(context.Context, *ent.DeviceShadowMutation) (ent.Value, error)
@@ -187,6 +199,18 @@ func (f OTARecordFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, e
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OTARecordMutation", m)
+}
+
+// The PendingCommandFunc type is an adapter to allow the use of ordinary
+// function as PendingCommand mutator.
+type PendingCommandFunc func(context.Context, *ent.PendingCommandMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PendingCommandFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PendingCommandMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PendingCommandMutation", m)
 }
 
 // The ProductFunc type is an adapter to allow the use of ordinary
@@ -259,6 +283,30 @@ func (f VoiceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceMutation", m)
+}
+
+// The VoiceDeviceSettingFunc type is an adapter to allow the use of ordinary
+// function as VoiceDeviceSetting mutator.
+type VoiceDeviceSettingFunc func(context.Context, *ent.VoiceDeviceSettingMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f VoiceDeviceSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.VoiceDeviceSettingMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceDeviceSettingMutation", m)
+}
+
+// The VoiceProductSettingFunc type is an adapter to allow the use of ordinary
+// function as VoiceProductSetting mutator.
+type VoiceProductSettingFunc func(context.Context, *ent.VoiceProductSettingMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f VoiceProductSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.VoiceProductSettingMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceProductSettingMutation", m)
 }
 
 // Condition is a hook condition function.

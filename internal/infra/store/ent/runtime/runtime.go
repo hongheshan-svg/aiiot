@@ -18,17 +18,21 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
@@ -412,7 +416,9 @@ func init() {
 	chatsession.DefaultID = chatsessionDescID.Default.(func() uuid.UUID)
 	deviceMixin := schema.Device{}.Mixin()
 	deviceMixinHooks1 := deviceMixin[1].Hooks()
+	deviceHooks := schema.Device{}.Hooks()
 	device.Hooks[0] = deviceMixinHooks1[0]
+	device.Hooks[1] = deviceHooks[0]
 	deviceMixinInters1 := deviceMixin[1].Interceptors()
 	device.Interceptors[0] = deviceMixinInters1[0]
 	deviceMixinFields0 := deviceMixin[0].Fields()
@@ -461,20 +467,30 @@ func init() {
 	deviceDescIP := deviceFields[11].Descriptor()
 	// device.DefaultIP holds the default value on creation for the ip field.
 	device.DefaultIP = deviceDescIP.Default.(string)
+	// deviceDescAddress is the schema descriptor for address field.
+	deviceDescAddress := deviceFields[15].Descriptor()
+	// device.DefaultAddress holds the default value on creation for the address field.
+	device.DefaultAddress = deviceDescAddress.Default.(string)
+	// device.AddressValidator is a validator for the "address" field. It is called by the builders before save.
+	device.AddressValidator = deviceDescAddress.Validators[0].(func(string) error)
+	// deviceDescProtocolConfig is the schema descriptor for protocol_config field.
+	deviceDescProtocolConfig := deviceFields[16].Descriptor()
+	// device.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
+	device.DefaultProtocolConfig = deviceDescProtocolConfig.Default.(jsontext.Value)
 	// deviceDescLanguage is the schema descriptor for language field.
-	deviceDescLanguage := deviceFields[14].Descriptor()
+	deviceDescLanguage := deviceFields[17].Descriptor()
 	// device.DefaultLanguage holds the default value on creation for the language field.
 	device.DefaultLanguage = deviceDescLanguage.Default.(string)
 	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
 	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
-	deviceDescCredentialEpoch := deviceFields[15].Descriptor()
+	deviceDescCredentialEpoch := deviceFields[18].Descriptor()
 	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
 	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
 	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
 	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[16].Descriptor()
+	deviceDescMetadata := deviceFields[19].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -504,6 +520,37 @@ func init() {
 	devicebindingDescID := devicebindingMixinFields0[0].Descriptor()
 	// devicebinding.DefaultID holds the default value on creation for the id field.
 	devicebinding.DefaultID = devicebindingDescID.Default.(func() uuid.UUID)
+	devicegroupMixin := schema.DeviceGroup{}.Mixin()
+	devicegroupMixinHooks1 := devicegroupMixin[1].Hooks()
+	devicegroup.Hooks[0] = devicegroupMixinHooks1[0]
+	devicegroupMixinInters1 := devicegroupMixin[1].Interceptors()
+	devicegroup.Interceptors[0] = devicegroupMixinInters1[0]
+	devicegroupMixinFields0 := devicegroupMixin[0].Fields()
+	_ = devicegroupMixinFields0
+	devicegroupFields := schema.DeviceGroup{}.Fields()
+	_ = devicegroupFields
+	// devicegroupDescCreatedAt is the schema descriptor for created_at field.
+	devicegroupDescCreatedAt := devicegroupMixinFields0[1].Descriptor()
+	// devicegroup.DefaultCreatedAt holds the default value on creation for the created_at field.
+	devicegroup.DefaultCreatedAt = devicegroupDescCreatedAt.Default.(func() time.Time)
+	// devicegroupDescUpdatedAt is the schema descriptor for updated_at field.
+	devicegroupDescUpdatedAt := devicegroupMixinFields0[2].Descriptor()
+	// devicegroup.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	devicegroup.DefaultUpdatedAt = devicegroupDescUpdatedAt.Default.(func() time.Time)
+	// devicegroup.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	devicegroup.UpdateDefaultUpdatedAt = devicegroupDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// devicegroupDescName is the schema descriptor for name field.
+	devicegroupDescName := devicegroupFields[1].Descriptor()
+	// devicegroup.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	devicegroup.NameValidator = devicegroupDescName.Validators[0].(func(string) error)
+	// devicegroupDescKind is the schema descriptor for kind field.
+	devicegroupDescKind := devicegroupFields[2].Descriptor()
+	// devicegroup.DefaultKind holds the default value on creation for the kind field.
+	devicegroup.DefaultKind = devicegroupDescKind.Default.(string)
+	// devicegroupDescID is the schema descriptor for id field.
+	devicegroupDescID := devicegroupMixinFields0[0].Descriptor()
+	// devicegroup.DefaultID holds the default value on creation for the id field.
+	devicegroup.DefaultID = devicegroupDescID.Default.(func() uuid.UUID)
 	deviceshadowMixin := schema.DeviceShadow{}.Mixin()
 	deviceshadowMixinHooks1 := deviceshadowMixin[1].Hooks()
 	deviceshadow.Hooks[0] = deviceshadowMixinHooks1[0]
@@ -619,24 +666,28 @@ func init() {
 	firmwareDescBoardType := firmwareFields[2].Descriptor()
 	// firmware.DefaultBoardType holds the default value on creation for the board_type field.
 	firmware.DefaultBoardType = firmwareDescBoardType.Default.(string)
+	// firmwareDescComponent is the schema descriptor for component field.
+	firmwareDescComponent := firmwareFields[3].Descriptor()
+	// firmware.DefaultComponent holds the default value on creation for the component field.
+	firmware.DefaultComponent = firmwareDescComponent.Default.(string)
 	// firmwareDescBlobKey is the schema descriptor for blob_key field.
-	firmwareDescBlobKey := firmwareFields[3].Descriptor()
+	firmwareDescBlobKey := firmwareFields[4].Descriptor()
 	// firmware.BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
 	firmware.BlobKeyValidator = firmwareDescBlobKey.Validators[0].(func(string) error)
 	// firmwareDescSize is the schema descriptor for size field.
-	firmwareDescSize := firmwareFields[4].Descriptor()
+	firmwareDescSize := firmwareFields[5].Descriptor()
 	// firmware.SizeValidator is a validator for the "size" field. It is called by the builders before save.
 	firmware.SizeValidator = firmwareDescSize.Validators[0].(func(int64) error)
 	// firmwareDescSha256 is the schema descriptor for sha256 field.
-	firmwareDescSha256 := firmwareFields[5].Descriptor()
+	firmwareDescSha256 := firmwareFields[6].Descriptor()
 	// firmware.Sha256Validator is a validator for the "sha256" field. It is called by the builders before save.
 	firmware.Sha256Validator = firmwareDescSha256.Validators[0].(func(string) error)
 	// firmwareDescReleaseNotes is the schema descriptor for release_notes field.
-	firmwareDescReleaseNotes := firmwareFields[6].Descriptor()
+	firmwareDescReleaseNotes := firmwareFields[7].Descriptor()
 	// firmware.DefaultReleaseNotes holds the default value on creation for the release_notes field.
 	firmware.DefaultReleaseNotes = firmwareDescReleaseNotes.Default.(string)
 	// firmwareDescForce is the schema descriptor for force field.
-	firmwareDescForce := firmwareFields[7].Descriptor()
+	firmwareDescForce := firmwareFields[8].Descriptor()
 	// firmware.DefaultForce holds the default value on creation for the force field.
 	firmware.DefaultForce = firmwareDescForce.Default.(bool)
 	// firmwareDescID is the schema descriptor for id field.
@@ -711,9 +762,50 @@ func init() {
 	otarecordDescID := otarecordMixinFields0[0].Descriptor()
 	// otarecord.DefaultID holds the default value on creation for the id field.
 	otarecord.DefaultID = otarecordDescID.Default.(func() uuid.UUID)
+	pendingcommandMixin := schema.PendingCommand{}.Mixin()
+	pendingcommandMixinHooks1 := pendingcommandMixin[1].Hooks()
+	pendingcommand.Hooks[0] = pendingcommandMixinHooks1[0]
+	pendingcommandMixinInters1 := pendingcommandMixin[1].Interceptors()
+	pendingcommand.Interceptors[0] = pendingcommandMixinInters1[0]
+	pendingcommandMixinFields0 := pendingcommandMixin[0].Fields()
+	_ = pendingcommandMixinFields0
+	pendingcommandFields := schema.PendingCommand{}.Fields()
+	_ = pendingcommandFields
+	// pendingcommandDescCreatedAt is the schema descriptor for created_at field.
+	pendingcommandDescCreatedAt := pendingcommandMixinFields0[1].Descriptor()
+	// pendingcommand.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pendingcommand.DefaultCreatedAt = pendingcommandDescCreatedAt.Default.(func() time.Time)
+	// pendingcommandDescUpdatedAt is the schema descriptor for updated_at field.
+	pendingcommandDescUpdatedAt := pendingcommandMixinFields0[2].Descriptor()
+	// pendingcommand.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pendingcommand.DefaultUpdatedAt = pendingcommandDescUpdatedAt.Default.(func() time.Time)
+	// pendingcommand.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pendingcommand.UpdateDefaultUpdatedAt = pendingcommandDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pendingcommandDescService is the schema descriptor for service field.
+	pendingcommandDescService := pendingcommandFields[1].Descriptor()
+	// pendingcommand.ServiceValidator is a validator for the "service" field. It is called by the builders before save.
+	pendingcommand.ServiceValidator = pendingcommandDescService.Validators[0].(func(string) error)
+	// pendingcommandDescArguments is the schema descriptor for arguments field.
+	pendingcommandDescArguments := pendingcommandFields[2].Descriptor()
+	// pendingcommand.DefaultArguments holds the default value on creation for the arguments field.
+	pendingcommand.DefaultArguments = pendingcommandDescArguments.Default.(jsontext.Value)
+	// pendingcommandDescError is the schema descriptor for error field.
+	pendingcommandDescError := pendingcommandFields[5].Descriptor()
+	// pendingcommand.DefaultError holds the default value on creation for the error field.
+	pendingcommand.DefaultError = pendingcommandDescError.Default.(string)
+	// pendingcommandDescCreatedBy is the schema descriptor for created_by field.
+	pendingcommandDescCreatedBy := pendingcommandFields[9].Descriptor()
+	// pendingcommand.DefaultCreatedBy holds the default value on creation for the created_by field.
+	pendingcommand.DefaultCreatedBy = pendingcommandDescCreatedBy.Default.(string)
+	// pendingcommandDescID is the schema descriptor for id field.
+	pendingcommandDescID := pendingcommandMixinFields0[0].Descriptor()
+	// pendingcommand.DefaultID holds the default value on creation for the id field.
+	pendingcommand.DefaultID = pendingcommandDescID.Default.(func() uuid.UUID)
 	productMixin := schema.Product{}.Mixin()
 	productMixinHooks1 := productMixin[1].Hooks()
+	productHooks := schema.Product{}.Hooks()
 	product.Hooks[0] = productMixinHooks1[0]
+	product.Hooks[1] = productHooks[0]
 	productMixinInters1 := productMixin[1].Interceptors()
 	product.Interceptors[0] = productMixinInters1[0]
 	productMixinFields0 := productMixin[0].Fields()
@@ -738,6 +830,10 @@ func init() {
 	productDescName := productFields[1].Descriptor()
 	// product.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	product.NameValidator = productDescName.Validators[0].(func(string) error)
+	// productDescCategory is the schema descriptor for category field.
+	productDescCategory := productFields[2].Descriptor()
+	// product.CategoryValidator is a validator for the "category" field. It is called by the builders before save.
+	product.CategoryValidator = productDescCategory.Validators[0].(func(string) error)
 	// productDescProtocol is the schema descriptor for protocol field.
 	productDescProtocol := productFields[3].Descriptor()
 	// product.ProtocolValidator is a validator for the "protocol" field. It is called by the builders before save.
@@ -754,12 +850,22 @@ func init() {
 	productDescBoardTypes := productFields[6].Descriptor()
 	// product.DefaultBoardTypes holds the default value on creation for the board_types field.
 	product.DefaultBoardTypes = productDescBoardTypes.Default.([]string)
+	// productDescProvisioning is the schema descriptor for provisioning field.
+	productDescProvisioning := productFields[7].Descriptor()
+	// product.DefaultProvisioning holds the default value on creation for the provisioning field.
+	product.DefaultProvisioning = productDescProvisioning.Default.(string)
+	// product.ProvisioningValidator is a validator for the "provisioning" field. It is called by the builders before save.
+	product.ProvisioningValidator = productDescProvisioning.Validators[0].(func(string) error)
+	// productDescProtocolConfig is the schema descriptor for protocol_config field.
+	productDescProtocolConfig := productFields[8].Descriptor()
+	// product.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
+	product.DefaultProtocolConfig = productDescProtocolConfig.Default.(jsontext.Value)
 	// productDescIsDefault is the schema descriptor for is_default field.
-	productDescIsDefault := productFields[8].Descriptor()
+	productDescIsDefault := productFields[9].Descriptor()
 	// product.DefaultIsDefault holds the default value on creation for the is_default field.
 	product.DefaultIsDefault = productDescIsDefault.Default.(bool)
 	// productDescRequireProof is the schema descriptor for require_proof field.
-	productDescRequireProof := productFields[10].Descriptor()
+	productDescRequireProof := productFields[11].Descriptor()
 	// product.DefaultRequireProof holds the default value on creation for the require_proof field.
 	product.DefaultRequireProof = productDescRequireProof.Default.(bool)
 	// productDescID is the schema descriptor for id field.
@@ -977,8 +1083,8 @@ func init() {
 	voice.NameValidator = voiceDescName.Validators[0].(func(string) error)
 	// voiceDescLanguage is the schema descriptor for language field.
 	voiceDescLanguage := voiceFields[4].Descriptor()
-	// voice.DefaultLanguage holds the default value on creation for the language field.
-	voice.DefaultLanguage = voiceDescLanguage.Default.(string)
+	// voice.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	voice.LanguageValidator = voiceDescLanguage.Validators[0].(func(string) error)
 	// voiceDescSampleURL is the schema descriptor for sample_url field.
 	voiceDescSampleURL := voiceFields[5].Descriptor()
 	// voice.DefaultSampleURL holds the default value on creation for the sample_url field.
@@ -995,6 +1101,52 @@ func init() {
 	voiceDescID := voiceMixinFields0[0].Descriptor()
 	// voice.DefaultID holds the default value on creation for the id field.
 	voice.DefaultID = voiceDescID.Default.(func() uuid.UUID)
+	voicedevicesettingMixin := schema.VoiceDeviceSetting{}.Mixin()
+	voicedevicesettingMixinHooks1 := voicedevicesettingMixin[1].Hooks()
+	voicedevicesetting.Hooks[0] = voicedevicesettingMixinHooks1[0]
+	voicedevicesettingMixinInters1 := voicedevicesettingMixin[1].Interceptors()
+	voicedevicesetting.Interceptors[0] = voicedevicesettingMixinInters1[0]
+	voicedevicesettingMixinFields0 := voicedevicesettingMixin[0].Fields()
+	_ = voicedevicesettingMixinFields0
+	voicedevicesettingFields := schema.VoiceDeviceSetting{}.Fields()
+	_ = voicedevicesettingFields
+	// voicedevicesettingDescCreatedAt is the schema descriptor for created_at field.
+	voicedevicesettingDescCreatedAt := voicedevicesettingMixinFields0[1].Descriptor()
+	// voicedevicesetting.DefaultCreatedAt holds the default value on creation for the created_at field.
+	voicedevicesetting.DefaultCreatedAt = voicedevicesettingDescCreatedAt.Default.(func() time.Time)
+	// voicedevicesettingDescUpdatedAt is the schema descriptor for updated_at field.
+	voicedevicesettingDescUpdatedAt := voicedevicesettingMixinFields0[2].Descriptor()
+	// voicedevicesetting.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	voicedevicesetting.DefaultUpdatedAt = voicedevicesettingDescUpdatedAt.Default.(func() time.Time)
+	// voicedevicesetting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	voicedevicesetting.UpdateDefaultUpdatedAt = voicedevicesettingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voicedevicesettingDescID is the schema descriptor for id field.
+	voicedevicesettingDescID := voicedevicesettingMixinFields0[0].Descriptor()
+	// voicedevicesetting.DefaultID holds the default value on creation for the id field.
+	voicedevicesetting.DefaultID = voicedevicesettingDescID.Default.(func() uuid.UUID)
+	voiceproductsettingMixin := schema.VoiceProductSetting{}.Mixin()
+	voiceproductsettingMixinHooks1 := voiceproductsettingMixin[1].Hooks()
+	voiceproductsetting.Hooks[0] = voiceproductsettingMixinHooks1[0]
+	voiceproductsettingMixinInters1 := voiceproductsettingMixin[1].Interceptors()
+	voiceproductsetting.Interceptors[0] = voiceproductsettingMixinInters1[0]
+	voiceproductsettingMixinFields0 := voiceproductsettingMixin[0].Fields()
+	_ = voiceproductsettingMixinFields0
+	voiceproductsettingFields := schema.VoiceProductSetting{}.Fields()
+	_ = voiceproductsettingFields
+	// voiceproductsettingDescCreatedAt is the schema descriptor for created_at field.
+	voiceproductsettingDescCreatedAt := voiceproductsettingMixinFields0[1].Descriptor()
+	// voiceproductsetting.DefaultCreatedAt holds the default value on creation for the created_at field.
+	voiceproductsetting.DefaultCreatedAt = voiceproductsettingDescCreatedAt.Default.(func() time.Time)
+	// voiceproductsettingDescUpdatedAt is the schema descriptor for updated_at field.
+	voiceproductsettingDescUpdatedAt := voiceproductsettingMixinFields0[2].Descriptor()
+	// voiceproductsetting.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	voiceproductsetting.DefaultUpdatedAt = voiceproductsettingDescUpdatedAt.Default.(func() time.Time)
+	// voiceproductsetting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	voiceproductsetting.UpdateDefaultUpdatedAt = voiceproductsettingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceproductsettingDescID is the schema descriptor for id field.
+	voiceproductsettingDescID := voiceproductsettingMixinFields0[0].Descriptor()
+	// voiceproductsetting.DefaultID holds the default value on creation for the id field.
+	voiceproductsetting.DefaultID = voiceproductsettingDescID.Default.(func() uuid.UUID)
 }
 
 const (

@@ -32,6 +32,8 @@ type Firmware struct {
 	Version string `json:"version,omitempty"`
 	// "" fits every board.
 	BoardType string `json:"board_type,omitempty"`
+	// The part the image is for, such as an application; "" is the main firmware.
+	Component string `json:"component,omitempty"`
 	// BlobKey holds the value of the "blob_key" field.
 	BlobKey string `json:"blob_key,omitempty"`
 	// Size holds the value of the "size" field.
@@ -92,7 +94,7 @@ func (*Firmware) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case firmware.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case firmware.FieldVersion, firmware.FieldBoardType, firmware.FieldBlobKey, firmware.FieldSha256, firmware.FieldReleaseNotes, firmware.FieldStatus:
+		case firmware.FieldVersion, firmware.FieldBoardType, firmware.FieldComponent, firmware.FieldBlobKey, firmware.FieldSha256, firmware.FieldReleaseNotes, firmware.FieldStatus:
 			values[i] = new(sql.NullString)
 		case firmware.FieldCreatedAt, firmware.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -154,6 +156,12 @@ func (_m *Firmware) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field board_type", values[i])
 			} else if value.Valid {
 				_m.BoardType = value.String
+			}
+		case firmware.FieldComponent:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field component", values[i])
+			} else if value.Valid {
+				_m.Component = value.String
 			}
 		case firmware.FieldBlobKey:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -254,6 +262,9 @@ func (_m *Firmware) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("board_type=")
 	builder.WriteString(_m.BoardType)
+	builder.WriteString(", ")
+	builder.WriteString("component=")
+	builder.WriteString(_m.Component)
 	builder.WriteString(", ")
 	builder.WriteString("blob_key=")
 	builder.WriteString(_m.BlobKey)

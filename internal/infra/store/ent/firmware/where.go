@@ -86,6 +86,11 @@ func BoardType(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldBoardType, v))
 }
 
+// Component applies equality check predicate on the "component" field. It's identical to ComponentEQ.
+func Component(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldComponent, v))
+}
+
 // BlobKey applies equality check predicate on the "blob_key" field. It's identical to BlobKeyEQ.
 func BlobKey(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldBlobKey, v))
@@ -359,6 +364,71 @@ func BoardTypeEqualFold(v string) predicate.Firmware {
 // BoardTypeContainsFold applies the ContainsFold predicate on the "board_type" field.
 func BoardTypeContainsFold(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldContainsFold(FieldBoardType, v))
+}
+
+// ComponentEQ applies the EQ predicate on the "component" field.
+func ComponentEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldComponent, v))
+}
+
+// ComponentNEQ applies the NEQ predicate on the "component" field.
+func ComponentNEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldComponent, v))
+}
+
+// ComponentIn applies the In predicate on the "component" field.
+func ComponentIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldComponent, vs...))
+}
+
+// ComponentNotIn applies the NotIn predicate on the "component" field.
+func ComponentNotIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldComponent, vs...))
+}
+
+// ComponentGT applies the GT predicate on the "component" field.
+func ComponentGT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldComponent, v))
+}
+
+// ComponentGTE applies the GTE predicate on the "component" field.
+func ComponentGTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldComponent, v))
+}
+
+// ComponentLT applies the LT predicate on the "component" field.
+func ComponentLT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldComponent, v))
+}
+
+// ComponentLTE applies the LTE predicate on the "component" field.
+func ComponentLTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldComponent, v))
+}
+
+// ComponentContains applies the Contains predicate on the "component" field.
+func ComponentContains(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContains(FieldComponent, v))
+}
+
+// ComponentHasPrefix applies the HasPrefix predicate on the "component" field.
+func ComponentHasPrefix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasPrefix(FieldComponent, v))
+}
+
+// ComponentHasSuffix applies the HasSuffix predicate on the "component" field.
+func ComponentHasSuffix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasSuffix(FieldComponent, v))
+}
+
+// ComponentEqualFold applies the EqualFold predicate on the "component" field.
+func ComponentEqualFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEqualFold(FieldComponent, v))
+}
+
+// ComponentContainsFold applies the ContainsFold predicate on the "component" field.
+func ComponentContainsFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContainsFold(FieldComponent, v))
 }
 
 // BlobKeyEQ applies the EQ predicate on the "blob_key" field.

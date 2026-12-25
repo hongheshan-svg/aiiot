@@ -13,9 +13,9 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
@@ -31,7 +31,9 @@ type DeviceQuery struct {
 	predicates   []predicate.Device
 	withTenant   *TenantQuery
 	withProduct  *ProductQuery
-	withAgent    *AgentQuery
+	withGroup    *DeviceGroupQuery
+	withParent   *DeviceQuery
+	withChildren *DeviceQuery
 	withBindings *DeviceBindingQuery
 	withShadow   *DeviceShadowQuery
 	// intermediate query (i.e. traversal path).
@@ -114,9 +116,9 @@ func (_q *DeviceQuery) QueryProduct() *ProductQuery {
 	return query
 }
 
-// QueryAgent chains the current query on the "agent" edge.
-func (_q *DeviceQuery) QueryAgent() *AgentQuery {
-	query := (&AgentClient{config: _q.config}).Query()
+// QueryGroup chains the current query on the "group" edge.
+func (_q *DeviceQuery) QueryGroup() *DeviceGroupQuery {
+	query := (&DeviceGroupClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
 			return nil, err
@@ -127,8 +129,52 @@ func (_q *DeviceQuery) QueryAgent() *AgentQuery {
 		}
 		step := sqlgraph.NewStep(
 			sqlgraph.From(device.Table, device.FieldID, selector),
-			sqlgraph.To(agent.Table, agent.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, device.AgentTable, device.AgentColumn),
+			sqlgraph.To(devicegroup.Table, devicegroup.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, device.GroupTable, device.GroupColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryParent chains the current query on the "parent" edge.
+func (_q *DeviceQuery) QueryParent() *DeviceQuery {
+	query := (&DeviceClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(device.Table, device.FieldID, selector),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, device.ParentTable, device.ParentColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryChildren chains the current query on the "children" edge.
+func (_q *DeviceQuery) QueryChildren() *DeviceQuery {
+	query := (&DeviceClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(device.Table, device.FieldID, selector),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, device.ChildrenTable, device.ChildrenColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -374,7 +420,9 @@ func (_q *DeviceQuery) Clone() *DeviceQuery {
 		predicates:   append([]predicate.Device{}, _q.predicates...),
 		withTenant:   _q.withTenant.Clone(),
 		withProduct:  _q.withProduct.Clone(),
-		withAgent:    _q.withAgent.Clone(),
+		withGroup:    _q.withGroup.Clone(),
+		withParent:   _q.withParent.Clone(),
+		withChildren: _q.withChildren.Clone(),
 		withBindings: _q.withBindings.Clone(),
 		withShadow:   _q.withShadow.Clone(),
 		// clone intermediate query.
@@ -405,14 +453,36 @@ func (_q *DeviceQuery) WithProduct(opts ...func(*ProductQuery)) *DeviceQuery {
 	return _q
 }
 
-// WithAgent tells the query-builder to eager-load the nodes that are connected to
-// the "agent" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *DeviceQuery) WithAgent(opts ...func(*AgentQuery)) *DeviceQuery {
-	query := (&AgentClient{config: _q.config}).Query()
+// WithGroup tells the query-builder to eager-load the nodes that are connected to
+// the "group" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *DeviceQuery) WithGroup(opts ...func(*DeviceGroupQuery)) *DeviceQuery {
+	query := (&DeviceGroupClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
 	}
-	_q.withAgent = query
+	_q.withGroup = query
+	return _q
+}
+
+// WithParent tells the query-builder to eager-load the nodes that are connected to
+// the "parent" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *DeviceQuery) WithParent(opts ...func(*DeviceQuery)) *DeviceQuery {
+	query := (&DeviceClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withParent = query
+	return _q
+}
+
+// WithChildren tells the query-builder to eager-load the nodes that are connected to
+// the "children" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *DeviceQuery) WithChildren(opts ...func(*DeviceQuery)) *DeviceQuery {
+	query := (&DeviceClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withChildren = query
 	return _q
 }
 
@@ -516,10 +586,12 @@ func (_q *DeviceQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Devic
 	var (
 		nodes       = []*Device{}
 		_spec       = _q.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withProduct != nil,
-			_q.withAgent != nil,
+			_q.withGroup != nil,
+			_q.withParent != nil,
+			_q.withChildren != nil,
 			_q.withBindings != nil,
 			_q.withShadow != nil,
 		}
@@ -554,9 +626,22 @@ func (_q *DeviceQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Devic
 			return nil, err
 		}
 	}
-	if query := _q.withAgent; query != nil {
-		if err := _q.loadAgent(ctx, query, nodes, nil,
-			func(n *Device, e *Agent) { n.Edges.Agent = e }); err != nil {
+	if query := _q.withGroup; query != nil {
+		if err := _q.loadGroup(ctx, query, nodes, nil,
+			func(n *Device, e *DeviceGroup) { n.Edges.Group = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withParent; query != nil {
+		if err := _q.loadParent(ctx, query, nodes, nil,
+			func(n *Device, e *Device) { n.Edges.Parent = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withChildren; query != nil {
+		if err := _q.loadChildren(ctx, query, nodes,
+			func(n *Device) { n.Edges.Children = []*Device{} },
+			func(n *Device, e *Device) { n.Edges.Children = append(n.Edges.Children, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -634,14 +719,14 @@ func (_q *DeviceQuery) loadProduct(ctx context.Context, query *ProductQuery, nod
 	}
 	return nil
 }
-func (_q *DeviceQuery) loadAgent(ctx context.Context, query *AgentQuery, nodes []*Device, init func(*Device), assign func(*Device, *Agent)) error {
+func (_q *DeviceQuery) loadGroup(ctx context.Context, query *DeviceGroupQuery, nodes []*Device, init func(*Device), assign func(*Device, *DeviceGroup)) error {
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*Device)
 	for i := range nodes {
-		if nodes[i].AgentID == nil {
+		if nodes[i].GroupID == nil {
 			continue
 		}
-		fk := *nodes[i].AgentID
+		fk := *nodes[i].GroupID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -650,7 +735,7 @@ func (_q *DeviceQuery) loadAgent(ctx context.Context, query *AgentQuery, nodes [
 	if len(ids) == 0 {
 		return nil
 	}
-	query.Where(agent.IDIn(ids...))
+	query.Where(devicegroup.IDIn(ids...))
 	neighbors, err := query.All(ctx)
 	if err != nil {
 		return err
@@ -658,11 +743,76 @@ func (_q *DeviceQuery) loadAgent(ctx context.Context, query *AgentQuery, nodes [
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "agent_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "group_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
 		}
+	}
+	return nil
+}
+func (_q *DeviceQuery) loadParent(ctx context.Context, query *DeviceQuery, nodes []*Device, init func(*Device), assign func(*Device, *Device)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Device)
+	for i := range nodes {
+		if nodes[i].ParentID == nil {
+			continue
+		}
+		fk := *nodes[i].ParentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(device.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "parent_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *DeviceQuery) loadChildren(ctx context.Context, query *DeviceQuery, nodes []*Device, init func(*Device), assign func(*Device, *Device)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Device)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(device.FieldParentID)
+	}
+	query.Where(predicate.Device(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(device.ChildrenColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ParentID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "parent_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "parent_id" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }
@@ -755,8 +905,11 @@ func (_q *DeviceQuery) querySpec() *sqlgraph.QuerySpec {
 		if _q.withProduct != nil {
 			_spec.Node.AddColumnOnce(device.FieldProductID)
 		}
-		if _q.withAgent != nil {
-			_spec.Node.AddColumnOnce(device.FieldAgentID)
+		if _q.withGroup != nil {
+			_spec.Node.AddColumnOnce(device.FieldGroupID)
+		}
+		if _q.withParent != nil {
+			_spec.Node.AddColumnOnce(device.FieldParentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

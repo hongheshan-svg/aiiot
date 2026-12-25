@@ -12,7 +12,6 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
@@ -73,7 +72,7 @@ func (_c *ProductCreate) SetName(v string) *ProductCreate {
 }
 
 // SetCategory sets the "category" field.
-func (_c *ProductCreate) SetCategory(v product.Category) *ProductCreate {
+func (_c *ProductCreate) SetCategory(v string) *ProductCreate {
 	_c.mutation.SetCategory(v)
 	return _c
 }
@@ -102,17 +101,23 @@ func (_c *ProductCreate) SetBoardTypes(v []string) *ProductCreate {
 	return _c
 }
 
-// SetDefaultAgentID sets the "default_agent_id" field.
-func (_c *ProductCreate) SetDefaultAgentID(v uuid.UUID) *ProductCreate {
-	_c.mutation.SetDefaultAgentID(v)
+// SetProvisioning sets the "provisioning" field.
+func (_c *ProductCreate) SetProvisioning(v string) *ProductCreate {
+	_c.mutation.SetProvisioning(v)
 	return _c
 }
 
-// SetNillableDefaultAgentID sets the "default_agent_id" field if the given value is not nil.
-func (_c *ProductCreate) SetNillableDefaultAgentID(v *uuid.UUID) *ProductCreate {
+// SetNillableProvisioning sets the "provisioning" field if the given value is not nil.
+func (_c *ProductCreate) SetNillableProvisioning(v *string) *ProductCreate {
 	if v != nil {
-		_c.SetDefaultAgentID(*v)
+		_c.SetProvisioning(*v)
 	}
+	return _c
+}
+
+// SetProtocolConfig sets the "protocol_config" field.
+func (_c *ProductCreate) SetProtocolConfig(v jsontext.Value) *ProductCreate {
+	_c.mutation.SetProtocolConfig(v)
 	return _c
 }
 
@@ -175,11 +180,6 @@ func (_c *ProductCreate) SetNillableID(v *uuid.UUID) *ProductCreate {
 // SetTenant sets the "tenant" edge to the Tenant entity.
 func (_c *ProductCreate) SetTenant(v *Tenant) *ProductCreate {
 	return _c.SetTenantID(v.ID)
-}
-
-// SetDefaultAgent sets the "default_agent" edge to the Agent entity.
-func (_c *ProductCreate) SetDefaultAgent(v *Agent) *ProductCreate {
-	return _c.SetDefaultAgentID(v.ID)
 }
 
 // AddDeviceIDs adds the "devices" edge to the Device entity by IDs.
@@ -275,6 +275,14 @@ func (_c *ProductCreate) defaults() error {
 		v := product.DefaultBoardTypes
 		_c.mutation.SetBoardTypes(v)
 	}
+	if _, ok := _c.mutation.Provisioning(); !ok {
+		v := product.DefaultProvisioning
+		_c.mutation.SetProvisioning(v)
+	}
+	if _, ok := _c.mutation.ProtocolConfig(); !ok {
+		v := product.DefaultProtocolConfig
+		_c.mutation.SetProtocolConfig(v)
+	}
 	if _, ok := _c.mutation.IsDefault(); !ok {
 		v := product.DefaultIsDefault
 		_c.mutation.SetIsDefault(v)
@@ -349,6 +357,17 @@ func (_c *ProductCreate) check() error {
 	if _, ok := _c.mutation.BoardTypes(); !ok {
 		return &ValidationError{Name: "board_types", err: errors.New(`ent: missing required field "Product.board_types"`)}
 	}
+	if _, ok := _c.mutation.Provisioning(); !ok {
+		return &ValidationError{Name: "provisioning", err: errors.New(`ent: missing required field "Product.provisioning"`)}
+	}
+	if v, ok := _c.mutation.Provisioning(); ok {
+		if err := product.ProvisioningValidator(v); err != nil {
+			return &ValidationError{Name: "provisioning", err: fmt.Errorf(`ent: validator failed for field "Product.provisioning": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ProtocolConfig(); !ok {
+		return &ValidationError{Name: "protocol_config", err: errors.New(`ent: missing required field "Product.protocol_config"`)}
+	}
 	if _, ok := _c.mutation.IsDefault(); !ok {
 		return &ValidationError{Name: "is_default", err: errors.New(`ent: missing required field "Product.is_default"`)}
 	}
@@ -418,7 +437,7 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 		_node.Name = value
 	}
 	if value, ok := _c.mutation.Category(); ok {
-		_spec.SetField(product.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(product.FieldCategory, field.TypeString, value)
 		_node.Category = value
 	}
 	if value, ok := _c.mutation.Protocol(); ok {
@@ -436,6 +455,14 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.BoardTypes(); ok {
 		_spec.SetField(product.FieldBoardTypes, field.TypeJSON, value)
 		_node.BoardTypes = value
+	}
+	if value, ok := _c.mutation.Provisioning(); ok {
+		_spec.SetField(product.FieldProvisioning, field.TypeString, value)
+		_node.Provisioning = value
+	}
+	if value, ok := _c.mutation.ProtocolConfig(); ok {
+		_spec.SetField(product.FieldProtocolConfig, field.TypeJSON, value)
+		_node.ProtocolConfig = value
 	}
 	if value, ok := _c.mutation.IsDefault(); ok {
 		_spec.SetField(product.FieldIsDefault, field.TypeBool, value)
@@ -464,23 +491,6 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.TenantID = nodes[0]
-		_spec.Edges = append(_spec.Edges, edge)
-	}
-	if nodes := _c.mutation.DefaultAgentIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   product.DefaultAgentTable,
-			Columns: []string{product.DefaultAgentColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
-			},
-		}
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_node.DefaultAgentID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.DevicesIDs(); len(nodes) > 0 {

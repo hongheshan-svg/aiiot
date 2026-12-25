@@ -8,8 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
-	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
@@ -22,7 +20,7 @@ const defaultPersona = "You are a friendly companion inside a toy, talking with 
 func newSetupCmd() *cobra.Command {
 	o := &operator{}
 	t := tenantSpec{}
-	p := productSpec{protocol: xiaozhi.Name, category: "ai_toy", capabilities: []string{voice.Name}, isDefault: true}
+	p := productSpec{category: "ai_toy", isDefault: true}
 	a := agentSpec{}
 	v := voiceSpec{provider: "doubao", voiceID: defaultDoubaoVoice}
 	if demo != nil {
@@ -47,7 +45,12 @@ func newSetupCmd() *cobra.Command {
 				}
 				ctx := tenancy.WithTenant(tx, tenantID)
 				if v.language == "" {
-					v.language = t.locale // empty is the default of both
+					// The tenant's, whatever --locale made it.
+					created, err := o.store.Client(ctx).Tenant.Query().Only(ctx)
+					if err != nil {
+						return err
+					}
+					v.language = created.DefaultLocale
 				}
 				voiceID, err := v.create(ctx, o.store)
 				if err != nil {
@@ -97,7 +100,7 @@ func newSetupCmd() *cobra.Command {
 	f.StringVar(&v.provider, "voice-provider", v.provider, "speech synthesis provider of the voice")
 	f.StringVar(&v.voiceID, "voice-id", v.voiceID, "the provider's id of the voice")
 	f.StringVar(&v.name, "voice-name", "Default voice", "name of the voice")
-	f.StringVar(&v.language, "voice-language", "", "language of the voice (default zh-CN)")
+	f.StringVar(&v.language, "voice-language", "", "language of the voice (default: the tenant's)")
 	return cmd
 }
 

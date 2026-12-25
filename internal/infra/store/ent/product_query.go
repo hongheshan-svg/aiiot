@@ -13,7 +13,6 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
@@ -24,14 +23,13 @@ import (
 // ProductQuery is the builder for querying Product entities.
 type ProductQuery struct {
 	config
-	ctx              *QueryContext
-	order            []product.OrderOption
-	inters           []Interceptor
-	predicates       []predicate.Product
-	withTenant       *TenantQuery
-	withDefaultAgent *AgentQuery
-	withDevices      *DeviceQuery
-	withFirmwares    *FirmwareQuery
+	ctx           *QueryContext
+	order         []product.OrderOption
+	inters        []Interceptor
+	predicates    []predicate.Product
+	withTenant    *TenantQuery
+	withDevices   *DeviceQuery
+	withFirmwares *FirmwareQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -83,28 +81,6 @@ func (_q *ProductQuery) QueryTenant() *TenantQuery {
 			sqlgraph.From(product.Table, product.FieldID, selector),
 			sqlgraph.To(tenant.Table, tenant.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, product.TenantTable, product.TenantColumn),
-		)
-		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
-		return fromU, nil
-	}
-	return query
-}
-
-// QueryDefaultAgent chains the current query on the "default_agent" edge.
-func (_q *ProductQuery) QueryDefaultAgent() *AgentQuery {
-	query := (&AgentClient{config: _q.config}).Query()
-	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
-		if err := _q.prepareQuery(ctx); err != nil {
-			return nil, err
-		}
-		selector := _q.sqlQuery(ctx)
-		if err := selector.Err(); err != nil {
-			return nil, err
-		}
-		step := sqlgraph.NewStep(
-			sqlgraph.From(product.Table, product.FieldID, selector),
-			sqlgraph.To(agent.Table, agent.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, product.DefaultAgentTable, product.DefaultAgentColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -343,15 +319,14 @@ func (_q *ProductQuery) Clone() *ProductQuery {
 		return nil
 	}
 	return &ProductQuery{
-		config:           _q.config,
-		ctx:              _q.ctx.Clone(),
-		order:            append([]product.OrderOption{}, _q.order...),
-		inters:           append([]Interceptor{}, _q.inters...),
-		predicates:       append([]predicate.Product{}, _q.predicates...),
-		withTenant:       _q.withTenant.Clone(),
-		withDefaultAgent: _q.withDefaultAgent.Clone(),
-		withDevices:      _q.withDevices.Clone(),
-		withFirmwares:    _q.withFirmwares.Clone(),
+		config:        _q.config,
+		ctx:           _q.ctx.Clone(),
+		order:         append([]product.OrderOption{}, _q.order...),
+		inters:        append([]Interceptor{}, _q.inters...),
+		predicates:    append([]predicate.Product{}, _q.predicates...),
+		withTenant:    _q.withTenant.Clone(),
+		withDevices:   _q.withDevices.Clone(),
+		withFirmwares: _q.withFirmwares.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -366,17 +341,6 @@ func (_q *ProductQuery) WithTenant(opts ...func(*TenantQuery)) *ProductQuery {
 		opt(query)
 	}
 	_q.withTenant = query
-	return _q
-}
-
-// WithDefaultAgent tells the query-builder to eager-load the nodes that are connected to
-// the "default_agent" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *ProductQuery) WithDefaultAgent(opts ...func(*AgentQuery)) *ProductQuery {
-	query := (&AgentClient{config: _q.config}).Query()
-	for _, opt := range opts {
-		opt(query)
-	}
-	_q.withDefaultAgent = query
 	return _q
 }
 
@@ -480,9 +444,8 @@ func (_q *ProductQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Prod
 	var (
 		nodes       = []*Product{}
 		_spec       = _q.querySpec()
-		loadedTypes = [4]bool{
+		loadedTypes = [3]bool{
 			_q.withTenant != nil,
-			_q.withDefaultAgent != nil,
 			_q.withDevices != nil,
 			_q.withFirmwares != nil,
 		}
@@ -508,12 +471,6 @@ func (_q *ProductQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Prod
 	if query := _q.withTenant; query != nil {
 		if err := _q.loadTenant(ctx, query, nodes, nil,
 			func(n *Product, e *Tenant) { n.Edges.Tenant = e }); err != nil {
-			return nil, err
-		}
-	}
-	if query := _q.withDefaultAgent; query != nil {
-		if err := _q.loadDefaultAgent(ctx, query, nodes, nil,
-			func(n *Product, e *Agent) { n.Edges.DefaultAgent = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -556,38 +513,6 @@ func (_q *ProductQuery) loadTenant(ctx context.Context, query *TenantQuery, node
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "tenant_id" returned %v`, n.ID)
-		}
-		for i := range nodes {
-			assign(nodes[i], n)
-		}
-	}
-	return nil
-}
-func (_q *ProductQuery) loadDefaultAgent(ctx context.Context, query *AgentQuery, nodes []*Product, init func(*Product), assign func(*Product, *Agent)) error {
-	ids := make([]uuid.UUID, 0, len(nodes))
-	nodeids := make(map[uuid.UUID][]*Product)
-	for i := range nodes {
-		if nodes[i].DefaultAgentID == nil {
-			continue
-		}
-		fk := *nodes[i].DefaultAgentID
-		if _, ok := nodeids[fk]; !ok {
-			ids = append(ids, fk)
-		}
-		nodeids[fk] = append(nodeids[fk], nodes[i])
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	query.Where(agent.IDIn(ids...))
-	neighbors, err := query.All(ctx)
-	if err != nil {
-		return err
-	}
-	for _, n := range neighbors {
-		nodes, ok := nodeids[n.ID]
-		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "default_agent_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -683,9 +608,6 @@ func (_q *ProductQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withTenant != nil {
 			_spec.Node.AddColumnOnce(product.FieldTenantID)
-		}
-		if _q.withDefaultAgent != nil {
-			_spec.Node.AddColumnOnce(product.FieldDefaultAgentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

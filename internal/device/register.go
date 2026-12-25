@@ -1,0 +1,284 @@
+package device
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/category"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+)
+
+// Errors of preregistered devices and gateways.
+var (
+	// ErrNotRegistered: nobody has entered the device, and its product creates
+	// none by itself. It matches ErrUnknownDevice.
+	ErrNotRegistered = fmt.Errorf("%w: it has not been registered", ErrUnknownDevice)
+	// ErrNotPreregistered: the product's devices come into being by check-in and
+	// activation code.
+	ErrNotPreregistered = errors.New("device: the product is not preregistered")
+	// ErrDisabled: the device has been disabled.
+	ErrDisabled = errors.New("device: disabled")
+	// ErrInvalid: a value is missing or malformed.
+	ErrInvalid = errors.New("device: invalid")
+	// ErrExists: the product already has a device with this key.
+	ErrExists = errors.New("device: the product already has a device with this key")
+	// ErrNoProduct: there is no such product.
+	ErrNoProduct = errors.New("device: no such product")
+	// ErrNoGroup: there is no such group.
+	ErrNoGroup = errors.New("device: no such group")
+	// ErrNoParent: there is no such gateway.
+	ErrNoParent = errors.New("device: no such parent device")
+	// ErrNestedParent: the parent is itself behind a gateway.
+	ErrNestedParent = errors.New("device: the parent is itself behind a gateway")
+	// ErrHasChildren: a gateway cannot be put behind another one.
+	ErrHasChildren = errors.New("device: it has devices behind it and cannot be given a parent")
+	// ErrAddressTaken: another device of the gateway has the address.
+	ErrAddressTaken = errors.New("device: the gateway already has a device at this address")
+)
+
+const (
+	maxAddress = 128
+	maxName    = 128
+)
+
+// Registration is a device that an operator enters. ProductID and Key are
+// required, ParentID and Address go together.
+type Registration struct {
+	ProductID    uuid.UUID
+	Key          string // unique within the product
+	SerialNumber string
+	Name         string
+	GroupID      *uuid.UUID
+	// ParentID is the gateway the device sits behind, Address where it is on it,
+	// such as a Modbus slave number.
+	ParentID *uuid.UUID
+	Address  string
+	// ProtocolConfig is a JSON object for the adapter; nil means an empty one.
+	ProtocolConfig json.RawMessage
+}
+
+// plain reports whether s is a value to store as it is: at most max bytes of
+// text without control characters or space around it.
+func plain(s string, max int) bool {
+	return len(s) <= max && s == strings.TrimSpace(s) && s == clean(s, max)
+}
+
+func (in Registration) check() error {
+	switch {
+	case in.Key == "" || !plain(in.Key, maxIdentity):
+		return fmt.Errorf("%w: device key", ErrInvalid)
+	case in.SerialNumber != "" && !ValidSerial(in.SerialNumber):
+		return fmt.Errorf("%w: serial number: 1 to 32 printable ASCII characters", ErrInvalid)
+	case !plain(in.Name, maxName):
+		return fmt.Errorf("%w: name", ErrInvalid)
+	}
+	return checkPlace(in.ParentID, in.Address)
+}
+
+// checkPlace checks a parent and an address for it.
+func checkPlace(parentID *uuid.UUID, address string) error {
+	switch {
+	case (parentID == nil) != (address == ""):
+		return fmt.Errorf("%w: a parent and an address go together", ErrInvalid)
+	case !plain(address, maxAddress):
+		return fmt.Errorf("%w: address", ErrInvalid)
+	}
+	return nil
+}
+
+// Register enters a device of a preregistered product. It is inactive until
+// Activate.
+func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device, err error) {
+	if err := in.check(); err != nil {
+		return nil, err
+	}
+	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		p, err := c.Product.Query().Where(product.ID(in.ProductID)).Only(ctx)
+		if ent.IsNotFound(err) {
+			return ErrNoProduct
+		}
+		if err != nil {
+			return err
+		}
+		if p.Provisioning != category.ProvisioningPreregistered {
+			return ErrNotPreregistered
+		}
+		if in.GroupID != nil {
+			ok, err := c.DeviceGroup.Query().Where(devicegroup.ID(*in.GroupID)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrNoGroup
+			}
+		}
+		taken, err := c.Device.Query().Where(entdevice.ProductID(in.ProductID), entdevice.DeviceKey(in.Key)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return ErrExists
+		}
+		if in.ParentID != nil {
+			if err := r.claim(ctx, c, *in.ParentID, in.Address); err != nil {
+				return err
+			}
+		}
+		create := c.Device.Create().SetProductID(in.ProductID).SetDeviceKey(in.Key).SetSerialNumber(in.SerialNumber).
+			SetName(in.Name).SetNillableGroupID(in.GroupID).SetNillableParentID(in.ParentID).SetAddress(in.Address)
+		if in.ProtocolConfig != nil {
+			create.SetProtocolConfig(in.ProtocolConfig)
+		}
+		d, err = create.Save(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, wrap("register", err)
+	}
+	return d, nil
+}
+
+// claim checks that a device can be put at address behind parent. It writes the
+// parent's row first, which keeps the parent from getting a parent of its own
+// until the transaction ends.
+func (r *Registry) claim(ctx context.Context, c *ent.Client, parent uuid.UUID, address string) error {
+	n, err := c.Device.Update().Where(entdevice.ID(parent), entdevice.ParentIDIsNil()).SetUpdatedAt(r.now()).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		nested, err := c.Device.Query().Where(entdevice.ID(parent)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if nested {
+			return ErrNestedParent
+		}
+		return ErrNoParent
+	}
+	taken, err := c.Device.Query().Where(entdevice.ParentID(parent), entdevice.Address(address)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrAddressTaken
+	}
+	return nil
+}
+
+// SetParent puts a device behind a gateway at address, moves it, or with a nil
+// parent and an empty address takes it out again.
+func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, address string) error {
+	if err := checkPlace(parentID, address); err != nil {
+		return err
+	}
+	if parentID != nil && *parentID == id {
+		return fmt.Errorf("%w: a device cannot sit behind itself", ErrInvalid)
+	}
+	err := r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		current, err := c.Device.Query().Where(entdevice.ID(id)).Only(ctx)
+		if ent.IsNotFound(err) {
+			return ErrUnknownDevice
+		}
+		if err != nil {
+			return err
+		}
+		if parentID == nil {
+			return c.Device.UpdateOne(current).ClearParentID().SetAddress("").Exec(ctx)
+		}
+		if current.ParentID == nil || *current.ParentID != *parentID || current.Address != address {
+			if err := r.claim(ctx, c, *parentID, address); err != nil {
+				return err
+			}
+		}
+		// Written before its children are counted: whoever gives it one writes
+		// this row too, and so waits.
+		if err := c.Device.UpdateOneID(id).SetParentID(*parentID).SetAddress(address).Exec(ctx); err != nil {
+			return err
+		}
+		gateway, err := c.Device.Query().Where(entdevice.ParentID(id)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if gateway {
+			return ErrHasChildren
+		}
+		return nil
+	})
+	if err != nil {
+		return wrap("set parent", err)
+	}
+	return nil
+}
+
+// Children returns the devices behind a gateway, ordered by address.
+func (r *Registry) Children(ctx context.Context, parentID uuid.UUID) ([]*ent.Device, error) {
+	list, err := r.store.Client(ctx).Device.Query().Where(entdevice.ParentID(parentID)).
+		Order(entdevice.ByAddress()).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("device: children: %w", err)
+	}
+	return list, nil
+}
+
+// Child returns the device at address behind a gateway, or ErrUnknownDevice.
+func (r *Registry) Child(ctx context.Context, parentID uuid.UUID, address string) (*ent.Device, error) {
+	d, err := r.store.Client(ctx).Device.Query().
+		Where(entdevice.ParentID(parentID), entdevice.Address(address)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, ErrUnknownDevice
+	}
+	if err != nil {
+		return nil, fmt.Errorf("device: child: %w", err)
+	}
+	return d, nil
+}
+
+// Activate records the first authenticated connection of a preregistered device:
+// the caller has verified its credential. clientID is what it showed, and may be
+// empty for a protocol without one. A device that is already active is returned
+// as it is.
+func (r *Registry) Activate(ctx context.Context, id uuid.UUID, clientID string) (*ent.Device, error) {
+	if !plain(clientID, maxIdentity) {
+		return nil, fmt.Errorf("%w: client id", ErrInvalid)
+	}
+	preregistered := entdevice.HasProductWith(product.Provisioning(category.ProvisioningPreregistered))
+	_, err := r.store.Client(ctx).Device.Update().
+		Where(entdevice.ID(id), entdevice.StatusEQ(entdevice.StatusInactive), preregistered).
+		SetStatus(entdevice.StatusActive).SetActivatedAt(r.now()).SetClientID(clientID).Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("device: activate: %w", err)
+	}
+	d, err := r.store.Client(ctx).Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return nil, ErrUnknownDevice
+	case err != nil:
+		return nil, fmt.Errorf("device: activate: %w", err)
+	case d.Edges.Product.Provisioning != category.ProvisioningPreregistered:
+		return nil, ErrNotPreregistered
+	case d.Status == entdevice.StatusDisabled:
+		return nil, ErrDisabled
+	}
+	return d, nil
+}
+
+// wrap leaves the errors of this package as they are and says what failed for
+// the others. A duplicate from a race still matches store.IsDuplicate.
+func wrap(what string, err error) error {
+	for _, own := range []error{ErrUnknownDevice, ErrNotPreregistered, ErrExists, ErrNoProduct, ErrNoGroup,
+		ErrNoParent, ErrNestedParent, ErrHasChildren, ErrAddressTaken} {
+		if errors.Is(err, own) {
+			return err
+		}
+	}
+	return fmt.Errorf("device: %s: %w", what, err)
+}

@@ -13,8 +13,6 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
-	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 )
@@ -53,13 +51,13 @@ func (_u *ProductUpdate) SetNillableName(v *string) *ProductUpdate {
 }
 
 // SetCategory sets the "category" field.
-func (_u *ProductUpdate) SetCategory(v product.Category) *ProductUpdate {
+func (_u *ProductUpdate) SetCategory(v string) *ProductUpdate {
 	_u.mutation.SetCategory(v)
 	return _u
 }
 
 // SetNillableCategory sets the "category" field if the given value is not nil.
-func (_u *ProductUpdate) SetNillableCategory(v *product.Category) *ProductUpdate {
+func (_u *ProductUpdate) SetNillableCategory(v *string) *ProductUpdate {
 	if v != nil {
 		_u.SetCategory(*v)
 	}
@@ -116,23 +114,29 @@ func (_u *ProductUpdate) AppendBoardTypes(v []string) *ProductUpdate {
 	return _u
 }
 
-// SetDefaultAgentID sets the "default_agent_id" field.
-func (_u *ProductUpdate) SetDefaultAgentID(v uuid.UUID) *ProductUpdate {
-	_u.mutation.SetDefaultAgentID(v)
+// SetProvisioning sets the "provisioning" field.
+func (_u *ProductUpdate) SetProvisioning(v string) *ProductUpdate {
+	_u.mutation.SetProvisioning(v)
 	return _u
 }
 
-// SetNillableDefaultAgentID sets the "default_agent_id" field if the given value is not nil.
-func (_u *ProductUpdate) SetNillableDefaultAgentID(v *uuid.UUID) *ProductUpdate {
+// SetNillableProvisioning sets the "provisioning" field if the given value is not nil.
+func (_u *ProductUpdate) SetNillableProvisioning(v *string) *ProductUpdate {
 	if v != nil {
-		_u.SetDefaultAgentID(*v)
+		_u.SetProvisioning(*v)
 	}
 	return _u
 }
 
-// ClearDefaultAgentID clears the value of the "default_agent_id" field.
-func (_u *ProductUpdate) ClearDefaultAgentID() *ProductUpdate {
-	_u.mutation.ClearDefaultAgentID()
+// SetProtocolConfig sets the "protocol_config" field.
+func (_u *ProductUpdate) SetProtocolConfig(v jsontext.Value) *ProductUpdate {
+	_u.mutation.SetProtocolConfig(v)
+	return _u
+}
+
+// AppendProtocolConfig appends value to the "protocol_config" field.
+func (_u *ProductUpdate) AppendProtocolConfig(v jsontext.Value) *ProductUpdate {
+	_u.mutation.AppendProtocolConfig(v)
 	return _u
 }
 
@@ -178,20 +182,9 @@ func (_u *ProductUpdate) SetNillableRequireProof(v *bool) *ProductUpdate {
 	return _u
 }
 
-// SetDefaultAgent sets the "default_agent" edge to the Agent entity.
-func (_u *ProductUpdate) SetDefaultAgent(v *Agent) *ProductUpdate {
-	return _u.SetDefaultAgentID(v.ID)
-}
-
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdate) Mutation() *ProductMutation {
 	return _u.mutation
-}
-
-// ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
-func (_u *ProductUpdate) ClearDefaultAgent() *ProductUpdate {
-	_u.mutation.ClearDefaultAgent()
-	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -253,6 +246,11 @@ func (_u *ProductUpdate) check() error {
 			return &ValidationError{Name: "protocol", err: fmt.Errorf(`ent: validator failed for field "Product.protocol": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Provisioning(); ok {
+		if err := product.ProvisioningValidator(v); err != nil {
+			return &ValidationError{Name: "provisioning", err: fmt.Errorf(`ent: validator failed for field "Product.provisioning": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := product.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Product.status": %w`, err)}
@@ -283,7 +281,7 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		_spec.SetField(product.FieldName, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Category(); ok {
-		_spec.SetField(product.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(product.FieldCategory, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Protocol(); ok {
 		_spec.SetField(product.FieldProtocol, field.TypeString, value)
@@ -312,6 +310,17 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			sqljson.Append(u, product.FieldBoardTypes, value)
 		})
 	}
+	if value, ok := _u.mutation.Provisioning(); ok {
+		_spec.SetField(product.FieldProvisioning, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ProtocolConfig(); ok {
+		_spec.SetField(product.FieldProtocolConfig, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedProtocolConfig(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, product.FieldProtocolConfig, value)
+		})
+	}
 	if value, ok := _u.mutation.IsDefault(); ok {
 		_spec.SetField(product.FieldIsDefault, field.TypeBool, value)
 	}
@@ -320,35 +329,6 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.RequireProof(); ok {
 		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
-	}
-	if _u.mutation.DefaultAgentCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   product.DefaultAgentTable,
-			Columns: []string{product.DefaultAgentColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
-			},
-		}
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.DefaultAgentIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   product.DefaultAgentTable,
-			Columns: []string{product.DefaultAgentColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
-			},
-		}
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -391,13 +371,13 @@ func (_u *ProductUpdateOne) SetNillableName(v *string) *ProductUpdateOne {
 }
 
 // SetCategory sets the "category" field.
-func (_u *ProductUpdateOne) SetCategory(v product.Category) *ProductUpdateOne {
+func (_u *ProductUpdateOne) SetCategory(v string) *ProductUpdateOne {
 	_u.mutation.SetCategory(v)
 	return _u
 }
 
 // SetNillableCategory sets the "category" field if the given value is not nil.
-func (_u *ProductUpdateOne) SetNillableCategory(v *product.Category) *ProductUpdateOne {
+func (_u *ProductUpdateOne) SetNillableCategory(v *string) *ProductUpdateOne {
 	if v != nil {
 		_u.SetCategory(*v)
 	}
@@ -454,23 +434,29 @@ func (_u *ProductUpdateOne) AppendBoardTypes(v []string) *ProductUpdateOne {
 	return _u
 }
 
-// SetDefaultAgentID sets the "default_agent_id" field.
-func (_u *ProductUpdateOne) SetDefaultAgentID(v uuid.UUID) *ProductUpdateOne {
-	_u.mutation.SetDefaultAgentID(v)
+// SetProvisioning sets the "provisioning" field.
+func (_u *ProductUpdateOne) SetProvisioning(v string) *ProductUpdateOne {
+	_u.mutation.SetProvisioning(v)
 	return _u
 }
 
-// SetNillableDefaultAgentID sets the "default_agent_id" field if the given value is not nil.
-func (_u *ProductUpdateOne) SetNillableDefaultAgentID(v *uuid.UUID) *ProductUpdateOne {
+// SetNillableProvisioning sets the "provisioning" field if the given value is not nil.
+func (_u *ProductUpdateOne) SetNillableProvisioning(v *string) *ProductUpdateOne {
 	if v != nil {
-		_u.SetDefaultAgentID(*v)
+		_u.SetProvisioning(*v)
 	}
 	return _u
 }
 
-// ClearDefaultAgentID clears the value of the "default_agent_id" field.
-func (_u *ProductUpdateOne) ClearDefaultAgentID() *ProductUpdateOne {
-	_u.mutation.ClearDefaultAgentID()
+// SetProtocolConfig sets the "protocol_config" field.
+func (_u *ProductUpdateOne) SetProtocolConfig(v jsontext.Value) *ProductUpdateOne {
+	_u.mutation.SetProtocolConfig(v)
+	return _u
+}
+
+// AppendProtocolConfig appends value to the "protocol_config" field.
+func (_u *ProductUpdateOne) AppendProtocolConfig(v jsontext.Value) *ProductUpdateOne {
+	_u.mutation.AppendProtocolConfig(v)
 	return _u
 }
 
@@ -516,20 +502,9 @@ func (_u *ProductUpdateOne) SetNillableRequireProof(v *bool) *ProductUpdateOne {
 	return _u
 }
 
-// SetDefaultAgent sets the "default_agent" edge to the Agent entity.
-func (_u *ProductUpdateOne) SetDefaultAgent(v *Agent) *ProductUpdateOne {
-	return _u.SetDefaultAgentID(v.ID)
-}
-
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdateOne) Mutation() *ProductMutation {
 	return _u.mutation
-}
-
-// ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
-func (_u *ProductUpdateOne) ClearDefaultAgent() *ProductUpdateOne {
-	_u.mutation.ClearDefaultAgent()
-	return _u
 }
 
 // Where appends a list predicates to the ProductUpdate builder.
@@ -604,6 +579,11 @@ func (_u *ProductUpdateOne) check() error {
 			return &ValidationError{Name: "protocol", err: fmt.Errorf(`ent: validator failed for field "Product.protocol": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Provisioning(); ok {
+		if err := product.ProvisioningValidator(v); err != nil {
+			return &ValidationError{Name: "provisioning", err: fmt.Errorf(`ent: validator failed for field "Product.provisioning": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := product.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Product.status": %w`, err)}
@@ -651,7 +631,7 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 		_spec.SetField(product.FieldName, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Category(); ok {
-		_spec.SetField(product.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(product.FieldCategory, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Protocol(); ok {
 		_spec.SetField(product.FieldProtocol, field.TypeString, value)
@@ -680,6 +660,17 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 			sqljson.Append(u, product.FieldBoardTypes, value)
 		})
 	}
+	if value, ok := _u.mutation.Provisioning(); ok {
+		_spec.SetField(product.FieldProvisioning, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ProtocolConfig(); ok {
+		_spec.SetField(product.FieldProtocolConfig, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedProtocolConfig(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, product.FieldProtocolConfig, value)
+		})
+	}
 	if value, ok := _u.mutation.IsDefault(); ok {
 		_spec.SetField(product.FieldIsDefault, field.TypeBool, value)
 	}
@@ -688,35 +679,6 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 	}
 	if value, ok := _u.mutation.RequireProof(); ok {
 		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
-	}
-	if _u.mutation.DefaultAgentCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   product.DefaultAgentTable,
-			Columns: []string{product.DefaultAgentColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
-			},
-		}
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.DefaultAgentIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   product.DefaultAgentTable,
-			Columns: []string{product.DefaultAgentColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
-			},
-		}
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &Product{config: _u.config}
 	_spec.Assign = _node.assignValues

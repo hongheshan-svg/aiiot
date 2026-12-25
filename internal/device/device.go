@@ -1,6 +1,7 @@
 // Package device is the device registry: the first check-in of an unknown
 // device, what a device reports about itself, activation codes and their
-// confirmation. It knows no device protocol, so that protocol adapters, the App
+// confirmation, devices entered by an operator and the devices behind a gateway.
+// It knows no device protocol, so that protocol adapters, the App
 // API and command-line tools share the same rules.
 //
 // Every method needs a context bound to the tenant (tenancy.WithTenant).
@@ -20,6 +21,15 @@
 //     number (Prove), and only then can they be confirmed. A check-in without
 //     that proof cannot take the device away from a client that has given it.
 //     Devices activated before the requirement was turned on stay active.
+//
+// A product says how its devices come into being. The rules above are those of
+// activation_code. On a preregistered product an operator enters each device
+// (Register): a check-in never creates one, no device gets a code, and the first
+// authenticated connection activates it (Activate). Until then a check-in leaves
+// it untouched.
+//
+// A device may sit behind a gateway, another device, under an address that is
+// unique on that gateway. There is one level only.
 package device
 
 import (
@@ -35,6 +45,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -146,6 +157,12 @@ const (
 	// StateUnproven: inactive, and its product requires a proof of possession
 	// that this client has not given yet. It has no code.
 	StateUnproven State = "unproven"
+	// StateUnregistered: nobody has entered the device, and its product is
+	// preregistered. Status.Device is nil.
+	StateUnregistered State = "unregistered"
+	// StateRegistered: entered by an operator and not yet connected. It has no
+	// code; Activate makes it active.
+	StateRegistered State = "registered"
 )
 
 // Activation is an activation code with the challenge that goes with it. Both
@@ -157,7 +174,8 @@ type Activation struct {
 	Used      bool
 }
 
-// Status is a device and its state.
+// Status is a device and its state. The device is nil in StateUnregistered
+// only.
 type Status struct {
 	Device *ent.Device
 	State  State
@@ -168,13 +186,15 @@ type Status struct {
 
 // CheckIn records a device's report, registers the device if it is unknown, and
 // makes sure that an inactive one has a code. A device that is disabled, or
-// active with another client id, is left untouched.
+// active with another client id, is left untouched. On a preregistered product
+// an unknown device is StateUnregistered and an inactive one StateRegistered,
+// and nothing is written for either.
 func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report) (Status, error) {
 	if rep.Key == "" || rep.ClientID == "" || len(rep.Key) > maxIdentity || len(rep.ClientID) > maxIdentity {
 		return Status{}, errors.New("device: a report needs a device key and a client id of bounded length")
 	}
 	rep = rep.bounded()
-	requireProof, err := r.requiresProof(ctx, productID)
+	policy, err := r.policy(ctx, productID)
 	if err != nil {
 		return Status{}, err
 	}
@@ -185,6 +205,9 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 		d, err := r.find(ctx, productID, rep.Key)
 		switch {
 		case ent.IsNotFound(err):
+			if policy.preregistered {
+				return Status{State: StateUnregistered}, nil
+			}
 			if !counted {
 				if err := r.count(ctx, "register", rep.Source, registrationWindow, r.opts.RegistrationsPerHour); err != nil {
 					return Status{}, err
@@ -203,10 +226,12 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 		switch {
 		case d.Status == entdevice.StatusDisabled:
 			return Status{Device: d, State: StateDisabled}, nil
+		case policy.preregistered && d.Status == entdevice.StatusInactive:
+			return Status{Device: d, State: StateRegistered}, nil
 		case d.Status == entdevice.StatusActive && d.ClientID != rep.ClientID:
 			return Status{Device: d, State: StateForeign}, nil
 		}
-		unproven := requireProof && d.Status == entdevice.StatusInactive &&
+		unproven := policy.requireProof && d.Status == entdevice.StatusInactive &&
 			(d.ClientID != rep.ClientID || d.SerialNumber == "")
 		if unproven && d.SerialNumber != "" {
 			return Status{Device: d, State: StateUnproven}, nil // another client has proven itself
@@ -313,19 +338,37 @@ func activation(a *ent.ActivationCode) *Activation {
 	return &Activation{Code: a.Code, Challenge: a.Challenge, ExpiresAt: a.ExpiresAt, Used: a.UsedAt != nil}
 }
 
-// Lookup returns the state of a device towards a client id without writing.
+// Lookup returns the state of a device towards a client id without writing. An
+// unknown device is ErrUnknownDevice; on a preregistered product the error is
+// ErrNotRegistered, which matches it, and the state is StateUnregistered.
 func (r *Registry) Lookup(ctx context.Context, productID uuid.UUID, key, clientID string) (Status, error) {
 	d, err := r.find(ctx, productID, key)
 	if ent.IsNotFound(err) {
+		policy, err := r.policy(ctx, productID)
+		if err != nil {
+			return Status{}, err
+		}
+		if policy.preregistered {
+			return Status{State: StateUnregistered}, ErrNotRegistered
+		}
 		return Status{}, ErrUnknownDevice
 	}
 	if err != nil {
 		return Status{}, fmt.Errorf("device: find: %w", err)
 	}
+	var policy productPolicy
+	if d.Status == entdevice.StatusInactive {
+		if policy, err = r.policy(ctx, productID); err != nil {
+			return Status{}, err
+		}
+	}
 	st := Status{Device: d}
 	switch {
 	case d.Status == entdevice.StatusDisabled:
 		st.State = StateDisabled
+		return st, nil
+	case policy.preregistered:
+		st.State = StateRegistered
 		return st, nil
 	case d.ClientID != clientID:
 		st.State = StateForeign
@@ -334,15 +377,9 @@ func (r *Registry) Lookup(ctx context.Context, productID uuid.UUID, key, clientI
 		st.State = StateActive
 	default:
 		st.State = StatePending
-		if d.SerialNumber == "" {
-			requireProof, err := r.requiresProof(ctx, productID)
-			if err != nil {
-				return Status{}, err
-			}
-			if requireProof {
-				st.State = StateUnproven
-				return st, nil
-			}
+		if d.SerialNumber == "" && policy.requireProof {
+			st.State = StateUnproven
+			return st, nil
 		}
 	}
 	row, err := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.DeviceID(d.ID)).
@@ -414,6 +451,10 @@ func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) 
 		waiting, err := c.Device.Query().Where(entdevice.ID(row.DeviceID)).WithProduct().Only(ctx)
 		if err != nil {
 			return err
+		}
+		// A code from before the product became preregistered.
+		if waiting.Edges.Product.Provisioning == category.ProvisioningPreregistered {
+			return ErrCodeNotFound
 		}
 		where := []predicate.Device{entdevice.ID(row.DeviceID), entdevice.StatusEQ(entdevice.StatusInactive)}
 		if waiting.Edges.Product.RequireProof {
@@ -514,13 +555,24 @@ func withdrawUnused(ctx context.Context, c *ent.Client, id uuid.UUID) error {
 	return err
 }
 
-func (r *Registry) requiresProof(ctx context.Context, productID uuid.UUID) (bool, error) {
-	on, err := r.store.Client(ctx).Product.Query().
-		Where(product.ID(productID), product.RequireProof(true)).Exist(ctx)
-	if err != nil {
-		return false, fmt.Errorf("device: read product: %w", err)
+// productPolicy is what a product asks of the registry.
+type productPolicy struct{ requireProof, preregistered bool }
+
+// policy reads it. A product that does not exist asks for nothing: what follows
+// fails on the missing reference.
+func (r *Registry) policy(ctx context.Context, productID uuid.UUID) (productPolicy, error) {
+	p, err := r.store.Client(ctx).Product.Query().Where(product.ID(productID)).
+		Select(product.FieldRequireProof, product.FieldProvisioning).Only(ctx)
+	if ent.IsNotFound(err) {
+		return productPolicy{}, nil
 	}
-	return on, nil
+	if err != nil {
+		return productPolicy{}, fmt.Errorf("device: read product: %w", err)
+	}
+	return productPolicy{
+		requireProof:  p.RequireProof,
+		preregistered: p.Provisioning == category.ProvisioningPreregistered,
+	}, nil
 }
 
 // Withdraw deletes the unused code with that challenge, for a device whose

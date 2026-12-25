@@ -12,7 +12,6 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 )
@@ -32,8 +31,8 @@ type Product struct {
 	Key string `json:"key,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
-	// Category holds the value of the "category" field.
-	Category product.Category `json:"category,omitempty"`
+	// Name of a product category. Whoever creates products checks that it is registered.
+	Category string `json:"category,omitempty"`
 	// Name of a protocol adapter. Whoever creates products checks that it is registered.
 	Protocol string `json:"protocol,omitempty"`
 	// Capabilities holds the value of the "capabilities" field.
@@ -42,8 +41,10 @@ type Product struct {
 	ThingModel jsontext.Value `json:"thing_model,omitempty"`
 	// BoardTypes holds the value of the "board_types" field.
 	BoardTypes []string `json:"board_types,omitempty"`
-	// DefaultAgentID holds the value of the "default_agent_id" field.
-	DefaultAgentID *uuid.UUID `json:"default_agent_id,omitempty"`
+	// How the devices of the product come into being.
+	Provisioning string `json:"provisioning,omitempty"`
+	// Read by the protocol adapter: a JSON object of at most 256 KiB.
+	ProtocolConfig jsontext.Value `json:"protocol_config,omitempty"`
 	// Receives devices that call in on a tenant's domain without a product key.
 	IsDefault bool `json:"is_default,omitempty"`
 	// Status holds the value of the "status" field.
@@ -60,15 +61,13 @@ type Product struct {
 type ProductEdges struct {
 	// Tenant holds the value of the tenant edge.
 	Tenant *Tenant `json:"tenant,omitempty"`
-	// DefaultAgent holds the value of the default_agent edge.
-	DefaultAgent *Agent `json:"default_agent,omitempty"`
 	// Devices holds the value of the devices edge.
 	Devices []*Device `json:"devices,omitempty"`
 	// Firmwares holds the value of the firmwares edge.
 	Firmwares []*Firmware `json:"firmwares,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [4]bool
+	loadedTypes [3]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -82,21 +81,10 @@ func (e ProductEdges) TenantOrErr() (*Tenant, error) {
 	return nil, &NotLoadedError{edge: "tenant"}
 }
 
-// DefaultAgentOrErr returns the DefaultAgent value or an error if the edge
-// was not loaded in eager-loading, or loaded but was not found.
-func (e ProductEdges) DefaultAgentOrErr() (*Agent, error) {
-	if e.DefaultAgent != nil {
-		return e.DefaultAgent, nil
-	} else if e.loadedTypes[1] {
-		return nil, &NotFoundError{label: agent.Label}
-	}
-	return nil, &NotLoadedError{edge: "default_agent"}
-}
-
 // DevicesOrErr returns the Devices value or an error if the edge
 // was not loaded in eager-loading.
 func (e ProductEdges) DevicesOrErr() ([]*Device, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[1] {
 		return e.Devices, nil
 	}
 	return nil, &NotLoadedError{edge: "devices"}
@@ -105,7 +93,7 @@ func (e ProductEdges) DevicesOrErr() ([]*Device, error) {
 // FirmwaresOrErr returns the Firmwares value or an error if the edge
 // was not loaded in eager-loading.
 func (e ProductEdges) FirmwaresOrErr() ([]*Firmware, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[2] {
 		return e.Firmwares, nil
 	}
 	return nil, &NotLoadedError{edge: "firmwares"}
@@ -116,13 +104,11 @@ func (*Product) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case product.FieldDefaultAgentID:
-			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case product.FieldCapabilities, product.FieldThingModel, product.FieldBoardTypes:
+		case product.FieldCapabilities, product.FieldThingModel, product.FieldBoardTypes, product.FieldProtocolConfig:
 			values[i] = new([]byte)
 		case product.FieldIsDefault, product.FieldRequireProof:
 			values[i] = new(sql.NullBool)
-		case product.FieldKey, product.FieldName, product.FieldCategory, product.FieldProtocol, product.FieldStatus:
+		case product.FieldKey, product.FieldName, product.FieldCategory, product.FieldProtocol, product.FieldProvisioning, product.FieldStatus:
 			values[i] = new(sql.NullString)
 		case product.FieldCreatedAt, product.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -183,7 +169,7 @@ func (_m *Product) assignValues(columns []string, values []any) error {
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field category", values[i])
 			} else if value.Valid {
-				_m.Category = product.Category(value.String)
+				_m.Category = value.String
 			}
 		case product.FieldProtocol:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -215,12 +201,19 @@ func (_m *Product) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field board_types: %w", err)
 				}
 			}
-		case product.FieldDefaultAgentID:
-			if value, ok := values[i].(*sql.NullScanner); !ok {
-				return fmt.Errorf("unexpected type %T for field default_agent_id", values[i])
+		case product.FieldProvisioning:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field provisioning", values[i])
 			} else if value.Valid {
-				_m.DefaultAgentID = new(uuid.UUID)
-				*_m.DefaultAgentID = *value.S.(*uuid.UUID)
+				_m.Provisioning = value.String
+			}
+		case product.FieldProtocolConfig:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field protocol_config", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ProtocolConfig); err != nil {
+					return fmt.Errorf("unmarshal field protocol_config: %w", err)
+				}
 			}
 		case product.FieldIsDefault:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -256,11 +249,6 @@ func (_m *Product) Value(name string) (ent.Value, error) {
 // QueryTenant queries the "tenant" edge of the Product entity.
 func (_m *Product) QueryTenant() *TenantQuery {
 	return NewProductClient(_m.config).QueryTenant(_m)
-}
-
-// QueryDefaultAgent queries the "default_agent" edge of the Product entity.
-func (_m *Product) QueryDefaultAgent() *AgentQuery {
-	return NewProductClient(_m.config).QueryDefaultAgent(_m)
 }
 
 // QueryDevices queries the "devices" edge of the Product entity.
@@ -312,7 +300,7 @@ func (_m *Product) String() string {
 	builder.WriteString(_m.Name)
 	builder.WriteString(", ")
 	builder.WriteString("category=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Category))
+	builder.WriteString(_m.Category)
 	builder.WriteString(", ")
 	builder.WriteString("protocol=")
 	builder.WriteString(_m.Protocol)
@@ -326,10 +314,11 @@ func (_m *Product) String() string {
 	builder.WriteString("board_types=")
 	builder.WriteString(fmt.Sprintf("%v", _m.BoardTypes))
 	builder.WriteString(", ")
-	if v := _m.DefaultAgentID; v != nil {
-		builder.WriteString("default_agent_id=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
-	}
+	builder.WriteString("provisioning=")
+	builder.WriteString(_m.Provisioning)
+	builder.WriteString(", ")
+	builder.WriteString("protocol_config=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ProtocolConfig))
 	builder.WriteString(", ")
 	builder.WriteString("is_default=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IsDefault))

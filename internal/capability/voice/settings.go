@@ -30,6 +30,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 )
 
 // errNotConfigured: the tenant has no usable vendor for a kind of work.
@@ -106,14 +108,14 @@ func NewSettings(i *infra.Infra) Settings {
 func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage string) (*SettingsValue, error) {
 	c := s.store.Client(ctx)
 	d, err := c.Device.Query().Where(device.ID(ref.DeviceID)).
-		WithAgent(func(q *ent.AgentQuery) { q.WithVoice().WithLlmProfile() }).
-		WithProduct(func(q *ent.ProductQuery) {
-			q.WithDefaultAgent(func(q *ent.AgentQuery) { q.WithVoice().WithLlmProfile() })
-		}).
 		WithBindings(func(q *ent.DeviceBindingQuery) { q.Where(devicebinding.RoleEQ(devicebinding.RoleOwner)) }).
 		Only(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("voice: load device: %w", err)
+	}
+	agent, err := agentOf(ctx, c, d)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load agent: %w", err)
 	}
 	t, err := c.Tenant.Query().Only(ctx)
 	if err != nil {
@@ -131,10 +133,6 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 	}
 	if len(d.Edges.Bindings) > 0 {
 		v.UserID = d.Edges.Bindings[0].UserID
-	}
-	agent := d.Edges.Agent
-	if agent == nil && d.Edges.Product != nil {
-		agent = d.Edges.Product.Edges.DefaultAgent
 	}
 	var preferred *ent.Voice
 	var profile *ent.ProviderCredential
@@ -162,6 +160,29 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
 	}
 	return v, nil
+}
+
+// agentOf returns the character a device talks as: its own, else the default of
+// its product, else nil.
+func agentOf(ctx context.Context, c *ent.Client, d *ent.Device) (*ent.Agent, error) {
+	full := func(q *ent.AgentQuery) { q.WithVoice().WithLlmProfile() }
+	own, err := c.VoiceDeviceSetting.Query().Where(voicedevicesetting.DeviceID(d.ID)).WithAgent(full).Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+	case err != nil:
+		return nil, err
+	case own.Edges.Agent != nil:
+		return own.Edges.Agent, nil
+	}
+	product, err := c.VoiceProductSetting.Query().Where(voiceproductsetting.ProductID(d.ProductID)).
+		WithDefaultAgent(full).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return product.Edges.DefaultAgent, nil
 }
 
 // voice returns the agent's voice, or if it is not usable another one that
