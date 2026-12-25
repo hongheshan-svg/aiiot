@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 // DeviceShadowUpdate is the builder for updating DeviceShadow entities.
@@ -44,6 +45,12 @@ func (_u *DeviceShadowUpdate) SetReported(v map[string]jsontext.Value) *DeviceSh
 // SetDesired sets the "desired" field.
 func (_u *DeviceShadowUpdate) SetDesired(v map[string]jsontext.Value) *DeviceShadowUpdate {
 	_u.mutation.SetDesired(v)
+	return _u
+}
+
+// SetFailed sets the "failed" field.
+func (_u *DeviceShadowUpdate) SetFailed(v map[string]schema.FailedChange) *DeviceShadowUpdate {
+	_u.mutation.SetFailed(v)
 	return _u
 }
 
@@ -152,6 +159,9 @@ func (_u *DeviceShadowUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.Desired(); ok {
 		_spec.SetField(deviceshadow.FieldDesired, field.TypeJSON, value)
 	}
+	if value, ok := _u.mutation.Failed(); ok {
+		_spec.SetField(deviceshadow.FieldFailed, field.TypeJSON, value)
+	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(deviceshadow.FieldVersion, field.TypeInt64, value)
 	}
@@ -193,6 +203,12 @@ func (_u *DeviceShadowUpdateOne) SetReported(v map[string]jsontext.Value) *Devic
 // SetDesired sets the "desired" field.
 func (_u *DeviceShadowUpdateOne) SetDesired(v map[string]jsontext.Value) *DeviceShadowUpdateOne {
 	_u.mutation.SetDesired(v)
+	return _u
+}
+
+// SetFailed sets the "failed" field.
+func (_u *DeviceShadowUpdateOne) SetFailed(v map[string]schema.FailedChange) *DeviceShadowUpdateOne {
+	_u.mutation.SetFailed(v)
 	return _u
 }
 
@@ -330,6 +346,9 @@ func (_u *DeviceShadowUpdateOne) sqlSave(ctx context.Context) (_node *DeviceShad
 	}
 	if value, ok := _u.mutation.Desired(); ok {
 		_spec.SetField(deviceshadow.FieldDesired, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.Failed(); ok {
+		_spec.SetField(deviceshadow.FieldFailed, field.TypeJSON, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(deviceshadow.FieldVersion, field.TypeInt64, value)

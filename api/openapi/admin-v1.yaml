@@ -882,6 +882,37 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /products/{product_id}/apply-category-defaults:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      operationId: applyCategoryDefaults
+      tags: [products]
+      summary: "Add the defaults of the category"
+      description: "Requires `product.manage`. Adds what the category of the product has and the product has not: capabilities, properties, the `read` and `write` of properties that have the same type (`write` only where access is `rw`), and services with their flags. What the product declares stays. A new product gets all this only when it is created without a thing model. Repeating it adds nothing."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppliedDefaults"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
   /devices:
     parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
@@ -1191,7 +1222,7 @@ paths:
       operationId: callDeviceService
       tags: [commands]
       summary: "Call a service"
-      description: "Requires `device.control`. Arguments are checked against the input schema of the service. Their values are neither audited nor shown again. The command is stored, audited, and sent at most once; it is never resent. `Idempotency-Key` is required: repeating a request returns the first answer. A device that cannot be reached gives `queued` at once. `unknown` means it may or may not have been carried out. A refusal of the device is `refused` with its own `error_code`."
+      description: "Requires `device.control`. The services are those of the device, as `DeviceDetail.services` lists them: discovered tools too, and those that are `hidden` or `user_only`. Over a connection that is not encrypted the call is refused with `link_not_encrypted` unless the product allows it. Arguments are checked against the input schema of the service. Their values are neither audited nor shown again. The command is stored, audited, and sent at most once; it is never resent. `Idempotency-Key` is required: repeating a request returns the first answer. A device that cannot be reached gives `queued` at once. `unknown` means it may or may not have been carried out. A refusal of the device is `refused` with its own `error_code`."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
         - {"name": "Idempotency-Key", "in": "header", "required": true, "description": "8 to 128 characters.", "schema": {"type": "string", "minLength": 8, "maxLength": 128}}
@@ -1261,7 +1292,7 @@ paths:
       operationId: cancelDeviceCommand
       tags: [commands]
       summary: "Take back a command that has not been sent"
-      description: "Requires `device.control`."
+      description: "Requires `device.control`. Cancelling a property set also withdraws the values it was to set from what the app shows as pending, and notes `cancelled` for them."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
       responses:
@@ -2135,7 +2166,7 @@ paths:
       operationId: createCredential
       tags: [credentials]
       summary: "Add a vendor credential"
-      description: "Requires `credential.manage`. The secret is sealed before it is stored. Making one the default takes that away from the others of its kind. Only a platform administrator may set a setting that names where the server connects (`config.base_url`, `config.endpoint`); others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. The restriction is temporary: it stays until the server refuses to connect to addresses that are not public. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
+      description: "Requires `credential.manage`. The secret is sealed before it is stored. Making one the default takes that away from the others of its kind. Who may set a setting that names where the server connects (`config.base_url`, `config.endpoint`) depends on the server. By default it refuses to connect to addresses that are not public, and then whoever has `credential.manage` may set them. Where it is configured to allow such addresses, only a platform administrator may; others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. Whoever may set them replaces them with `config`, so leaving one out removes it. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
         - {"$ref": "#/components/parameters/IdempotencyKey"}
@@ -2170,7 +2201,7 @@ paths:
       operationId: updateCredential
       tags: [credentials]
       summary: "Change a vendor credential"
-      description: "Requires `credential.manage`. `secret` replaces the stored one, `\"\"` removes it. While one is stored, changing `config` needs `secret` too, because the settings say where it is sent. Kind and provider are fixed. Only a platform administrator may set a setting that names where the server connects (`config.base_url`, `config.endpoint`); others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. The restriction is temporary: it stays until the server refuses to connect to addresses that are not public. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
+      description: "Requires `credential.manage`. `secret` replaces the stored one, `\"\"` removes it. While one is stored, changing `config` needs `secret` too, because the settings say where it is sent. Kind and provider are fixed. Who may set a setting that names where the server connects (`config.base_url`, `config.endpoint`) depends on the server. By default it refuses to connect to addresses that are not public, and then whoever has `credential.manage` may set them. Where it is configured to allow such addresses, only a platform administrator may; others get the field error `set_by_platform`, and keep such a setting as it is when they change `config`. Whoever may set them replaces them with `config`, so leaving one out removes it. Such a value is an absolute `https` URL (`wss` for `endpoint`; plain `http` or `ws` to this machine only), without user info, fragment or a bare `?`. The credential is checked as the operator command checks it, without calling the vendor."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialUpdate"}}}}
@@ -3127,7 +3158,17 @@ components:
     Property:
       type: "object"
       required: ["id", "type", "access"]
-      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string", "enum": ["bool", "int", "float", "string", "enum", "json"]}, "access": {"type": "string", "enum": ["r", "rw"]}, "min": {"type": "number"}, "max": {"type": "number"}, "step": {"type": "number"}, "unit": {"type": "string"}, "options": {"type": "array", "items": {"$ref": "#/components/schemas/Option"}}}
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string", "enum": ["bool", "int", "float", "string", "enum", "json"]}, "access": {"type": "string", "enum": ["r", "rw"]}, "min": {"type": "number"}, "max": {"type": "number"}, "step": {"type": "number"}, "unit": {"type": "string"}, "options": {"type": "array", "items": {"$ref": "#/components/schemas/Option"}}, "read": {"$ref": "#/components/schemas/PropertyRead"}, "write": {"$ref": "#/components/schemas/PropertyWriteMapping"}}
+    PropertyRead:
+      type: "object"
+      description: "Where the value of a property is read, for a device that offers tools instead of properties. Without `read` and `write` a property is the protocol's."
+      required: ["service"]
+      properties: {"service": {"type": "string", "maxLength": 128, "description": "Called without arguments."}, "path": {"type": "string", "maxLength": 512, "description": "A JSON Pointer (RFC 6901) to the value in the result; left out: the result is the value."}}
+    PropertyWriteMapping:
+      type: "object"
+      description: "How a property is set. Only a property with access `rw` has one."
+      required: ["service", "argument"]
+      properties: {"service": {"type": "string", "maxLength": 128, "description": "Called with the value as its one argument."}, "argument": {"type": "string", "maxLength": 128}}
     Option:
       type: "object"
       required: ["value"]
@@ -3139,7 +3180,16 @@ components:
     Service:
       type: "object"
       required: ["id"]
-      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "description": {"type": "string"}, "input_schema": {"type": "object"}}
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "description": {"type": "string"}, "input_schema": {"type": "object"}, "hidden": {"type": "boolean", "description": "Kept from end users, and from a model that acts for them. Operators still see and call it. Left out when false."}, "user_only": {"type": "boolean", "description": "Kept from language models: a person has to ask for it. An operator with `device.control` may call it. It may be set in a product; what a device marks itself stays marked whatever the product says. Left out when false."}}
+    DeviceService:
+      type: "object"
+      description: "A service of one device: what its product declares together with the tools it reported."
+      required: ["id", "origin"]
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "description": {"type": "string"}, "input_schema": {"type": "object"}, "hidden": {"type": "boolean", "description": "Kept from end users, and from a model that acts for them. Operators still see and call it. Left out when false."}, "user_only": {"type": "boolean", "description": "Kept from language models: a person has to ask for it. An operator with `device.control` may call it. It may be set in a product; what a device marks itself stays marked whatever the product says. Left out when false."}, "origin": {"type": "string", "enum": ["declared", "discovered", "both"], "description": "`declared` in the product only, `discovered` on the device only, or `both`."}}
+    Failure:
+      type: "object"
+      required: ["code", "at"]
+      properties: {"code": {"type": "string", "description": "An open set, as `Command.error_code`, and `expired`, `cancelled`, `refused` and `unknown`."}, "at": {"type": "string", "format": "date-time"}}
     ThingModelInput:
       type: "object"
       description: "A thing model: an object with `properties`, `events` and `services` as in `ThingModel`. Parsed strictly: unknown members are refused, as is an input schema of a service that uses a `$schema` or a `$ref` that is not built in or within the schema."
@@ -3178,6 +3228,15 @@ components:
       type: "object"
       required: ["items", "next_cursor"]
       properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}, "next_cursor": {"type": "string"}}
+    AppliedDefaults:
+      type: "object"
+      required: ["product", "added"]
+      properties: {"product": {"$ref": "#/components/schemas/Product"}, "added": {"$ref": "#/components/schemas/AddedDefaults"}}
+    AddedDefaults:
+      type: "object"
+      description: "Ids of what was added; every member is empty when nothing was missing."
+      required: ["capabilities", "properties", "reads", "writes", "services"]
+      properties: {"capabilities": {"type": "array", "items": {"type": "string"}}, "properties": {"type": "array", "items": {"type": "string"}, "description": "New properties."}, "reads": {"type": "array", "items": {"type": "string"}, "description": "Properties that were there and got a `read`."}, "writes": {"type": "array", "items": {"type": "string"}, "description": "Properties that were there and got a `write`."}, "services": {"type": "array", "items": {"type": "string"}}}
     NewProduct:
       type: "object"
       required: ["name", "category"]
@@ -3193,7 +3252,7 @@ components:
     DeviceDetail:
       type: "object"
       required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "link_encrypted", "active_alarms", "alarm_severity", "values", "created_at", "parent", "protocol_config"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}}
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceService"}, "description": "Those of the product together with the tools the device reported, hidden ones included: `hidden` keeps a service from end users, not from operators. These are what `callDeviceService` accepts."}, "tools_discovered_at": {"type": ["string", "null"], "format": "date-time", "description": "When the device last gave the list of its tools; null if it never has, or if its product does not have the capability that asks."}}
     DeviceRef:
       type: "object"
       required: ["id", "name", "device_key", "online"]
@@ -3221,7 +3280,7 @@ components:
     LatestValues:
       type: "object"
       required: ["items"]
-      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}}}
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}}, "failed": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Failure"}, "description": "By property id, why the last change from the app, or a command that carried it, was given up; left out when there is nothing to say. An entry goes when the property is written again, and is not shown once the device reports another value than it had then."}}
     Point:
       type: "object"
       required: ["at", "value", "quality"]

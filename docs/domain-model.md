@@ -99,10 +99,12 @@
 `code`（6 位数字）、`device_id`、`challenge`、`expires_at`（签发后 10 分钟）、`used_at`、`used_by`。
 
 ### DeviceShadow 设备影子
-`device_id`、`reported`（JSON）、`desired`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期或被清理时，它带的值随之删除；设备确认后也会清掉。
+`device_id`、`reported`（JSON）、`desired`（JSON）、`failed`（JSON）、`version`（每次变更加一）。`desired` 只有正在送往设备的值：写属性的指令失败、过期、被撤销或被清理时，它带的值随之删除；设备确认后也会清掉。
+
+`failed` 按属性记下这次放弃的原因，每个属性至多一条：`command`（带这个值的指令）、`code`（原因代码，知道后填上）、`at`、`was`（当时上报的值）。代码从指令读出：指令记录的错误代码，或 `expired`（过期）、`cancelled`（运维撤销）、`refused`（设备拒绝而没有可记的代码）、`unknown`（指令已被清理）。再次写这个属性时删除；设备此后上报了与 `was` 不同的值，就不再给出。App 影子和后台的设备数据（`GET /devices/{id}/data`）都带它。
 
 ### DeviceManifest 设备上报的功能
-`device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
+`device_id`（唯一）、`services`（JSON，与物模型的服务同一格式）、`discovered_at`（最近一次取到完整清单的时间，清单没变也更新）。设备最近一次完整上报的服务，每次整体替换；从未上报过、或不再上报的设备没有这一行。主人解绑时删除，也随设备级联删除。与产品声明的合并规则见 [device-tools.md](device-tools.md)。
 
 ### Agent 角色（智能体）
 `id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
@@ -110,7 +112,7 @@
 ### 链路加密与控制
 
 - 每条设备连接都标记是否加密：WebSocket 在本进程终结 TLS，或受信代理（`xiaozhi.trusted_proxies`）用 `X-Forwarded-Proto` 声明 `https`/`wss` 时算加密，来自其他地址的该请求头忽略；DTU 在 TLS 监听上连入时算加密。标记写在 `Device.link_encrypted`（下挂设备记网关连接的值）。
-- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性仍返回 200 和影子，指令记为 `failed`，值从 `desired` 里消失。
+- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志；如果握手带了 `X-Forwarded-Proto` 但因来源不是受信代理而被忽略，这条日志会提示 `xiaozhi.trusted_proxies`。玩具同样适用：`ws://` 或未登记的反向代理下，对话照常，属性写入和工具调用被拒绝。App 接口调用服务时返回 `device.service_failed`，`detail` 带 `link_not_encrypted`；App 写属性仍返回 200 和影子，指令记为 `failed`，值从 `desired` 里消失，原因记在 `failed`。
 - 放开与否看**连接设备**的产品（网关下挂设备看网关的产品）的 `allow_plaintext_control`，每次控制时读库，改动立即生效。管理接口在产品上读写这个开关（需产品管理权限，写审计并记下新值），设备上给出 `link_encrypted`，只在设备在线时有意义，离线为 `null`。
 
 ### VoiceProductSetting / VoiceDeviceSetting 语音能力的设置
@@ -344,7 +346,13 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 写属性：属性存在且可写；类型一致（布尔只接受 `true` / `false`，不接受 `0` / `1`）；不接受 `null` 和含 NUL 的字符串；数值按十进制精确比较范围和步长（步长从下限起算，没有下限从 0 起算），整数按整数形式保存；字符串至多 4 KiB，枚举须是选项之一；`json` 类型至多 16 KiB。
 - 调用服务：参数是 JSON 对象，至多 16 KiB，按服务的 `input_schema` 校验，从不加载外部引用。没有 `input_schema` 的服务只接受空对象；`input_schema` 无法使用（例如引用了外部地址）时该服务不接受任何调用。
 
+管理接口按**设备**的物模型检查（产品声明与设备上报合并），所以能调用设备上报的工具，包括 `hidden` 和 `user_only` 的：`hidden` 只对最终用户隐藏。
+
 运维命令 `device write` 对没有声明任何属性的产品不做检查，交给协议适配器。
+
+### 给已有产品补品类默认值
+
+品类默认值（能力、物模型）只在新建且没有给物模型的产品上抄入。已有产品用 `POST /products/{id}/apply-category-defaults`（`product.manage`）或 `aiiotd product set <key> --category-defaults` 补齐：加上缺少的能力、属性、服务（带标记），给同类型的已有属性补 `read`、`write`（`write` 只给 `rw`），产品里已经声明的内容不改；返回并记审计补了什么。规则在 `internal/product`。
 
 ### 接口语义
 
@@ -353,7 +361,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 错误体是 problem 文档，带稳定的 `code`（如 `device.offline`）、`request_id`，字段被拒时带 `errors[]`。每个操作可能返回的错误码列在契约的 `x-error-codes` 里。
 - `401` 只表示“令牌不可用”。验证码错、密码错是 `422`，所以客户端对任何需要登录的接口遇到 `401` 都可以放心刷新令牌后重试。
 - 调用者无权看到的资源一律 `404`，不用 `403`，不泄露是否存在。
-- 激活码：不存在 `404`，已过期 `410`，设备已被绑定 `409`。
+- 激活码：不存在 `404`，已过期 `410`，设备已被别人绑定 `409`。用过而仍在有效期内的激活码，由绑定它且仍是 `owner` 的人再次提交时，返回 201 和原来的设备，什么都不改。
 
 **账号**
 
@@ -441,12 +449,12 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 总览：设备总数、已激活（`activated_at` 非空）、在线、最近 7 天新增，以及按级别统计的未结束告警；按租户、品类、产品给出，全部在数据库里分组计数，不含任何品类特有的指标。
 - 审计日志只读一个租户的；平台管理员必须带 `X-Tenant-Id`。没有租户的平台级记录目前没有接口可读。
 - App 用户：手机号只显示末 4 位（不足 8 个字符显示末 2 位），邮箱显示首字符和域名（`@` 前只有 1、2 个字符时一个都不显示）；可按完整手机号或完整邮箱精确查找（`POST /app-users/lookup`，值放在请求体里，避免联系方式进入代理和访问日志；不写审计、不进日志），部分值查不到任何人；已注销的账号不出现。
-- 停用 App 用户（`disabled_at` 记开始时间）**做什么**：家长不能登录，访问令牌立即失效；停用和启用都作废全部刷新令牌（启用后要重新登录），停用期间不会建立新会话。**不做什么**：不解绑设备，不删数据，玩具照常对话。停用期间不应保存对话文字和录音——这一点由语音能力实现，判断函数是 `iam.UserDisabled`（可在事务内调用），**目前尚未接入**，在接入前停用期间的对话仍会保存。
+- 停用 App 用户（`disabled_at` 记开始时间）**做什么**：家长不能登录，访问令牌立即失效；停用和启用都作废全部刷新令牌（启用后要重新登录），停用期间不会建立新会话。**不做什么**：不解绑设备，不删数据，玩具照常对话。停用期间不保存对话文字和录音：语音能力在写入对话的同一事务里核对主人账号（`iam.UserDisabled`），停用时直接丢弃，不算错误；停用期间丢过内容的会话，之后也不再写摘要。用量照常记录。重新启用后，新的对话照常保存，停用期间的内容不会补记。
 - 按请求删除 App 用户：`POST /app-users/{user_id}/erase`，需要 `app_user.erase`、`Idempotency-Key`，并在请求体里重填用户 id。与 App 里“注销账号”是同一段删除代码（`internal/account`），停用中的账号也可删除。审计记操作人和用户 id、注明应用户请求，不含联系方式。
 - 对话记录：必须指定设备或用户；只显示当前 `owner` 名下的会话，解绑、易主和没有主人时的记录一概不显示。不返回摘要和录音，工具返回的文本置空。需要单独授予的 `conversation.read`。每次读取消息写一条审计 `conversation.read`（会话与读者），写不进审计就不返回内容。
 - 品牌：激活播报语及其各语言版本和角色模板一样经内容审核。可改名称、颜色、链接（仅 `https`）、激活播报语、语言、地区、区号、登录方式、协议版本和功能开关（`blufi`、`custom_agents`、`voice_clone`、`voiceprint`）。`logo_url`、`custom_domain`、`app_key` 只读：图片存储按 App 用户归属，不适合放品牌标志。
 - 厂商凭据：密钥只进不出，按行加密（`cmd/aiiotd` 注入语音能力的加密函数）；`config` 只返回字段名，不返回值；存有密钥时改 `config` 必须同时重填密钥（`config` 决定密钥发往哪里）；名字像密钥的 `config` 字段（任意层级）被拒绝；删除时引用它的角色改用默认配置。创建和修改时按运维命令同样的方式检查凭据（打开提供方，不连厂商），不通过则按字段拒绝；没有“连通性测试”。
-- 厂商服务地址（临时限制）：`config.base_url`、`config.endpoint`（按提供方解码方式匹配，不分大小写）**只有平台管理员能设置或修改**；租户管理员发送会得到 `set_by_platform`，修改其他设置时平台设的地址原样保留且看不到。所有人填的地址都必须是完整的 `https`（`endpoint` 为 `wss`）URL，明文 `http`/`ws` 只允许本机回环，不带用户信息、片段或空的 `?`。原因：厂商客户端目前不拒绝非公网地址，放开会让租户把服务器的请求指向内网。待客户端在拨号时（解析域名后、含重定向）拒绝非公网地址后取消这一限制。因此在此之前，租户管理员无法自行新建必须填地址的 `openai_compat` 凭据。
+- 厂商服务地址：`config.base_url`、`config.endpoint`（按提供方解码方式匹配，不分大小写）决定服务器连到哪里。谁能设置取决于服务器配置 `voice.allow_private_vendor_addresses`：默认关闭，服务器在拨号时拒绝非公网地址，有 `credential.manage` 的账号（租户管理员也是）都能设置；打开后只有平台管理员能设置或修改，租户管理员发送会得到 `set_by_platform`，修改其他设置时已设的地址原样保留且看不到。能设置地址的人发送 `config` 是整体替换，不带地址即删除。填的地址必须是完整的 `https`（`endpoint` 为 `wss`）URL，明文 `http`/`ws` 只允许本机回环，不带用户信息、片段或空的 `?`。演示版允许私有地址，按打开处理。
 - 角色模板：只管理没有归属的角色，文本经内容审核，只能选启用的预置音色，头像只接受 `https` 地址。
 - 用量：按租户时区的自然日汇总，返回“种类 + 数量”；用量表目前只有语音的四列，其他品类的用量还记不进去。
 

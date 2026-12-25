@@ -424,7 +424,8 @@ func newProductCmd() *cobra.Command {
 
 	so := &operator{}
 	var agent string
-	var isDefault, requireProof, allowPlaintext bool
+	var isDefault, requireProof, allowPlaintext, categoryDefaults bool
+	var added product.Added
 	var set *cobra.Command
 	var config protocolConfig
 	set = so.tenantCommand("set <product-key>", "Change a product's default character, protocol configuration or switches",
@@ -468,6 +469,23 @@ func newProductCmd() *cobra.Command {
 				if model != nil {
 					u.SetThingModel(model)
 				}
+				// On top of the file, if one is given.
+				if categoryDefaults {
+					thing := current.ThingModel
+					if model != nil {
+						thing = model
+					}
+					capabilities, merged, a, err := product.Defaults(current.Category, current.Capabilities, thing)
+					if err != nil {
+						return err
+					}
+					added = a
+					u.SetCapabilities(capabilities)
+					if len(a.Properties)+len(a.Reads)+len(a.Writes)+len(a.Services) > 0 {
+						model = merged
+						u.SetThingModel(model)
+					}
+				}
 				if protocolJSON != nil || model != nil {
 					config, thing := current.ProtocolConfig, current.ThingModel
 					if protocolJSON != nil {
@@ -502,12 +520,17 @@ func newProductCmd() *cobra.Command {
 			if err != nil {
 				return friendly("change the product", err)
 			}
+			if categoryDefaults {
+				return so.printDefaults(ctx, out, added)
+			}
 			return so.printProduct(ctx, out)
 		})
 	set.Flags().StringVar(&agent, "agent", "", "id of the default character")
 	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	set.Flags().BoolVar(&requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
 	set.Flags().BoolVar(&allowPlaintext, "allow-plaintext-control", false, plaintextControlUsage)
+	set.Flags().BoolVar(&categoryDefaults, "category-defaults", false,
+		"add what the product's category has and the product has not; what is declared stays")
 	config.flags(set)
 	setModel.flags(set)
 	return group("product", "Manage products", create, set)
@@ -553,6 +576,30 @@ func (o *operator) printProduct(ctx context.Context, p *ent.Product) error {
 			fmt.Fprintln(o.errs, "allow_plaintext_control: true\n"+
 				"warning: devices of this product can be controlled over connections that are not encrypted, "+
 				"where anyone on the network path can forge or change a command")
+		}
+	}
+	return o.print(p.Key, out)
+}
+
+// printDefaults is printProduct with what the defaults of the category added.
+func (o *operator) printDefaults(ctx context.Context, p *ent.Product, added product.Added) error {
+	out, err := o.productJSON(ctx, p)
+	if err != nil {
+		return err
+	}
+	out["added"] = added
+	if !o.json {
+		for _, l := range []struct {
+			what string
+			ids  []string
+		}{{"capabilities", added.Capabilities}, {"properties", added.Properties}, {"read mappings", added.Reads},
+			{"write mappings", added.Writes}, {"services", added.Services}} {
+			if len(l.ids) > 0 {
+				fmt.Fprintf(o.errs, "added %s: %s\n", l.what, strings.Join(l.ids, ", "))
+			}
+		}
+		if added.Empty() {
+			fmt.Fprintln(o.errs, "nothing was missing")
 		}
 	}
 	return o.print(p.Key, out)

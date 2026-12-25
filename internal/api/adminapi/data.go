@@ -1,14 +1,19 @@
 package adminapi
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
 )
@@ -43,6 +48,31 @@ func valueView(v telemetry.LatestValue) valueBody {
 
 type latestBody struct {
 	Items []valueBody `json:"items"`
+	// Failed says, by property, why the last change from the app, or a command
+	// that carried it, was given up.
+	Failed map[string]failureBody `json:"failed,omitempty"`
+}
+
+type failureBody struct {
+	Code string    `json:"code"`
+	At   time.Time `json:"at"`
+}
+
+// failures are the failed changes of a device.
+func failures(ctx context.Context, d *Deps, id uuid.UUID) (map[string]failureBody, error) {
+	row, err := d.Infra.Store.Client(ctx).DeviceShadow.Query().Where(deviceshadow.DeviceID(id)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	failed, err := downlink.Failures(ctx, d.Infra.Store, row)
+	out := map[string]failureBody{}
+	for property, f := range failed {
+		out[property] = failureBody{Code: f.Code, At: f.At}
+	}
+	return out, err
 }
 
 type pointBody struct {
@@ -138,6 +168,9 @@ func init() {
 				return rest.Response{}, err
 			}
 			out := latestBody{Items: []valueBody{}}
+			if out.Failed, err = failures(c.Context(), d, id); err != nil {
+				return rest.Response{}, err
+			}
 			for _, v := range latest {
 				out.Items = append(out.Items, valueView(v))
 			}

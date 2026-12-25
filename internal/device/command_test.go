@@ -120,6 +120,8 @@ func TestCheckDeviceSchema(t *testing.T) {
 func TestStoredSchemaIsCheckedAgain(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, device.Options{})
+		// The capability that asks devices for their tools.
+		s.Client(w.ctx).Product.UpdateOneID(w.product).SetCapabilities([]string{"mcp"}).ExecX(w.ctx)
 		d := s.Client(w.ctx).Device.Create().SetProductID(w.product).SetDeviceKey("aa").SaveX(w.ctx)
 		require.NoError(t, device.SaveServices(w.ctx, s, d.ID, []core.ServiceSpec{
 			{ID: "bomb", Source: core.SourceMCP, InputSchema: json.RawMessage(doubling(60))},

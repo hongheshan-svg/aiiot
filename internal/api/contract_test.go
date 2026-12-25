@@ -23,8 +23,6 @@ import (
 // that adds one removes it here; the list only shrinks.
 var appNotImplemented = []string{
 	"DELETE /members/{member_id}/voiceprint",
-	"GET /devices/{device_id}/firmware",
-	"POST /devices/{device_id}/firmware/upgrade",
 	"POST /voices/clone",
 	"PUT /members/{member_id}/voiceprint",
 }
@@ -57,7 +55,7 @@ func TestOperationsMatchTheContracts(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"GET", "/devices/x/firmware", 404, "request.unknown_route"},
+		{"PUT", "/members/x/voiceprint", 404, "request.unknown_route"},
 		{"POST", "/voices/clone", 405, "request.method_not_allowed"},
 	} {
 		r := e.Do(apitest.Request{Method: q.method, Path: appBase + q.path, Unchecked: true,
@@ -98,11 +96,13 @@ var adminUnreachable = map[string][]int{
 	"PUT /accounts/{account_id}/password": {429, 503},
 	// The resources. What has no parameter and no body refuses nothing with 422,
 	// and only what creates something is kept from running twice.
-	"GET /catalog":                                      {422, 429, 503},
-	"GET /products":                                     {429, 503},
-	"POST /products":                                    {429},
-	"GET /products/{product_id}":                        {422, 429, 503},
-	"PATCH /products/{product_id}":                      {429, 503},
+	"GET /catalog":                 {422, 429, 503},
+	"GET /products":                {429, 503},
+	"POST /products":               {429},
+	"GET /products/{product_id}":   {422, 429, 503},
+	"PATCH /products/{product_id}": {429, 503},
+	// Nothing of it can be refused.
+	"POST /products/{product_id}/apply-category-defaults": {422, 429, 503},
 	"GET /devices":                                      {429, 503},
 	"POST /devices":                                     {429},
 	"GET /devices/{device_id}":                          {422, 429, 503},

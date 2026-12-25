@@ -22,6 +22,8 @@ func (DeviceManifest) Fields() []ent.Field {
 		field.UUID("device_id", uuid.UUID{}).Immutable(),
 		field.JSON("services", []core.ServiceSpec{}).Default([]core.ServiceSpec{}).
 			Comment("The services the device offers, in the form of the thing model."),
+		field.Time("discovered_at").Default(now).
+			Comment("When the device last gave the complete list, also an unchanged one."),
 	}
 }
 

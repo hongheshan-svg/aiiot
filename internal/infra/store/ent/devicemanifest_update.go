@@ -48,6 +48,20 @@ func (_u *DeviceManifestUpdate) AppendServices(v []core.ServiceSpec) *DeviceMani
 	return _u
 }
 
+// SetDiscoveredAt sets the "discovered_at" field.
+func (_u *DeviceManifestUpdate) SetDiscoveredAt(v time.Time) *DeviceManifestUpdate {
+	_u.mutation.SetDiscoveredAt(v)
+	return _u
+}
+
+// SetNillableDiscoveredAt sets the "discovered_at" field if the given value is not nil.
+func (_u *DeviceManifestUpdate) SetNillableDiscoveredAt(v *time.Time) *DeviceManifestUpdate {
+	if v != nil {
+		_u.SetDiscoveredAt(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DeviceManifestMutation object of the builder.
 func (_u *DeviceManifestUpdate) Mutation() *DeviceManifestMutation {
 	return _u.mutation
@@ -129,6 +143,9 @@ func (_u *DeviceManifestUpdate) sqlSave(ctx context.Context) (_node int, err err
 			sqljson.Append(u, devicemanifest.FieldServices, value)
 		})
 	}
+	if value, ok := _u.mutation.DiscoveredAt(); ok {
+		_spec.SetField(devicemanifest.FieldDiscoveredAt, field.TypeTime, value)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{devicemanifest.Label}
@@ -164,6 +181,20 @@ func (_u *DeviceManifestUpdateOne) SetServices(v []core.ServiceSpec) *DeviceMani
 // AppendServices appends value to the "services" field.
 func (_u *DeviceManifestUpdateOne) AppendServices(v []core.ServiceSpec) *DeviceManifestUpdateOne {
 	_u.mutation.AppendServices(v)
+	return _u
+}
+
+// SetDiscoveredAt sets the "discovered_at" field.
+func (_u *DeviceManifestUpdateOne) SetDiscoveredAt(v time.Time) *DeviceManifestUpdateOne {
+	_u.mutation.SetDiscoveredAt(v)
+	return _u
+}
+
+// SetNillableDiscoveredAt sets the "discovered_at" field if the given value is not nil.
+func (_u *DeviceManifestUpdateOne) SetNillableDiscoveredAt(v *time.Time) *DeviceManifestUpdateOne {
+	if v != nil {
+		_u.SetDiscoveredAt(*v)
+	}
 	return _u
 }
 
@@ -277,6 +308,9 @@ func (_u *DeviceManifestUpdateOne) sqlSave(ctx context.Context) (_node *DeviceMa
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, devicemanifest.FieldServices, value)
 		})
+	}
+	if value, ok := _u.mutation.DiscoveredAt(); ok {
+		_spec.SetField(devicemanifest.FieldDiscoveredAt, field.TypeTime, value)
 	}
 	_node = &DeviceManifest{config: _u.config}
 	_spec.Assign = _node.assignValues

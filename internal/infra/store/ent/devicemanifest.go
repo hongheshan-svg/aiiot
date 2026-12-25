@@ -32,6 +32,8 @@ type DeviceManifest struct {
 	DeviceID uuid.UUID `json:"device_id,omitempty"`
 	// The services the device offers, in the form of the thing model.
 	Services []core.ServiceSpec `json:"services,omitempty"`
+	// When the device last gave the complete list, also an unchanged one.
+	DiscoveredAt time.Time `json:"discovered_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the DeviceManifestQuery when eager-loading is set.
 	Edges        DeviceManifestEdges `json:"edges"`
@@ -78,7 +80,7 @@ func (*DeviceManifest) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case devicemanifest.FieldServices:
 			values[i] = new([]byte)
-		case devicemanifest.FieldCreatedAt, devicemanifest.FieldUpdatedAt:
+		case devicemanifest.FieldCreatedAt, devicemanifest.FieldUpdatedAt, devicemanifest.FieldDiscoveredAt:
 			values[i] = new(sql.NullTime)
 		case devicemanifest.FieldID, devicemanifest.FieldTenantID, devicemanifest.FieldDeviceID:
 			values[i] = new(uuid.UUID)
@@ -134,6 +136,12 @@ func (_m *DeviceManifest) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.Services); err != nil {
 					return fmt.Errorf("unmarshal field services: %w", err)
 				}
+			}
+		case devicemanifest.FieldDiscoveredAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field discovered_at", values[i])
+			} else if value.Valid {
+				_m.DiscoveredAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -195,6 +203,9 @@ func (_m *DeviceManifest) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("services=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Services))
+	builder.WriteString(", ")
+	builder.WriteString("discovered_at=")
+	builder.WriteString(_m.DiscoveredAt.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

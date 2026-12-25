@@ -294,6 +294,9 @@ type Options struct {
 	SealCredential func(*crypto.Sealer) func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)
 	// CheckCredential checks vendor credentials; nil leaves the server without.
 	CheckCredential func(context.Context, adminapi.CredentialCheck) error
+	// PrivateVendorAddresses is a server that lets vendor calls reach addresses
+	// that are not public, which is not the default.
+	PrivateVendorAddresses bool
 }
 
 // Refused is a word that the content moderation of an Env refuses.
@@ -336,6 +339,7 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
+		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil
 		}))

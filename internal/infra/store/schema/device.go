@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/schema"
@@ -229,6 +230,18 @@ func (ActivationCode) Indexes() []ent.Index {
 	}
 }
 
+// FailedChange is the last change of a property that was given up.
+type FailedChange struct {
+	// Command is the one that carried the value; its outcome says why.
+	Command uuid.UUID `json:"command"`
+	// Code is the reason once it is known.
+	Code string    `json:"code,omitempty"`
+	At   time.Time `json:"at"`
+	// Was is the reported value at that time. The entry is over once the device
+	// reports another.
+	Was json.RawMessage `json:"was,omitempty"`
+}
+
 // DeviceShadow holds property values by property id. Update it with a
 // compare-and-set on version.
 type DeviceShadow struct{ ent.Schema }
@@ -240,6 +253,8 @@ func (DeviceShadow) Fields() []ent.Field {
 		field.UUID("device_id", uuid.UUID{}).Immutable(),
 		field.JSON("reported", map[string]json.RawMessage{}).Default(map[string]json.RawMessage{}),
 		field.JSON("desired", map[string]json.RawMessage{}).Default(map[string]json.RawMessage{}),
+		field.JSON("failed", map[string]FailedChange{}).Default(map[string]FailedChange{}).
+			Comment("Why a desired value was withdrawn, by property id."),
 		field.Int64("version").Default(0).NonNegative(),
 	}
 }

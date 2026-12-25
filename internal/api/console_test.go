@@ -438,7 +438,11 @@ func brandScenario(t *testing.T, s *store.Store) {
 }
 
 func credentialScenario(t *testing.T, s *store.Store) {
-	w := newConsoleWith(t, s, credentialOptions())
+	// A server that lets vendor calls reach any address, where only the platform
+	// says where to call; the other case is TestTenantSetsVendorAddresses.
+	options := credentialOptions()
+	options.PrivateVendorAddresses = true
+	w := newConsoleWith(t, s, options)
 	const secret, second, typed = "made-up-secret-value-1", "made-up-secret-value-2", "https://example.com/v1"
 	w.e.Secret(secret, second)
 	// Addresses are the platform's to set.
