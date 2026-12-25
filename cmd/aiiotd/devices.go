@@ -18,8 +18,9 @@ import (
 )
 
 func newDeviceCmd() *cobra.Command {
-	return group("device", "Activate, register, change, write, list and provision devices, and show their data", newDeviceConfirmCmd(),
-		newDeviceAddCmd(), newDeviceSetCmd(), newDeviceListCmd(), newSerialKeyCmd(), newDeviceWriteCmd(), newDeviceDataCmd())
+	return group("device", "Activate, register, change, reset, write, list and provision devices, and show their data", newDeviceConfirmCmd(),
+		newDeviceAddCmd(), newDeviceSetCmd(), newDeviceListCmd(), newDeviceResetCmd(),
+		newSerialKeyCmd(), newDeviceWriteCmd(), newDeviceDataCmd())
 }
 
 func newDeviceConfirmCmd() *cobra.Command {

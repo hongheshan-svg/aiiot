@@ -240,7 +240,7 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 			}
 			res.Activation = &activationBody{Challenge: challenge}
 		}
-		a.log.Info("check-in with another client id", "device", st.Device.ID.String())
+		a.noteForeign(c.ctx, st)
 	case device.StateUnproven, device.StateRegistered:
 		// No code and no token before the proof. A device that cannot give one
 		// gets no challenge either. An operator may have said which serial number
@@ -260,6 +260,26 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	case device.StateDisabled:
 	}
 	reply(w, http.StatusOK, res)
+}
+
+// foreignBurst is how long one report of a foreign client stands for those that
+// follow: a refused device checks in again and again.
+const foreignBurst = 10 * time.Minute
+
+// noteForeign counts and logs a check-in under another client id. No client id
+// is logged.
+func (a *adapter) noteForeign(ctx context.Context, st device.Status) {
+	if st.Bound {
+		a.foreign.Inc()
+	}
+	n, err := a.kv.Incr(ctx, "xiaozhi:foreign:"+st.Device.ID.String(), 1, foreignBurst)
+	if err != nil {
+		a.log.Warn("could not count a foreign check-in", "error", err)
+		return
+	}
+	if n == 1 {
+		a.log.Info("check-in with another client id", "device", st.Device.ID.String(), "bound", st.Bound)
+	}
 }
 
 // offset is the offset of a time zone at t, in minutes east of UTC.

@@ -399,6 +399,83 @@ func (s *Session) Detect(ctx context.Context, wakeWord string) error {
 	return s.send(ctx, deviceMessage{Type: "listen", State: "detect", Text: wakeWord})
 }
 
+// Wake does what the firmware does when it hears its wake word while idle
+// (ContinueWakeWordInvoke): it sends the audio of the wake word, then
+// listen/detect, and starts to listen at once, without waiting for the server.
+// A push-to-talk scenario has no wake word in the firmware; it sends no
+// listen/start here.
+//
+// With AwaitAck or SpeakOverAck it then streams silence until the server's
+// answer to the wake word starts, and with AwaitAck until it has been played.
+// The result is that reply; it is nil if none was awaited.
+func (s *Session) Wake(ctx context.Context) (*TurnResult, error) {
+	sc, to := s.d.cfg.Scenario, s.d.cfg.Timeouts
+	var frames [][]byte
+	var silence []byte
+	var err error
+	if frames, silence, err = s.encodeSpeech(sc.WakeAudio); err != nil {
+		return nil, fmt.Errorf("sim: encode the wake word: %w", err)
+	}
+	t := &turnState{}
+	s.turn = t
+	if len(sc.WakeAudio) > 0 {
+		for _, frame := range frames { // buffered on the device, so sent at once
+			if err := s.sendFrame(ctx, t, frame, false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := s.Detect(ctx, sc.WakeWord); err != nil {
+		return nil, err
+	}
+	if sc.Mode == ModeManual {
+		return nil, nil
+	}
+	if err := s.startListening(ctx, sc.Mode); err != nil {
+		return nil, err
+	}
+	if !sc.AwaitAck && !sc.SpeakOverAck {
+		return nil, nil
+	}
+	p := &pacer{next: time.Now().Add(uplinkFrame)}
+	started := func() bool { return t.TTSStarted }
+	met, err := s.await(ctx, t, p, silence, true, time.Now().Add(to.Reply), started)
+	if err == nil && !met {
+		err = fmt.Errorf("sim: the wake word was not answered within %s", to.Reply)
+	}
+	if err != nil {
+		return &t.TurnResult, err
+	}
+	if sc.Mode == ModeAuto {
+		s.listening = false // the firmware stops recording while it plays
+	}
+	if sc.SpeakOverAck {
+		return &t.TurnResult, nil
+	}
+	stopped := func() bool { return t.TTSStopped }
+	met, err = s.await(ctx, t, p, silence, sc.Mode == ModeRealtime, t.ttsStartAt.Add(to.ReplyTotal), stopped)
+	if err == nil && !met {
+		err = fmt.Errorf("sim: no tts stop within %s after tts start", to.ReplyTotal)
+	}
+	if err != nil || sc.Mode != ModeAuto {
+		return &t.TurnResult, err
+	}
+	return &t.TurnResult, s.resume(ctx, sc.Mode)
+}
+
+// resume listens again once the reply has been played, as the firmware does in
+// the mode auto.
+func (s *Session) resume(ctx context.Context, mode ListenMode) error {
+	until := s.playbackEnd
+	if limit := time.Now().Add(maxPlaybackWait); until.After(limit) {
+		until = limit
+	}
+	if _, err := s.waitUntil(ctx, until, nil); err != nil {
+		return err
+	}
+	return s.startListening(ctx, mode)
+}
+
 func (s *Session) sendFrame(ctx context.Context, t *turnState, packet []byte, silence bool) error {
 	// The timestamp only matters for server-side AEC and stays zero.
 	n, err := s.ch.SendAudio(ctx, packet, 0)
@@ -497,7 +574,8 @@ func (s *Session) Turn(ctx context.Context, speech []int16) (*TurnResult, error)
 func (s *Session) runTurn(ctx context.Context, t *turnState, mode ListenMode, frames [][]byte, silence []byte,
 	sc Scenario, to Timeouts,
 ) error {
-	if s.speaking { // pressing the button during a reply
+	overAck := sc.SpeakOverAck && s.turns == 1 && mode == ModeRealtime
+	if s.speaking && !overAck { // pressing the button during a reply
 		if err := s.send(ctx, deviceMessage{Type: "abort"}); err != nil {
 			return err
 		}
@@ -574,15 +652,7 @@ func (s *Session) runTurn(ctx context.Context, t *turnState, mode ListenMode, fr
 		return fmt.Errorf("sim: no tts stop within %s after tts start", to.ReplyTotal)
 	}
 	if mode == ModeAuto {
-		// Listening restarts once the reply has been played.
-		until := s.playbackEnd
-		if limit := time.Now().Add(maxPlaybackWait); until.After(limit) {
-			until = limit
-		}
-		if _, err := s.waitUntil(ctx, until, nil); err != nil {
-			return err
-		}
-		return s.startListening(ctx, mode)
+		return s.resume(ctx, mode)
 	}
 	return nil
 }
