@@ -20,6 +20,7 @@ import (
 // The kind of operation resources will add: bound to one tenant, which a
 // platform administrator has to name, and guarded by a permission.
 func TestTenantOperation(t *testing.T) {
+	parallel(t)
 	e := apitest.New(t, storetest.New(t), apitest.Options{})
 	acme := newTenant(t, e, "acme")
 	account(t, e, uuid.Nil, "root", iam.PlatformAdmin)

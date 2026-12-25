@@ -257,3 +257,23 @@ func (r *Registry) Assign(ctx context.Context, group uuid.UUID, devices []uuid.U
 	})
 	return err
 }
+
+// Subtree returns the id of a group and of every group within it. A group that
+// does not exist has a subtree of itself alone.
+func Subtree(ctx context.Context, s *store.Store, id uuid.UUID) ([]uuid.UUID, error) {
+	out, level := []uuid.UUID{id}, []uuid.UUID{id}
+	// Bounded by the depth of the tree, which also ends a walk over data that
+	// some fault has made a cycle of.
+	for depth := 1; len(level) > 0 && depth < MaxGroupDepth; depth++ {
+		var below []uuid.UUID
+		for part := range slices.Chunk(level, 1000) {
+			ids, err := s.Client(ctx).DeviceGroup.Query().Where(devicegroup.ParentIDIn(part...)).IDs(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("device: subtree: %w", err)
+			}
+			below = append(below, ids...)
+		}
+		out, level = append(out, below...), below
+	}
+	return out, nil
+}

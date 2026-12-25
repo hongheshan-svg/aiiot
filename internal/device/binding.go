@@ -217,6 +217,9 @@ func (r *Registry) wipe(ctx context.Context, c *ent.Client, deviceID uuid.UUID) 
 	if err := withdrawUnused(ctx, c, deviceID); err != nil {
 		return nil, err
 	}
+	if _, err := revokeClaims(ctx, c, deviceID, r.now()); err != nil {
+		return nil, err
+	}
 	if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
 		return nil, err
 	}

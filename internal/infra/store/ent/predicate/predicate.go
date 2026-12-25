@@ -42,6 +42,9 @@ type ChatSession func(*sql.Selector)
 // ClaimCode is the predicate function for claimcode builders.
 type ClaimCode func(*sql.Selector)
 
+// CustomCategory is the predicate function for customcategory builders.
+type CustomCategory func(*sql.Selector)
+
 // Device is the predicate function for device builders.
 type Device func(*sql.Selector)
 

@@ -325,6 +325,14 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[5], AlarmsColumns[0]},
 			},
+			{
+				Name:    "alarm_active_device",
+				Unique:  false,
+				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[15]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "active",
+				},
+			},
 		},
 	}
 	// AlarmRulesColumns holds the columns for the "alarm_rules" table.
@@ -702,6 +710,43 @@ var (
 				Name:    "claimcode_used_by",
 				Unique:  false,
 				Columns: []*schema.Column{ClaimCodesColumns[9]},
+			},
+		},
+	}
+	// CustomCategoriesColumns holds the columns for the "custom_categories" table.
+	CustomCategoriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "key", Type: field.TypeString},
+		{Name: "names", Type: field.TypeJSON},
+		{Name: "icon", Type: field.TypeString, Default: ""},
+		{Name: "color", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+	}
+	// CustomCategoriesTable holds the schema information for the "custom_categories" table.
+	CustomCategoriesTable = &schema.Table{
+		Name:       "custom_categories",
+		Columns:    CustomCategoriesColumns,
+		PrimaryKey: []*schema.Column{CustomCategoriesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "custom_categories_tenants_tenant",
+				Columns:    []*schema.Column{CustomCategoriesColumns[7]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "customcategory_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{CustomCategoriesColumns[7], CustomCategoriesColumns[0]},
+			},
+			{
+				Name:    "customcategory_tenant_id_key",
+				Unique:  true,
+				Columns: []*schema.Column{CustomCategoriesColumns[7], CustomCategoriesColumns[3]},
 			},
 		},
 	}
@@ -1852,6 +1897,7 @@ var (
 		ChatMessagesTable,
 		ChatSessionsTable,
 		ClaimCodesTable,
+		CustomCategoriesTable,
 		DevicesTable,
 		DeviceBindingsTable,
 		DeviceGroupsTable,
@@ -1915,6 +1961,7 @@ func init() {
 	ClaimCodesTable.ForeignKeys[0].RefTable = TenantsTable
 	ClaimCodesTable.ForeignKeys[1].RefTable = DevicesTable
 	ClaimCodesTable.ForeignKeys[2].RefTable = EndUsersTable
+	CustomCategoriesTable.ForeignKeys[0].RefTable = TenantsTable
 	DevicesTable.ForeignKeys[0].RefTable = TenantsTable
 	DevicesTable.ForeignKeys[1].RefTable = DeviceGroupsTable
 	DevicesTable.ForeignKeys[2].RefTable = DevicesTable

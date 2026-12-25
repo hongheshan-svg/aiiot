@@ -153,7 +153,7 @@ func (r *Registry) NewClaimCodes(ctx context.Context, devices []uuid.UUID, ttl t
 				SetNillableExpiresAt(expires).Exec(ctx); err != nil {
 				return err
 			}
-			if err := audit(ctx, c, id, actor, "device.claim_code.create", map[string]any{"expires_at": expires}); err != nil {
+			if err := audit(ctx, c, "device.claim_code.create", id, actor, map[string]any{"expires_at": expires}); err != nil {
 				return err
 			}
 			out = append(out, Claim{DeviceID: id, DeviceKey: d.DeviceKey, Code: grouped(code), ExpiresAt: expires})
@@ -209,7 +209,7 @@ func (r *Registry) RevokeClaimCode(ctx context.Context, deviceID uuid.UUID, acto
 			return err
 		}
 		revoked = n > 0
-		return audit(ctx, c, deviceID, actor, "device.claim_code.revoke", map[string]any{"revoked": revoked})
+		return audit(ctx, c, "device.claim_code.revoke", deviceID, actor, map[string]any{"revoked": revoked})
 	})
 	if err != nil {
 		return false, wrap("revoke a claim code", err)

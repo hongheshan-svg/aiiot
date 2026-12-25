@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -119,6 +120,7 @@ func checkColumn(t, c string) error {
 			chatmessage.Table:         chatmessage.ValidColumn,
 			chatsession.Table:         chatsession.ValidColumn,
 			claimcode.Table:           claimcode.ValidColumn,
+			customcategory.Table:      customcategory.ValidColumn,
 			device.Table:              device.ValidColumn,
 			devicebinding.Table:       devicebinding.ValidColumn,
 			devicegroup.Table:         devicegroup.ValidColumn,

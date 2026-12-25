@@ -55,16 +55,23 @@ func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
 		"/groups?limit=0", "/devices/" + uuid.NewString() + "/commands?waiting=maybe"} {
 		expect(t, inAcme.do("GET", path, nil), 422, "request.validation_failed")
 	}
-	for name, scenario := range map[string]func(*testing.T){
-		"products": func(t *testing.T) { productScenario(t, storetest.New(t)) },
-		"devices":  func(t *testing.T) { deviceScenario(t, storetest.New(t)) },
-		"alarms":   func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
-		"commands": func(t *testing.T) { commandScenario(t, storetest.New(t)) },
-		"repeated": func(t *testing.T) { repeatedScenario(t) },
-		"defaults": func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
-	} {
-		t.Run(name, scenario)
-	}
+	// Each has a database of its own. The group returns when all of them have,
+	// so that what they provoked is there to be counted.
+	t.Run("scenarios", func(t *testing.T) {
+		for name, scenario := range map[string]func(*testing.T){
+			"products": func(t *testing.T) { productScenario(t, storetest.New(t)) },
+			"devices":  func(t *testing.T) { deviceScenario(t, storetest.New(t)) },
+			"alarms":   func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
+			"commands": func(t *testing.T) { commandScenario(t, storetest.New(t)) },
+			"repeated": func(t *testing.T) { repeatedScenario(t) },
+			"defaults": func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
+		} {
+			t.Run(name, func(t *testing.T) {
+				parallel(t)
+				scenario(t)
+			})
+		}
+	})
 }
 
 // Every operation that creates something refuses a key that was used for
@@ -103,6 +110,7 @@ func repeatedScenario(t *testing.T) {
 // The viewer reads everything and changes nothing; the other roles of a tenant
 // may do all of it.
 func TestResourcePermissions(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	for _, q := range consoleResources {
 		var in any

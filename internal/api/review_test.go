@@ -22,6 +22,7 @@ import (
 
 // A subtree that is moved counts with all its levels against the depth.
 func TestGroupDepthOfAMovedSubtree(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		chain := func(n int) []string {
@@ -55,6 +56,7 @@ func TestGroupDepthOfAMovedSubtree(t *testing.T) {
 // What a device sends never breaks an answer: of a name that is there twice,
 // the last counts.
 func TestDuplicateNamesFromDevices(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		n := w.node()
@@ -82,6 +84,7 @@ func TestDuplicateNamesFromDevices(t *testing.T) {
 
 // Names are counted in characters, the same by the API and the domain.
 func TestNameLimits(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	long, longer := strings.Repeat("表", 100), strings.Repeat("表", 101)
 	product := w.product(body{"name": long, "category": "modbus_meter"})
@@ -107,6 +110,7 @@ func TestNameLimits(t *testing.T) {
 // An alarm that is raised while its rule is deleted makes the deletion start
 // over, as a whole.
 func TestDeleteRuleRepeats(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		product := w.product(body{"name": "M", "category": "modbus_meter", "thing_model": json.RawMessage(meterModel)})
@@ -130,6 +134,7 @@ func TestDeleteRuleRepeats(t *testing.T) {
 }
 
 func TestOversizedProductConfiguration(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	large := body{"x": strings.Repeat("a", 300<<10)}
 	id := w.product(body{"name": "M", "category": "modbus_meter"})
@@ -151,6 +156,7 @@ func TestOversizedProductConfiguration(t *testing.T) {
 // Changes of the same thing at the same time are answered as one after the
 // other.
 func TestConcurrentChanges(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		at := func(n int, do func(int) int) []int {
@@ -191,6 +197,7 @@ func TestConcurrentChanges(t *testing.T) {
 // The values of the arguments of a call may be secrets: they reach the device
 // and nothing that can be read.
 func TestServiceArgumentsAreNotRecorded(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		n := w.node()
@@ -244,6 +251,7 @@ func TestServiceArgumentsAreNotRecorded(t *testing.T) {
 
 // A stored thing model can always be validated against.
 func TestInputSchemasOfAProduct(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	model := func(schema body) body {
 		return body{"services": []any{body{"id": "s", "input_schema": schema}}}

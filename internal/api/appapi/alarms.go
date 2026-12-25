@@ -126,7 +126,7 @@ func (d *Deps) alarmViews(c *UserCall, rows []*ent.Alarm) ([]alarmBody, error) {
 				b.DeviceName = dev.Edges.Product.Name
 			}
 			if p, ok := models[dev.ProductID].Property(a.Property); ok {
-				b.PropertyName = product.LookOf(dev.Edges.Product, nil, nil, c.reader()).Property(p).Name
+				b.PropertyName = product.LookOf(dev.Edges.Product, nil, nil, nil, c.reader()).Property(p).Name
 				b.Unit = nullable(p.Unit)
 			}
 		}

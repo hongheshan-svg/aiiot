@@ -25,6 +25,7 @@ func names(t *testing.T, a app, path string, limit int) []string {
 }
 
 func TestAppAgents(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -113,6 +114,7 @@ func TestAppAgents(t *testing.T) {
 }
 
 func TestAppBrandFeaturesByDefault(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -123,6 +125,7 @@ func TestAppBrandFeaturesByDefault(t *testing.T) {
 }
 
 func TestAppMembers(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, _ := w.parent("mum@example.com")
@@ -166,6 +169,7 @@ func TestAppMembers(t *testing.T) {
 // Without a voiceprint service, which is how the server runs now, members
 // cannot be made whatever the brand says.
 func TestAppMembersWithoutVoiceprint(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{Provided: []string{}})
 		a, _ := w.parent("mum@example.com")
@@ -175,6 +179,7 @@ func TestAppMembersWithoutVoiceprint(t *testing.T) {
 }
 
 func TestAppSessions(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -232,6 +237,7 @@ func TestAppSessions(t *testing.T) {
 }
 
 func TestAppVoices(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -287,6 +293,7 @@ func (w *world) objectKey(address string) string {
 }
 
 func TestAppImages(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -345,6 +352,7 @@ func TestAppImages(t *testing.T) {
 }
 
 func TestAppDeleteAccount(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")

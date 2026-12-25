@@ -14,7 +14,10 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
-func TestAppGateway(t *testing.T) { storetest.Each(t, gatewayScenario) }
+func TestAppGateway(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, gatewayScenario)
+}
 
 // gatewayScenario follows a gateway with a meter from the console, where they
 // are entered and get a claim code, into the app of the customer.
@@ -173,6 +176,7 @@ func gatewayScenario(t *testing.T, s *store.Store) {
 
 // A label comes in the language of the request.
 func TestAppNamesByLanguage(t *testing.T) {
+	parallel(t)
 	w := newWorld(t, storetest.New(t), apitest.Options{})
 	// The toy as its category makes it: no names of its own.
 	kind, ok := category.Lookup("ai_toy")
@@ -191,4 +195,28 @@ func TestAppNamesByLanguage(t *testing.T) {
 		}
 		require.Equal(t, []any{want}, got, language)
 	}
+}
+
+// A product of a tenant's own category is shown with that category's icon,
+// colour and name.
+func TestAppShowsTenantCategory(t *testing.T) {
+	parallel(t)
+	w := newConsole(t, storetest.New(t))
+	expect(t, w.ops.do("POST", "/categories", body{"key": "pump", "names": body{"en": "Pump", "zh-CN": "水泵"},
+		"icon": "water-pump", "color": "#1A2b3C"}), 201, "")
+	product := w.product(body{"name": "Booster", "category": "pump", "protocol": "dtu", "provisioning": "preregistered",
+		"thing_model": json.RawMessage(meterModel)})
+	id := w.register(body{"product_id": product, "device_key": "p-1"})
+	made := w.boss.do("POST", "/devices/"+id+"/claim-code", body{})
+	require.Equal(t, 201, made.Status, "%s", made.Raw)
+
+	anon := app{e: w.e, key: w.f.appKey}
+	user := anon.as(register(t, anon, "pumps@example.com"))
+	expect(t, user.do("POST", "/devices/bind", body{"activation_code": made.String("code")}), 201, "")
+	shown := list(expect(t, user.do("GET", "/devices", nil, "Accept-Language", "zh-CN"), 200, ""))[0]["display"].(map[string]any)
+	require.Equal(t, "pump", shown["module"])
+	require.Equal(t, "water-pump", shown["icon"])
+	require.Equal(t, "#1A2b3C", shown["accent_color"])
+	require.Equal(t, "水泵", shown["words"].(map[string]any)["thing"])
+	require.NotEmpty(t, shown["card"])
 }

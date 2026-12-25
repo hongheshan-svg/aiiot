@@ -79,14 +79,14 @@ func TestLookWithoutSettings(t *testing.T) {
 	model := displayModel(t)
 	// A category nothing registered is shown as the generic one.
 	p := &ent.Product{Category: "something_of_a_tenant"}
-	look := product.LookOf(p, model.Properties, visible(model), product.Reader{AcceptLanguage: "zh-CN"})
+	look := product.LookOf(p, nil, model.Properties, visible(model), product.Reader{AcceptLanguage: "zh-CN"})
 	require.Equal(t, "something_of_a_tenant", look.Module)
 	require.Equal(t, "device", look.Icon)
 	require.Equal(t, []string{"battery", "volume", "note"}, look.Card, "no json on a card")
 	require.Len(t, look.Sections, 2, "no service is named")
 	require.True(t, look.Sections[0].Trend)
 	require.Equal(t, []string{"volume"}, look.Sections[1].Properties)
-	english := product.LookOf(p, nil, nil, product.Reader{AcceptLanguage: "fr"})
+	english := product.LookOf(p, nil, nil, nil, product.Reader{AcceptLanguage: "fr"})
 	require.NotEqual(t, english.Thing, look.Thing)
 	require.NotContains(t, english.Thing, "display.")
 	require.Empty(t, english.Card)
@@ -101,7 +101,7 @@ func TestLookWithoutSettings(t *testing.T) {
 	// Controls of industrial devices are asked about.
 	volume, _ := model.Property("volume")
 	battery, _ := model.Property("battery")
-	meter := product.LookOf(&ent.Product{Category: "modbus_meter"}, model.Properties, nil, product.Reader{})
+	meter := product.LookOf(&ent.Product{Category: "modbus_meter"}, nil, model.Properties, nil, product.Reader{})
 	require.True(t, meter.Confirm(volume))
 	require.False(t, meter.Confirm(battery))
 }
@@ -120,14 +120,14 @@ func TestLookWithSettings(t *testing.T) {
 			},
 			Properties: map[string]category.PropertyDisplay{"volume": {Confirm: &no}}}}
 	word := func(accept string, locales ...string) string {
-		return product.LookOf(p, nil, nil, product.Reader{AcceptLanguage: accept, Locales: locales}).Thing
+		return product.LookOf(p, nil, nil, nil, product.Reader{AcceptLanguage: accept, Locales: locales}).Thing
 	}
 	require.Equal(t, "Zähler", word("de-AT"))
 	require.Equal(t, "電表", word("zh-CN"), "the same primary language")
 	require.Equal(t, "電表", word("fr", "zh-TW"))
 	require.Equal(t, "Zähler", word("fr"), "the first tag, without English")
 
-	look := product.LookOf(p, model.Properties, visible(model), product.Reader{})
+	look := product.LookOf(p, nil, model.Properties, visible(model), product.Reader{})
 	require.Equal(t, "special", look.Module)
 	require.Equal(t, []string{"volume"}, look.Card, "from the presentation")
 	require.Len(t, look.Sections, 1)
@@ -137,7 +137,7 @@ func TestLookWithSettings(t *testing.T) {
 	require.False(t, look.Confirm(volume))
 
 	p.Display.Card = []string{}
-	require.Empty(t, product.LookOf(p, model.Properties, nil, product.Reader{}).Card)
+	require.Empty(t, product.LookOf(p, nil, model.Properties, nil, product.Reader{}).Card)
 }
 
 func TestNames(t *testing.T) {
@@ -145,7 +145,7 @@ func TestNames(t *testing.T) {
 	p := &ent.Product{Category: "ai_toy", Display: category.Display{Services: map[string]category.ServiceDisplay{
 		"self.dance": {Name: category.Text{"en": "Dance", "zh-CN": "跳舞"}}}}}
 	look := func(lang string) product.Look {
-		return product.LookOf(p, nil, nil, product.Reader{AcceptLanguage: lang})
+		return product.LookOf(p, nil, nil, nil, product.Reader{AcceptLanguage: lang})
 	}
 	volume, _ := model.Property("volume")
 	require.Equal(t, "Volume", look("en").Property(volume).Name)
@@ -169,4 +169,23 @@ func TestNames(t *testing.T) {
 	// Only a product whose devices report tools can name what it does not declare.
 	require.Error(t, product.CheckDisplay(model, p.Display, false))
 	require.NoError(t, product.CheckDisplay(model, p.Display, true))
+}
+
+func TestLookOfTenantCategory(t *testing.T) {
+	own := &ent.CustomCategory{Key: "pumps", Names: map[string]string{"en": "Pump", "zh-CN": "水泵"},
+		Icon: "pump", Color: "#112233"}
+	p := &ent.Product{Category: "pumps"}
+	look := product.LookOf(p, own, nil, nil, product.Reader{AcceptLanguage: "zh-CN"})
+	require.Equal(t, []string{"pumps", "pump", "#112233", "水泵", "添加水泵", "移除水泵"},
+		[]string{look.Module, look.Icon, look.AccentColor, look.Thing, look.Bind, look.Unbind})
+	require.Equal(t, "Add Pump", product.LookOf(p, own, nil, nil, product.Reader{AcceptLanguage: "en"}).Bind)
+
+	// The product's own settings win, and a category without an icon has the
+	// generic one.
+	own.Icon, own.Color = "", ""
+	p.Display = category.Display{Words: category.Words{Thing: category.Text{"en": "Booster"}}}
+	look = product.LookOf(p, own, nil, nil, product.Reader{AcceptLanguage: "en"})
+	require.Equal(t, "Booster", look.Thing)
+	require.Equal(t, "device", look.Icon)
+	require.Empty(t, look.AccentColor)
 }

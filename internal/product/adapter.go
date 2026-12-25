@@ -141,6 +141,8 @@ type AdapterInfo struct {
 	NormalizesKeys bool
 	// DescribesConnection: it says what to set in the devices.
 	DescribesConnection bool
+	// Traits is nil for an adapter that does not describe its protocol.
+	Traits *protocol.Traits
 }
 
 // Adapters lists the protocol adapters of this server, by name.
@@ -157,6 +159,10 @@ func (c Checker) Adapters() ([]AdapterInfo, error) {
 		_, i.ChecksAddresses = a.(protocol.AddressValidator)
 		_, i.NormalizesKeys = a.(protocol.KeyNormalizer)
 		_, i.DescribesConnection = a.(protocol.ConnectionDescriber)
+		if d, ok := a.(protocol.Describer); ok {
+			t := d.Traits()
+			i.Traits = &t
+		}
 		out = append(out, i)
 	}
 	return out, nil

@@ -3,6 +3,8 @@ package adminapi
 import (
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/catalog"
 	"github.com/hongheshan-svg/aiiot/internal/category"
@@ -25,6 +27,12 @@ type kindBody struct {
 	Capabilities []string       `json:"capabilities"`
 	Provisioning string         `json:"provisioning"`
 	ThingModel   thingModelBody `json:"thing_model"`
+	// The rest is of a category of the tenant.
+	Custom bool              `json:"custom,omitzero"`
+	ID     *uuid.UUID        `json:"id,omitempty"`
+	Names  map[string]string `json:"names,omitempty"`
+	Icon   string            `json:"icon,omitempty"`
+	Color  string            `json:"color,omitempty"`
 }
 
 type protocolBody struct {
@@ -35,6 +43,10 @@ type protocolBody struct {
 	ChecksAddresses     bool   `json:"checks_addresses"`
 	FixedKeyFormat      bool   `json:"fixed_key_format"`
 	DescribesConnection bool   `json:"describes_connection"`
+	// Absent for a protocol that nothing is recorded about.
+	Transports    []string `json:"transports,omitempty"`
+	BehindGateway *bool    `json:"behind_gateway,omitempty"`
+	ConfigKind    string   `json:"config_kind,omitempty"`
 }
 
 type capabilityBody struct {
@@ -74,14 +86,37 @@ func init() {
 					Protocol: nullable(k.Protocol), Capabilities: append([]string{}, k.Capabilities...),
 					Provisioning: k.Provisioning, ThingModel: thingModelView(model)})
 			}
+			if c.Tenant != uuid.Nil {
+				t, _, err := d.IAM.Tenant(c.Context(), c.Tenant)
+				if err != nil {
+					return rest.Response{}, err
+				}
+				own, err := checker(d).CustomCategories(c.Context())
+				if err != nil {
+					return rest.Response{}, err
+				}
+				for _, k := range own {
+					if _, ok := category.Lookup(k.Key); ok {
+						continue
+					}
+					out.Categories = append(out.Categories, kindBody{Key: k.Key,
+						Name: product.DisplayName(k.Names, c.Language(), t.DefaultLocale), Capabilities: []string{},
+						Provisioning: category.ProvisioningActivationCode, ThingModel: thingModelView(core.ThingModel{}),
+						Custom: true, ID: &k.ID, Names: k.Names, Icon: k.Icon, Color: k.Color})
+				}
+			}
 			adapters, err := checker(d).Adapters()
 			if err != nil {
 				return rest.Response{}, err
 			}
 			for _, a := range adapters {
-				out.Protocols = append(out.Protocols, protocolBody{Key: a.Name, Name: label(lang, "protocol", a.Name),
+				b := protocolBody{Key: a.Name, Name: label(lang, "protocol", a.Name),
 					ChecksConfig: a.ChecksConfig, ChecksThingModel: a.ChecksModel, ChecksAddresses: a.ChecksAddresses,
-					FixedKeyFormat: a.NormalizesKeys, DescribesConnection: a.DescribesConnection})
+					FixedKeyFormat: a.NormalizesKeys, DescribesConnection: a.DescribesConnection}
+				if t := a.Traits; t != nil {
+					b.Transports, b.BehindGateway, b.ConfigKind = t.Transports, &t.BehindGateway, t.ConfigKind
+				}
+				out.Protocols = append(out.Protocols, b)
 			}
 			for _, key := range product.Capabilities() {
 				out.Capabilities = append(out.Capabilities, capabilityBody{Key: key, Name: label(lang, "capability", key)})

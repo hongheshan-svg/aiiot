@@ -28,6 +28,7 @@ import (
 )
 
 func TestAppGoneMeanwhile(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -75,6 +76,7 @@ func TestAppGoneMeanwhile(t *testing.T) {
 }
 
 func TestAppConcurrentPropertyChanges(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, _ := w.parent("mum@example.com")
@@ -111,6 +113,7 @@ func (s *stuck) Delete(ctx context.Context, key string) error {
 }
 
 func TestAppDiscardedObjects(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		put := func(key string) {

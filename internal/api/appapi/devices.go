@@ -538,7 +538,7 @@ func init() {
 				id[12], id[13], id[14], id[15] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
 				return id
 			}
-			look := product.LookOf(a.Device.Edges.Product, nil, services, c.reader())
+			look := product.LookOf(a.Device.Edges.Product, nil, nil, services, c.reader())
 			out, err := rest.Paginate(p, rows, position, func(i int) thingService {
 				s := services[i]
 				widget, confirm := look.Service(s)

@@ -20,6 +20,7 @@ import (
 
 // The API checks what is entered about devices as the operator commands do.
 func TestDeviceChecksThroughTheAPI(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsoleWith(t, s, apitest.Options{DevicePlugins: product.NewPlugins})
 		gatewayProduct := w.product(body{"name": "Gateway", "category": "industrial_gateway"})
@@ -64,6 +65,7 @@ func TestDeviceChecksThroughTheAPI(t *testing.T) {
 
 // A server that cannot check is at fault, not the client.
 func TestRegistrationWithoutChecks(t *testing.T) {
+	parallel(t)
 	w := newConsoleWith(t, storetest.New(t), apitest.Options{
 		DevicePlugins: func(product.Checker) device.Plugins { return nil },
 	})
@@ -74,6 +76,7 @@ func TestRegistrationWithoutChecks(t *testing.T) {
 // The switch that allows control over unencrypted links, the state of a link,
 // and a command refused for it.
 func TestPlaintextControlThroughTheAPI(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		n := w.node()

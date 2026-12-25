@@ -13,10 +13,12 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/product"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
@@ -133,6 +135,11 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 		return nil, err
 	}
 
+	categories, err := ownCategories(ctx, db, devices)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]shownDevice, len(held))
 	for i, a := range held {
 		dev, p, offer := a.Device, a.Device.Edges.Product, offers[a.Device.ID]
@@ -146,7 +153,7 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 		}
 		visible := slices.DeleteFunc(slices.Clone(offer.Model.Properties), func(pr core.Property) bool { return !offer.Backs(pr) })
 		services := slices.DeleteFunc(slices.Clone(offer.Model.Services), func(s core.ServiceSpec) bool { return s.Hidden })
-		look := product.LookOf(p, visible, services, c.reader())
+		look := product.LookOf(p, categories[p.Category], visible, services, c.reader())
 		properties := []thingProperty{}
 		byID := map[string]thingProperty{}
 		for _, pr := range visible {
@@ -213,6 +220,26 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 		out[i] = shownDevice{deviceBody: view, properties: properties, sections: sections}
 	}
 	return out, nil
+}
+
+// ownCategories are the categories of the tenant that the products of these
+// devices are of, by key.
+func ownCategories(ctx context.Context, db *ent.Client, devices []*ent.Device) (map[string]*ent.CustomCategory, error) {
+	var keys []string
+	for _, d := range devices {
+		if _, ok := category.Lookup(d.Edges.Product.Category); !ok {
+			keys = append(keys, d.Edges.Product.Category)
+		}
+	}
+	out := map[string]*ent.CustomCategory{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	rows, err := db.CustomCategory.Query().Where(customcategory.KeyIn(keys...)).All(ctx)
+	for _, r := range rows {
+		out[r.Key] = r
+	}
+	return out, err
 }
 
 // activeAlarms counts the alarms going on, by device and place of the severity.

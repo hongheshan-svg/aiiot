@@ -188,11 +188,39 @@ func (s *server) start(t *testing.T, addr string) {
 
 // build compiles the server, with the given build tags.
 func build(t *testing.T, tags string) string {
-	binary := filepath.Join(t.TempDir(), "aiiotd")
-	cmd := exec.Command("go", "build", "-tags="+tags, "-o", binary, "github.com/hongheshan-svg/aiiot/cmd/aiiotd")
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", out)
+	once, _ := builds.LoadOrStore(tags, sync.OnceValues(func() (string, error) {
+		dir, err := os.MkdirTemp(binaries, "")
+		if err != nil {
+			return "", err
+		}
+		binary := filepath.Join(dir, "aiiotd")
+		cmd := exec.Command("go", "build", "-tags="+tags, "-o", binary, "github.com/hongheshan-svg/aiiot/cmd/aiiotd")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return "", fmt.Errorf("go build: %w: %s", err, out)
+		}
+		return binary, nil
+	}))
+	binary, err := once.(func() (string, error))()
+	require.NoError(t, err)
 	return binary
+}
+
+// The server is built once for each set of tags, into a directory that goes
+// with the test process.
+var (
+	builds   sync.Map
+	binaries string
+)
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "aiiot-e2e")
+	if err != nil {
+		panic(err)
+	}
+	binaries = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 // tone is one second of 440 Hz at 16 kHz.
@@ -304,10 +332,12 @@ func inOrder(t *testing.T, events []sim.Event, turns int) {
 }
 
 func TestSQLite(t *testing.T) {
+	parallel(t)
 	scenario(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestPostgres(t *testing.T) {
+	parallel(t)
 	scenario(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

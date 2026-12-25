@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 )
@@ -46,10 +47,14 @@ type ResetResult struct {
 // A bound device is reset only if confirmed is set; otherwise nothing changes,
 // and the error is ErrBound with what would be deleted. The other error to
 // expect is ErrUnknownDevice. A running session ends when it next renews its
-// presence; the caller may end it sooner. The audit entry names actor.
+// presence; the caller may end it sooner (downlink.Client.Disconnect). The
+// audit entry names actor.
 func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Actor, confirmed bool) (out ResetResult, err error) {
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = ResetResult{}
+		if err := r.lockGateway(ctx, c, deviceID); err != nil {
+			return err
+		}
 		// The device row first: it locks against a check-in, a binding and an
 		// unbinding, and what is counted next cannot change any more.
 		if err := detach(c, deviceID).SetClientID("").Exec(ctx); err != nil {
@@ -58,26 +63,26 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 			}
 			return err
 		}
-		var err error
-		if out.Bindings, err = c.DeviceBinding.Query().Where(devicebinding.DeviceID(deviceID)).Count(ctx); err != nil {
+		if err := count(ctx, c, deviceID, &out); err != nil {
 			return err
 		}
-		if out.Conversations, err = c.ChatSession.Query().Where(chatsession.DeviceID(deviceID)).Count(ctx); err != nil {
+		row, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
+		if err != nil {
 			return err
 		}
-		ofDevice := chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))
-		if out.Messages, err = c.ChatMessage.Query().Where(ofDevice).Count(ctx); err != nil {
+		used, err := inUse(ctx, c, row, out.Bindings)
+		if err != nil {
 			return err
 		}
-		if out.Recordings, err = c.ChatMessage.Query().Where(ofDevice, chatmessage.AudioKeyNotNil()).Count(ctx); err != nil {
-			return err
-		}
-		if out.Commands, err = c.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
-			pendingcommand.StatusEQ(pendingcommand.StatusPending)).Count(ctx); err != nil {
-			return err
-		}
-		if out.Bindings > 0 && !confirmed {
+		if used && !confirmed {
 			return ErrBound // rolls the change to the device back
+		}
+		// What was recorded before the reset is not for whoever holds the
+		// device's gateway.
+		if row.ParentID != nil {
+			if err := c.Device.UpdateOneID(deviceID).SetParentSince(r.now()).Exec(ctx); err != nil {
+				return err
+			}
 		}
 		if out.Discarded, err = r.wipe(ctx, c, deviceID); err != nil {
 			return err
@@ -87,7 +92,7 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 		if _, err := c.ActivationCode.Delete().Where(activationcode.DeviceID(deviceID)).Exec(ctx); err != nil {
 			return err
 		}
-		return auditReset(ctx, c, deviceID, actor, out)
+		return audit(ctx, c, "device.reset", deviceID, actor, out.detail())
 	})
 	switch {
 	case err == nil:
@@ -100,15 +105,58 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 	return ResetResult{}, fmt.Errorf("device: reset: %w", err)
 }
 
-// auditReset records a reset.
-func auditReset(ctx context.Context, c *ent.Client, deviceID uuid.UUID, actor iam.Actor, out ResetResult) error {
-	return audit(ctx, c, deviceID, actor, "device.reset", map[string]any{"bindings": out.Bindings,
-		"conversations": out.Conversations, "messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands})
+// count fills in what belongs to the use of a device, before it is wiped.
+func count(ctx context.Context, c *ent.Client, deviceID uuid.UUID, out *ResetResult) (err error) {
+	if out.Bindings, err = c.DeviceBinding.Query().Where(devicebinding.DeviceID(deviceID)).Count(ctx); err != nil {
+		return err
+	}
+	if out.Conversations, err = c.ChatSession.Query().Where(chatsession.DeviceID(deviceID)).Count(ctx); err != nil {
+		return err
+	}
+	ofDevice := chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))
+	if out.Messages, err = c.ChatMessage.Query().Where(ofDevice).Count(ctx); err != nil {
+		return err
+	}
+	if out.Recordings, err = c.ChatMessage.Query().Where(ofDevice, chatmessage.AudioKeyNotNil()).Count(ctx); err != nil {
+		return err
+	}
+	out.Commands, err = c.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
+		pendingcommand.StatusEQ(pendingcommand.StatusPending)).Count(ctx)
+	return err
+}
+
+func (out ResetResult) detail() map[string]any {
+	return map[string]any{"bindings": out.Bindings, "conversations": out.Conversations,
+		"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands}
+}
+
+// lockGateway locks the gateway a device is behind, if it is behind one, so
+// that nobody binds or unbinds it while the device's use is being ended. The
+// gateway is locked before the device, as in SetParent and WhileBound.
+func (r *Registry) lockGateway(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
+	d, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
+	if ent.IsNotFound(err) || err == nil && d.ParentID == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = c.Device.Update().Where(entdevice.ID(*d.ParentID)).SetUpdatedAt(r.now()).Save(ctx)
+	return err
+}
+
+// inUse reports whether a user holds the device: by a binding of its own, or
+// through the gateway it is behind.
+func inUse(ctx context.Context, c *ent.Client, d *ent.Device, own int) (bool, error) {
+	if own > 0 || d.ParentID == nil {
+		return own > 0, nil
+	}
+	return c.DeviceBinding.Query().Where(devicebinding.DeviceID(*d.ParentID)).Exist(ctx)
 }
 
 // audit writes an entry about a device as iam.Service.Audit would, which needs
 // a whole Service that a command-line tool does not have.
-func audit(ctx context.Context, c *ent.Client, deviceID uuid.UUID, actor iam.Actor, action string, detail map[string]any) error {
+func audit(ctx context.Context, c *ent.Client, action string, deviceID uuid.UUID, actor iam.Actor, detail map[string]any) error {
 	kind, id := iam.ActorAdmin, actor.ID.String()
 	if actor.ID == uuid.Nil {
 		kind, id = iam.ActorSystem, ""

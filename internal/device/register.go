@@ -232,6 +232,11 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 		}
 		if current.ParentID == nil || *current.ParentID != *parentID {
 			u.SetParentSince(r.now())
+			// It is the gateway owner's now: a code for it alone must not come
+			// back to life when it is moved away again.
+			if _, err := revokeClaims(ctx, c, id, r.now()); err != nil {
+				return err
+			}
 			if err := r.revokeQueued(ctx, c, id); err != nil {
 				return err
 			}
