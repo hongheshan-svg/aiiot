@@ -1,8 +1,6 @@
 package telemetry
 
 import (
-	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -10,21 +8,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // maxClockAhead is how far in the future a device's time may be.
 const maxClockAhead = 10 * time.Minute
-
-// Model returns the thing model of a product.
-func Model(ctx context.Context, s *store.Store, product uuid.UUID) (core.ThingModel, error) {
-	p, err := s.Client(ctx).Product.Get(ctx, product)
-	if err != nil {
-		return core.ThingModel{}, fmt.Errorf("telemetry: thing model: %w", err)
-	}
-	return core.ParseThingModel(p.ThingModel)
-}
 
 // Current is a value that may be the latest of its property, for Record.
 type Current struct {

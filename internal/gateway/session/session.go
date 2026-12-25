@@ -81,14 +81,34 @@ type session struct {
 
 	language string // set before capabilities are attached
 
-	ready    chan struct{}        // closed once handlers is complete
-	handlers []capability.Handler // in the order of the product
+	ready chan struct{} // closed once own is complete
+	// own are the handlers of the capabilities of the connected device's
+	// product, in its order. handlers are those and the ones attached later for
+	// devices behind the gateway, in the order of attaching.
+	own      []capability.Handler
+	handlers []capability.Handler
+	// attached has every capability that has been dealt with, by name; nil for
+	// one without a handler. It and handlers grow only in the goroutine that
+	// calls the handlers, with dispatch and mu held.
+	attached map[string]capability.Handler
+	// failed is the reading of the list of devices behind the gateway at which
+	// attaching a capability last failed. Used with dispatch held.
+	failed map[string]int
+	late   chan lateAttach // for pump, from calls
 
 	dispatch sync.Mutex // held while handlers see a message
 	detached bool       // no more messages for handlers
 }
 
 var _ capability.Session = (*session)(nil)
+
+// lateAttach asks pump to attach what the product of a device behind the
+// gateway lists, on behalf of a call to that device.
+type lateAttach struct {
+	product *core.Product
+	list    int
+	done    chan struct{} // closed when pump has seen to it
+}
 
 // arrival is a message that did not come over the connection. done, if set, is
 // told whether the handlers have seen it.
@@ -107,9 +127,11 @@ func newSession(t *ticket, l transport.Link) *session {
 		inbox: make(chan *bus.Msg, inboxSize), calls: make(chan struct{}, maxCalls),
 		pending: map[string]chan core.ServiceReply{}, ready: make(chan struct{}),
 		up: make(chan core.Message), handled: make(chan struct{}), beside: make(chan arrival, inboxSize),
+		attached: map[string]capability.Handler{}, failed: map[string]int{}, late: make(chan lateAttach),
 		pumped: make(chan struct{}), queued: make(chan struct{}, 1), nudge: make(chan struct{}, 1),
 		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id),
 	}
+	s.children.log = s.log
 	s.ctx, s.cancel = context.WithCancelCause(tenancy.WithTenant(context.Background(), t.peer.Device.TenantID))
 	o := transport.Options{
 		MaxFrameBytes: t.r.limits.MaxFrameBytes, WriteTimeout: t.r.limits.WriteTimeout,
@@ -211,7 +233,11 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 		return r
 	}
 	if call, ok := m.(core.ServiceCall); ok {
-		for _, h := range s.handlers {
+		handlers := s.own
+		if call.Sub != "" {
+			handlers = s.forCall(ctx, call.Sub)
+		}
+		for _, h := range handlers {
 			sh, ok := h.(capability.ServiceHandler)
 			if !ok || (call.Sub != "" && !servesSubDevices(sh)) {
 				continue
@@ -342,17 +368,12 @@ func (s *session) open(sub *bus.Subscription) (core.CloseReason, error) {
 	}
 
 	for _, name := range s.peer.Product.Capabilities {
-		c, ok := s.r.caps[name]
-		if !ok {
-			s.log.Warn("capability is not available on this node", "capability", name)
-			continue
-		}
-		h, err := c.Attach(s.ctx, s)
+		h, err := s.attach(name)
 		if err != nil {
 			return core.ReasonInternal, fmt.Errorf("attach capability %q: %w", name, err)
 		}
 		if h != nil {
-			s.handlers = append(s.handlers, h)
+			s.own = append(s.own, h)
 		}
 	}
 	if err := context.Cause(s.ctx); err != nil {
@@ -360,6 +381,87 @@ func (s *session) open(sub *bus.Subscription) (core.CloseReason, error) {
 	}
 	close(s.ready)
 	return "", nil
+}
+
+// attach attaches the capability of that name, if this node has it, and keeps
+// its handler.
+func (s *session) attach(name string) (capability.Handler, error) {
+	var h capability.Handler
+	if c, ok := s.r.caps[name]; !ok {
+		s.log.Warn("capability is not available on this node", "capability", name)
+	} else {
+		var err error
+		if h, err = c.Attach(s.ctx, s); err != nil {
+			return nil, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.attached[name] = h
+	if h != nil {
+		s.handlers = append(s.handlers, h)
+	}
+	return h, nil
+}
+
+// attachFor attaches what a device behind the gateway needs and the session does
+// not have yet. A capability that fails is left out until the list of devices,
+// read list times so far, is read again. dispatch is held.
+func (s *session) attachFor(p *core.Product, list int) {
+	for _, name := range p.Capabilities {
+		if _, done := s.attached[name]; done || s.failed[name] == list || s.ctx.Err() != nil {
+			continue
+		}
+		if _, err := s.attach(name); err != nil && s.ctx.Err() == nil {
+			s.failed[name] = list
+			s.r.metrics.attachFailed.WithLabelValues(name).Inc()
+			s.log.Warn("could not attach a capability for a device behind the gateway", "capability", name,
+				"product", p.ID.String(), "error", err)
+		}
+	}
+}
+
+// handlersOf returns the handlers of the capabilities that p lists, in its
+// order, and whether one of this node's has yet to be attached.
+func (s *session) handlersOf(p *core.Product) (out []capability.Handler, missing bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range p.Capabilities {
+		h, done := s.attached[name]
+		if _, here := s.r.caps[name]; here && !done {
+			missing = true
+		}
+		if h != nil {
+			out = append(out, h)
+		}
+	}
+	return out, missing
+}
+
+// forCall returns the handlers for a call to the device at address behind the
+// gateway. If one has to be attached first, pump does it. None for an address
+// without a usable device.
+func (s *session) forCall(ctx context.Context, address string) []capability.Handler {
+	c, ok := s.lookUp(address)
+	if !ok {
+		return nil
+	}
+	handlers, missing := s.handlersOf(c.product)
+	if !missing {
+		return handlers
+	}
+	done := make(chan struct{})
+	select {
+	case s.late <- lateAttach{c.product, c.list, done}:
+	case <-ctx.Done():
+		return handlers
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	handlers, _ = s.handlersOf(c.product)
+	return handlers
 }
 
 func (s *session) announce() error {
@@ -432,6 +534,13 @@ func (s *session) pump() {
 			if a.done != nil {
 				a.done(seen)
 			}
+		case a := <-s.late:
+			s.dispatch.Lock()
+			if !s.detached {
+				s.attachFor(a.product, a.list)
+			}
+			s.dispatch.Unlock()
+			close(a.done)
 		}
 	}
 }
@@ -443,10 +552,16 @@ func (s *session) deliver(m core.Message) bool {
 	if s.detached {
 		return false
 	}
-	if sub := core.SubOf(m); sub != "" && !s.admit(m, sub) {
-		return true
+	handlers := s.own
+	if sub := core.SubOf(m); sub != "" {
+		c, ok := s.admit(m, sub)
+		if !ok {
+			return true
+		}
+		s.attachFor(c.product, c.list)
+		handlers, _ = s.handlersOf(c.product)
 	}
-	for _, h := range s.handlers {
+	for _, h := range handlers {
 		h.Handle(s.ctx, m)
 	}
 	return true

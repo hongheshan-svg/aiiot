@@ -186,9 +186,10 @@ func (s *server) start(t *testing.T, addr string) {
 	}, 30*time.Second, 50*time.Millisecond, "not ready: %s", &s.logs)
 }
 
-func build(t *testing.T) string {
-	binary := filepath.Join(t.TempDir(), "aiiotd-demo")
-	cmd := exec.Command("go", "build", "-tags", "demo", "-o", binary, "github.com/hongheshan-svg/aiiot/cmd/aiiotd")
+// build compiles the server, with the given build tags.
+func build(t *testing.T, tags string) string {
+	binary := filepath.Join(t.TempDir(), "aiiotd")
+	cmd := exec.Command("go", "build", "-tags="+tags, "-o", binary, "github.com/hongheshan-svg/aiiot/cmd/aiiotd")
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	return binary
@@ -324,7 +325,7 @@ func scenario(t *testing.T, db config.Store) {
 	require.NoError(t, err)
 	apiKey := hex.EncodeToString(random)
 
-	s := &server{binary: build(t)}
+	s := &server{binary: build(t, "demo")}
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "AIIOT_") {
 			s.env = append(s.env, v)

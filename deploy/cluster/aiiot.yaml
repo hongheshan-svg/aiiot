@@ -74,6 +74,7 @@ blob:
 
 tsdb:                   # time series of device readings
   driver: store         # store: in the database above
+  retention: 0          # how long samples are kept, such as 2160h (90 days); 0: for ever
 
 gateway:                # limits of device connections, per node
   max_connections: 20000

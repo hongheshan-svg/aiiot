@@ -29,7 +29,8 @@ func (w *world) child(gw *ent.Device, address string) *ent.Device {
 	w.t.Helper()
 	c := w.store.Client(w.ctx)
 	p := c.Product.Create().SetKey("m-" + uuid.NewString()).SetName("Meter").SetCategory("generic").
-		SetProtocol("test-meter").SetProvisioning(category.ProvisioningPreregistered).SaveX(w.ctx)
+		SetProtocol("test-meter").SetProvisioning(category.ProvisioningPreregistered).
+		SetCapabilities([]string{"first", "second"}).SaveX(w.ctx)
 	d, err := w.registry().Register(w.ctx, devices.Registration{ProductID: p.ID, Key: "meter-" + address, ParentID: &gw.ID, Address: address})
 	require.NoError(w.t, err)
 	return w.get(d.ID) // d belongs to the transaction

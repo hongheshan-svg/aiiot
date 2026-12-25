@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 	var c sim.DTUConfig
 	var key, meters string
 	var seed uint64
+	var holds holdFlags
 	fs := flag.NewFlagSet("aiiot-sim dtu", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&c.Address, "addr", "127.0.0.1:9500", "host:port of the DTU listener (dtu.listen)")
@@ -27,6 +29,7 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 	fs.StringVar(&key, "hmac-key", "", "hex key from `aiiotd device serial-key` (or "+hmacKeyEnv+")")
 	fs.StringVar(&meters, "meters", "1,2", "Modbus addresses of the simulated meters")
 	fs.Uint64Var(&seed, "seed", 1, "seed of the values")
+	fs.Var(&holds, "hold", "unit:address=value, a holding register that keeps this raw value; repeat for more")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
@@ -51,6 +54,13 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 		}
 		c.Meters = append(c.Meters, sim.DefaultMeter(byte(unit), seed))
 	}
+	for _, h := range holds {
+		i := slices.IndexFunc(c.Meters, func(m *sim.Meter) bool { return m.Unit == h.unit })
+		if i < 0 {
+			return usage(fmt.Errorf("-hold: there is no meter %d in -meters", h.unit))
+		}
+		c.Meters[i].SetHolding(h.address, h.value)
+	}
 	var mu sync.Mutex
 	c.Logf = func(format string, a ...any) {
 		mu.Lock()
@@ -66,4 +76,27 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 		return exitFailed
 	}
 	return exitOK
+}
+
+// holdFlags are the registers of the -hold flags.
+type holdFlags []hold
+
+type hold struct {
+	unit           byte
+	address, value uint16
+}
+
+func (f *holdFlags) String() string { return "" }
+
+func (f *holdFlags) Set(s string) error {
+	unit, rest, ok1 := strings.Cut(s, ":")
+	address, value, ok2 := strings.Cut(rest, "=")
+	u, err1 := strconv.ParseUint(unit, 10, 8)
+	a, err2 := strconv.ParseUint(address, 10, 16)
+	v, err3 := strconv.ParseUint(value, 10, 16)
+	if !ok1 || !ok2 || err1 != nil || err2 != nil || err3 != nil {
+		return fmt.Errorf("%q is not unit:address=value, such as 1:0=2500", s)
+	}
+	*f = append(*f, hold{byte(u), uint16(a), uint16(v)})
+	return nil
 }

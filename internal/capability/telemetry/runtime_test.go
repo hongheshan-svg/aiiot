@@ -25,21 +25,38 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/bus/natsbus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 	domain "github.com/hongheshan-svg/aiiot/internal/telemetry"
 )
 
-// The capability in the session runtime, with a device behind the connected one.
+// The capability in the session runtime, with a device behind the connected one:
+// each device's own product decides whether what it reports is recorded.
 func TestWithSessionRuntime(t *testing.T) {
+	for name, c := range map[string]struct{ box, meter bool }{
+		"both": {true, true}, "only the meter": {false, true}, "only the gateway": {true, false},
+	} {
+		t.Run(name, func(t *testing.T) { inRuntime(t, c.box, c.meter) })
+	}
+}
+
+func inRuntime(t *testing.T, boxRecords, meterRecords bool) {
 	s := storetest.New(t)
 	ctx := storetest.Tenant(t, s)
 	c := s.Client(ctx)
 	model := json.RawMessage(`{"properties":[{"id":"v","type":"float","access":"r"}]}`)
-	p := c.Product.Create().SetKey(uuid.NewString()).SetName("Box").SetCategory("generic").SetProtocol(gatewaytest.Protocol).
-		SetCapabilities([]string{telemetry.Name, "seen"}).SetThingModel(model).SaveX(ctx)
+	product := func(records bool) *ent.Product {
+		capabilities := []string{"seen"}
+		if records {
+			capabilities = append(capabilities, telemetry.Name)
+		}
+		return c.Product.Create().SetKey(uuid.NewString()).SetName("P").SetCategory("generic").SetProtocol(gatewaytest.Protocol).
+			SetCapabilities(capabilities).SetThingModel(model).SaveX(ctx)
+	}
+	p := product(boxRecords)
 	box := c.Device.Create().SetProductID(p.ID).SetDeviceKey("box").SetStatus("active").SaveX(ctx)
-	meter := c.Device.Create().SetProductID(p.ID).SetDeviceKey("meter").SetStatus("active").
+	meter := c.Device.Create().SetProductID(product(meterRecords).ID).SetDeviceKey("meter").SetStatus("active").
 		SetParentID(box.ID).SetAddress("1").SaveX(ctx)
 
 	b, err := bus.Open(t.Context(), config.Bus{Driver: config.BusEmbedded}, bus.Env{NodeID: "test", DataDir: t.TempDir()})
@@ -90,10 +107,17 @@ func TestWithSessionRuntime(t *testing.T) {
 	require.NoError(t, runtime.Drain(wait))
 
 	// The end of the session has written what was waiting.
-	for device, want := range map[uuid.UUID]string{box.ID: "1", meter.ID: "2"} {
+	for device, want := range map[uuid.UUID]struct {
+		records bool
+		value   string
+	}{box.ID: {boxRecords, "1"}, meter.ID: {meterRecords, "2"}} {
 		got, err := domain.Latest(ctx, s, device)
 		require.NoError(t, err)
+		if !want.records {
+			require.Empty(t, got)
+			continue
+		}
 		require.Len(t, got, 1)
-		require.Equal(t, want, string(got[0].Value))
+		require.Equal(t, want.value, string(got[0].Value))
 	}
 }

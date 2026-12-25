@@ -72,6 +72,7 @@ type fakeSession struct {
 	device             core.DeviceRef
 	product            *core.Product
 	subs               map[string]core.DeviceRef
+	meter              *core.Product // of those in subs
 
 	mu     sync.Mutex
 	closed bool
@@ -80,9 +81,9 @@ type fakeSession struct {
 func (s *fakeSession) Device() core.DeviceRef { return s.device }
 func (s *fakeSession) Product() *core.Product { return s.product }
 func (s *fakeSession) Log() *slog.Logger      { return slog.New(slog.DiscardHandler) }
-func (s *fakeSession) Sub(a string) (core.DeviceRef, bool) {
+func (s *fakeSession) SubDevice(a string) (core.DeviceRef, *core.Product, bool) {
 	d, ok := s.subs[a]
-	return d, ok
+	return d, s.meter, ok
 }
 
 func (s *fakeSession) Close(core.CloseReason) {
@@ -94,8 +95,10 @@ func (s *fakeSession) Close(core.CloseReason) {
 func (w *world) session() *fakeSession {
 	model, err := core.ParseThingModel(w.product.ThingModel)
 	require.NoError(w.t, err)
+	meter, err := core.ParseThingModel(w.meterProduct.ThingModel)
+	require.NoError(w.t, err)
 	return &fakeSession{device: ref(w.device), product: &core.Product{ID: w.product.ID, Model: model},
-		subs: map[string]core.DeviceRef{"1": ref(w.meter)}}
+		meter: &core.Product{ID: w.meterProduct.ID, Model: meter}, subs: map[string]core.DeviceRef{"1": ref(w.meter)}}
 }
 
 func (w *world) capability(o Options, change ...func(*Deps)) *Capability {

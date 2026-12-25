@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -53,6 +54,41 @@ func (o *operator) checkDeviceConfig(p *ent.Product, config json.RawMessage) err
 	}
 	if err := v.ValidateDeviceConfig(p.ProtocolConfig, config); err != nil {
 		return fmt.Errorf("the protocol configuration of the device: %w", err)
+	}
+	return nil
+}
+
+// checkModel checks that the configuration and the thing model of a product of p
+// go together, as they are going to be stored.
+func (o *operator) checkModel(p *ent.Product, config, model json.RawMessage) error {
+	a, err := o.adapter(p.Protocol)
+	if err != nil {
+		return err
+	}
+	v, ok := a.(protocol.ModelValidator)
+	if !ok {
+		return nil
+	}
+	m, err := core.ParseThingModel(model)
+	if err != nil {
+		return fmt.Errorf("the thing model of the product: %w", err)
+	}
+	if err := v.ValidateProductModel(config, m); err != nil {
+		return fmt.Errorf("the protocol configuration and the thing model of the product: %w", err)
+	}
+	return nil
+}
+
+// checkAddress checks the address of a device behind a gateway of the product p.
+func (o *operator) checkAddress(p *ent.Product, address string) error {
+	a, err := o.adapter(p.Protocol)
+	if err != nil {
+		return err
+	}
+	if v, ok := a.(protocol.AddressValidator); ok {
+		if err := v.ValidateAddress(address); err != nil {
+			return fmt.Errorf("--address: %w", err)
+		}
 	}
 	return nil
 }

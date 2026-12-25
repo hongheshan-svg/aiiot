@@ -1,9 +1,11 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 )
 
@@ -75,7 +77,8 @@ type ServiceSpec struct {
 }
 
 // ParseThingModel decodes and checks a thing model. Empty input is an empty
-// model. Unknown fields are ignored, so that older nodes accept newer models.
+// model. Unknown fields are ignored, so that older nodes accept newer models;
+// what a person has typed goes through ParseThingModelStrict.
 func ParseThingModel(raw json.RawMessage) (ThingModel, error) {
 	var m ThingModel
 	if len(raw) == 0 {
@@ -88,6 +91,57 @@ func ParseThingModel(raw json.RawMessage) (ThingModel, error) {
 		return ThingModel{}, err
 	}
 	return m, nil
+}
+
+// ParseThingModelStrict is ParseThingModel for a model that a person has
+// written: a field that the model does not have, such as a misspelt "min", is
+// refused with the name of the property and of the field, as is a value of the
+// wrong kind.
+func ParseThingModelStrict(raw json.RawMessage) (ThingModel, error) {
+	if len(raw) == 0 {
+		return ThingModel{}, nil
+	}
+	var lists struct {
+		Properties []json.RawMessage `json:"properties"`
+		Events     []json.RawMessage `json:"events"`
+		Services   []json.RawMessage `json:"services"`
+	}
+	if err := decodeStrict(raw, &lists); err != nil {
+		return ThingModel{}, fmt.Errorf("core: thing model: %w", err)
+	}
+	for _, list := range []struct {
+		name  string
+		items []json.RawMessage
+		into  func() any
+	}{
+		{"properties", lists.Properties, func() any { return new(Property) }},
+		{"events", lists.Events, func() any { return new(EventSpec) }},
+		{"services", lists.Services, func() any { return new(ServiceSpec) }},
+	} {
+		for i, item := range list.items {
+			if err := decodeStrict(item, list.into()); err != nil {
+				var named struct {
+					ID any `json:"id"`
+				}
+				_ = json.Unmarshal(item, &named)
+				return ThingModel{}, fmt.Errorf("core: thing model: %s[%d] (id %v): %w", list.name, i, named.ID, err)
+			}
+		}
+	}
+	return ParseThingModel(raw)
+}
+
+// decodeStrict decodes one JSON value that has only fields that v has.
+func decodeStrict(raw json.RawMessage, v any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return errors.New("more than one JSON value")
+	}
+	return nil
 }
 
 // Validate checks that ids are present and unique within their list and that

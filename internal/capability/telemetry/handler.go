@@ -21,7 +21,8 @@ const logInterval = time.Minute
 // pendingReport is a core.PropertyReport with the device it is about.
 type pendingReport struct {
 	device core.DeviceRef
-	// model is set for the connected device, whose product the session has.
+	// model is that of the device's product, which the session has; nil without
+	// one, which records nothing.
 	model    *core.ThingModel
 	values   core.PropertyReport
 	received time.Time
@@ -60,13 +61,14 @@ func (h *handler) Handle(_ context.Context, m core.Message) {
 	if !ok || size(r) == 0 {
 		return
 	}
-	in := pendingReport{device: h.s.Device(), values: r, received: time.Now()}
-	if r.Sub != "" {
-		// The runtime has counted a report of an unknown address already.
-		if in.device, ok = h.s.Sub(r.Sub); !ok {
-			return
-		}
-	} else if p := h.s.Product(); p != nil {
+	in := pendingReport{values: r, received: time.Now()}
+	var p *core.Product
+	if r.Sub == "" {
+		in.device, p = h.s.Device(), h.s.Product()
+	} else if in.device, p, ok = h.s.SubDevice(r.Sub); !ok {
+		return // the runtime has counted a report of an unknown address already
+	}
+	if p != nil {
 		in.model = &p.Model
 	}
 
@@ -173,7 +175,7 @@ func (h *handler) flush() {
 
 	b := batch{current: map[uuid.UUID][]telemetry.Current{}}
 	for _, r := range reports {
-		h.collect(ctx, r, &b)
+		h.collect(r, &b)
 	}
 	if len(b.samples) > 0 {
 		if err := h.c.tsdb.Write(ctx, b.samples); err != nil {
@@ -194,18 +196,12 @@ func (h *handler) flush() {
 }
 
 // collect adds what there is to keep of a report to the batch.
-func (h *handler) collect(ctx context.Context, r pendingReport, b *batch) {
-	model := r.model
-	if model == nil {
-		m, err := h.c.model(ctx, r.device.ProductID)
-		if err != nil {
-			h.c.metrics.dropped.WithLabelValues(dropStore).Add(float64(size(r.values)))
-			h.warn("could not read a thing model", err)
-			return
-		}
-		model = &m
+func (h *handler) collect(r pendingReport, b *batch) {
+	var model core.ThingModel
+	if r.model != nil {
+		model = *r.model
 	}
-	n := telemetry.Normalize(*model, r.device.DeviceID, r.values, r.received)
+	n := telemetry.Normalize(model, r.device.DeviceID, r.values, r.received)
 	for reason, count := range map[string]int{dropUndeclared: n.Undeclared, dropInvalid: n.Invalid, dropFuture: n.Future} {
 		if count > 0 {
 			h.c.metrics.dropped.WithLabelValues(reason).Add(float64(count))

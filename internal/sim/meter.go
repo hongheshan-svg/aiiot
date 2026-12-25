@@ -111,11 +111,13 @@ func (m *Meter) sample(k signalKey) {
 	s.tick++
 }
 
-// SetHolding maps holding registers from address on.
+// SetHolding maps holding registers from address on. They keep these values: a
+// signal that starts at one of them ends.
 func (m *Meter) SetHolding(address uint16, values ...uint16) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, v := range values {
+		delete(m.signals, signalKey{address: address + uint16(i)})
 		m.holding[address+uint16(i)] = v
 	}
 }

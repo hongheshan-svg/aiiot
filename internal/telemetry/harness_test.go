@@ -71,7 +71,7 @@ func (w *world) send(rules *RuleCache, reports ...core.PropertyReport) Changes {
 		if r.Sub != "" {
 			d = w.children()[r.Sub]
 		}
-		model, err := Model(w.ctx, w.store, d.ProductID)
+		model, err := core.ParseThingModel(w.store.Client(w.ctx).Product.GetX(w.ctx, d.ProductID).ThingModel)
 		require.NoError(w.t, err)
 		n := Normalize(model, d.ID, r, time.Now())
 		samples = append(samples, n.Samples...)

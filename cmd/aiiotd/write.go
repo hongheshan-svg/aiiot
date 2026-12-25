@@ -12,18 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
-	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 )
-
-// noBus stands in for the message bus of an operator command, which has none:
-// nobody can be told of a command, so the node that holds the device finds it
-// by itself (gateway.command_check_interval) or at the next connection. Only
-// Request is ever called, by downlink.Client.Queue after it has stored.
-type noBus struct{ bus.Bus }
-
-func (noBus) Request(context.Context, string, []byte, ...bus.PubOption) (*bus.Msg, error) {
-	return nil, bus.ErrNoResponders
-}
 
 // propertyValues reads "property=value" pairs. A value that is JSON is taken as
 // it is, anything else as a string.
@@ -84,7 +73,7 @@ func newDeviceWriteCmd() *cobra.Command {
 					return fmt.Errorf("--set: the thing model has no writable property %q", name)
 				}
 			}
-			id, err := downlink.NewClient(noBus{}, downlink.WithStore(o.store)).Queue(ctx, d.ID, downlink.Command{
+			id, err := downlink.Enqueue(ctx, o.store, d.ID, downlink.Command{
 				Message: core.PropertySet{Values: values}, TTL: ttl, CreatedBy: "operator",
 			})
 			if err != nil {

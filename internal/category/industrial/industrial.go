@@ -13,12 +13,12 @@ const (
 
 func init() {
 	for _, name := range []string{Gateway, Meter} {
-		// The capabilities are given with the product: none for storing
-		// telemetry exists yet. A meter has no session, so only those of its
-		// gateway's product see what it reports.
+		// What a meter measures is recorded because its own product lists
+		// telemetry; the gateway's covers what the gateway itself reports.
 		category.Register(category.Category{
 			Name:         name,
 			Protocol:     "dtu",
+			Capabilities: []string{"telemetry"},
 			Provisioning: category.ProvisioningPreregistered,
 		})
 	}

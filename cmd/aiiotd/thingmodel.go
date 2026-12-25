@@ -63,23 +63,7 @@ func checkThingModel(raw []byte) (json.RawMessage, error) {
 	if !bytes.HasPrefix(out.Bytes(), []byte("{")) {
 		return nil, errors.New("it must be a JSON object")
 	}
-	if _, err := core.ParseThingModel(out.Bytes()); err != nil {
-		// A value of the wrong kind does not say whose it is: find out.
-		var list struct {
-			Properties []json.RawMessage `json:"properties"`
-		}
-		if json.Unmarshal(out.Bytes(), &list) == nil {
-			for i, one := range list.Properties {
-				var p core.Property
-				if perr := json.Unmarshal(one, &p); perr != nil {
-					var name struct {
-						ID any `json:"id"`
-					}
-					_ = json.Unmarshal(one, &name)
-					return nil, fmt.Errorf("properties[%d] (id %v): %w", i, name.ID, perr)
-				}
-			}
-		}
+	if _, err := core.ParseThingModelStrict(out.Bytes()); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

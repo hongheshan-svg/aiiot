@@ -3,7 +3,10 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,7 +43,11 @@ const (
 
 // child is a device behind the gateway.
 type child struct {
-	ref      core.DeviceRef
+	ref core.DeviceRef
+	// product is shared by the devices of one product and never changed.
+	product *core.Product
+	// list is which reading of the list this is from, counted from 1.
+	list     int
 	disabled bool
 	inactive bool
 	// registered: inactive, and to be activated when the gateway reports for it.
@@ -57,12 +64,14 @@ type children struct {
 	gateway    uuid.UUID
 	connection string
 	now        func() time.Time
+	log        *slog.Logger
 
 	mu     sync.Mutex // held while the list is read
 	list   map[string]*child
 	loaded time.Time // last success
 	tried  time.Time
 	failed bool // the last attempt
+	loads  int  // successful readings
 
 	presence sync.Mutex // held while a presence is written
 	reported map[string]reachability
@@ -78,6 +87,7 @@ type reachability struct {
 
 func newChildren(s *store.Store, registry *device.Registry, gateway uuid.UUID, connection string) *children {
 	return &children{store: s, registry: registry, gateway: gateway, connection: connection, now: time.Now,
+		log:      slog.New(slog.DiscardHandler),
 		reported: map[string]reachability{}}
 }
 
@@ -128,23 +138,56 @@ func (c *children) find(ctx context.Context, address string, activate bool) (_ c
 func (c *children) load(ctx context.Context, now time.Time) error {
 	c.tried = now
 	devices, err := c.registry.Roster(ctx, c.gateway)
+	var products map[uuid.UUID]*core.Product
+	if err == nil {
+		products, err = c.products(ctx, devices)
+	}
 	c.failed = err != nil
 	if err != nil {
 		return err
 	}
+	c.loads++
 	c.loaded, c.list = now, make(map[string]*child, len(devices))
 	for _, d := range devices {
-		c.list[d.Address] = newChild(d)
+		if p := products[d.ProductID]; p != nil {
+			c.list[d.Address] = newChild(d, p, c.loads)
+		}
 	}
 	return nil
 }
 
-func newChild(d *ent.Device) *child {
+// products reads the products of the devices, with what capabilities need of
+// them.
+func (c *children) products(ctx context.Context, devices []*ent.Device) (map[uuid.UUID]*core.Product, error) {
+	out := map[uuid.UUID]*core.Product{}
+	for _, d := range devices {
+		out[d.ProductID] = nil
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	list, err := c.store.Client(ctx).Product.Query().Where(product.IDIn(slices.Collect(maps.Keys(out))...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("session: products behind the gateway: %w", err)
+	}
+	for _, p := range list {
+		model, err := core.ParseThingModel(p.ThingModel)
+		if err != nil {
+			// The gateway and the other devices go on.
+			c.log.Warn("unusable thing model of a product behind the gateway", "product", p.ID.String(), "error", err)
+		}
+		out[p.ID] = coreProduct(p, model)
+	}
+	return out, nil
+}
+
+func newChild(d *ent.Device, described *core.Product, list int) *child {
 	p := d.Edges.Product
 	inactive := d.Status == entdevice.StatusInactive
 	return &child{
 		ref: core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, ProductKey: p.Key,
 			DeviceKey: d.DeviceKey, ClientID: d.ClientID, Language: d.Language},
+		product: described, list: list,
 		disabled:   d.Status == entdevice.StatusDisabled || p.Status != product.StatusActive,
 		inactive:   inactive,
 		registered: inactive && p.Provisioning == category.ProvisioningPreregistered,
@@ -254,10 +297,10 @@ func (c *children) release(ctx context.Context) error {
 		SetOnline(false).ClearConnectionID().Exec(ctx)
 }
 
-// Sub implements capability.Session.
-func (s *session) Sub(address string) (core.DeviceRef, bool) {
+// lookUp finds the usable device at address.
+func (s *session) lookUp(address string) (child, bool) {
 	if address == "" {
-		return core.DeviceRef{}, false
+		return child{}, false
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
 	defer cancel()
@@ -265,26 +308,56 @@ func (s *session) Sub(address string) (core.DeviceRef, bool) {
 	if err != nil {
 		s.log.Warn("could not look up a device behind the gateway", "error", err)
 	}
-	return c.ref, why == ""
+	return c, why == ""
 }
 
-// admit decides whether the handlers may see a message about a device behind the
+// Sub implements capability.Session.
+func (s *session) Sub(address string) (core.DeviceRef, bool) {
+	c, ok := s.lookUp(address)
+	return c.ref, ok
+}
+
+// SubDevice implements capability.Session.
+func (s *session) SubDevice(address string) (core.DeviceRef, *core.Product, bool) {
+	c, ok := s.lookUp(address)
+	return c.ref, c.product, ok
+}
+
+// exists reports whether a message shows that the device it is about is there: a
+// property that could be read, or the word that it answers. Anything else, such
+// as a report of nothing but failed readings, is what an adapter also says of an
+// address that nobody answers at.
+func exists(m core.Message) bool {
+	switch m := m.(type) {
+	case core.Presence:
+		return m.Online
+	case core.PropertyReport:
+		for name := range m.Values {
+			if m.Quality[name] != core.QualityBad {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// admit decides whether handlers may see a message about a device behind the
 // connected one, and records what it says about that device.
-func (s *session) admit(m core.Message, sub string) bool {
+func (s *session) admit(m core.Message, sub string) (child, bool) {
 	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
 	defer cancel()
 	p, presence := m.(core.Presence)
-	c, why, err := s.children.find(ctx, sub, !presence || p.Online)
+	c, why, err := s.children.find(ctx, sub, exists(m))
 	if why != "" {
 		s.dropped(sub, why, err)
-		return false
+		return child{}, false
 	}
 	if presence {
 		if err := s.children.reach(ctx, sub, c.ref.DeviceID, p.Online); err != nil && s.ctx.Err() == nil {
 			s.log.Warn("could not record the presence of a device behind the gateway", "device", c.ref, "error", err)
 		}
 	}
-	return true
+	return c, true
 }
 
 // dropped counts a message and logs it now and then. Only the goroutine that

@@ -2,9 +2,12 @@ package dtu
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
 )
 
 func TestProductConfig(t *testing.T) {
@@ -78,5 +81,59 @@ func TestInterjection(t *testing.T) {
 		n, more := interjection([]byte(in))
 		require.Equal(t, want.n, n, "%q", in)
 		require.Equal(t, want.more, more, "%q", in)
+	}
+}
+
+func TestProductModel(t *testing.T) {
+	a := &adapter{}
+	model := func(properties string) core.ThingModel {
+		m, err := core.ParseThingModel(json.RawMessage(`{"properties":[` + properties + `]}`))
+		require.NoError(t, err)
+		return m
+	}
+	table := func(body string) json.RawMessage {
+		return json.RawMessage(`{"points":[{"id":"p","address":0,` + body + `}]}`)
+	}
+	property := func(typ, access string) core.ThingModel {
+		return model(`{"id":"p","type":"` + typ + `","access":"` + access + `"}`)
+	}
+	for _, c := range []struct {
+		point string
+		fits  []string // property types
+	}{
+		{`"function":3,"type":"uint16"`, []string{"float", "int", "enum"}},
+		{`"function":3,"type":"int32","scale":10,"offset":-40`, []string{"float", "int", "enum"}},
+		{`"function":3,"type":"uint16","scale":0.1`, []string{"float"}},
+		{`"function":3,"type":"uint16","offset":0.5`, []string{"float"}},
+		{`"function":4,"type":"float32"`, []string{"float"}},
+		{`"function":3,"type":"bool","bit":3`, []string{"bool"}},
+		{`"function":1,"type":"bool"`, []string{"bool"}},
+	} {
+		for _, typ := range []string{"bool", "int", "float", "string", "enum", "json"} {
+			err := a.ValidateProductModel(table(c.point), property(typ, "r"))
+			if slices.Contains(c.fits, typ) {
+				require.NoError(t, err, "%s as %s", c.point, typ)
+			} else {
+				require.ErrorContains(t, err, `points[0] "p"`, "%s as %s", c.point, typ)
+			}
+		}
+	}
+	writable := table(`"function":3,"type":"uint16","access":"rw"`)
+	require.ErrorContains(t, a.ValidateProductModel(writable, property("int", "r")), `access "rw"`)
+	require.NoError(t, a.ValidateProductModel(writable, property("int", "rw")))
+	require.NoError(t, a.ValidateProductModel(table(`"function":3,"type":"uint16"`), property("int", "rw")))
+	require.ErrorContains(t, a.ValidateProductModel(writable, core.ThingModel{}), `no property "p"`)
+	// Properties without a point, and a gateway without a table, are fine.
+	require.NoError(t, a.ValidateProductModel(json.RawMessage(`{}`), property("string", "r")))
+	require.NoError(t, a.ValidateProductModel(json.RawMessage(`{"link":{"retries":1}}`), core.ThingModel{}))
+}
+
+func TestAddress(t *testing.T) {
+	a := &adapter{}
+	for _, ok := range []string{"1", "17", "247"} {
+		require.NoError(t, a.ValidateAddress(ok), ok)
+	}
+	for _, bad := range []string{"", "0", "248", "256", "01", "+1", "1.0", "a", " 1"} {
+		require.ErrorContains(t, a.ValidateAddress(bad), "Modbus unit", "%q", bad)
 	}
 }

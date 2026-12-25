@@ -29,11 +29,12 @@ import (
 // telemetrySession has what the telemetry capability uses of a session.
 type telemetrySession struct {
 	capability.Session
-	device core.DeviceRef
+	device  core.DeviceRef
+	product *core.Product
 }
 
 func (s telemetrySession) Device() core.DeviceRef { return s.device }
-func (s telemetrySession) Product() *core.Product { return nil }
+func (s telemetrySession) Product() *core.Product { return s.product }
 func (s telemetrySession) Log() *slog.Logger      { return slog.New(slog.DiscardHandler) }
 
 // recordReports stores reports as a connected device's session would.
@@ -47,7 +48,10 @@ func recordReports(t *testing.T, dir string, device uuid.UUID, reports ...core.P
 	c, err := telemetry.New(telemetry.Deps{Store: s, TSDB: storetsdb.New(s), Metrics: prometheus.NewRegistry()})
 	require.NoError(t, err)
 	ctx, end := context.WithCancel(tenancy.WithTenant(t.Context(), d.TenantID))
-	h, err := c.Attach(ctx, telemetrySession{device: core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID}})
+	model, err := core.ParseThingModel(s.Client(all).Product.GetX(all, d.ProductID).ThingModel)
+	require.NoError(t, err)
+	h, err := c.Attach(ctx, telemetrySession{device: core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID},
+		product: &core.Product{ID: d.ProductID, Model: model}})
 	require.NoError(t, err)
 	for _, r := range reports {
 		h.Handle(ctx, r)

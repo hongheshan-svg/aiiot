@@ -8,6 +8,10 @@
 // sends, records which of them answer, takes the requests for them, and marks
 // them offline when it ends.
 //
+// What a device gets is decided by its own product: a message or call with a Sub
+// goes to the capabilities that the product of the device at that address lists,
+// attaching them to the gateway's session when first needed.
+//
 // Commands that waited for the device or one behind it are delivered once the
 // session is ready, in a goroutine of their own, so that nothing the device sends
 // waits for them. See package downlink for what is promised about them.
@@ -258,15 +262,15 @@ func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) 
 		return protocol.Peer{}, fmt.Errorf("session: product %s: %w", p.ID, err)
 	}
 	ref.ProductID, ref.ProductKey, ref.DeviceKey = p.ID, p.Key, d.DeviceKey
-	return protocol.Peer{
-		Device: ref,
-		Product: &core.Product{
-			ID: p.ID, TenantID: ref.TenantID, Key: p.Key, Name: p.Name, Category: string(p.Category),
-			Protocol: adapter, Capabilities: p.Capabilities, Model: model,
-			ProtocolConfig: p.ProtocolConfig,
-		},
-		ProtocolConfig: d.ProtocolConfig,
-	}, nil
+	return protocol.Peer{Device: ref, Product: coreProduct(p, model), ProtocolConfig: d.ProtocolConfig}, nil
+}
+
+// coreProduct is a product as sessions and capabilities see it.
+func coreProduct(p *ent.Product, model core.ThingModel) *core.Product {
+	return &core.Product{
+		ID: p.ID, TenantID: p.TenantID, Key: p.Key, Name: p.Name, Category: string(p.Category),
+		Protocol: p.Protocol, Capabilities: p.Capabilities, Model: model, ProtocolConfig: p.ProtocolConfig,
+	}
 }
 
 type ticket struct {

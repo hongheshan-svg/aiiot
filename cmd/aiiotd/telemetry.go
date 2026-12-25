@@ -202,7 +202,7 @@ func newAlarmRuleCreateCmd() *cobra.Command {
 				return friendly("create the rule", err)
 			}
 			if !slices.Contains(p.Capabilities, telemetrycap.Name) {
-				fmt.Fprintf(o.errs, "note: product %q does not list the capability %q: the rule only applies to its devices behind a gateway whose product does\n",
+				fmt.Fprintf(o.errs, "note: product %q does not list the capability %q: nothing its devices report is recorded, so the rule is not judged\n",
 					p.Key, telemetrycap.Name)
 			}
 			return o.print(r.ID.String(), ruleRowOf(r))
