@@ -57,7 +57,11 @@ func newWorld(t *testing.T, s *store.Store) *world {
 }
 
 func ref(d *ent.Device) core.DeviceRef {
-	return core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, DeviceKey: d.DeviceKey}
+	r := core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, DeviceKey: d.DeviceKey}
+	if d.ParentID != nil {
+		r.Via = *d.ParentID
+	}
+	return r
 }
 
 // send records reports the way one flush of a session does.

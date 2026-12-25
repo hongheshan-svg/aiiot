@@ -40,7 +40,7 @@ func (s *Service) CreateTemplate(ctx context.Context, locale string, f Fields) (
 	}
 	create := s.Store.Client(ctx).Agent.Create().SetIsTemplate(true).SetName(*f.Name).SetPersonaPrompt(*f.PersonaPrompt).
 		SetLanguage(language).SetNillableDescription(f.Description).SetNillableGreeting(f.Greeting).
-		SetNillableAvatarURL(f.AvatarURL).SetNillableMemoryEnabled(f.MemoryEnabled)
+		SetNillableAvatarURL(f.AvatarURL).SetNillableMemoryEnabled(f.MemoryEnabled).SetNillableWakeReply(f.WakeReply)
 	if f.Voice != nil && *f.Voice != uuid.Nil {
 		create.SetVoiceID(*f.Voice)
 	}
@@ -70,7 +70,7 @@ func (s *Service) UpdateTemplate(ctx context.Context, id uuid.UUID, locale strin
 	u := s.Store.Client(ctx).Agent.UpdateOneID(id).Where(agent.IsTemplate(true)).
 		SetNillableName(f.Name).SetNillableAvatarURL(f.AvatarURL).SetNillableDescription(f.Description).
 		SetNillablePersonaPrompt(f.PersonaPrompt).SetNillableGreeting(f.Greeting).SetNillableLanguage(f.Language).
-		SetNillableMemoryEnabled(f.MemoryEnabled)
+		SetNillableMemoryEnabled(f.MemoryEnabled).SetNillableWakeReply(f.WakeReply)
 	if f.Voice != nil {
 		if *f.Voice == uuid.Nil {
 			u.ClearVoiceID()

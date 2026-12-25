@@ -19,6 +19,8 @@ const (
 	defaultPoints = 500
 	maxPoints     = 2000
 	maxBuckets    = 2000
+	// maxSummarised is the most samples that one answer in intervals covers.
+	maxSummarised = 100_000
 	maxRange      = 366 * 24 * time.Hour
 	defaultRange  = 24 * time.Hour
 	maxWidth      = 31 * 24 * 60 * 60 // seconds
@@ -49,7 +51,8 @@ type historyBody struct {
 	Width   int          `json:"width_seconds"`
 	Points  []pointBody  `json:"points"`
 	Buckets []bucketBody `json:"buckets"`
-	// Truncated: the range holds older points than these.
+	// Truncated: the range holds older samples than those answered with, or
+	// summarised.
 	Truncated bool `json:"truncated"`
 }
 
@@ -76,23 +79,18 @@ func init() {
 			case p.Type == core.TypeJSON:
 				return rest.Response{}, rest.Field("property", iam.NotAllowed)
 			}
-			// What was measured before the access began is not the caller's.
-			if since := a.Since.UTC(); from.Before(since) {
-				from = since.Truncate(time.Millisecond)
-				if from.Before(since) {
-					from = from.Add(time.Millisecond)
-				}
-			}
-			if from.After(to) {
-				from = to
-			}
 			out := historyBody{Property: property, From: from, To: to, Width: width, Points: []pointBody{}, Buckets: []bucketBody{}}
-			if !from.Before(to) {
-				return rest.OK(out)
-			}
-			series, r := tsdb.Series{Device: a.Device.ID, Property: property}, tsdb.Range{From: from, To: to}
+			// What the server got before the access began is not the caller's,
+			// whatever time the device gave it.
+			series := tsdb.Series{Device: a.Device.ID, Property: property}
+			r := tsdb.Range{From: from, To: to, Received: a.Since}
 			if width > 0 {
-				intervals, err := telemetry.Summary(c.Context(), d.TSDB, series, r, time.Duration(width)*time.Second)
+				each := time.Duration(width) * time.Second
+				if r, out.Truncated, err = telemetry.Bound(c.Context(), d.TSDB, series, r, each, maxSummarised); err != nil {
+					return rest.Response{}, err
+				}
+				out.From = r.From
+				intervals, err := telemetry.Summary(c.Context(), d.TSDB, series, r, each)
 				if err != nil {
 					return rest.Response{}, err
 				}

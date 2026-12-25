@@ -33,10 +33,12 @@ import (
 )
 
 func TestDeviceToolsSQLite(t *testing.T) {
+	parallel(t)
 	deviceTools(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestDeviceToolsPostgres(t *testing.T) {
+	parallel(t)
 	deviceTools(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

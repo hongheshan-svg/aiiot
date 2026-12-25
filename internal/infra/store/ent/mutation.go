@@ -27,6 +27,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -75,6 +76,7 @@ const (
 	TypeChatMessage         = "ChatMessage"
 	TypeChatSession         = "ChatSession"
 	TypeClaimCode           = "ClaimCode"
+	TypeCustomCategory      = "CustomCategory"
 	TypeDevice              = "Device"
 	TypeDeviceBinding       = "DeviceBinding"
 	TypeDeviceGroup         = "DeviceGroup"
@@ -4463,6 +4465,7 @@ type AlarmMutation struct {
 	severity        *alarm.Severity
 	active          *bool
 	first_at        *time.Time
+	raised_at       *time.Time
 	last_at         *time.Time
 	count           *int
 	addcount        *int
@@ -4924,6 +4927,42 @@ func (m *AlarmMutation) ResetFirstAt() {
 	m.first_at = nil
 }
 
+// SetRaisedAt sets the "raised_at" field.
+func (m *AlarmMutation) SetRaisedAt(t time.Time) {
+	m.raised_at = &t
+}
+
+// RaisedAt returns the value of the "raised_at" field in the mutation.
+func (m *AlarmMutation) RaisedAt() (r time.Time, exists bool) {
+	v := m.raised_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRaisedAt returns the old "raised_at" field's value of the Alarm entity.
+// If the Alarm object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlarmMutation) OldRaisedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRaisedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRaisedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRaisedAt: %w", err)
+	}
+	return oldValue.RaisedAt, nil
+}
+
+// ResetRaisedAt resets all changes to the "raised_at" field.
+func (m *AlarmMutation) ResetRaisedAt() {
+	m.raised_at = nil
+}
+
 // SetLastAt sets the "last_at" field.
 func (m *AlarmMutation) SetLastAt(t time.Time) {
 	m.last_at = &t
@@ -5321,7 +5360,7 @@ func (m *AlarmMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlarmMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, alarm.FieldCreatedAt)
 	}
@@ -5348,6 +5387,9 @@ func (m *AlarmMutation) Fields() []string {
 	}
 	if m.first_at != nil {
 		fields = append(fields, alarm.FieldFirstAt)
+	}
+	if m.raised_at != nil {
+		fields = append(fields, alarm.FieldRaisedAt)
 	}
 	if m.last_at != nil {
 		fields = append(fields, alarm.FieldLastAt)
@@ -5393,6 +5435,8 @@ func (m *AlarmMutation) Field(name string) (ent.Value, bool) {
 		return m.Active()
 	case alarm.FieldFirstAt:
 		return m.FirstAt()
+	case alarm.FieldRaisedAt:
+		return m.RaisedAt()
 	case alarm.FieldLastAt:
 		return m.LastAt()
 	case alarm.FieldCount:
@@ -5432,6 +5476,8 @@ func (m *AlarmMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldActive(ctx)
 	case alarm.FieldFirstAt:
 		return m.OldFirstAt(ctx)
+	case alarm.FieldRaisedAt:
+		return m.OldRaisedAt(ctx)
 	case alarm.FieldLastAt:
 		return m.OldLastAt(ctx)
 	case alarm.FieldCount:
@@ -5515,6 +5561,13 @@ func (m *AlarmMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetFirstAt(v)
+		return nil
+	case alarm.FieldRaisedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRaisedAt(v)
 		return nil
 	case alarm.FieldLastAt:
 		v, ok := value.(time.Time)
@@ -5681,6 +5734,9 @@ func (m *AlarmMutation) ResetField(name string) error {
 		return nil
 	case alarm.FieldFirstAt:
 		m.ResetFirstAt()
+		return nil
+	case alarm.FieldRaisedAt:
+		m.ResetRaisedAt()
 		return nil
 	case alarm.FieldLastAt:
 		m.ResetLastAt()
@@ -13212,6 +13268,716 @@ func (m *ClaimCodeMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown ClaimCode edge %s", name)
 }
 
+// CustomCategoryMutation represents an operation that mutates the CustomCategory nodes in the graph.
+type CustomCategoryMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	key           *string
+	names         *map[string]string
+	icon          *string
+	color         *string
+	clearedFields map[string]struct{}
+	tenant        *uuid.UUID
+	clearedtenant bool
+	done          bool
+	oldValue      func(context.Context) (*CustomCategory, error)
+	predicates    []predicate.CustomCategory
+}
+
+var _ ent.Mutation = (*CustomCategoryMutation)(nil)
+
+// customcategoryOption allows management of the mutation configuration using functional options.
+type customcategoryOption func(*CustomCategoryMutation)
+
+// newCustomCategoryMutation creates new mutation for the CustomCategory entity.
+func newCustomCategoryMutation(c config, op Op, opts ...customcategoryOption) *CustomCategoryMutation {
+	m := &CustomCategoryMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeCustomCategory,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withCustomCategoryID sets the ID field of the mutation.
+func withCustomCategoryID(id uuid.UUID) customcategoryOption {
+	return func(m *CustomCategoryMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *CustomCategory
+		)
+		m.oldValue = func(ctx context.Context) (*CustomCategory, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().CustomCategory.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withCustomCategory sets the old CustomCategory of the mutation.
+func withCustomCategory(node *CustomCategory) customcategoryOption {
+	return func(m *CustomCategoryMutation) {
+		m.oldValue = func(context.Context) (*CustomCategory, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m CustomCategoryMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m CustomCategoryMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of CustomCategory entities.
+func (m *CustomCategoryMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *CustomCategoryMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *CustomCategoryMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().CustomCategory.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *CustomCategoryMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *CustomCategoryMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *CustomCategoryMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *CustomCategoryMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *CustomCategoryMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *CustomCategoryMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *CustomCategoryMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *CustomCategoryMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *CustomCategoryMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetKey sets the "key" field.
+func (m *CustomCategoryMutation) SetKey(s string) {
+	m.key = &s
+}
+
+// Key returns the value of the "key" field in the mutation.
+func (m *CustomCategoryMutation) Key() (r string, exists bool) {
+	v := m.key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKey returns the old "key" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKey: %w", err)
+	}
+	return oldValue.Key, nil
+}
+
+// ResetKey resets all changes to the "key" field.
+func (m *CustomCategoryMutation) ResetKey() {
+	m.key = nil
+}
+
+// SetNames sets the "names" field.
+func (m *CustomCategoryMutation) SetNames(value map[string]string) {
+	m.names = &value
+}
+
+// Names returns the value of the "names" field in the mutation.
+func (m *CustomCategoryMutation) Names() (r map[string]string, exists bool) {
+	v := m.names
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNames returns the old "names" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldNames(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNames is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNames requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNames: %w", err)
+	}
+	return oldValue.Names, nil
+}
+
+// ResetNames resets all changes to the "names" field.
+func (m *CustomCategoryMutation) ResetNames() {
+	m.names = nil
+}
+
+// SetIcon sets the "icon" field.
+func (m *CustomCategoryMutation) SetIcon(s string) {
+	m.icon = &s
+}
+
+// Icon returns the value of the "icon" field in the mutation.
+func (m *CustomCategoryMutation) Icon() (r string, exists bool) {
+	v := m.icon
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIcon returns the old "icon" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldIcon(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIcon is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIcon requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIcon: %w", err)
+	}
+	return oldValue.Icon, nil
+}
+
+// ResetIcon resets all changes to the "icon" field.
+func (m *CustomCategoryMutation) ResetIcon() {
+	m.icon = nil
+}
+
+// SetColor sets the "color" field.
+func (m *CustomCategoryMutation) SetColor(s string) {
+	m.color = &s
+}
+
+// Color returns the value of the "color" field in the mutation.
+func (m *CustomCategoryMutation) Color() (r string, exists bool) {
+	v := m.color
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldColor returns the old "color" field's value of the CustomCategory entity.
+// If the CustomCategory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CustomCategoryMutation) OldColor(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldColor is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldColor requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldColor: %w", err)
+	}
+	return oldValue.Color, nil
+}
+
+// ResetColor resets all changes to the "color" field.
+func (m *CustomCategoryMutation) ResetColor() {
+	m.color = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *CustomCategoryMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[customcategory.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *CustomCategoryMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *CustomCategoryMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *CustomCategoryMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// Where appends a list predicates to the CustomCategoryMutation builder.
+func (m *CustomCategoryMutation) Where(ps ...predicate.CustomCategory) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the CustomCategoryMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *CustomCategoryMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.CustomCategory, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *CustomCategoryMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *CustomCategoryMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (CustomCategory).
+func (m *CustomCategoryMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *CustomCategoryMutation) Fields() []string {
+	fields := make([]string, 0, 7)
+	if m.created_at != nil {
+		fields = append(fields, customcategory.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, customcategory.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, customcategory.FieldTenantID)
+	}
+	if m.key != nil {
+		fields = append(fields, customcategory.FieldKey)
+	}
+	if m.names != nil {
+		fields = append(fields, customcategory.FieldNames)
+	}
+	if m.icon != nil {
+		fields = append(fields, customcategory.FieldIcon)
+	}
+	if m.color != nil {
+		fields = append(fields, customcategory.FieldColor)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *CustomCategoryMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case customcategory.FieldCreatedAt:
+		return m.CreatedAt()
+	case customcategory.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case customcategory.FieldTenantID:
+		return m.TenantID()
+	case customcategory.FieldKey:
+		return m.Key()
+	case customcategory.FieldNames:
+		return m.Names()
+	case customcategory.FieldIcon:
+		return m.Icon()
+	case customcategory.FieldColor:
+		return m.Color()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *CustomCategoryMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case customcategory.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case customcategory.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case customcategory.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case customcategory.FieldKey:
+		return m.OldKey(ctx)
+	case customcategory.FieldNames:
+		return m.OldNames(ctx)
+	case customcategory.FieldIcon:
+		return m.OldIcon(ctx)
+	case customcategory.FieldColor:
+		return m.OldColor(ctx)
+	}
+	return nil, fmt.Errorf("unknown CustomCategory field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *CustomCategoryMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case customcategory.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case customcategory.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case customcategory.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case customcategory.FieldKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKey(v)
+		return nil
+	case customcategory.FieldNames:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNames(v)
+		return nil
+	case customcategory.FieldIcon:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIcon(v)
+		return nil
+	case customcategory.FieldColor:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetColor(v)
+		return nil
+	}
+	return fmt.Errorf("unknown CustomCategory field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *CustomCategoryMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *CustomCategoryMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *CustomCategoryMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown CustomCategory numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *CustomCategoryMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *CustomCategoryMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *CustomCategoryMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown CustomCategory nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *CustomCategoryMutation) ResetField(name string) error {
+	switch name {
+	case customcategory.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case customcategory.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case customcategory.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case customcategory.FieldKey:
+		m.ResetKey()
+		return nil
+	case customcategory.FieldNames:
+		m.ResetNames()
+		return nil
+	case customcategory.FieldIcon:
+		m.ResetIcon()
+		return nil
+	case customcategory.FieldColor:
+		m.ResetColor()
+		return nil
+	}
+	return fmt.Errorf("unknown CustomCategory field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *CustomCategoryMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.tenant != nil {
+		edges = append(edges, customcategory.EdgeTenant)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *CustomCategoryMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case customcategory.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *CustomCategoryMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *CustomCategoryMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *CustomCategoryMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedtenant {
+		edges = append(edges, customcategory.EdgeTenant)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *CustomCategoryMutation) EdgeCleared(name string) bool {
+	switch name {
+	case customcategory.EdgeTenant:
+		return m.clearedtenant
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *CustomCategoryMutation) ClearEdge(name string) error {
+	switch name {
+	case customcategory.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	}
+	return fmt.Errorf("unknown CustomCategory unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *CustomCategoryMutation) ResetEdge(name string) error {
+	switch name {
+	case customcategory.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	}
+	return fmt.Errorf("unknown CustomCategory edge %s", name)
+}
+
 // DeviceMutation represents an operation that mutates the Device nodes in the graph.
 type DeviceMutation struct {
 	config
@@ -13235,6 +14001,8 @@ type DeviceMutation struct {
 	activated_at          *time.Time
 	address               *string
 	parent_since          *time.Time
+	carried               *map[string]time.Time
+	held_since            *time.Time
 	protocol_config       *jsontext.Value
 	appendprotocol_config jsontext.Value
 	language              *string
@@ -14201,6 +14969,104 @@ func (m *DeviceMutation) ResetParentSince() {
 	delete(m.clearedFields, device.FieldParentSince)
 }
 
+// SetCarried sets the "carried" field.
+func (m *DeviceMutation) SetCarried(value map[string]time.Time) {
+	m.carried = &value
+}
+
+// Carried returns the value of the "carried" field in the mutation.
+func (m *DeviceMutation) Carried() (r map[string]time.Time, exists bool) {
+	v := m.carried
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCarried returns the old "carried" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldCarried(ctx context.Context) (v map[string]time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCarried is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCarried requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCarried: %w", err)
+	}
+	return oldValue.Carried, nil
+}
+
+// ClearCarried clears the value of the "carried" field.
+func (m *DeviceMutation) ClearCarried() {
+	m.carried = nil
+	m.clearedFields[device.FieldCarried] = struct{}{}
+}
+
+// CarriedCleared returns if the "carried" field was cleared in this mutation.
+func (m *DeviceMutation) CarriedCleared() bool {
+	_, ok := m.clearedFields[device.FieldCarried]
+	return ok
+}
+
+// ResetCarried resets all changes to the "carried" field.
+func (m *DeviceMutation) ResetCarried() {
+	m.carried = nil
+	delete(m.clearedFields, device.FieldCarried)
+}
+
+// SetHeldSince sets the "held_since" field.
+func (m *DeviceMutation) SetHeldSince(t time.Time) {
+	m.held_since = &t
+}
+
+// HeldSince returns the value of the "held_since" field in the mutation.
+func (m *DeviceMutation) HeldSince() (r time.Time, exists bool) {
+	v := m.held_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHeldSince returns the old "held_since" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldHeldSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHeldSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHeldSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHeldSince: %w", err)
+	}
+	return oldValue.HeldSince, nil
+}
+
+// ClearHeldSince clears the value of the "held_since" field.
+func (m *DeviceMutation) ClearHeldSince() {
+	m.held_since = nil
+	m.clearedFields[device.FieldHeldSince] = struct{}{}
+}
+
+// HeldSinceCleared returns if the "held_since" field was cleared in this mutation.
+func (m *DeviceMutation) HeldSinceCleared() bool {
+	_, ok := m.clearedFields[device.FieldHeldSince]
+	return ok
+}
+
+// ResetHeldSince resets all changes to the "held_since" field.
+func (m *DeviceMutation) ResetHeldSince() {
+	m.held_since = nil
+	delete(m.clearedFields, device.FieldHeldSince)
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (m *DeviceMutation) SetProtocolConfig(j jsontext.Value) {
 	m.protocol_config = &j
@@ -14669,7 +15535,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 27)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -14733,6 +15599,12 @@ func (m *DeviceMutation) Fields() []string {
 	if m.parent_since != nil {
 		fields = append(fields, device.FieldParentSince)
 	}
+	if m.carried != nil {
+		fields = append(fields, device.FieldCarried)
+	}
+	if m.held_since != nil {
+		fields = append(fields, device.FieldHeldSince)
+	}
 	if m.protocol_config != nil {
 		fields = append(fields, device.FieldProtocolConfig)
 	}
@@ -14795,6 +15667,10 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.Address()
 	case device.FieldParentSince:
 		return m.ParentSince()
+	case device.FieldCarried:
+		return m.Carried()
+	case device.FieldHeldSince:
+		return m.HeldSince()
 	case device.FieldProtocolConfig:
 		return m.ProtocolConfig()
 	case device.FieldLanguage:
@@ -14854,6 +15730,10 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldAddress(ctx)
 	case device.FieldParentSince:
 		return m.OldParentSince(ctx)
+	case device.FieldCarried:
+		return m.OldCarried(ctx)
+	case device.FieldHeldSince:
+		return m.OldHeldSince(ctx)
 	case device.FieldProtocolConfig:
 		return m.OldProtocolConfig(ctx)
 	case device.FieldLanguage:
@@ -15018,6 +15898,20 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetParentSince(v)
 		return nil
+	case device.FieldCarried:
+		v, ok := value.(map[string]time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCarried(v)
+		return nil
+	case device.FieldHeldSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHeldSince(v)
+		return nil
 	case device.FieldProtocolConfig:
 		v, ok := value.(jsontext.Value)
 		if !ok {
@@ -15109,6 +16003,12 @@ func (m *DeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(device.FieldParentSince) {
 		fields = append(fields, device.FieldParentSince)
 	}
+	if m.FieldCleared(device.FieldCarried) {
+		fields = append(fields, device.FieldCarried)
+	}
+	if m.FieldCleared(device.FieldHeldSince) {
+		fields = append(fields, device.FieldHeldSince)
+	}
 	return fields
 }
 
@@ -15140,6 +16040,12 @@ func (m *DeviceMutation) ClearField(name string) error {
 		return nil
 	case device.FieldParentSince:
 		m.ClearParentSince()
+		return nil
+	case device.FieldCarried:
+		m.ClearCarried()
+		return nil
+	case device.FieldHeldSince:
+		m.ClearHeldSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Device nullable field %s", name)
@@ -15211,6 +16117,12 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldParentSince:
 		m.ResetParentSince()
+		return nil
+	case device.FieldCarried:
+		m.ResetCarried()
+		return nil
+	case device.FieldHeldSince:
+		m.ResetHeldSince()
 		return nil
 	case device.FieldProtocolConfig:
 		m.ResetProtocolConfig()
@@ -28953,23 +29865,25 @@ func (m *RefreshTokenMutation) ResetEdge(name string) error {
 // TelemetrySampleMutation represents an operation that mutates the TelemetrySample nodes in the graph.
 type TelemetrySampleMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *int
-	at_ms         *int64
-	addat_ms      *int64
-	value         *float64
-	addvalue      *float64
-	text          *string
-	quality       *string
-	clearedFields map[string]struct{}
-	tenant        *uuid.UUID
-	clearedtenant bool
-	series        *int
-	clearedseries bool
-	done          bool
-	oldValue      func(context.Context) (*TelemetrySample, error)
-	predicates    []predicate.TelemetrySample
+	op             Op
+	typ            string
+	id             *int
+	at_ms          *int64
+	addat_ms       *int64
+	received_ms    *int64
+	addreceived_ms *int64
+	value          *float64
+	addvalue       *float64
+	text           *string
+	quality        *string
+	clearedFields  map[string]struct{}
+	tenant         *uuid.UUID
+	clearedtenant  bool
+	series         *int
+	clearedseries  bool
+	done           bool
+	oldValue       func(context.Context) (*TelemetrySample, error)
+	predicates     []predicate.TelemetrySample
 }
 
 var _ ent.Mutation = (*TelemetrySampleMutation)(nil)
@@ -29196,6 +30110,62 @@ func (m *TelemetrySampleMutation) AddedAtMs() (r int64, exists bool) {
 func (m *TelemetrySampleMutation) ResetAtMs() {
 	m.at_ms = nil
 	m.addat_ms = nil
+}
+
+// SetReceivedMs sets the "received_ms" field.
+func (m *TelemetrySampleMutation) SetReceivedMs(i int64) {
+	m.received_ms = &i
+	m.addreceived_ms = nil
+}
+
+// ReceivedMs returns the value of the "received_ms" field in the mutation.
+func (m *TelemetrySampleMutation) ReceivedMs() (r int64, exists bool) {
+	v := m.received_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReceivedMs returns the old "received_ms" field's value of the TelemetrySample entity.
+// If the TelemetrySample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TelemetrySampleMutation) OldReceivedMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReceivedMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReceivedMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReceivedMs: %w", err)
+	}
+	return oldValue.ReceivedMs, nil
+}
+
+// AddReceivedMs adds i to the "received_ms" field.
+func (m *TelemetrySampleMutation) AddReceivedMs(i int64) {
+	if m.addreceived_ms != nil {
+		*m.addreceived_ms += i
+	} else {
+		m.addreceived_ms = &i
+	}
+}
+
+// AddedReceivedMs returns the value that was added to the "received_ms" field in this mutation.
+func (m *TelemetrySampleMutation) AddedReceivedMs() (r int64, exists bool) {
+	v := m.addreceived_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReceivedMs resets all changes to the "received_ms" field.
+func (m *TelemetrySampleMutation) ResetReceivedMs() {
+	m.received_ms = nil
+	m.addreceived_ms = nil
 }
 
 // SetValue sets the "value" field.
@@ -29441,7 +30411,7 @@ func (m *TelemetrySampleMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TelemetrySampleMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.tenant != nil {
 		fields = append(fields, telemetrysample.FieldTenantID)
 	}
@@ -29450,6 +30420,9 @@ func (m *TelemetrySampleMutation) Fields() []string {
 	}
 	if m.at_ms != nil {
 		fields = append(fields, telemetrysample.FieldAtMs)
+	}
+	if m.received_ms != nil {
+		fields = append(fields, telemetrysample.FieldReceivedMs)
 	}
 	if m.value != nil {
 		fields = append(fields, telemetrysample.FieldValue)
@@ -29474,6 +30447,8 @@ func (m *TelemetrySampleMutation) Field(name string) (ent.Value, bool) {
 		return m.SeriesID()
 	case telemetrysample.FieldAtMs:
 		return m.AtMs()
+	case telemetrysample.FieldReceivedMs:
+		return m.ReceivedMs()
 	case telemetrysample.FieldValue:
 		return m.Value()
 	case telemetrysample.FieldText:
@@ -29495,6 +30470,8 @@ func (m *TelemetrySampleMutation) OldField(ctx context.Context, name string) (en
 		return m.OldSeriesID(ctx)
 	case telemetrysample.FieldAtMs:
 		return m.OldAtMs(ctx)
+	case telemetrysample.FieldReceivedMs:
+		return m.OldReceivedMs(ctx)
 	case telemetrysample.FieldValue:
 		return m.OldValue(ctx)
 	case telemetrysample.FieldText:
@@ -29531,6 +30508,13 @@ func (m *TelemetrySampleMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAtMs(v)
 		return nil
+	case telemetrysample.FieldReceivedMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReceivedMs(v)
+		return nil
 	case telemetrysample.FieldValue:
 		v, ok := value.(float64)
 		if !ok {
@@ -29563,6 +30547,9 @@ func (m *TelemetrySampleMutation) AddedFields() []string {
 	if m.addat_ms != nil {
 		fields = append(fields, telemetrysample.FieldAtMs)
 	}
+	if m.addreceived_ms != nil {
+		fields = append(fields, telemetrysample.FieldReceivedMs)
+	}
 	if m.addvalue != nil {
 		fields = append(fields, telemetrysample.FieldValue)
 	}
@@ -29576,6 +30563,8 @@ func (m *TelemetrySampleMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case telemetrysample.FieldAtMs:
 		return m.AddedAtMs()
+	case telemetrysample.FieldReceivedMs:
+		return m.AddedReceivedMs()
 	case telemetrysample.FieldValue:
 		return m.AddedValue()
 	}
@@ -29593,6 +30582,13 @@ func (m *TelemetrySampleMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddAtMs(v)
+		return nil
+	case telemetrysample.FieldReceivedMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReceivedMs(v)
 		return nil
 	case telemetrysample.FieldValue:
 		v, ok := value.(float64)
@@ -29651,6 +30647,9 @@ func (m *TelemetrySampleMutation) ResetField(name string) error {
 		return nil
 	case telemetrysample.FieldAtMs:
 		m.ResetAtMs()
+		return nil
+	case telemetrysample.FieldReceivedMs:
+		m.ResetReceivedMs()
 		return nil
 	case telemetrysample.FieldValue:
 		m.ResetValue()

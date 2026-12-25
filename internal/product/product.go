@@ -201,9 +201,13 @@ type Spec struct {
 
 // Resolve applies the defaults of the category, and checks the category, the
 // protocol, the capabilities, the way of provisioning and the key. It does not
-// check the thing model or the protocol configuration.
-func Resolve(s *Spec) error {
-	kind, ok := category.Lookup(s.Category)
+// check the thing model or the protocol configuration. The category is a
+// registered one or one of the tenant.
+func (c Checker) Resolve(ctx context.Context, s *Spec) error {
+	kind, ok, err := c.kindOf(ctx, s.Category)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return invalid("category", NotAllowed,
 			fmt.Errorf("unknown category %q (known: %s)", s.Category, strings.Join(category.Names(), ", ")))
@@ -255,7 +259,7 @@ func (c Checker) Create(ctx context.Context, s Spec) (*ent.Product, error) {
 		}
 		s.ThingModel = model
 	}
-	if err := Resolve(&s); err != nil {
+	if err := c.Resolve(ctx, &s); err != nil {
 		return nil, err
 	}
 	config := s.ProtocolConfig
@@ -285,6 +289,9 @@ func (c Checker) Create(ctx context.Context, s Spec) (*ent.Product, error) {
 	}
 	var out *ent.Product
 	err = c.Store.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		if err := claimCategory(ctx, tx, s.Category); err != nil {
+			return err
+		}
 		taken, err := c.keyTaken(ctx, tx, s.Key)
 		if err != nil {
 			return err

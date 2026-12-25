@@ -96,6 +96,23 @@ func Defaults(categoryName string, capabilities []string, model json.RawMessage)
 	return capabilities, out, added, nil
 }
 
+// DefaultsFor is Defaults for a category that may be one of the tenant, which
+// has nothing to add.
+func (c Checker) DefaultsFor(ctx context.Context, categoryName string, capabilities []string,
+	model json.RawMessage) ([]string, json.RawMessage, Added, error) {
+	if _, registered := category.Lookup(categoryName); !registered {
+		_, known, err := c.kindOf(ctx, categoryName)
+		if err != nil {
+			return nil, nil, Added{}, err
+		}
+		if known {
+			return capabilities, model, Added{Capabilities: []string{}, Properties: []string{}, Reads: []string{},
+				Writes: []string{}, Services: []string{}}, nil
+		}
+	}
+	return Defaults(categoryName, capabilities, model)
+}
+
 // ApplyDefaults adds to a product what its category has and it has not. A
 // product that does not exist is an ent.NotFoundError.
 func (c Checker) ApplyDefaults(ctx context.Context, id uuid.UUID) (out *ent.Product, added Added, err error) {
@@ -108,7 +125,7 @@ func (c Checker) ApplyDefaults(ctx context.Context, id uuid.UUID) (out *ent.Prod
 		if err != nil {
 			return err
 		}
-		capabilities, model, a, err := Defaults(current.Category, current.Capabilities, current.ThingModel)
+		capabilities, model, a, err := c.DefaultsFor(ctx, current.Category, current.Capabilities, current.ThingModel)
 		if err != nil {
 			return err
 		}

@@ -14,7 +14,10 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
-func TestCommands(t *testing.T) { storetest.Each(t, commandScenario) }
+func TestCommands(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, commandScenario)
+}
 
 func commandScenario(t *testing.T, s *store.Store) {
 	w := newConsole(t, s)
@@ -152,6 +155,7 @@ func commandScenario(t *testing.T, s *store.Store) {
 
 // A meter behind a gateway is written through the gateway's connection.
 func TestCommandsBehindAGateway(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	n := w.node()
 	_, gateway := w.thing("gateway")

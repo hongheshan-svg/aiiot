@@ -863,9 +863,12 @@ paths:
         Without `width`, the newest `limit` samples of the range in the order of time, in
         `points`; with `width`, one bucket for every interval of that many seconds that has
         samples, in `buckets`. The range is at most 366 days and spans fewer than 2000 buckets.
-        Only what was recorded since the caller's access began is given: `from` in the answer is
-        moved up to then. For a device behind a gateway that is the later of the binding of the
-        gateway and the device's arrival behind it. `json` properties have no history.
+        Only what the server received since the caller's access began is given, by the server's
+        clock: a sample's own time, the device's, may be earlier. Access begins at the latest of
+        the caller's binding, the start of the owner's holding and, for a device behind a gateway,
+        its arrival behind it, unless the caller had access to it before that move and ever since.
+        The device's name and pending settings are the current ones and may date from before.
+        `json` properties have no history.
       parameters:
         - name: property
           in: query
@@ -932,8 +935,9 @@ paths:
       summary: Alarms of one device
       description: |
         Newest first. For a gateway these are its own alarms and those of the devices behind it,
-        as `active_alarms` of the gateway counts them. Past alarms are those that cleared since
-        the caller's access began.
+        as `active_alarms` of the gateway counts them. Only alarms that the server raised since the
+        caller's access began (see the history of a property) are given: an earlier one is not,
+        even while its condition lasts. `first_at` is by the device's clock.
       parameters:
         - name: active
           in: query
@@ -983,8 +987,9 @@ paths:
       tags: [alarms]
       summary: Alarms of all my devices
       description: |
-        Those of the devices on my home list and behind my gateways, newest first. Past alarms
-        are those that cleared since the caller's access began.
+        Those of the devices on my home list and behind my gateways, newest first. Only alarms
+        raised since the caller's access began are given: an earlier one is not, even while its
+        condition lasts.
       parameters:
         - name: active
           in: query
@@ -1465,8 +1470,8 @@ paths:
       tags: [chats]
       summary: List a device's conversations
       description: |
-        Newest first. Only conversations that took place under the device's current owner are
-        returned.
+        Newest first. Only conversations that took place under the device's current owner, since
+        the caller's access began, are returned.
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -3450,7 +3455,7 @@ components:
             $ref: '#/components/schemas/HistoryBucket'
         truncated:
           type: boolean
-          description: The range holds older points than these.
+          description: The range holds older samples than the points or buckets given here. A summary covers at most the newest 100000 samples of the range; `from` then says where it starts.
     HistoryPoint:
       type: object
       required: [at, value, quality]

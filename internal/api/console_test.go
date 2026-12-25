@@ -25,14 +25,17 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
-func TestOverview(t *testing.T)          { storetest.Each(t, overviewScenario) }
-func TestAuditLog(t *testing.T)          { storetest.Each(t, auditScenario) }
-func TestConsoleAppUsers(t *testing.T)   { storetest.Each(t, appUserScenario) }
-func TestConversations(t *testing.T)     { storetest.Each(t, conversationScenario) }
-func TestBrandSettings(t *testing.T)     { storetest.Each(t, brandScenario) }
-func TestVendorCredentials(t *testing.T) { storetest.Each(t, credentialScenario) }
-func TestAgentTemplates(t *testing.T)    { storetest.Each(t, characterScenario) }
-func TestUsage(t *testing.T)             { storetest.Each(t, usageScenario) }
+func TestOverview(t *testing.T)        { storetest.Each(t, overviewScenario) }
+func TestAuditLog(t *testing.T)        { storetest.Each(t, auditScenario) }
+func TestConsoleAppUsers(t *testing.T) { storetest.Each(t, appUserScenario) }
+func TestConversations(t *testing.T)   { storetest.Each(t, conversationScenario) }
+func TestBrandSettings(t *testing.T)   { storetest.Each(t, brandScenario) }
+func TestVendorCredentials(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, credentialScenario)
+}
+func TestAgentTemplates(t *testing.T) { storetest.Each(t, characterScenario) }
+func TestUsage(t *testing.T)          { storetest.Each(t, usageScenario) }
 
 // checkStandIn stands for the check that cmd/aiiotd makes with the providers,
 // which this package may not import: it refuses a provider it does not know and
@@ -666,6 +669,7 @@ func (a admin) without() admin {
 
 // Without the check, no credential is stored.
 func TestCredentialsFailClosed(t *testing.T) {
+	parallel(t)
 	o := credentialOptions()
 	o.CheckCredential = nil
 	w := newConsoleWith(t, storetest.New(t), o)

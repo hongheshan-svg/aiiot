@@ -89,6 +89,13 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 // Name implements protocol.Adapter.
 func (a *adapter) Name() string { return Name }
 
+var _ protocol.Describer = (*adapter)(nil)
+
+// Traits implements protocol.Describer.
+func (a *adapter) Traits() protocol.Traits {
+	return protocol.Traits{Transports: []string{"http", "websocket"}, ConfigKind: protocol.ConfigNone}
+}
+
 // Mount implements protocol.Adapter.
 func (a *adapter) Mount(r chi.Router, e protocol.Endpoints) {
 	// The firmware takes the address as configured, with or without the slash.

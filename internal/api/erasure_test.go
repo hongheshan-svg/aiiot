@@ -17,7 +17,10 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
-func TestEraseAppUser(t *testing.T) { storetest.Each(t, erasureScenario) }
+func TestEraseAppUser(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, erasureScenario)
+}
 
 func erasureScenario(t *testing.T, s *store.Store) {
 	w := newWorld(t, s, apitest.Options{})

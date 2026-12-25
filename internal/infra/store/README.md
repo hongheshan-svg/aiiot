@@ -49,7 +49,7 @@ err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 
 ## 迁移如何执行
 
-所有待执行的迁移和它们的历史记录（表 `schema_migrations`）在同一个事务里提交，要么全部生效，要么都不生效；因此不能使用 `CREATE INDEX CONCURRENTLY` 这类不能放在事务里的语句。多个节点同时启动时依次执行：PostgreSQL 用事务级咨询锁 `pg_advisory_xact_lock`，SQLite 用 `BEGIN IMMEDIATE`。这是唯一使用方言特有 SQL 的地方，集中在 `migrations/dialect.go`。
+所有待执行的迁移和它们的历史记录（表 `schema_migrations`）在同一个事务里提交，要么全部生效，要么都不生效；因此不能使用 `CREATE INDEX CONCURRENTLY` 这类不能放在事务里的语句。多个节点同时启动时依次执行：PostgreSQL 用事务级咨询锁 `pg_advisory_xact_lock`，SQLite 用 `BEGIN IMMEDIATE`。迁移里的方言 SQL 集中在 `migrations/dialect.go`；此外只有 `store.Share`（行共享锁，PostgreSQL 用 `FOR SHARE`，SQLite 本来就只有一个写事务，不加）。
 
 数据库里有程序不认识的更新版本时，程序拒绝启动。这只在启动时检查：滚动升级期间，尚未升级的旧节点会继续在新表结构上运行，但重启就起不来，所以新迁移要与上一版程序兼容（先加列、后删列），并尽快完成升级。
 

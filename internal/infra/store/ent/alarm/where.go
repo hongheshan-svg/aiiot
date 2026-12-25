@@ -96,6 +96,11 @@ func FirstAt(v time.Time) predicate.Alarm {
 	return predicate.Alarm(sql.FieldEQ(FieldFirstAt, v))
 }
 
+// RaisedAt applies equality check predicate on the "raised_at" field. It's identical to RaisedAtEQ.
+func RaisedAt(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldEQ(FieldRaisedAt, v))
+}
+
 // LastAt applies equality check predicate on the "last_at" field. It's identical to LastAtEQ.
 func LastAt(v time.Time) predicate.Alarm {
 	return predicate.Alarm(sql.FieldEQ(FieldLastAt, v))
@@ -409,6 +414,46 @@ func FirstAtLT(v time.Time) predicate.Alarm {
 // FirstAtLTE applies the LTE predicate on the "first_at" field.
 func FirstAtLTE(v time.Time) predicate.Alarm {
 	return predicate.Alarm(sql.FieldLTE(FieldFirstAt, v))
+}
+
+// RaisedAtEQ applies the EQ predicate on the "raised_at" field.
+func RaisedAtEQ(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldEQ(FieldRaisedAt, v))
+}
+
+// RaisedAtNEQ applies the NEQ predicate on the "raised_at" field.
+func RaisedAtNEQ(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldNEQ(FieldRaisedAt, v))
+}
+
+// RaisedAtIn applies the In predicate on the "raised_at" field.
+func RaisedAtIn(vs ...time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldIn(FieldRaisedAt, vs...))
+}
+
+// RaisedAtNotIn applies the NotIn predicate on the "raised_at" field.
+func RaisedAtNotIn(vs ...time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldNotIn(FieldRaisedAt, vs...))
+}
+
+// RaisedAtGT applies the GT predicate on the "raised_at" field.
+func RaisedAtGT(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldGT(FieldRaisedAt, v))
+}
+
+// RaisedAtGTE applies the GTE predicate on the "raised_at" field.
+func RaisedAtGTE(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldGTE(FieldRaisedAt, v))
+}
+
+// RaisedAtLT applies the LT predicate on the "raised_at" field.
+func RaisedAtLT(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldLT(FieldRaisedAt, v))
+}
+
+// RaisedAtLTE applies the LTE predicate on the "raised_at" field.
+func RaisedAtLTE(v time.Time) predicate.Alarm {
+	return predicate.Alarm(sql.FieldLTE(FieldRaisedAt, v))
 }
 
 // LastAtEQ applies the EQ predicate on the "last_at" field.

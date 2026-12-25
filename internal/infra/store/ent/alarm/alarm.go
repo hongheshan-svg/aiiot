@@ -35,6 +35,8 @@ const (
 	FieldActive = "active"
 	// FieldFirstAt holds the string denoting the first_at field in the database.
 	FieldFirstAt = "first_at"
+	// FieldRaisedAt holds the string denoting the raised_at field in the database.
+	FieldRaisedAt = "raised_at"
 	// FieldLastAt holds the string denoting the last_at field in the database.
 	FieldLastAt = "last_at"
 	// FieldCount holds the string denoting the count field in the database.
@@ -90,6 +92,7 @@ var Columns = []string{
 	FieldSeverity,
 	FieldActive,
 	FieldFirstAt,
+	FieldRaisedAt,
 	FieldLastAt,
 	FieldCount,
 	FieldValue,
@@ -126,6 +129,8 @@ var (
 	PropertyValidator func(string) error
 	// DefaultActive holds the default value on creation for the "active" field.
 	DefaultActive bool
+	// DefaultRaisedAt holds the default value on creation for the "raised_at" field.
+	DefaultRaisedAt func() time.Time
 	// DefaultCount holds the default value on creation for the "count" field.
 	DefaultCount int
 	// CountValidator is a validator for the "count" field. It is called by the builders before save.
@@ -211,6 +216,11 @@ func ByActive(opts ...sql.OrderTermOption) OrderOption {
 // ByFirstAt orders the results by the first_at field.
 func ByFirstAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldFirstAt, opts...).ToFunc()
+}
+
+// ByRaisedAt orders the results by the raised_at field.
+func ByRaisedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRaisedAt, opts...).ToFunc()
 }
 
 // ByLastAt orders the results by the last_at field.

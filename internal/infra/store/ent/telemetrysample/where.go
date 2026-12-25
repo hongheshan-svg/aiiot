@@ -69,6 +69,11 @@ func AtMs(v int64) predicate.TelemetrySample {
 	return predicate.TelemetrySample(sql.FieldEQ(FieldAtMs, v))
 }
 
+// ReceivedMs applies equality check predicate on the "received_ms" field. It's identical to ReceivedMsEQ.
+func ReceivedMs(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldEQ(FieldReceivedMs, v))
+}
+
 // Value applies equality check predicate on the "value" field. It's identical to ValueEQ.
 func Value(v float64) predicate.TelemetrySample {
 	return predicate.TelemetrySample(sql.FieldEQ(FieldValue, v))
@@ -162,6 +167,46 @@ func AtMsLT(v int64) predicate.TelemetrySample {
 // AtMsLTE applies the LTE predicate on the "at_ms" field.
 func AtMsLTE(v int64) predicate.TelemetrySample {
 	return predicate.TelemetrySample(sql.FieldLTE(FieldAtMs, v))
+}
+
+// ReceivedMsEQ applies the EQ predicate on the "received_ms" field.
+func ReceivedMsEQ(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldEQ(FieldReceivedMs, v))
+}
+
+// ReceivedMsNEQ applies the NEQ predicate on the "received_ms" field.
+func ReceivedMsNEQ(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldNEQ(FieldReceivedMs, v))
+}
+
+// ReceivedMsIn applies the In predicate on the "received_ms" field.
+func ReceivedMsIn(vs ...int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldIn(FieldReceivedMs, vs...))
+}
+
+// ReceivedMsNotIn applies the NotIn predicate on the "received_ms" field.
+func ReceivedMsNotIn(vs ...int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldNotIn(FieldReceivedMs, vs...))
+}
+
+// ReceivedMsGT applies the GT predicate on the "received_ms" field.
+func ReceivedMsGT(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldGT(FieldReceivedMs, v))
+}
+
+// ReceivedMsGTE applies the GTE predicate on the "received_ms" field.
+func ReceivedMsGTE(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldGTE(FieldReceivedMs, v))
+}
+
+// ReceivedMsLT applies the LT predicate on the "received_ms" field.
+func ReceivedMsLT(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldLT(FieldReceivedMs, v))
+}
+
+// ReceivedMsLTE applies the LTE predicate on the "received_ms" field.
+func ReceivedMsLTE(v int64) predicate.TelemetrySample {
+	return predicate.TelemetrySample(sql.FieldLTE(FieldReceivedMs, v))
 }
 
 // ValueEQ applies the EQ predicate on the "value" field.

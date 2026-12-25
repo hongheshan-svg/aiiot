@@ -23,10 +23,12 @@ import (
 )
 
 func TestWakeAndResetSQLite(t *testing.T) {
+	parallel(t)
 	wakeAndReset(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestWakeAndResetPostgres(t *testing.T) {
+	parallel(t)
 	wakeAndReset(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

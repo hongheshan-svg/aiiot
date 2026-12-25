@@ -45,10 +45,12 @@ const (
 )
 
 func TestDTUSQLite(t *testing.T) {
+	parallel(t)
 	industrial(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestDTUPostgres(t *testing.T) {
+	parallel(t)
 	industrial(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

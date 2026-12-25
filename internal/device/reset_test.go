@@ -112,6 +112,8 @@ func TestReset(t *testing.T) {
 			require.Equal(t, admin.ID.String(), entry.ActorID)
 			require.EqualValues(t, "admin", entry.ActorType)
 			require.NotNil(t, entry.TenantID)
+			// The name was the holder's.
+			before.Name = ""
 			w.forgotten(t, before)
 		})
 

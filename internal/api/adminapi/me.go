@@ -8,6 +8,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/product"
 )
 
 type profileUpdate struct {
@@ -33,6 +34,8 @@ type contextBody struct {
 	Tenant            *contextTenant `json:"tenant"`
 	Categories        []categoryBody `json:"categories"`
 	ProvisioningModes []string       `json:"provisioning_modes"`
+	// MaySetVendorAddress: this account may say where a vendor is called.
+	MaySetVendorAddress bool `json:"may_set_vendor_address"`
 }
 
 type contextTenant struct {
@@ -51,6 +54,11 @@ type categoryBody struct {
 	Protocol     *string  `json:"protocol"`
 	Capabilities []string `json:"capabilities"`
 	Provisioning string   `json:"provisioning"`
+	// The rest is of a category of the tenant.
+	Custom      bool   `json:"custom,omitzero"`
+	DisplayName string `json:"display_name,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	Color       string `json:"color,omitempty"`
 }
 
 func init() {
@@ -90,8 +98,10 @@ func init() {
 
 		rt.Self(http.MethodGet, "/context", func(c *Call) (rest.Response, error) {
 			out := contextBody{
-				Account:           accountView(c.Account),
-				Permissions:       iam.Effective(c.Account),
+				Account:     accountView(c.Account),
+				Permissions: iam.Effective(c.Account),
+				MaySetVendorAddress: iam.AccountAllows(c.Account, iam.CredentialManage) &&
+					mayAddress(d, c.Account.Role),
 				Categories:        []categoryBody{},
 				ProvisioningModes: []string{category.ProvisioningActivationCode, category.ProvisioningPreregistered},
 			}
@@ -107,6 +117,19 @@ func init() {
 				t, brands, err := d.IAM.Tenant(c.Context(), c.Tenant)
 				if err != nil {
 					return rest.Response{}, err
+				}
+				own, err := checker(d).CustomCategories(c.Context())
+				if err != nil {
+					return rest.Response{}, err
+				}
+				for _, k := range own {
+					// A registered category of the same key wins.
+					if _, ok := category.Lookup(k.Key); ok {
+						continue
+					}
+					out.Categories = append(out.Categories, categoryBody{Name: k.Key, Capabilities: []string{},
+						Provisioning: category.ProvisioningActivationCode, Custom: true,
+						DisplayName: product.DisplayName(k.Names, c.Language(), t.DefaultLocale), Icon: k.Icon, Color: k.Color})
 				}
 				out.Tenant = &contextTenant{tenantBody: tenantView(t), Brands: []brandBody{}}
 				for _, b := range brands {

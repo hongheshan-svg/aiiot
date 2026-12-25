@@ -33,6 +33,15 @@ type Access struct {
 	// Inherited reports that the access comes from the gateway the device sits
 	// behind.
 	Inherited bool
+	// joined is when the binding it rests on was made, and user whose it is.
+	joined time.Time
+	user   uuid.UUID
+}
+
+// Behind is the access to a device behind the gateway of this one. Only the id,
+// the parent, held_since, parent_since and carried of child are needed.
+func (a Access) Behind(child *ent.Device) Access {
+	return accessTo(child, &ent.DeviceBinding{Role: a.Role, CreatedAt: a.joined, UserID: a.user})
 }
 
 // Owner reports that the user owns the device.
@@ -46,12 +55,49 @@ func holder(d *ent.Device) uuid.UUID {
 	return d.ID
 }
 
+// accessTo is the access that binding b gives to d. It begins at the latest of:
+// the binding, the holding and, for a device behind a gateway, when it came
+// behind it, unless the user had access to it before that move and has had it
+// ever since.
 func accessTo(d *ent.Device, b *ent.DeviceBinding) Access {
-	a := Access{Device: d, Role: b.Role, Since: b.CreatedAt, Inherited: d.ParentID != nil}
-	if a.Inherited && d.ParentSince != nil && d.ParentSince.After(a.Since) {
-		a.Since = *d.ParentSince
+	a := Access{Device: d, Role: b.Role, Since: b.CreatedAt, Inherited: d.ParentID != nil,
+		joined: b.CreatedAt, user: b.UserID}
+	later := func(t *time.Time) {
+		if t != nil && t.After(a.Since) {
+			a.Since = *t
+		}
+	}
+	later(d.HeldSince)
+	if d.ParentID != nil {
+		later(d.ParentSince)
+		if since, ok := d.Carried[b.UserID.String()]; ok && d.ParentSince != nil && !b.CreatedAt.After(*d.ParentSince) {
+			a.Since = since
+		}
 	}
 	return a
+}
+
+// Holder says which account holds a device that a user has access to, the
+// user's own for an owner, and since when the user has had access; ErrNotBound if the user has no access. It is the
+// rule of Access for those that have no Registry.
+func Holder(ctx context.Context, c *ent.Client, userID, deviceID uuid.UUID) (uuid.UUID, time.Time, error) {
+	none := func(err error) (uuid.UUID, time.Time, error) { return uuid.Nil, time.Time{}, err }
+	d, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return none(ErrNotBound)
+	}
+	if err != nil {
+		return none(err)
+	}
+	b, err := bindingOf(ctx, c, userID, holder(d))
+	if ent.IsNotFound(err) {
+		return none(ErrNotBound)
+	}
+	if err != nil {
+		return none(err)
+	}
+	owner, err := ownerOf(ctx, c, deviceID)
+	return owner, accessTo(d, b).Since, err
 }
 
 // bindingOf is the binding of an active user to a device.

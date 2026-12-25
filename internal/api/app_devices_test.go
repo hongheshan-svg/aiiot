@@ -31,6 +31,7 @@ func somebodyElse(w *world) []app {
 }
 
 func TestAppBind(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -82,6 +83,7 @@ func TestAppBind(t *testing.T) {
 }
 
 func TestAppDevices(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -150,6 +152,7 @@ func TestAppDevices(t *testing.T) {
 }
 
 func TestAppProperties(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, _ := w.parent("mum@example.com")
@@ -203,6 +206,7 @@ func TestAppProperties(t *testing.T) {
 }
 
 func TestAppServices(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{CallTimeout: 2 * time.Second})
 		a, _ := w.parent("mum@example.com")
@@ -274,6 +278,7 @@ func TestAppServices(t *testing.T) {
 }
 
 func TestAppUnbind(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")

@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
+	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 )
 
 func newDeviceResetCmd() *cobra.Command {
@@ -33,11 +37,38 @@ func newDeviceResetCmd() *cobra.Command {
 				return err
 			}
 			// The recordings are in the trash, which the running server empties.
-			return o.print(d.ID.String()+" reset: deleted "+counts, map[string]any{
-				"device_id": d.ID, "bindings": out.Bindings, "conversations": out.Conversations,
+			// An open session is told to end, where this process can reach it.
+			note, within := "", ""
+			if !o.disconnect(ctx, d.ID) {
+				within = o.cfg.Gateway.PresenceInterval.String()
+				note = ". A session that is open ends at its next presence renewal, within " + within + " at the latest"
+			}
+			return o.print(d.ID.String()+" reset: deleted "+counts+note, map[string]any{
+				"session_ends_within": within,
+				"device_id":           d.ID, "bindings": out.Bindings, "conversations": out.Conversations,
 				"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands,
 			})
 		})
 	cmd.Flags().BoolVar(&yes, "yes", false, "reset a device that is bound, deleting its owner's data")
 	return cmd
+}
+
+// disconnect ends a session of a device at once, which takes the server's
+// message bus. The embedded one is inside the server's process.
+func (o *operator) disconnect(ctx context.Context, device uuid.UUID) bool {
+	if o.cfg.Bus.Driver != config.BusNATS {
+		return false
+	}
+	err := func() (err error) {
+		b, err := bus.Open(ctx, o.cfg.Bus, bus.Env{NodeID: o.cfg.Node.ID, DataDir: o.cfg.DataDir, Logger: o.log()})
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, b.Close()) }()
+		return downlink.NewClient(b).Disconnect(ctx, device)
+	}()
+	if err != nil {
+		o.log().Warn("could not tell the session to end", "error", err)
+	}
+	return err == nil
 }

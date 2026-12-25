@@ -32,6 +32,7 @@ func items(r apitest.Response) []string {
 }
 
 func TestTenantsAndContext(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		account(t, e, uuid.Nil, "root", iam.PlatformAdmin)
@@ -117,6 +118,7 @@ func TestTenantsAndContext(t *testing.T) {
 }
 
 func TestAccounts(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		rootAccount := account(t, e, uuid.Nil, "root", iam.PlatformAdmin)
@@ -259,6 +261,7 @@ func TestAccounts(t *testing.T) {
 }
 
 func TestOwnAccount(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		acme := newTenant(t, e, "acme")

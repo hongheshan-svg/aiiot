@@ -53,7 +53,12 @@ type transcriptBody struct {
 	Emotion   string    `json:"emotion"`
 	ToolName  string    `json:"tool_name"`
 	CreatedAt time.Time `json:"created_at"`
+	// Truncated: the message is longer than what is shown of it.
+	Truncated bool `json:"truncated,omitzero"`
 }
+
+// maxTranscript bounds the characters of one message.
+const maxTranscript = 4000
 
 func transcriptView(m *ent.ChatMessage) transcriptBody {
 	out := transcriptBody{ID: m.ID, Role: string(m.Role), Text: m.Text, Emotion: m.Emotion, ToolName: m.ToolName,
@@ -61,6 +66,14 @@ func transcriptView(m *ent.ChatMessage) transcriptBody {
 	// What a tool returned is for the model, not for people.
 	if m.Role == chatmessage.RoleTool {
 		out.Text = ""
+	}
+	n := 0
+	for i := range out.Text {
+		if n == maxTranscript {
+			out.Text, out.Truncated = out.Text[:i], true
+			break
+		}
+		n++
 	}
 	return out
 }

@@ -17,6 +17,7 @@ import (
 )
 
 func TestBrand(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -78,6 +79,7 @@ func other(c string) string {
 }
 
 func TestSMSSignIn(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -160,6 +162,7 @@ func TestSMSSignIn(t *testing.T) {
 // One caller cannot have codes sent to many numbers, and a forged forwarding
 // header does not make them another caller.
 func TestAddressLimitAndForwardingHeaders(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{TrustedProxies: []string{"10.0.0.0/8"}})
 		f := newTenant(t, e, "acme")
@@ -180,6 +183,7 @@ func TestAddressLimitAndForwardingHeaders(t *testing.T) {
 }
 
 func TestEmailSignIn(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -279,6 +283,7 @@ func TestSignInTiming(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -325,6 +330,7 @@ func TestMe(t *testing.T) {
 }
 
 func TestTokens(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		acme, other := newTenant(t, e, "acme"), newTenant(t, e, "other")

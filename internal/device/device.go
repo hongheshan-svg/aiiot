@@ -518,42 +518,47 @@ func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID, 
 			}
 			where = append(where, entdevice.SerialNumberNEQ(""))
 		}
-		// Device before code: the lock order of record.
-		activate := c.Device.Update().Where(where...).SetStatus(entdevice.StatusActive).SetActivatedAt(now)
-		if name != "" {
-			activate.SetName(name)
-		}
-		n, err := activate.Save(ctx)
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return ErrAlreadyBound
-		}
-		u := c.ActivationCode.Update().
-			Where(activationcode.ID(row.ID), activationcode.UsedAtIsNil(), activationcode.ExpiresAtGT(now)).SetUsedAt(now)
-		if userID != nil {
-			u.SetUsedBy(*userID)
-		}
-		if n, err = u.Save(ctx); err != nil {
-			return err
-		}
-		if n != 1 { // withdrawn in the meantime
-			return ErrCodeNotFound
-		}
-		if userID != nil {
-			owned, err := c.DeviceBinding.Query().
-				Where(devicebinding.DeviceID(row.DeviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Exist(ctx)
+		// Device before code: the lock order of record, which changeHands keeps.
+		if _, err := r.changeHands(ctx, c, row.DeviceID, handing{}, func() error {
+			activate := c.Device.Update().Where(where...).SetStatus(entdevice.StatusActive).SetActivatedAt(now)
+			if name != "" {
+				activate.SetName(name)
+			}
+			n, err := activate.Save(ctx)
 			if err != nil {
 				return err
 			}
-			if owned {
+			if n != 1 {
 				return ErrAlreadyBound
 			}
-			if err := c.DeviceBinding.Create().SetDeviceID(row.DeviceID).SetUserID(*userID).
-				SetRole(devicebinding.RoleOwner).Exec(ctx); err != nil {
+			u := c.ActivationCode.Update().
+				Where(activationcode.ID(row.ID), activationcode.UsedAtIsNil(), activationcode.ExpiresAtGT(now)).SetUsedAt(now)
+			if userID != nil {
+				u.SetUsedBy(*userID)
+			}
+			if n, err = u.Save(ctx); err != nil {
 				return err
 			}
+			if n != 1 { // withdrawn in the meantime
+				return ErrCodeNotFound
+			}
+			if userID != nil {
+				owned, err := c.DeviceBinding.Query().
+					Where(devicebinding.DeviceID(row.DeviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Exist(ctx)
+				if err != nil {
+					return err
+				}
+				if owned {
+					return ErrAlreadyBound
+				}
+				if err := c.DeviceBinding.Create().SetDeviceID(row.DeviceID).SetUserID(*userID).
+					SetRole(devicebinding.RoleOwner).Exec(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 		d, err = c.Device.Get(ctx, row.DeviceID)
 		return err
@@ -608,8 +613,8 @@ func (r *Registry) Prove(ctx context.Context, id uuid.UUID, clientID, serial str
 	return err
 }
 
-func withdrawUnused(ctx context.Context, c *ent.Client, id uuid.UUID) error {
-	_, err := c.ActivationCode.Delete().Where(activationcode.DeviceID(id), activationcode.UsedAtIsNil()).Exec(ctx)
+func withdrawUnused(ctx context.Context, c *ent.Client, ids ...uuid.UUID) error {
+	_, err := c.ActivationCode.Delete().Where(activationcode.DeviceIDIn(ids...), activationcode.UsedAtIsNil()).Exec(ctx)
 	return err
 }
 

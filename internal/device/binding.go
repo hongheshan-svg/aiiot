@@ -4,7 +4,6 @@ package device
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,19 +11,11 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
-	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 )
 
 // disconnectedPrefix marks a connection id that no session has. A session
@@ -101,8 +92,8 @@ func (r *Registry) WhileBound(ctx context.Context, userID, deviceID uuid.UUID, o
 			return fmt.Errorf("device: lock: %w", err)
 		}
 		held := holder(d)
-		// Writing the device rows first is what locks: Unbind and SetParent do
-		// the same. The gateway comes first, as in SetParent.
+		// Writing the device rows first is what locks: changeHands does
+		// the same. The gateway comes first, as there.
 		for _, id := range []uuid.UUID{held, deviceID} {
 			if _, err := c.Device.Update().Where(entdevice.ID(id)).SetUpdatedAt(r.now()).Save(ctx); err != nil {
 				return fmt.Errorf("device: lock: %w", err)
@@ -145,16 +136,16 @@ type Unbinding struct {
 }
 
 // Unbind removes the device from the account of a user. A member loses their own
-// binding only. When the owner leaves, the device is reset: every binding, its
-// conversations, name, character, shadow, latest values, reported services,
-// unused activation code and waiting commands go, its tokens are revoked and it is inactive again (a
-// disabled device stays disabled). ent's not-found error means that the device
-// is not the user's.
+// binding only. When the owner leaves, the device is reset: every binding, what
+// belonged to the owner of it and of those behind it (see changeHands) goes, its
+// tokens are revoked and it is inactive again (a disabled device stays
+// disabled). ent's not-found error means that the device is not the user's.
 func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out Unbinding, err error) {
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = Unbinding{}
-		b, err := c.DeviceBinding.Query().
-			Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID)).Only(ctx)
+		mine := c.DeviceBinding.Query().
+			Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID))
+		b, err := mine.Clone().Only(ctx)
 		if err != nil {
 			return err
 		}
@@ -162,16 +153,18 @@ func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out 
 			return c.DeviceBinding.DeleteOne(b).Exec(ctx)
 		}
 		out.Reset = true
-		// Device before code: the lock order of record.
-		if err := detach(c, deviceID).SetName("").Exec(ctx); err != nil {
-			return err
-		}
-		// With the device locked: the same request made twice must not reset
-		// what a new owner has bound in between.
-		if _, err := c.DeviceBinding.Query().Where(devicebinding.ID(b.ID)).Only(ctx); err != nil {
-			return err
-		}
-		out.Discarded, err = r.wipe(ctx, c, deviceID)
+		done, err := r.changeHands(ctx, c, deviceID, handing{}, func() error {
+			// With the device locked: the same request made twice must not
+			// reset what a new owner has bound in between.
+			if _, err := c.DeviceBinding.Query().Where(devicebinding.ID(b.ID)).Only(ctx); err != nil {
+				return err
+			}
+			if err := detach(c, deviceID).Exec(ctx); err != nil {
+				return err
+			}
+			return release(ctx, c, deviceID)
+		})
+		out.Discarded = done.discarded
 		return err
 	})
 	if err != nil {
@@ -188,85 +181,15 @@ func detach(c *ent.Client, deviceID uuid.UUID) *ent.DeviceUpdateOne {
 		SetOnline(false).SetConnectionID(disconnectedPrefix + store.NewID().String())
 }
 
-// wipe deletes, inside a transaction that has detached the device, what belongs
-// to the use of it: the bindings, the conversations and everything else an
-// owner leaves behind. It makes the device inactive unless it is disabled, and
-// returns the object keys of the recordings, recorded as trash.
-func (r *Registry) wipe(ctx context.Context, c *ent.Client, deviceID uuid.UUID) ([]string, error) {
+// release takes a detached device from everybody: its bindings go and it is
+// inactive unless it is disabled.
+func release(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
 	if err := c.Device.Update().Where(entdevice.ID(deviceID), entdevice.StatusEQ(entdevice.StatusActive)).
 		SetStatus(entdevice.StatusInactive).Exec(ctx); err != nil {
-		return nil, err
-	}
-	// The bindings before the conversations: deleting them waits for a turn
-	// that is being saved, which the next statements then see.
-	if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
-	discarded, err := c.ChatMessage.Query().Where(chatmessage.AudioKeyNotNil(),
-		chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))).Select(chatmessage.FieldAudioKey).Strings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, discarded...); err != nil {
-		return nil, err
-	}
-	// The messages go with their sessions.
-	if _, err := c.ChatSession.Delete().Where(chatsession.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
-	if err := withdrawUnused(ctx, c, deviceID); err != nil {
-		return nil, err
-	}
-	if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return nil, err
-	}
-	if err := r.forget(ctx, c, deviceID); err != nil {
-		return nil, err
-	}
-	// What is behind a gateway was the owner's too.
-	children, err := c.Device.Query().Where(entdevice.ParentID(deviceID)).IDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range children {
-		if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(id)).Exec(ctx); err != nil {
-			return nil, err
-		}
-		if err := r.forget(ctx, c, id); err != nil {
-			return nil, err
-		}
-	}
-	return discarded, nil
-}
-
-// forget deletes what was known of a device's values and offers, and cancels
-// what was waiting to be sent to it.
-func (r *Registry) forget(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
-	if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
 		return err
 	}
-	// The next owner's device says again what it offers.
-	if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return err
-	}
-	if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
-		return err
-	}
-	return c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
-		pendingcommand.StatusEQ(pendingcommand.StatusPending)).
-		SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx)
-}
-
-// revokeQueued cancels what app users have queued for a device that changes
-// its place, and forgets the values they had asked for: whoever had it there
-// must not reach it at the new place.
-func (r *Registry) revokeQueued(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
-	n, err := c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
-		pendingcommand.StatusEQ(pendingcommand.StatusPending), pendingcommand.CreatedByHasPrefix(AppActor)).
-		SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Save(ctx)
-	if err != nil || n == 0 {
-		return err
-	}
-	return c.DeviceShadow.Update().Where(deviceshadow.DeviceID(deviceID)).
-		SetDesired(map[string]json.RawMessage{}).AddVersion(1).Exec(ctx)
+	// Deleting the bindings waits for a turn of a conversation that is being
+	// saved, which what follows then sees.
+	_, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(deviceID)).Exec(ctx)
+	return err
 }

@@ -30,6 +30,7 @@ var appNotImplemented = []string{
 // Every operation of a contract is served or listed as missing, and nothing is
 // served that no contract describes.
 func TestOperationsMatchTheContracts(t *testing.T) {
+	parallel(t)
 	e := apitest.New(t, storetest.New(t), apitest.Options{})
 	for name, c := range map[string]struct {
 		load    func() (*apitest.Contract, error)
@@ -128,6 +129,14 @@ var adminUnreachable = map[string][]int{
 	"DELETE /groups/{group_id}":                         {422, 429, 503},
 	"POST /groups/{group_id}/devices":                   {429, 503},
 	"GET /overview":                                     {429, 503},
+	"GET /categories":                                   {429, 503},
+	"POST /categories":                                  {429},
+	"PATCH /categories/{category_id}":                   {429, 503},
+	"DELETE /categories/{category_id}":                  {422, 429, 503},
+	"GET /group-tree":                                   {429, 503},
+	"POST /devices/import":                              {429},
+	"POST /devices/{device_id}/reset":                   {429},
+	"POST /devices/{device_id}/delete":                  {429},
 	"GET /audit-logs":                                   {429, 503},
 	"GET /app-users":                                    {429, 503},
 	"POST /app-users/lookup":                            {429, 503},

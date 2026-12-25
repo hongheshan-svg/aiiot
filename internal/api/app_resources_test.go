@@ -25,6 +25,7 @@ func names(t *testing.T, a app, path string, limit int) []string {
 }
 
 func TestAppAgents(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -113,6 +114,7 @@ func TestAppAgents(t *testing.T) {
 }
 
 func TestAppBrandFeaturesByDefault(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e := apitest.New(t, s, apitest.Options{})
 		f := newTenant(t, e, "acme")
@@ -123,6 +125,7 @@ func TestAppBrandFeaturesByDefault(t *testing.T) {
 }
 
 func TestAppMembers(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, _ := w.parent("mum@example.com")
@@ -166,6 +169,7 @@ func TestAppMembers(t *testing.T) {
 // Without a voiceprint service, which is how the server runs now, members
 // cannot be made whatever the brand says.
 func TestAppMembersWithoutVoiceprint(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{Provided: []string{}})
 		a, _ := w.parent("mum@example.com")
@@ -175,6 +179,7 @@ func TestAppMembersWithoutVoiceprint(t *testing.T) {
 }
 
 func TestAppSessions(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -219,9 +224,13 @@ func TestAppSessions(t *testing.T) {
 
 		dad, dadID := w.parent("dad@example.com")
 		w.member(id, dadID)
-		require.Equal(t, ids, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
-		expect(t, dad.do("GET", path, nil), 200, "")
-		expect(t, dad.do("DELETE", path, nil), 403, "device.owner_required")
+		// A member sees what was said since joining.
+		require.Empty(t, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
+		expect(t, dad.do("GET", path, nil), 404, "chat.session_not_found")
+		later := w.db().ChatSession.Create().SetDeviceID(deviceID).SetUserID(userID).SaveX(w.f.ctx)
+		require.Equal(t, []string{later.ID.String()}, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
+		expect(t, dad.do("GET", "/sessions/"+later.ID.String(), nil), 200, "")
+		expect(t, dad.do("DELETE", "/sessions/"+later.ID.String(), nil), 403, "device.owner_required")
 
 		expect(t, a.do("DELETE", path, nil), 204, "")
 		expect(t, a.do("GET", path, nil), 404, "chat.session_not_found")
@@ -232,6 +241,7 @@ func TestAppSessions(t *testing.T) {
 }
 
 func TestAppVoices(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -287,6 +297,7 @@ func (w *world) objectKey(address string) string {
 }
 
 func TestAppImages(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")
@@ -345,6 +356,7 @@ func TestAppImages(t *testing.T) {
 }
 
 func TestAppDeleteAccount(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, apitest.Options{})
 		a, userID := w.parent("mum@example.com")

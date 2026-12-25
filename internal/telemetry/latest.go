@@ -7,10 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
@@ -22,29 +27,74 @@ const applyAttempts = 10
 // errConflict: somebody else has written in between.
 var errConflict = errors.New("telemetry: concurrent update")
 
-// Changes counts the alarms that a Record raised and cleared.
-type Changes struct{ Raised, Cleared int }
+// Changes is what a Record did: the alarms that it raised and cleared, and
+// whether the reports may go into the history, see Keeps.
+type Changes struct {
+	Raised, Cleared int
+	decided         bool
+	since           *time.Time
+}
+
+// Keeps reports whether a report that the server received at that time is one of
+// the device as it now is held and placed, so that its samples are to be stored.
+// False when Record refused the reporter or failed before it knew.
+func (c Changes) Keeps(received time.Time) bool {
+	return c.decided && (c.since == nil || !received.Before(*c.since))
+}
 
 // Record records those values of one device that are not older than the latest
 // known, and evaluates the alarm rules of its product on them, in one
 // transaction. Writers for the same device take turns on the version of its
 // state, so that the alarms follow the latest values. When the rules cannot be
 // read, the values are recorded all the same, and the error says so.
+//
+// It shares the lock on the device row, which a change of hands takes alone, so
+// that neither runs during the other; values that the server received before the
+// present holding of the device began are dropped, as are those of a device that
+// is no more and those of a reporter that is not device.Via, the gateway that
+// the device is now behind. The samples of a report follow the same decision,
+// so Record is called first, with no values if there are none. Locks are taken in the order of internal/device (see hands.go):
+// the device, its state, its shadow, its alarms.
 func Record(ctx context.Context, s *store.Store, rules *RuleCache, device core.DeviceRef, values []Current) (Changes, error) {
-	if len(values) == 0 {
-		return Changes{}, nil
-	}
 	var err error
 	for range applyAttempts {
-		list, rulesErr := rules.of(ctx, device.ProductID)
+		var list []*ent.AlarmRule
+		var rulesErr error
+		if len(values) > 0 {
+			list, rulesErr = rules.of(ctx, device.ProductID)
+		}
 		var changes Changes
 		err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 			changes = Changes{}
-			accepted, err := record(ctx, c, device, values)
+			held, err := store.Share(s, c.Device.Query().Where(entdevice.ID(device.DeviceID))).
+				Select(entdevice.FieldID, entdevice.FieldHeldSince, entdevice.FieldParentID).Only(ctx)
+			if ent.IsNotFound(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			// A gateway that the device has left no longer speaks for it, and
+			// neither does a connection of its own once it is behind one.
+			if parent := held.ParentID; parent == nil && device.Via != uuid.Nil || parent != nil && *parent != device.Via {
+				return nil
+			}
+			changes.decided, changes.since = true, held.HeldSince
+			current := values
+			if since := held.HeldSince; since != nil {
+				current = nil
+				for _, v := range values {
+					if !v.received.Before(*since) {
+						current = append(current, v)
+					}
+				}
+			}
+			accepted, err := record(ctx, c, device, current)
 			if err != nil || len(accepted) == 0 {
 				return err
 			}
-			changes, err = evaluate(ctx, c, list, device, accepted)
+			changed, err := evaluate(ctx, c, list, device, accepted)
+			changes.Raised, changes.Cleared = changed.Raised, changed.Cleared
 			return err
 		})
 		switch {
@@ -90,7 +140,7 @@ func record(ctx context.Context, c *ent.Client, device core.DeviceRef, values []
 		if old, ok := at[v.property]; ok && ms < old.AtMs {
 			continue
 		}
-		at[v.property] = schema.PropertyState{AtMs: ms, Quality: string(v.quality)}
+		at[v.property] = schema.PropertyState{AtMs: ms, ReceivedMs: v.received.UnixMilli(), Quality: string(v.quality)}
 		latest[v.property] = v.value.raw
 		accepted = append(accepted, v)
 	}
@@ -130,14 +180,38 @@ func record(ctx context.Context, c *ent.Client, device core.DeviceRef, values []
 			reported[id], changed = v, true
 		}
 	}
-	if !changed {
+	failed, forgot := outlived(shadow.Failed, latest, accepted)
+	if !changed && !forgot {
 		return accepted, nil
 	}
 	n, err := c.DeviceShadow.Update().
 		Where(deviceshadow.ID(shadow.ID), deviceshadow.Version(shadow.Version)).
-		SetReported(reported).SetVersion(shadow.Version + 1).Save(ctx)
+		SetReported(reported).SetFailed(failed).SetVersion(shadow.Version + 1).Save(ctx)
 	if err == nil && n == 0 {
 		err = errConflict
 	}
 	return accepted, err
+}
+
+// outlived returns the failed changes without those that a report has ended for
+// good: of a property that is reported with a time after the failure, or with
+// another value than at the failure, whatever the time the device gives it.
+// Were the entry left, it would show again once the value came back to what it
+// was then.
+func outlived(failed map[string]schema.FailedChange, latest map[string]json.RawMessage,
+	accepted []Current) (map[string]schema.FailedChange, bool) {
+	out := map[string]schema.FailedChange{}
+	maps.Copy(out, failed)
+	forgot := false
+	for _, v := range accepted {
+		f, ok := out[v.property]
+		if !ok {
+			continue
+		}
+		if v.at.After(f.At) || f.Was == nil || !device.SameValue(latest[v.property], f.Was) {
+			delete(out, v.property)
+			forgot = true
+		}
+	}
+	return out, forgot
 }

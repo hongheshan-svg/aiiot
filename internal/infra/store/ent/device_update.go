@@ -327,6 +327,38 @@ func (_u *DeviceUpdate) ClearParentSince() *DeviceUpdate {
 	return _u
 }
 
+// SetCarried sets the "carried" field.
+func (_u *DeviceUpdate) SetCarried(v map[string]time.Time) *DeviceUpdate {
+	_u.mutation.SetCarried(v)
+	return _u
+}
+
+// ClearCarried clears the value of the "carried" field.
+func (_u *DeviceUpdate) ClearCarried() *DeviceUpdate {
+	_u.mutation.ClearCarried()
+	return _u
+}
+
+// SetHeldSince sets the "held_since" field.
+func (_u *DeviceUpdate) SetHeldSince(v time.Time) *DeviceUpdate {
+	_u.mutation.SetHeldSince(v)
+	return _u
+}
+
+// SetNillableHeldSince sets the "held_since" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableHeldSince(v *time.Time) *DeviceUpdate {
+	if v != nil {
+		_u.SetHeldSince(*v)
+	}
+	return _u
+}
+
+// ClearHeldSince clears the value of the "held_since" field.
+func (_u *DeviceUpdate) ClearHeldSince() *DeviceUpdate {
+	_u.mutation.ClearHeldSince()
+	return _u
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_u *DeviceUpdate) SetProtocolConfig(v jsontext.Value) *DeviceUpdate {
 	_u.mutation.SetProtocolConfig(v)
@@ -567,6 +599,18 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ParentSinceCleared() {
 		_spec.ClearField(device.FieldParentSince, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Carried(); ok {
+		_spec.SetField(device.FieldCarried, field.TypeJSON, value)
+	}
+	if _u.mutation.CarriedCleared() {
+		_spec.ClearField(device.FieldCarried, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HeldSince(); ok {
+		_spec.SetField(device.FieldHeldSince, field.TypeTime, value)
+	}
+	if _u.mutation.HeldSinceCleared() {
+		_spec.ClearField(device.FieldHeldSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)
@@ -989,6 +1033,38 @@ func (_u *DeviceUpdateOne) ClearParentSince() *DeviceUpdateOne {
 	return _u
 }
 
+// SetCarried sets the "carried" field.
+func (_u *DeviceUpdateOne) SetCarried(v map[string]time.Time) *DeviceUpdateOne {
+	_u.mutation.SetCarried(v)
+	return _u
+}
+
+// ClearCarried clears the value of the "carried" field.
+func (_u *DeviceUpdateOne) ClearCarried() *DeviceUpdateOne {
+	_u.mutation.ClearCarried()
+	return _u
+}
+
+// SetHeldSince sets the "held_since" field.
+func (_u *DeviceUpdateOne) SetHeldSince(v time.Time) *DeviceUpdateOne {
+	_u.mutation.SetHeldSince(v)
+	return _u
+}
+
+// SetNillableHeldSince sets the "held_since" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableHeldSince(v *time.Time) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetHeldSince(*v)
+	}
+	return _u
+}
+
+// ClearHeldSince clears the value of the "held_since" field.
+func (_u *DeviceUpdateOne) ClearHeldSince() *DeviceUpdateOne {
+	_u.mutation.ClearHeldSince()
+	return _u
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_u *DeviceUpdateOne) SetProtocolConfig(v jsontext.Value) *DeviceUpdateOne {
 	_u.mutation.SetProtocolConfig(v)
@@ -1259,6 +1335,18 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	}
 	if _u.mutation.ParentSinceCleared() {
 		_spec.ClearField(device.FieldParentSince, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Carried(); ok {
+		_spec.SetField(device.FieldCarried, field.TypeJSON, value)
+	}
+	if _u.mutation.CarriedCleared() {
+		_spec.ClearField(device.FieldCarried, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HeldSince(); ok {
+		_spec.SetField(device.FieldHeldSince, field.TypeTime, value)
+	}
+	if _u.mutation.HeldSinceCleared() {
+		_spec.ClearField(device.FieldHeldSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)

@@ -103,6 +103,30 @@ type KeyNormalizer interface {
 	NormalizeDeviceKey(key string) (string, error)
 }
 
+// The kinds of protocol configuration.
+const (
+	// ConfigNone: the adapter reads none.
+	ConfigNone = "none"
+	// ConfigPointTable: a table of the points to read, by property of the
+	// thing model.
+	ConfigPointTable = "point_table"
+)
+
+// Traits describes a protocol to whoever chooses one for a product.
+type Traits struct {
+	// Transports are what a device's connection uses, such as "websocket".
+	Transports []string
+	// BehindGateway: devices can sit behind a gateway of this protocol.
+	BehindGateway bool
+	// ConfigKind is what protocol_config holds.
+	ConfigKind string
+}
+
+// Describer is implemented by an adapter that says what its protocol is like.
+type Describer interface {
+	Traits() Traits
+}
+
 // ConnectionDescriber is implemented by an adapter that can tell an operator
 // what to configure in the devices of a product.
 type ConnectionDescriber interface {

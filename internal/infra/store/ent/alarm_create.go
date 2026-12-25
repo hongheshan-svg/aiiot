@@ -110,6 +110,20 @@ func (_c *AlarmCreate) SetFirstAt(v time.Time) *AlarmCreate {
 	return _c
 }
 
+// SetRaisedAt sets the "raised_at" field.
+func (_c *AlarmCreate) SetRaisedAt(v time.Time) *AlarmCreate {
+	_c.mutation.SetRaisedAt(v)
+	return _c
+}
+
+// SetNillableRaisedAt sets the "raised_at" field if the given value is not nil.
+func (_c *AlarmCreate) SetNillableRaisedAt(v *time.Time) *AlarmCreate {
+	if v != nil {
+		_c.SetRaisedAt(*v)
+	}
+	return _c
+}
+
 // SetLastAt sets the "last_at" field.
 func (_c *AlarmCreate) SetLastAt(v time.Time) *AlarmCreate {
 	_c.mutation.SetLastAt(v)
@@ -262,6 +276,13 @@ func (_c *AlarmCreate) defaults() error {
 		v := alarm.DefaultActive
 		_c.mutation.SetActive(v)
 	}
+	if _, ok := _c.mutation.RaisedAt(); !ok {
+		if alarm.DefaultRaisedAt == nil {
+			return fmt.Errorf("ent: uninitialized alarm.DefaultRaisedAt (forgotten import ent/runtime?)")
+		}
+		v := alarm.DefaultRaisedAt()
+		_c.mutation.SetRaisedAt(v)
+	}
 	if _, ok := _c.mutation.Count(); !ok {
 		v := alarm.DefaultCount
 		_c.mutation.SetCount(v)
@@ -315,6 +336,9 @@ func (_c *AlarmCreate) check() error {
 	}
 	if _, ok := _c.mutation.FirstAt(); !ok {
 		return &ValidationError{Name: "first_at", err: errors.New(`ent: missing required field "Alarm.first_at"`)}
+	}
+	if _, ok := _c.mutation.RaisedAt(); !ok {
+		return &ValidationError{Name: "raised_at", err: errors.New(`ent: missing required field "Alarm.raised_at"`)}
 	}
 	if _, ok := _c.mutation.LastAt(); !ok {
 		return &ValidationError{Name: "last_at", err: errors.New(`ent: missing required field "Alarm.last_at"`)}
@@ -397,6 +421,10 @@ func (_c *AlarmCreate) createSpec() (*Alarm, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.FirstAt(); ok {
 		_spec.SetField(alarm.FieldFirstAt, field.TypeTime, value)
 		_node.FirstAt = value
+	}
+	if value, ok := _c.mutation.RaisedAt(); ok {
+		_spec.SetField(alarm.FieldRaisedAt, field.TypeTime, value)
+		_node.RaisedAt = value
 	}
 	if value, ok := _c.mutation.LastAt(); ok {
 		_spec.SetField(alarm.FieldLastAt, field.TypeTime, value)

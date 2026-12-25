@@ -119,7 +119,7 @@ func TestUplinkFromChildren(t *testing.T) {
 		require.Equal(t, report, m.Message)
 		require.True(t, m.ok)
 		require.Equal(t, core.DeviceRef{TenantID: meter.TenantID, ProductID: meter.ProductID, DeviceID: meter.ID,
-			ProductKey: m.sub.ProductKey, DeviceKey: "meter-3"}, m.sub)
+			ProductKey: m.sub.ProductKey, DeviceKey: "meter-3", Via: *meter.ParentID}, m.sub)
 		require.NotEmpty(t, m.sub.ProductKey)
 
 		// The first report has activated it.

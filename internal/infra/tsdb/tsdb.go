@@ -43,15 +43,21 @@ type Series struct {
 // there is no value, as for a reading that failed.
 type Sample struct {
 	Series
-	At    time.Time
-	Value *float64
-	Text  *string
+	At time.Time
+	// Received is when the server got it; zero when written is now.
+	Received time.Time
+	Value    *float64
+	Text     *string
 	// Quality is empty for a good value.
 	Quality core.Quality
 }
 
 // Range is the half-open interval [From, To). A zero end is unbounded.
-type Range struct{ From, To time.Time }
+type Range struct {
+	From, To time.Time
+	// Received, unless zero, leaves out what the server got before it.
+	Received time.Time
+}
 
 // Order says which end of a range Read starts at.
 type Order int

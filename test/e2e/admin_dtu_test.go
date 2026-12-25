@@ -27,10 +27,12 @@ import (
 )
 
 func TestAdminDTUSQLite(t *testing.T) {
+	parallel(t)
 	adminIndustrial(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestAdminDTUPostgres(t *testing.T) {
+	parallel(t)
 	adminIndustrial(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

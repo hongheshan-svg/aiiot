@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"sync/atomic"
 
+	"entgo.io/ent/dialect"
+	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
 
@@ -135,6 +137,17 @@ func (s *Store) WithTx(ctx context.Context, fn func(ctx context.Context, c *ent.
 		return fmt.Errorf("store: commit: %w", err)
 	}
 	return nil
+}
+
+// Share locks the rows that q reads against writing until the transaction of q
+// ends, and with that against whoever writes them first to have them alone;
+// others that share them go on. On SQLite a transaction has the only write lock
+// anyway, and nothing is added.
+func Share[Q interface{ ForShare(...sql.LockOption) Q }](s *Store, q Q) Q {
+	if s.drv.Dialect() == dialect.Postgres {
+		return q.ForShare()
+	}
+	return q
 }
 
 // NewID returns a UUIDv7. Creates fill in ids themselves; use this when the id

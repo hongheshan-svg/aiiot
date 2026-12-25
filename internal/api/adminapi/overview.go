@@ -21,8 +21,13 @@ import (
 	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 )
 
-// addedWithin is how long a device counts as new.
-const addedWithin = 7 * 24 * time.Hour
+const (
+	// addedWithin is how long a device counts as new.
+	addedWithin = 7 * 24 * time.Hour
+	// maxOverviewProducts bounds the products listed; the figures of all of
+	// them count in the totals and the categories.
+	maxOverviewProducts = 100
+)
 
 type deviceFigures struct {
 	Total     int `json:"total"`
@@ -68,12 +73,25 @@ type overviewBody struct {
 	figures
 	Categories []categoryFigures `json:"categories"`
 	Products   []productFigures  `json:"products"`
+	// ProductsTotal counts all products, of which Products holds the first.
+	ProductsTotal int `json:"products_total"`
 }
 
 func overview(ctx context.Context, d *Deps, now time.Time) (overviewBody, error) {
 	out := overviewBody{Categories: []categoryFigures{}, Products: []productFigures{}}
 	c := d.Infra.Store.Client(ctx)
-	products, err := c.Product.Query().Order(entproduct.ByName(), entproduct.ByID()).All(ctx)
+	// Of every product only what the sums need: there are few beside the
+	// devices.
+	var products []struct {
+		ID       uuid.UUID `json:"id"`
+		Category string    `json:"category"`
+	}
+	err := c.Product.Query().Select(entproduct.FieldID, entproduct.FieldCategory).Scan(ctx, &products)
+	if err != nil {
+		return out, err
+	}
+	out.ProductsTotal = len(products)
+	listed, err := c.Product.Query().Order(entproduct.ByName(), entproduct.ByID()).Limit(maxOverviewProducts).All(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -138,12 +156,15 @@ func overview(ctx context.Context, d *Deps, now time.Time) (overviewBody, error)
 	categories := map[string]*figures{}
 	for _, p := range products {
 		f := *byProduct[p.ID]
-		out.Products = append(out.Products, productFigures{ProductID: p.ID, Name: p.Name, Category: p.Category, figures: f})
 		if categories[p.Category] == nil {
 			categories[p.Category] = &figures{}
 		}
 		categories[p.Category].add(f)
 		out.add(f)
+	}
+	for _, p := range listed {
+		out.Products = append(out.Products, productFigures{ProductID: p.ID, Name: p.Name, Category: p.Category,
+			figures: *of(p.ID)})
 	}
 	names := make([]string, 0, len(categories))
 	for name := range categories {

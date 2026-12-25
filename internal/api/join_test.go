@@ -26,6 +26,7 @@ import (
 
 // A product with every field of a thing model is read and written back as it is.
 func TestThingModelRoundTrip(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		model := body{
@@ -71,7 +72,10 @@ func TestThingModelRoundTrip(t *testing.T) {
 
 // A product that was created with a model of its own takes the defaults of its
 // category when asked, and keeps what it declares.
-func TestApplyCategoryDefaults(t *testing.T) { storetest.Each(t, applyDefaultsScenario) }
+func TestApplyCategoryDefaults(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, applyDefaultsScenario)
+}
 
 func applyDefaultsScenario(t *testing.T, s *store.Store) {
 	w := newConsole(t, s)
@@ -116,6 +120,7 @@ func applyDefaultsScenario(t *testing.T, s *store.Store) {
 // An operator sees and calls the tools that the device has, and a toy shows its
 // owner only the properties it can back.
 func TestConsoleAndAppSeeTheDevice(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		n := w.node()
@@ -198,6 +203,7 @@ func TestConsoleAndAppSeeTheDevice(t *testing.T) {
 // The app learns why a change was not made, and no longer waits for one that an
 // operator takes back.
 func TestFailedAndCancelledChanges(t *testing.T) {
+	parallel(t)
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newConsole(t, s)
 		n := w.node()
@@ -273,6 +279,7 @@ func TestFailedAndCancelledChanges(t *testing.T) {
 
 // Where the server dials only public addresses, a tenant says where to call.
 func TestTenantSetsVendorAddresses(t *testing.T) {
+	parallel(t)
 	w := newConsoleWith(t, storetest.New(t), credentialOptions())
 	made := expect(t, w.boss.do("POST", "/provider-credentials", body{"kind": "llm", "provider": "openai_compat", "name": "Own",
 		"config": body{"base_url": "https://example.com/v1", "model": "m"}, "secret": "made-up-secret-value-1"}), 201, "")

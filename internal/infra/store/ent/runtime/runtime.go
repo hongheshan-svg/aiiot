@@ -21,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -252,14 +253,18 @@ func init() {
 	alarmDescActive := alarmFields[4].Descriptor()
 	// alarm.DefaultActive holds the default value on creation for the active field.
 	alarm.DefaultActive = alarmDescActive.Default.(bool)
+	// alarmDescRaisedAt is the schema descriptor for raised_at field.
+	alarmDescRaisedAt := alarmFields[6].Descriptor()
+	// alarm.DefaultRaisedAt holds the default value on creation for the raised_at field.
+	alarm.DefaultRaisedAt = alarmDescRaisedAt.Default.(func() time.Time)
 	// alarmDescCount is the schema descriptor for count field.
-	alarmDescCount := alarmFields[7].Descriptor()
+	alarmDescCount := alarmFields[8].Descriptor()
 	// alarm.DefaultCount holds the default value on creation for the count field.
 	alarm.DefaultCount = alarmDescCount.Default.(int)
 	// alarm.CountValidator is a validator for the "count" field. It is called by the builders before save.
 	alarm.CountValidator = alarmDescCount.Validators[0].(func(int) error)
 	// alarmDescAcknowledgedBy is the schema descriptor for acknowledged_by field.
-	alarmDescAcknowledgedBy := alarmFields[11].Descriptor()
+	alarmDescAcknowledgedBy := alarmFields[12].Descriptor()
 	// alarm.DefaultAcknowledgedBy holds the default value on creation for the acknowledged_by field.
 	alarm.DefaultAcknowledgedBy = alarmDescAcknowledgedBy.Default.(string)
 	// alarmDescID is the schema descriptor for id field.
@@ -571,6 +576,45 @@ func init() {
 	claimcodeDescID := claimcodeMixinFields0[0].Descriptor()
 	// claimcode.DefaultID holds the default value on creation for the id field.
 	claimcode.DefaultID = claimcodeDescID.Default.(func() uuid.UUID)
+	customcategoryMixin := schema.CustomCategory{}.Mixin()
+	customcategoryMixinHooks1 := customcategoryMixin[1].Hooks()
+	customcategory.Hooks[0] = customcategoryMixinHooks1[0]
+	customcategoryMixinInters1 := customcategoryMixin[1].Interceptors()
+	customcategory.Interceptors[0] = customcategoryMixinInters1[0]
+	customcategoryMixinFields0 := customcategoryMixin[0].Fields()
+	_ = customcategoryMixinFields0
+	customcategoryFields := schema.CustomCategory{}.Fields()
+	_ = customcategoryFields
+	// customcategoryDescCreatedAt is the schema descriptor for created_at field.
+	customcategoryDescCreatedAt := customcategoryMixinFields0[1].Descriptor()
+	// customcategory.DefaultCreatedAt holds the default value on creation for the created_at field.
+	customcategory.DefaultCreatedAt = customcategoryDescCreatedAt.Default.(func() time.Time)
+	// customcategoryDescUpdatedAt is the schema descriptor for updated_at field.
+	customcategoryDescUpdatedAt := customcategoryMixinFields0[2].Descriptor()
+	// customcategory.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	customcategory.DefaultUpdatedAt = customcategoryDescUpdatedAt.Default.(func() time.Time)
+	// customcategory.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	customcategory.UpdateDefaultUpdatedAt = customcategoryDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// customcategoryDescKey is the schema descriptor for key field.
+	customcategoryDescKey := customcategoryFields[0].Descriptor()
+	// customcategory.KeyValidator is a validator for the "key" field. It is called by the builders before save.
+	customcategory.KeyValidator = customcategoryDescKey.Validators[0].(func(string) error)
+	// customcategoryDescIcon is the schema descriptor for icon field.
+	customcategoryDescIcon := customcategoryFields[2].Descriptor()
+	// customcategory.DefaultIcon holds the default value on creation for the icon field.
+	customcategory.DefaultIcon = customcategoryDescIcon.Default.(string)
+	// customcategory.IconValidator is a validator for the "icon" field. It is called by the builders before save.
+	customcategory.IconValidator = customcategoryDescIcon.Validators[0].(func(string) error)
+	// customcategoryDescColor is the schema descriptor for color field.
+	customcategoryDescColor := customcategoryFields[3].Descriptor()
+	// customcategory.DefaultColor holds the default value on creation for the color field.
+	customcategory.DefaultColor = customcategoryDescColor.Default.(string)
+	// customcategory.ColorValidator is a validator for the "color" field. It is called by the builders before save.
+	customcategory.ColorValidator = customcategoryDescColor.Validators[0].(func(string) error)
+	// customcategoryDescID is the schema descriptor for id field.
+	customcategoryDescID := customcategoryMixinFields0[0].Descriptor()
+	// customcategory.DefaultID holds the default value on creation for the id field.
+	customcategory.DefaultID = customcategoryDescID.Default.(func() uuid.UUID)
 	deviceMixin := schema.Device{}.Mixin()
 	deviceMixinHooks1 := deviceMixin[1].Hooks()
 	deviceHooks := schema.Device{}.Hooks()
@@ -635,23 +679,23 @@ func init() {
 	// device.AddressValidator is a validator for the "address" field. It is called by the builders before save.
 	device.AddressValidator = deviceDescAddress.Validators[0].(func(string) error)
 	// deviceDescProtocolConfig is the schema descriptor for protocol_config field.
-	deviceDescProtocolConfig := deviceFields[18].Descriptor()
+	deviceDescProtocolConfig := deviceFields[20].Descriptor()
 	// device.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
 	device.DefaultProtocolConfig = deviceDescProtocolConfig.Default.(jsontext.Value)
 	// deviceDescLanguage is the schema descriptor for language field.
-	deviceDescLanguage := deviceFields[19].Descriptor()
+	deviceDescLanguage := deviceFields[21].Descriptor()
 	// device.DefaultLanguage holds the default value on creation for the language field.
 	device.DefaultLanguage = deviceDescLanguage.Default.(string)
 	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
 	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
-	deviceDescCredentialEpoch := deviceFields[20].Descriptor()
+	deviceDescCredentialEpoch := deviceFields[22].Descriptor()
 	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
 	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
 	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
 	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[21].Descriptor()
+	deviceDescMetadata := deviceFields[23].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -1235,8 +1279,12 @@ func init() {
 	telemetrysample.Interceptors[0] = telemetrysampleMixinInters0[0]
 	telemetrysampleFields := schema.TelemetrySample{}.Fields()
 	_ = telemetrysampleFields
+	// telemetrysampleDescReceivedMs is the schema descriptor for received_ms field.
+	telemetrysampleDescReceivedMs := telemetrysampleFields[2].Descriptor()
+	// telemetrysample.DefaultReceivedMs holds the default value on creation for the received_ms field.
+	telemetrysample.DefaultReceivedMs = telemetrysampleDescReceivedMs.Default.(int64)
 	// telemetrysampleDescQuality is the schema descriptor for quality field.
-	telemetrysampleDescQuality := telemetrysampleFields[4].Descriptor()
+	telemetrysampleDescQuality := telemetrysampleFields[5].Descriptor()
 	// telemetrysample.DefaultQuality holds the default value on creation for the quality field.
 	telemetrysample.DefaultQuality = telemetrysampleDescQuality.Default.(string)
 	telemetryseriesMixin := schema.TelemetrySeries{}.Mixin()

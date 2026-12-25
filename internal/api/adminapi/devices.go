@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
@@ -19,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
@@ -47,6 +50,8 @@ type deviceBody struct {
 	ParentID   *uuid.UUID `json:"parent_id"`
 	Address    string     `json:"address"`
 	ChildCount int        `json:"child_count"`
+	// ChildrenOnline is how many of the devices behind it answer.
+	ChildrenOnline int `json:"children_online"`
 	// LinkEncrypted says whether the current connection, which for a device
 	// behind a gateway is the gateway's, is encrypted; null while offline.
 	LinkEncrypted *bool `json:"link_encrypted"`
@@ -62,7 +67,10 @@ type deviceBody struct {
 
 type deviceDetail struct {
 	deviceBody
-	Parent         *parentBody    `json:"parent"`
+	Parent *parentBody `json:"parent"`
+	// Bound: an app user is bound to the device, so that resetting or deleting
+	// it deletes what is theirs and has to be confirmed.
+	Bound          bool           `json:"bound"`
 	ProtocolConfig jsontext.Value `json:"protocol_config"`
 	// Services are those of the product together with the tools the device
 	// reported, hidden ones included.
@@ -139,6 +147,15 @@ func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody
 	if err != nil {
 		return nil, err
 	}
+	var answering []struct {
+		ParentID uuid.UUID `json:"parent_id"`
+		Count    int       `json:"count"`
+	}
+	err = c.Device.Query().Where(entdevice.ParentIDIn(ids...), entdevice.Online(true)).GroupBy(entdevice.FieldParentID).
+		Aggregate(ent.Count()).Scan(ctx, &answering)
+	if err != nil {
+		return nil, err
+	}
 	var alarms []struct {
 		DeviceID uuid.UUID `json:"device_id"`
 		Severity string    `json:"severity"`
@@ -157,6 +174,10 @@ func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody
 	for _, r := range children {
 		childCount[r.ParentID] = r.Count
 	}
+	childrenOnline := map[uuid.UUID]int{}
+	for _, r := range answering {
+		childrenOnline[r.ParentID] = r.Count
+	}
 	alarmCount, worst := map[uuid.UUID]int{}, map[uuid.UUID]int{}
 	for _, r := range alarms {
 		alarmCount[r.DeviceID] += r.Count
@@ -174,7 +195,7 @@ func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody
 			DeviceKey: r.DeviceKey, Serial: r.SerialNumber, Name: r.Name, Status: string(r.Status), Online: r.Online,
 			LastSeenAt: utc(r.LastSeenAt), Firmware: r.FirmwareVersion, BoardType: r.BoardType, IP: r.IP,
 			Language: r.Language, Activated: utc(r.ActivatedAt), GroupID: r.GroupID, ParentID: r.ParentID, Address: r.Address,
-			ChildCount: childCount[r.ID], LinkEncrypted: linkEncrypted(r), ActiveAlarms: alarmCount[r.ID], Values: []valueBody{}, CreatedAt: r.CreatedAt.UTC()}
+			ChildCount: childCount[r.ID], ChildrenOnline: childrenOnline[r.ID], LinkEncrypted: linkEncrypted(r), ActiveAlarms: alarmCount[r.ID], Values: []valueBody{}, CreatedAt: r.CreatedAt.UTC()}
 		if n := worst[r.ID]; n > 0 {
 			b.AlarmSeverity = &severities[n-1]
 		}
@@ -225,6 +246,10 @@ func oneDevice(ctx context.Context, d *Deps, id uuid.UUID) (deviceDetail, error)
 		}
 		out.Parent = &parentBody{ID: p.ID, Name: p.Name, Key: p.DeviceKey, Online: p.Online}
 	}
+	out.Bound, err = d.Infra.Store.Client(ctx).DeviceBinding.Query().Where(devicebinding.DeviceID(r.ID)).Exist(ctx)
+	if err != nil {
+		return out, err
+	}
 	offer, err := device.Describe(ctx, d.Infra.Store, r)
 	if err != nil {
 		return out, err
@@ -259,6 +284,66 @@ type deviceQuery struct {
 	status, search         string
 	online, behind         *bool
 	sort, order            string
+	alarm                  string
+	answering, ungrouped   *bool
+	subgroups              *bool
+	// groups are the group and, when asked for, those within it.
+	groups []uuid.UUID
+}
+
+// The values of the alarm filter: a severity, or one of these.
+const (
+	alarmAny            = "any"
+	alarmNone           = "none"
+	alarmUnacknowledged = "unacknowledged"
+)
+
+var alarmFilters = append([]string{alarmAny, alarmNone, alarmUnacknowledged}, severities...)
+
+// withActiveAlarm keeps the devices with an alarm that is going on and passes
+// more, or with without set those that have none.
+func withActiveAlarm(without bool, more ...func(*sql.Selector) *sql.Predicate) predicate.Device {
+	return func(s *sql.Selector) {
+		a := sql.Table(alarm.Table)
+		where := []*sql.Predicate{
+			sql.ColumnsEQ(a.C(alarm.FieldTenantID), s.C(entdevice.FieldTenantID)),
+			sql.ColumnsEQ(a.C(alarm.FieldDeviceID), s.C(entdevice.FieldID)),
+			sql.EQ(a.C(alarm.FieldActive), true),
+		}
+		for _, m := range more {
+			// The columns are those of the alarm table.
+			where = append(where, m(sql.Select().From(a)))
+		}
+		found := sql.Select(a.C(alarm.FieldID)).From(a).Where(sql.And(where...))
+		if without {
+			s.Where(sql.NotExists(found))
+		} else {
+			s.Where(sql.Exists(found))
+		}
+	}
+}
+
+func alarmPredicate(filter string) predicate.Device {
+	switch filter {
+	case alarmAny:
+		return withActiveAlarm(false)
+	case alarmNone:
+		return withActiveAlarm(true)
+	case alarmUnacknowledged:
+		return withActiveAlarm(false, func(a *sql.Selector) *sql.Predicate {
+			return sql.IsNull(a.C(alarm.FieldAcknowledgedAt))
+		})
+	}
+	return withActiveAlarm(false, func(a *sql.Selector) *sql.Predicate {
+		return sql.EQ(a.C(alarm.FieldSeverity), filter)
+	})
+}
+
+// notAnswering is a device behind a gateway that is online while the device is
+// not: active, and heard of before.
+func notAnswering() predicate.Device {
+	return entdevice.And(entdevice.ParentIDNotNil(), entdevice.Online(false), entdevice.LastSeenAtNotNil(),
+		entdevice.StatusEQ(entdevice.StatusActive), entdevice.HasParentWith(entdevice.Online(true)))
 }
 
 func (q *deviceQuery) predicates() []predicate.Device {
@@ -286,7 +371,30 @@ func (q *deviceQuery) predicates() []predicate.Device {
 		}
 	}
 	if q.group != uuid.Nil {
-		out = append(out, entdevice.GroupID(q.group))
+		// In parts, which the databases take more easily than one long list.
+		var in []predicate.Device
+		for part := range slices.Chunk(q.groups, 500) {
+			in = append(in, entdevice.GroupIDIn(part...))
+		}
+		out = append(out, entdevice.Or(in...))
+	}
+	if q.ungrouped != nil {
+		if *q.ungrouped {
+			out = append(out, entdevice.GroupIDIsNil())
+		} else {
+			out = append(out, entdevice.GroupIDNotNil())
+		}
+	}
+	if q.alarm != "" {
+		out = append(out, alarmPredicate(q.alarm))
+	}
+	if q.answering != nil {
+		if *q.answering {
+			out = append(out, entdevice.ParentIDNotNil(), entdevice.Online(true),
+				entdevice.HasParentWith(entdevice.Online(true)))
+		} else {
+			out = append(out, notAnswering())
+		}
 	}
 	if q.search != "" {
 		out = append(out, entdevice.Or(entdevice.NameContainsFold(q.search), entdevice.DeviceKeyContainsFold(q.search),
@@ -359,6 +467,7 @@ func (b *deviceUpdate) Validate(f *rest.Fields) {
 type deviceMove struct {
 	ParentID *string `json:"parent_id"`
 	Address  *string `json:"address"`
+	confirmation
 
 	parent *uuid.UUID
 }
@@ -371,6 +480,7 @@ func (b *deviceMove) Validate(f *rest.Fields) {
 		return
 	}
 	f.Length("address", *b.Address, 0, 128)
+	b.confirmation.Validate(f)
 	switch {
 	case b.parent != nil && *b.Address == "":
 		f.Add("address", iam.Required)
@@ -382,7 +492,7 @@ func (b *deviceMove) Validate(f *rest.Fields) {
 // registry is the device registry without a key-value store, which what an
 // operator does needs none of.
 func registry(d *Deps) *device.Registry {
-	return device.New(d.Infra.Store, nil, device.Options{Plugins: d.DevicePlugins})
+	return device.New(d.Infra.Store, nil, device.Options{Plugins: d.DevicePlugins, Now: d.Now})
 }
 
 func init() {
@@ -397,13 +507,16 @@ func init() {
 				q.search = queryText(c, f, "q")
 				q.sort = queryOne(c, f, "sort", "created", "name", "address", "last_seen")
 				q.order = queryOne(c, f, "order", "asc", "desc")
+				q.alarm = queryOne(c, f, "alarm", alarmFilters...)
+				q.answering, q.ungrouped = queryBool(c, f, "answering"), queryBool(c, f, "ungrouped")
+				q.subgroups = queryBool(c, f, "include_subgroups")
 			})
 			if err != nil {
 				return rest.Response{}, err
 			}
 			filters := []string{}
 			for _, name := range []string{"product_id", "parent_id", "group_id", "category", "status", "online",
-				"behind_gateway", "q", "sort", "order"} {
+				"behind_gateway", "q", "sort", "order", "alarm", "answering", "ungrouped", "include_subgroups"} {
 				filters = append(filters, c.Query(name))
 			}
 			page, offset, err := c.OffsetPage("devices", filters...)
@@ -416,6 +529,14 @@ func init() {
 			}
 			if q.order == "desc" {
 				direction = sql.OrderDesc()
+			}
+			if q.group != uuid.Nil {
+				q.groups = []uuid.UUID{q.group}
+				if set(q.subgroups) {
+					if q.groups, err = device.Subtree(c.Context(), d.Infra.Store, q.group); err != nil {
+						return rest.Response{}, err
+					}
+				}
 			}
 			client := d.Infra.Store.Client(c.Context())
 			total, err := client.Device.Query().Where(q.predicates()...).Count(c.Context())
@@ -542,16 +663,39 @@ func init() {
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
+			row, err := findDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			// Taking a device from whoever holds it needs what a reset needs:
+			// its permission and its key typed again.
+			typed := value(in.Confirm)
+			if typed != "" && typed != row.DeviceKey {
+				return rest.Response{}, rest.Field("confirm", iam.NotAllowed)
+			}
+			allowed := iam.AccountAllows(c.Account, iam.DeviceReset)
+			var moved device.Moved
 			err = change(c, d, "device.move", "device", func(ctx context.Context) (uuid.UUID, map[string]any, error) {
-				err := registry(d).SetParent(ctx, id, in.parent, *in.Address)
-				return id, map[string]any{"parent_id": *in.ParentID, "address": *in.Address}, err
+				var err error
+				moved, err = registry(d).Move(ctx, id, in.parent, *in.Address, typed != "" && allowed)
+				detail := map[string]any{"parent_id": *in.ParentID, "address": *in.Address}
+				if moved.Taken {
+					detail["taken_from_holder"] = true
+				}
+				return id, detail, err
 			})
-			if errors.Is(err, device.ErrUnknownDevice) {
+			switch {
+			case errors.Is(err, device.ErrUnknownDevice):
 				err = rest.E(http.StatusNotFound, deviceNotFound)
+			case errors.Is(err, device.ErrBound) && typed != "" && !allowed:
+				err = rest.E(http.StatusForbidden, "admin.permission_denied")
+			case errors.Is(err, device.ErrBound):
+				err = rest.E(http.StatusConflict, "device.bound")
 			}
 			if err != nil {
 				return rest.Response{}, err
 			}
+			blobtrash.Bin{Store: d.Infra.Store, Blob: d.Infra.Blob, Log: d.Infra.Log}.Empty(context.WithoutCancel(c.Context()), moved.Discarded...)
 			out, err := oneDevice(c.Context(), d, id)
 			if err != nil {
 				return rest.Response{}, err

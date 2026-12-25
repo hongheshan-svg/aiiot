@@ -3,6 +3,7 @@ package appapi
 // Alarms of the caller's devices. The app words them from the codes and values.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -52,23 +53,46 @@ type alarmBody struct {
 	AcknowledgedBy *string `json:"acknowledged_by"`
 }
 
+// alarmGroups is how many groups of devices one query of alarms names at most:
+// databases limit how long a condition may be.
+const (
+	alarmGroups  = 200
+	alarmDevices = 2000
+)
+
 // visibleTo selects the alarms of devices that the caller has access to: those
-// going on, and of the past those that cleared during the access. It is false
-// for no device.
-func visibleTo(reach []device.Access) predicate.Alarm {
+// that the server was told of during the access, whatever time the device gave
+// them. It returns conditions that are each queried by themselves and select
+// disjoint alarms; none for no device.
+func visibleTo(reach []device.Access) []predicate.Alarm {
 	since := map[time.Time][]uuid.UUID{}
+	var times []time.Time
 	for _, a := range reach {
 		t := a.Since.UTC()
+		if _, ok := since[t]; !ok {
+			times = append(times, t)
+		}
 		since[t] = append(since[t], a.Device.ID)
 	}
-	if len(since) == 0 {
-		return alarm.IDIn()
+	var out, parts []predicate.Alarm
+	named := 0
+	flush := func() {
+		if len(parts) > 0 {
+			out = append(out, alarm.Or(parts...))
+		}
+		parts, named = nil, 0
 	}
-	var parts []predicate.Alarm
-	for t, ids := range since {
-		parts = append(parts, alarm.And(alarm.DeviceIDIn(ids...), alarm.Or(alarm.Active(true), alarm.ClearedAtGTE(t))))
+	for _, t := range times {
+		for ids := range slices.Chunk(since[t], alarmDevices) {
+			if len(parts) == alarmGroups || named+len(ids) > alarmDevices {
+				flush()
+			}
+			parts = append(parts, alarm.And(alarm.DeviceIDIn(ids...), alarm.RaisedAtGTE(t)))
+			named += len(ids)
+		}
 	}
-	return alarm.Or(parts...)
+	flush()
+	return out
 }
 
 // alarmViews renders alarms, reading their devices, products and rules in one
@@ -126,7 +150,7 @@ func (d *Deps) alarmViews(c *UserCall, rows []*ent.Alarm) ([]alarmBody, error) {
 				b.DeviceName = dev.Edges.Product.Name
 			}
 			if p, ok := models[dev.ProductID].Property(a.Property); ok {
-				b.PropertyName = product.LookOf(dev.Edges.Product, nil, nil, c.reader()).Property(p).Name
+				b.PropertyName = product.LookOf(dev.Edges.Product, nil, nil, nil, c.reader()).Property(p).Name
 				b.Unit = nullable(p.Unit)
 			}
 		}
@@ -155,17 +179,24 @@ func (d *Deps) alarmPage(c *UserCall, list string, reach []device.Access, filter
 	if err != nil {
 		return rest.Response{}, err
 	}
-	q := d.Infra.Store.Client(c.Context()).Alarm.Query().Where(visibleTo(reach)).
-		Order(alarm.ByID(sql.OrderDesc())).Limit(p.Fetch())
-	if active != nil {
-		q.Where(alarm.Active(*active))
-	}
-	if p.After != uuid.Nil {
-		q.Where(alarm.IDLT(p.After))
-	}
-	rows, err := q.All(c.Context())
-	if err != nil {
-		return rest.Response{}, err
+	var rows []*ent.Alarm
+	for _, visible := range visibleTo(reach) {
+		q := d.Infra.Store.Client(c.Context()).Alarm.Query().Where(visible).
+			Order(alarm.ByID(sql.OrderDesc())).Limit(p.Fetch())
+		if active != nil {
+			q.Where(alarm.Active(*active))
+		}
+		if p.After != uuid.Nil {
+			q.Where(alarm.IDLT(p.After))
+		}
+		found, err := q.All(c.Context())
+		if err != nil {
+			return rest.Response{}, err
+		}
+		// The newest of all that were found, however many queries it took.
+		rows = append(rows, found...)
+		slices.SortFunc(rows, func(a, b *ent.Alarm) int { return bytes.Compare(b.ID[:], a.ID[:]) })
+		rows = rows[:min(len(rows), p.Fetch())]
 	}
 	views, err := d.alarmViews(c, rows)
 	if err != nil {
@@ -216,7 +247,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, notVisible(err)
 			}
-			visible, err := db.Alarm.Query().Where(alarm.ID(id), visibleTo([]device.Access{a})).Exist(c.Context())
+			visible, err := db.Alarm.Query().Where(alarm.ID(id), alarm.Or(visibleTo([]device.Access{a})...)).Exist(c.Context())
 			if err != nil {
 				return rest.Response{}, err
 			}

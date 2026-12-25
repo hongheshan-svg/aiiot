@@ -263,15 +263,18 @@ func (c Checker) SetDisplay(ctx context.Context, id uuid.UUID, d category.Displa
 }
 
 // displayDefaults is what the category of a product says about showing it. A
-// category that is not registered in code says what the generic one does; this
-// is where categories that a tenant defines will answer.
-func displayDefaults(name string) category.DisplayDefaults {
+// category that is not registered in code says what the generic one does, with
+// the icon and colour of the tenant's own category when it is one.
+func displayDefaults(name string, own *ent.CustomCategory) category.DisplayDefaults {
 	kind, ok := category.Lookup(name)
+	generic, _ := category.Lookup(category.Generic)
 	if !ok {
-		kind, _ = category.Lookup(category.Generic)
+		kind = generic
+		if own != nil {
+			kind.Display.Icon, kind.Display.AccentColor = own.Icon, own.Color
+		}
 	}
 	d := kind.Display
-	generic, _ := category.Lookup(category.Generic)
 	if d.Icon == "" {
 		d.Icon = generic.Display.Icon
 	}
@@ -433,13 +436,23 @@ func (l Look) Label(s core.ServiceSpec) ServiceLabel {
 
 // LookOf says how to show a device whose users have these properties and
 // services; hidden services must have been taken out. What the settings of the
-// product name and is not among them is left out.
-func LookOf(p *ent.Product, properties []core.Property, services []core.ServiceSpec, reader Reader) Look {
-	d, kind, tags := p.Display, displayDefaults(p.Category), reader.tags()
+// product name and is not among them is left out. own is the tenant's category
+// of the product, nil for a registered one.
+func LookOf(p *ent.Product, own *ent.CustomCategory, properties []core.Property, services []core.ServiceSpec,
+	reader Reader) Look {
+	d, kind, tags := p.Display, displayDefaults(p.Category, own), reader.tags()
 	lang := catalog.Match(reader.AcceptLanguage, append(slices.Clone(reader.Locales), "en")...)
 	word := func(t category.Text, name string) string {
 		if len(t) > 0 {
 			return pick(t, tags)
+		}
+		// What the tenant calls the category is what the thing is called.
+		if own != nil && len(own.Names) > 0 {
+			called := pick(own.Names, tags)
+			if name == "thing" {
+				return called
+			}
+			return catalog.Text(lang, "display.named."+name, called)
 		}
 		return catalog.Text(lang, kind.Words+"."+name)
 	}

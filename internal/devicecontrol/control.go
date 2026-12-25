@@ -305,7 +305,7 @@ func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values 
 	}
 	maps.Copy(merged, values)
 	id, err := downlink.Enqueue(ctx, c.store, deviceID, downlink.Command{
-		Message: core.PropertySet{Values: merged}, TTL: propertyTTL, CreatedBy: "app:" + userID.String(),
+		Message: core.PropertySet{Values: merged}, TTL: propertyTTL, CreatedBy: device.AppActor + userID.String(),
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("devicecontrol: queue: %w", err)

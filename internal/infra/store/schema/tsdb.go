@@ -46,6 +46,7 @@ func (TelemetrySample) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("series_id").Immutable(),
 		field.Int64("at_ms").Immutable(),
+		field.Int64("received_ms").Immutable().Default(0).Comment("When the server received it."),
 		field.Float("value").Optional().Nillable().Immutable(),
 		field.Text("text").Optional().Nillable().Immutable().
 			Comment("The value of a string or enum property."),

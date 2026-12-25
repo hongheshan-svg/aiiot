@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,7 +19,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/devicecontrol"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/product"
+	"github.com/hongheshan-svg/aiiot/internal/telemetry"
 )
 
 // Limits of activation attempts from one address; those of one user are the
@@ -249,6 +252,62 @@ func shadowView(s devicecontrol.Shadow) shadowBody {
 		UpdatedAt: s.UpdatedAt.UTC()}
 }
 
+// shadowOf answers with a shadow, of whose reported values only those measured
+// during the access are given.
+func (d *Deps) shadowOf(c *UserCall, a device.Access, s devicecontrol.Shadow) (rest.Response, error) {
+	latest, err := telemetry.LatestOf(c.Context(), d.Infra.Store, []uuid.UUID{a.Device.ID})
+	if err != nil {
+		return rest.Response{}, err
+	}
+	maps.DeleteFunc(s.Reported, func(id string, _ json.RawMessage) bool {
+		v, ok := latest[a.Device.ID][id]
+		return ok && !measuredDuring(a, v.Received)
+	})
+	return rest.OK(shadowView(s))
+}
+
+// boundView shows a device that the caller has just bound.
+func (d *Deps) boundView(c *UserCall, deviceID uuid.UUID) (deviceBody, error) {
+	a, err := d.svc.devices.Access(c.Context(), c.User.ID, deviceID)
+	if err != nil {
+		return deviceBody{}, err
+	}
+	views, err := d.deviceViews(c, []device.Access{a})
+	if err != nil {
+		return deviceBody{}, err
+	}
+	return views[0].deviceBody, nil
+}
+
+// plainView is a just bound device without anything that is read about it.
+func (d *Deps) plainView(c *UserCall, dev *ent.Device) (deviceBody, error) {
+	p, err := d.Infra.Store.Client(c.Context()).Product.Get(c.Context(), dev.ProductID)
+	if err != nil {
+		return deviceBody{}, err
+	}
+	name := dev.Name
+	if name == "" {
+		name = p.Name
+	}
+	capabilities := p.Capabilities
+	if capabilities == nil {
+		capabilities = []string{}
+	}
+	look := product.LookOf(p, nil, nil, nil, c.reader())
+	return deviceBody{
+		ID: dev.ID, Name: name, Status: string(dev.Status), Online: dev.Online, LastSeenAt: utc(dev.LastSeenAt),
+		BindingRole: "owner",
+		Product:     productSummary{ID: p.ID, Name: p.Name, Category: p.Category, Capabilities: capabilities},
+		VoiceLock:   lockOff, DeviceKey: nullable(dev.DeviceKey), SerialNumber: nullable(dev.SerialNumber),
+		FirmwareVersion: nullable(dev.FirmwareVersion), BoardType: nullable(dev.BoardType),
+		ActivatedAt: utc(dev.ActivatedAt), CreatedAt: dev.CreatedAt.UTC(),
+		ParentID: dev.ParentID, Address: nullable(dev.Address),
+		Display: displayBody{Module: look.Module, Icon: look.Icon, AccentColor: nullable(look.AccentColor),
+			Words: wordsBody{look.Thing, look.Bind, look.Unbind}, Card: []thingProperty{}},
+		Values: []latestValue{},
+	}, nil
+}
+
 // bindError is what a refused activation code is to the app.
 func bindError(err error) error {
 	switch {
@@ -347,15 +406,16 @@ func init() {
 				if err != nil {
 					return rest.Response{}, bindError(err)
 				}
-				a, err := d.svc.devices.Access(c.Context(), c.User.ID, dev.ID)
+				// The device is bound now, so what goes wrong from here on is
+				// not answered as a failure to bind it.
+				body, err := d.boundView(c, dev.ID)
 				if err != nil {
-					return rest.Response{}, controlError(err)
+					d.Infra.Log.Error("a bound device could not be shown", "device", dev.ID.String(), "error", err)
+					if body, err = d.plainView(c, dev); err != nil {
+						return rest.Response{}, err
+					}
 				}
-				views, err := d.deviceViews(c, []device.Access{a})
-				if err != nil {
-					return rest.Response{}, err
-				}
-				return rest.Created(views[0].deviceBody)
+				return rest.Created(body)
 			})
 		})
 
@@ -483,7 +543,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			return rest.OK(shadowView(shadow))
+			return d.shadowOf(c, a, shadow)
 		})
 
 		rt.User(http.MethodPut, "/devices/{device_id}/properties", func(c *UserCall) (rest.Response, error) {
@@ -506,7 +566,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, controlError(err)
 			}
-			return rest.OK(shadowView(shadow))
+			return d.shadowOf(c, a, shadow)
 		})
 
 		rt.User(http.MethodGet, "/devices/{device_id}/services", func(c *UserCall) (rest.Response, error) {
@@ -538,7 +598,7 @@ func init() {
 				id[12], id[13], id[14], id[15] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
 				return id
 			}
-			look := product.LookOf(a.Device.Edges.Product, nil, services, c.reader())
+			look := product.LookOf(a.Device.Edges.Product, nil, nil, services, c.reader())
 			out, err := rest.Paginate(p, rows, position, func(i int) thingService {
 				s := services[i]
 				widget, confirm := look.Service(s)

@@ -61,7 +61,9 @@ func TestAccessTable(t *testing.T) {
 		s.Client(w.ctx).EndUser.UpdateOneID(disabled).SetStatus(enduser.StatusDisabled).ExecX(w.ctx)
 		// A binding of its own on a device behind a gateway gives nothing.
 		w.bindAs(t, behind, stranger, devicebinding.RoleOwner)
-		require.NoError(t, w.r.SetParent(w.ctx, moved, &other, "2"))
+		require.ErrorIs(t, w.r.SetParent(w.ctx, moved, &other, "2"), device.ErrBound)
+		_, err := w.r.Move(w.ctx, moved, &other, "2", true)
+		require.NoError(t, err)
 
 		// Somebody of another tenant, whose context is bound to that tenant.
 		elsewhere := newWorld(t, s, device.Options{})

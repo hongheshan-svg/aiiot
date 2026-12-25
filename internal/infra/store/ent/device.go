@@ -64,8 +64,12 @@ type Device struct {
 	ParentID *uuid.UUID `json:"parent_id,omitempty"`
 	// Where the device is on its gateway; empty exactly when it has none.
 	Address string `json:"address,omitempty"`
-	// Since when the device has been behind its gateway: what happened before is not the gateway's.
+	// When it came behind its present gateway.
 	ParentSince *time.Time `json:"parent_since,omitempty"`
+	// By user id, since when those had access who kept it through the last move.
+	Carried map[string]time.Time `json:"carried,omitempty"`
+	// When the present holding began: nothing recorded before is the holder's.
+	HeldSince *time.Time `json:"held_since,omitempty"`
 	// Read by the protocol adapter: a JSON object of at most 256 KiB.
 	ProtocolConfig jsontext.Value `json:"protocol_config,omitempty"`
 	// What the firmware reported at its last check-in.
@@ -181,7 +185,7 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case device.FieldGroupID, device.FieldParentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case device.FieldProtocolConfig, device.FieldMetadata:
+		case device.FieldCarried, device.FieldProtocolConfig, device.FieldMetadata:
 			values[i] = new([]byte)
 		case device.FieldOnline, device.FieldLinkEncrypted:
 			values[i] = new(sql.NullBool)
@@ -189,7 +193,7 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP, device.FieldAddress, device.FieldLanguage:
 			values[i] = new(sql.NullString)
-		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt, device.FieldParentSince:
+		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt, device.FieldParentSince, device.FieldHeldSince:
 			values[i] = new(sql.NullTime)
 		case device.FieldID, device.FieldTenantID, device.FieldProductID:
 			values[i] = new(uuid.UUID)
@@ -345,6 +349,21 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ParentSince = new(time.Time)
 				*_m.ParentSince = value.Time
+			}
+		case device.FieldCarried:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field carried", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Carried); err != nil {
+					return fmt.Errorf("unmarshal field carried: %w", err)
+				}
+			}
+		case device.FieldHeldSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field held_since", values[i])
+			} else if value.Valid {
+				_m.HeldSince = new(time.Time)
+				*_m.HeldSince = value.Time
 			}
 		case device.FieldProtocolConfig:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -517,6 +536,14 @@ func (_m *Device) String() string {
 	builder.WriteString(", ")
 	if v := _m.ParentSince; v != nil {
 		builder.WriteString("parent_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("carried=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Carried))
+	builder.WriteString(", ")
+	if v := _m.HeldSince; v != nil {
+		builder.WriteString("held_since=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")

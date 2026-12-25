@@ -24,10 +24,12 @@ import (
 )
 
 func TestAppFrameworkSQLite(t *testing.T) {
+	parallel(t)
 	appFramework(t, config.Store{Driver: config.StoreSQLite})
 }
 
 func TestAppFrameworkPostgres(t *testing.T) {
+	parallel(t)
 	appFramework(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 

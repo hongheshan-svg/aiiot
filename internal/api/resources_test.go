@@ -15,6 +15,7 @@ import (
 )
 
 func TestCatalog(t *testing.T) {
+	parallel(t)
 	w := newConsole(t, storetest.New(t))
 	r := expect(t, w.eye.do("GET", "/catalog", nil, "Accept-Language", "en"), 200, "")
 	var out struct {
@@ -40,7 +41,10 @@ func TestCatalog(t *testing.T) {
 	require.Equal(t, []string{"dtu", "xiaozhi"}, protocols)
 }
 
-func TestProducts(t *testing.T) { storetest.Each(t, productScenario) }
+func TestProducts(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, productScenario)
+}
 
 func productScenario(t *testing.T, s *store.Store) {
 	w := newConsole(t, s)
@@ -112,7 +116,10 @@ func productScenario(t *testing.T, s *store.Store) {
 	require.Equal(t, 4, n)
 }
 
-func TestDevicesAndGroups(t *testing.T) { storetest.Each(t, deviceScenario) }
+func TestDevicesAndGroups(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, deviceScenario)
+}
 
 func deviceScenario(t *testing.T, s *store.Store) {
 	w := newConsole(t, s)
@@ -261,7 +268,10 @@ func deviceScenario(t *testing.T, s *store.Store) {
 	expect(t, w.eye.do("POST", "/groups", body{"name": "x"}), 403, "admin.permission_denied")
 }
 
-func TestDataAndAlarms(t *testing.T) { storetest.Each(t, alarmScenario) }
+func TestDataAndAlarms(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, alarmScenario)
+}
 
 func alarmScenario(t *testing.T, s *store.Store) {
 	w := newConsole(t, s)
