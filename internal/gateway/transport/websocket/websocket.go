@@ -86,7 +86,8 @@ func Handler(a transport.Acceptor, o Options) http.Handler {
 			return
 		}
 		c.SetReadLimit(int64(o.MaxFrameBytes))
-		l := &link{c: c, encrypted: encrypted(r, o.TrustedProxies)}
+		l := &link{c: c, encrypted: encrypted(r, o.TrustedProxies),
+			forwardedIgnored: !fromTrusted(r.RemoteAddr, o.TrustedProxies) && len(r.Header.Values("X-Forwarded-Proto")) > 0}
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
 		go l.keepAlive(ctx, o.PingInterval)
@@ -124,11 +125,14 @@ func fromTrusted(remote string, trusted []netip.Prefix) bool {
 }
 
 type link struct {
-	c         *websocket.Conn
-	encrypted bool
+	c                           *websocket.Conn
+	encrypted, forwardedIgnored bool
 }
 
 func (l *link) Encrypted() bool { return l.encrypted }
+
+// ForwardedProtoIgnored implements transport.ForwardedLink.
+func (l *link) ForwardedProtoIgnored() bool { return l.forwardedIgnored }
 
 func (l *link) Kind() transport.Kind { return transport.KindWebSocket }
 

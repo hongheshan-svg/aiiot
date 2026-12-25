@@ -4,21 +4,17 @@ package main
 // voice and vendor credentials.
 
 import (
-	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
-	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
@@ -38,6 +34,7 @@ import (
 	entvoice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/product"
 )
 
 type tenantSpec struct {
@@ -70,39 +67,21 @@ type productSpec struct {
 	model json.RawMessage
 }
 
-// newProductKey returns a random key that is safe in a URL.
-func newProductKey() string { return "p" + strings.ToLower(rand.Text()[:11]) }
-
 func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, error) {
-	kind, ok := category.Lookup(p.category)
-	if !ok {
-		return nil, fmt.Errorf("unknown category %q (known: %s)", p.category, strings.Join(category.Names(), ", "))
-	}
-	p.protocol = cmp.Or(p.protocol, kind.Protocol)
-	p.provisioning = cmp.Or(p.provisioning, kind.Provisioning)
-	if p.capabilities == nil {
-		p.capabilities = append([]string{}, kind.Capabilities...)
-	}
-	if p.protocol == "" {
-		return nil, fmt.Errorf("the category %q has no protocol of its own: give --protocol", p.category)
-	}
-	if p.provisioning != category.ProvisioningActivationCode && p.provisioning != category.ProvisioningPreregistered {
-		return nil, fmt.Errorf("--provisioning: %s or %s, not %q",
-			category.ProvisioningActivationCode, category.ProvisioningPreregistered, p.provisioning)
-	}
-	if !slices.Contains(protocol.Registered().Names(), p.protocol) {
-		return nil, fmt.Errorf("unknown protocol %q (known: %s)", p.protocol, strings.Join(protocol.Registered().Names(), ", "))
-	}
-	for _, c := range p.capabilities {
-		if !slices.Contains(capability.Registered().Names(), c) {
-			return nil, fmt.Errorf("unknown capability %q (known: %s)", c, strings.Join(capability.Registered().Names(), ", "))
+	spec := product.Spec{Name: p.name, Key: p.key, Category: p.category, Protocol: p.protocol,
+		Provisioning: p.provisioning, Capabilities: p.capabilities, ThingModel: p.model}
+	if err := product.Resolve(&spec); err != nil {
+		if e, ok := errors.AsType[*product.Invalid](err); ok {
+			switch {
+			case e.Field == "protocol" && e.Reason == product.Required:
+				return nil, fmt.Errorf("%w: give --protocol", err)
+			case e.Field == "provisioning" || e.Field == "key":
+				return nil, fmt.Errorf("--%s: %w", e.Field, err)
+			}
 		}
+		return nil, err
 	}
-	if p.key == "" {
-		p.key = newProductKey()
-	} else if len(p.key) > 128 || strings.Trim(p.key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != "" {
-		return nil, errors.New("--key: use at most 128 letters, digits, '-' and '_'")
-	}
+	p.key, p.protocol, p.provisioning, p.capabilities = spec.Key, spec.Protocol, spec.Provisioning, spec.Capabilities
 	agent, err := parseID("agent", p.agent)
 	if err != nil {
 		return nil, err
@@ -122,8 +101,8 @@ func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, 
 		create := c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(p.category).
 			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetProvisioning(p.provisioning).
 			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof).SetAllowPlaintextControl(p.allowPlaintextControl)
-		if model := cmp.Or(string(p.model), string(kind.ThingModel)); model != "" {
-			create.SetThingModel(json.RawMessage(model))
+		if spec.ThingModel != nil {
+			create.SetThingModel(spec.ThingModel)
 		}
 		if out, err = create.Save(ctx); err != nil || agent == nil {
 			return err
@@ -389,11 +368,11 @@ func newProductCmd() *cobra.Command {
 			if p.model, err = createModel.read(); err != nil {
 				return err
 			}
-			product, err := p.create(ctx, o.store)
+			created, err := p.create(ctx, o.store)
 			if err != nil {
 				return err
 			}
-			return o.printProduct(ctx, product)
+			return o.printProduct(ctx, created)
 		})
 	f := create.Flags()
 	f.StringVar(&p.name, "name", "", "name of the product")

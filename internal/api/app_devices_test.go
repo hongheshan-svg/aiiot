@@ -236,8 +236,11 @@ func TestAppServices(t *testing.T) {
 		require.Len(t, toy.received(), 1, "a repeated call is not repeated on the device")
 		require.JSONEq(t, `{"volume":10}`, string(toy.received()[0].Arguments))
 		expect(t, a.do("POST", invoke, body{"arguments": body{"volume": 11}}, "Idempotency-Key", "call-0001"), 409, "request.idempotency_conflict")
-		// A schema that points elsewhere is not followed.
-		expect(t, a.do("POST", path+"/remote_ref/invoke", body{"arguments": body{"a": 1}}), 200, "")
+		// A schema that points elsewhere is not followed, and what cannot be
+		// checked is not sent.
+		r = expect(t, a.do("POST", path+"/remote_ref/invoke", body{"arguments": body{"a": 1}}), 422, "request.validation_failed")
+		require.Equal(t, []string{"arguments:not_allowed"}, r.Fields())
+		require.Len(t, toy.received(), 1)
 
 		// A refusal keeps its code, whatever it is.
 		toy.set(downlink.Response{Reply: &core.ServiceReply{Error: &core.ServiceError{Code: "insecure_link", Message: "no"}}})
@@ -252,6 +255,17 @@ func TestAppServices(t *testing.T) {
 		} {
 			toy.set(downlink.Response{Code: code})
 			expect(t, a.do("POST", invoke, args), want.status, want.code)
+		}
+
+		// A session that will not control the device over an unencrypted link
+		// says so in either way; neither is a fault of the server.
+		for _, refusal := range []downlink.Response{
+			{Reply: &core.ServiceReply{Error: &core.ServiceError{Code: core.CodeLinkNotEncrypted, Message: "no"}}},
+			{Code: downlink.CodeLinkNotEncrypted},
+		} {
+			toy.set(refusal)
+			r = expect(t, a.do("POST", invoke, args), 502, "device.service_failed")
+			require.Contains(t, r.String("detail"), "(link_not_encrypted)")
 		}
 
 		require.NoError(t, w.db().Device.Update().SetStatus(entdevice.StatusDisabled).Exec(w.f.ctx))

@@ -94,8 +94,8 @@ func maxBytes(n int) func(string) error {
 	}
 }
 
-// maxProtocolConfig bounds a protocol_config, in bytes.
-const maxProtocolConfig = 256 << 10
+// MaxProtocolConfig bounds a protocol_config, in bytes.
+const MaxProtocolConfig = 256 << 10
 
 // protocolConfig is what a protocol adapter needs beyond the thing model, such
 // as a register map or a slave address. The store does not interpret it.
@@ -117,8 +117,8 @@ func checkProtocolConfig(next ent.Mutator) ent.Mutator {
 		}
 		if v, ok := m.Field("protocol_config"); ok {
 			raw, ok := v.(json.RawMessage)
-			if !ok || len(raw) > maxProtocolConfig || !json.Valid(raw) || bytes.TrimSpace(raw)[0] != '{' {
-				return nil, fmt.Errorf("%s %s: protocol_config must be a JSON object of at most %d bytes", m.Op(), m.Type(), maxProtocolConfig)
+			if !ok || len(raw) > MaxProtocolConfig || !json.Valid(raw) || bytes.TrimSpace(raw)[0] != '{' {
+				return nil, fmt.Errorf("%s %s: protocol_config must be a JSON object of at most %d bytes", m.Op(), m.Type(), MaxProtocolConfig)
 			}
 		}
 		return next.Mutate(ctx, m)

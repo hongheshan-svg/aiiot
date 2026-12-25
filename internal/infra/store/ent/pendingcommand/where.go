@@ -86,6 +86,11 @@ func Error(v string) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldEQ(FieldError, v))
 }
 
+// ErrorCode applies equality check predicate on the "error_code" field. It's identical to ErrorCodeEQ.
+func ErrorCode(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEQ(FieldErrorCode, v))
+}
+
 // ExpiresAt applies equality check predicate on the "expires_at" field. It's identical to ExpiresAtEQ.
 func ExpiresAt(v time.Time) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldEQ(FieldExpiresAt, v))
@@ -404,6 +409,71 @@ func ErrorEqualFold(v string) predicate.PendingCommand {
 // ErrorContainsFold applies the ContainsFold predicate on the "error" field.
 func ErrorContainsFold(v string) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldContainsFold(FieldError, v))
+}
+
+// ErrorCodeEQ applies the EQ predicate on the "error_code" field.
+func ErrorCodeEQ(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEQ(FieldErrorCode, v))
+}
+
+// ErrorCodeNEQ applies the NEQ predicate on the "error_code" field.
+func ErrorCodeNEQ(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNEQ(FieldErrorCode, v))
+}
+
+// ErrorCodeIn applies the In predicate on the "error_code" field.
+func ErrorCodeIn(vs ...string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldIn(FieldErrorCode, vs...))
+}
+
+// ErrorCodeNotIn applies the NotIn predicate on the "error_code" field.
+func ErrorCodeNotIn(vs ...string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNotIn(FieldErrorCode, vs...))
+}
+
+// ErrorCodeGT applies the GT predicate on the "error_code" field.
+func ErrorCodeGT(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldGT(FieldErrorCode, v))
+}
+
+// ErrorCodeGTE applies the GTE predicate on the "error_code" field.
+func ErrorCodeGTE(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldGTE(FieldErrorCode, v))
+}
+
+// ErrorCodeLT applies the LT predicate on the "error_code" field.
+func ErrorCodeLT(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldLT(FieldErrorCode, v))
+}
+
+// ErrorCodeLTE applies the LTE predicate on the "error_code" field.
+func ErrorCodeLTE(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldLTE(FieldErrorCode, v))
+}
+
+// ErrorCodeContains applies the Contains predicate on the "error_code" field.
+func ErrorCodeContains(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldContains(FieldErrorCode, v))
+}
+
+// ErrorCodeHasPrefix applies the HasPrefix predicate on the "error_code" field.
+func ErrorCodeHasPrefix(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldHasPrefix(FieldErrorCode, v))
+}
+
+// ErrorCodeHasSuffix applies the HasSuffix predicate on the "error_code" field.
+func ErrorCodeHasSuffix(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldHasSuffix(FieldErrorCode, v))
+}
+
+// ErrorCodeEqualFold applies the EqualFold predicate on the "error_code" field.
+func ErrorCodeEqualFold(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEqualFold(FieldErrorCode, v))
+}
+
+// ErrorCodeContainsFold applies the ContainsFold predicate on the "error_code" field.
+func ErrorCodeContainsFold(v string) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldContainsFold(FieldErrorCode, v))
 }
 
 // ExpiresAtEQ applies the EQ predicate on the "expires_at" field.

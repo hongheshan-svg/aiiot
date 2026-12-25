@@ -42,6 +42,8 @@ type PendingCommand struct {
 	Result jsontext.Value `json:"result,omitempty"`
 	// Error holds the value of the "error" field.
 	Error string `json:"error,omitempty"`
+	// Why a failed command failed, as a code: the device's, its adapter's or the platform's.
+	ErrorCode string `json:"error_code,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 	// DeliveredAt holds the value of the "delivered_at" field.
@@ -96,7 +98,7 @@ func (*PendingCommand) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case pendingcommand.FieldArguments, pendingcommand.FieldResult:
 			values[i] = new([]byte)
-		case pendingcommand.FieldKind, pendingcommand.FieldService, pendingcommand.FieldStatus, pendingcommand.FieldError, pendingcommand.FieldCreatedBy:
+		case pendingcommand.FieldKind, pendingcommand.FieldService, pendingcommand.FieldStatus, pendingcommand.FieldError, pendingcommand.FieldErrorCode, pendingcommand.FieldCreatedBy:
 			values[i] = new(sql.NullString)
 		case pendingcommand.FieldCreatedAt, pendingcommand.FieldUpdatedAt, pendingcommand.FieldExpiresAt, pendingcommand.FieldDeliveredAt, pendingcommand.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
@@ -186,6 +188,12 @@ func (_m *PendingCommand) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field error", values[i])
 			} else if value.Valid {
 				_m.Error = value.String
+			}
+		case pendingcommand.FieldErrorCode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field error_code", values[i])
+			} else if value.Valid {
+				_m.ErrorCode = value.String
 			}
 		case pendingcommand.FieldExpiresAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -288,6 +296,9 @@ func (_m *PendingCommand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("error=")
 	builder.WriteString(_m.Error)
+	builder.WriteString(", ")
+	builder.WriteString("error_code=")
+	builder.WriteString(_m.ErrorCode)
 	builder.WriteString(", ")
 	builder.WriteString("expires_at=")
 	builder.WriteString(_m.ExpiresAt.Format(time.ANSIC))

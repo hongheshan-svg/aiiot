@@ -14,6 +14,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/memory"
@@ -103,4 +104,22 @@ func TestOneClaimPerCommand(t *testing.T) {
 			require.EqualValues(t, 1, claims.Load())
 		}
 	})
+}
+
+// A command without a reply is recorded with a code that says whether the
+// device may have carried it out.
+func TestCommandFailureCodes(t *testing.T) {
+	for in, want := range map[downlink.Code]struct {
+		code      string
+		uncertain bool
+	}{
+		downlink.CodeUnsupported: {core.CodeUnsupported, false},
+		downlink.CodeLost:        {core.CodeConnectionLost, true},
+		downlink.CodeTimeout:     {core.CodeNoReply, true},
+		downlink.CodeFailed:      {core.CodePlatformError, true},
+	} {
+		code, _ := commandFailure(in)
+		require.Equal(t, want.code, code, in)
+		require.Equal(t, want.uncertain, core.Uncertain(code), in)
+	}
 }

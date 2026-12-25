@@ -33,11 +33,30 @@ type Plugins interface {
 	ServesSubDevices(capability string) (bool, error)
 }
 
+// What an adapter refuses of what an operator enters; all are ErrInvalid.
+var (
+	ErrDeviceKey      = fmt.Errorf("%w: device key", ErrInvalid)
+	ErrAddress        = fmt.Errorf("%w: address", ErrInvalid)
+	ErrProtocolConfig = fmt.Errorf("%w: protocol configuration", ErrInvalid)
+)
+
+// refused marks a refusal of a plugin as that of kind; a check that could not
+// be made stays a failure.
+func refused(kind, err error) error {
+	if errors.Is(err, ErrUnchecked) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", kind, err)
+}
+
 // Errors of Register and SetParent.
 var (
 	// ErrNoPlugins: the Registry was built without Options.Plugins and so
 	// cannot check what an operator enters.
 	ErrNoPlugins = errors.New("device: nothing can check what is entered: Options.Plugins is not set")
+	// ErrUnchecked is wrapped by a Plugins that cannot make a check, which is
+	// not a refusal of what was entered.
+	ErrUnchecked = errors.New("device: the check cannot be made")
 	// ErrProtocolMismatch: a device behind a gateway is spoken to by the
 	// gateway's adapter.
 	ErrProtocolMismatch = errors.New("device: its product uses another protocol than the gateway's")
@@ -68,7 +87,7 @@ func (r *Registry) behindGateway(ctx context.Context, c *ent.Client, parent uuid
 		}
 	}
 	if err := r.opts.Plugins.ValidateAddress(over, address); err != nil {
-		return fmt.Errorf("%w: address: %w", ErrInvalid, err)
+		return refused(ErrAddress, err)
 	}
 	return nil
 }
@@ -78,7 +97,7 @@ func (r *Registry) behindGateway(ctx context.Context, c *ent.Client, parent uuid
 func (r *Registry) adapted(p *ent.Product, in *Registration) error {
 	key, err := r.opts.Plugins.NormalizeKey(p.Protocol, in.Key)
 	if err != nil {
-		return fmt.Errorf("%w: device key: %w", ErrInvalid, err)
+		return refused(ErrDeviceKey, err)
 	}
 	in.Key = key
 	config := in.ProtocolConfig
@@ -86,7 +105,7 @@ func (r *Registry) adapted(p *ent.Product, in *Registration) error {
 		config = json.RawMessage(`{}`)
 	}
 	if err := r.opts.Plugins.ValidateDeviceConfig(p.Protocol, p.ProtocolConfig, config); err != nil {
-		return fmt.Errorf("%w: protocol configuration: %w", ErrInvalid, err)
+		return refused(ErrProtocolConfig, err)
 	}
 	return nil
 }

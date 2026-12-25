@@ -16,6 +16,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 // ProductCreate is the builder for creating a Product entity.
@@ -177,6 +178,12 @@ func (_c *ProductCreate) SetNillableAllowPlaintextControl(v *bool) *ProductCreat
 	return _c
 }
 
+// SetPresentation sets the "presentation" field.
+func (_c *ProductCreate) SetPresentation(v map[string]schema.PropertyHint) *ProductCreate {
+	_c.mutation.SetPresentation(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ProductCreate) SetID(v uuid.UUID) *ProductCreate {
 	_c.mutation.SetID(v)
@@ -313,6 +320,10 @@ func (_c *ProductCreate) defaults() error {
 		v := product.DefaultAllowPlaintextControl
 		_c.mutation.SetAllowPlaintextControl(v)
 	}
+	if _, ok := _c.mutation.Presentation(); !ok {
+		v := product.DefaultPresentation
+		_c.mutation.SetPresentation(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if product.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized product.DefaultID (forgotten import ent/runtime?)")
@@ -402,6 +413,9 @@ func (_c *ProductCreate) check() error {
 	}
 	if _, ok := _c.mutation.AllowPlaintextControl(); !ok {
 		return &ValidationError{Name: "allow_plaintext_control", err: errors.New(`ent: missing required field "Product.allow_plaintext_control"`)}
+	}
+	if _, ok := _c.mutation.Presentation(); !ok {
+		return &ValidationError{Name: "presentation", err: errors.New(`ent: missing required field "Product.presentation"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Product.tenant"`)}
@@ -500,6 +514,10 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AllowPlaintextControl(); ok {
 		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
 		_node.AllowPlaintextControl = value
+	}
+	if value, ok := _c.mutation.Presentation(); ok {
+		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
+		_node.Presentation = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

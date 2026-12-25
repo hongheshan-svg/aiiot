@@ -21,6 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/api"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -31,6 +33,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/product"
+	// The API reads time series through the driver that the configuration names.
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )
 
 // Clock is the time of a test server.
@@ -257,7 +262,7 @@ type Env struct {
 	// App and Admin are the two routers, for their Routes.
 	App, Admin api.Server
 
-	// Bus carries what is sent to devices; Blob holds uploads and recordings.
+	// Bus carries what the two APIs send to devices; Blob holds uploads and recordings.
 	Bus  *infratest.Bus
 	Blob *infratest.Blob
 
@@ -276,6 +281,10 @@ type Options struct {
 	Provided []string
 	// CallTimeout bounds service calls of devices.
 	CallTimeout time.Duration
+	// DevicePlugins makes what checks what is entered about devices; nil accepts
+	// everything, for tests that are about something else. product.NewPlugins
+	// is what a server has.
+	DevicePlugins func(product.Checker) device.Plugins
 }
 
 // Refused is a word that the content moderation of an Env refuses.
@@ -306,7 +315,11 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	if !o.NoSMS {
 		sender = e.SMS
 	}
-	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now,
+	plugins := device.Plugins(devicetest.Permissive{})
+	if o.DevicePlugins != nil {
+		plugins = o.DevicePlugins(product.Checker{Config: cfg, Store: s, Log: log})
+	}
+	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil

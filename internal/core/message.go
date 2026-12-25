@@ -20,6 +20,31 @@ var ErrLinkNotEncrypted = errors.New("core: control is refused because the conne
 // encrypted; see ErrLinkNotEncrypted.
 const CodeLinkNotEncrypted = "link_not_encrypted"
 
+// Codes of a command that failed, besides those a device or its adapter gives.
+const (
+	// CodeUnsupported: the device cannot take the command; nothing was sent.
+	CodeUnsupported = "unsupported"
+	// CodeNoAnswer is the code of an adapter that sent a command and cannot say
+	// whether it was carried out.
+	CodeNoAnswer = "no_answer"
+	// CodeNoReply: the device did not answer in time.
+	CodeNoReply = "no_reply"
+	// CodeConnectionLost: the connection or the node was lost before the answer.
+	CodeConnectionLost = "connection_lost"
+	// CodePlatformError: the platform failed while running the command.
+	CodePlatformError = "platform_error"
+)
+
+// Uncertain reports whether a command that failed with code may or may not have
+// been carried out.
+func Uncertain(code string) bool {
+	switch code {
+	case CodeNoAnswer, CodeNoReply, CodeConnectionLost, CodePlatformError:
+		return true
+	}
+	return false
+}
+
 // ErrUnsupported is returned by a session for a message that its protocol, or
 // this device, has no way to express.
 var ErrUnsupported = errors.New("core: message not supported by the device protocol")

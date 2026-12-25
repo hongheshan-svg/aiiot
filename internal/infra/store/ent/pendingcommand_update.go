@@ -94,6 +94,20 @@ func (_u *PendingCommandUpdate) SetNillableError(v *string) *PendingCommandUpdat
 	return _u
 }
 
+// SetErrorCode sets the "error_code" field.
+func (_u *PendingCommandUpdate) SetErrorCode(v string) *PendingCommandUpdate {
+	_u.mutation.SetErrorCode(v)
+	return _u
+}
+
+// SetNillableErrorCode sets the "error_code" field if the given value is not nil.
+func (_u *PendingCommandUpdate) SetNillableErrorCode(v *string) *PendingCommandUpdate {
+	if v != nil {
+		_u.SetErrorCode(*v)
+	}
+	return _u
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (_u *PendingCommandUpdate) SetExpiresAt(v time.Time) *PendingCommandUpdate {
 	_u.mutation.SetExpiresAt(v)
@@ -202,6 +216,11 @@ func (_u *PendingCommandUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ErrorCode(); ok {
+		if err := pendingcommand.ErrorCodeValidator(v); err != nil {
+			return &ValidationError{Name: "error_code", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.error_code": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "PendingCommand.tenant"`)
 	}
@@ -250,6 +269,9 @@ func (_u *PendingCommandUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(pendingcommand.FieldError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ErrorCode(); ok {
+		_spec.SetField(pendingcommand.FieldErrorCode, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.ExpiresAt(); ok {
 		_spec.SetField(pendingcommand.FieldExpiresAt, field.TypeTime, value)
@@ -346,6 +368,20 @@ func (_u *PendingCommandUpdateOne) SetError(v string) *PendingCommandUpdateOne {
 func (_u *PendingCommandUpdateOne) SetNillableError(v *string) *PendingCommandUpdateOne {
 	if v != nil {
 		_u.SetError(*v)
+	}
+	return _u
+}
+
+// SetErrorCode sets the "error_code" field.
+func (_u *PendingCommandUpdateOne) SetErrorCode(v string) *PendingCommandUpdateOne {
+	_u.mutation.SetErrorCode(v)
+	return _u
+}
+
+// SetNillableErrorCode sets the "error_code" field if the given value is not nil.
+func (_u *PendingCommandUpdateOne) SetNillableErrorCode(v *string) *PendingCommandUpdateOne {
+	if v != nil {
+		_u.SetErrorCode(*v)
 	}
 	return _u
 }
@@ -471,6 +507,11 @@ func (_u *PendingCommandUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ErrorCode(); ok {
+		if err := pendingcommand.ErrorCodeValidator(v); err != nil {
+			return &ValidationError{Name: "error_code", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.error_code": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "PendingCommand.tenant"`)
 	}
@@ -536,6 +577,9 @@ func (_u *PendingCommandUpdateOne) sqlSave(ctx context.Context) (_node *PendingC
 	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(pendingcommand.FieldError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ErrorCode(); ok {
+		_spec.SetField(pendingcommand.FieldErrorCode, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.ExpiresAt(); ok {
 		_spec.SetField(pendingcommand.FieldExpiresAt, field.TypeTime, value)

@@ -1180,6 +1180,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "delivered", "succeeded", "failed", "expired", "cancelled"}, Default: "pending"},
 		{Name: "result", Type: field.TypeJSON, Nullable: true},
 		{Name: "error", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "error_code", Type: field.TypeString, Size: 64, Default: ""},
 		{Name: "expires_at", Type: field.TypeTime},
 		{Name: "delivered_at", Type: field.TypeTime, Nullable: true},
 		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
@@ -1195,13 +1196,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "pending_commands_tenants_tenant",
-				Columns:    []*schema.Column{PendingCommandsColumns[13]},
+				Columns:    []*schema.Column{PendingCommandsColumns[14]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "pending_commands_devices_device",
-				Columns:    []*schema.Column{PendingCommandsColumns[14]},
+				Columns:    []*schema.Column{PendingCommandsColumns[15]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1210,12 +1211,12 @@ var (
 			{
 				Name:    "pendingcommand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{PendingCommandsColumns[13], PendingCommandsColumns[0]},
+				Columns: []*schema.Column{PendingCommandsColumns[14], PendingCommandsColumns[0]},
 			},
 			{
 				Name:    "pendingcommand_device_id_status",
 				Unique:  false,
-				Columns: []*schema.Column{PendingCommandsColumns[14], PendingCommandsColumns[6]},
+				Columns: []*schema.Column{PendingCommandsColumns[15], PendingCommandsColumns[6]},
 			},
 		},
 	}
@@ -1237,6 +1238,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "require_proof", Type: field.TypeBool, Default: false},
 		{Name: "allow_plaintext_control", Type: field.TypeBool, Default: false},
+		{Name: "presentation", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// ProductsTable holds the schema information for the "products" table.
@@ -1247,7 +1249,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[16]},
+				Columns:    []*schema.Column{ProductsColumns[17]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1256,12 +1258,12 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[16], ProductsColumns[0]},
+				Columns: []*schema.Column{ProductsColumns[17], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[16]},
+				Columns: []*schema.Column{ProductsColumns[17]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},

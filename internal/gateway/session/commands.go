@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -184,35 +185,44 @@ func (s *session) finishCommand(ctx context.Context, id uuid.UUID, r downlink.Re
 			Where(pendingcommand.ID(id), pendingcommand.StatusEQ(pendingcommand.StatusDelivered)).
 			SetFinishedAt(time.Now())
 	}
-	if e := replyError(r); e != nil && e.Code == core.CodeLinkNotEncrypted {
+	if e := replyError(r); r.Code == downlink.CodeLinkNotEncrypted || e != nil && e.Code == core.CodeLinkNotEncrypted {
 		// Nothing was sent, so the command was not delivered.
-		return update().ClearDeliveredAt().SetStatus(pendingcommand.StatusFailed).SetError(e.Code + ": " + e.Message).Exec(ctx)
+		text := core.CodeLinkNotEncrypted
+		if e != nil {
+			text += ": " + e.Message
+		}
+		return update().ClearDeliveredAt().SetStatus(pendingcommand.StatusFailed).
+			SetErrorCode(core.CodeLinkNotEncrypted).SetError(text).Exec(ctx)
 	}
 	if r.Reply == nil {
-		return update().SetStatus(pendingcommand.StatusFailed).SetError(commandFailure(r.Code)).Exec(ctx)
+		code, text := commandFailure(r.Code)
+		return update().SetStatus(pendingcommand.StatusFailed).SetErrorCode(code).SetError(text).Exec(ctx)
 	}
-	u := update().SetStatus(pendingcommand.StatusSucceeded)
-	if len(r.Reply.Result) > 0 {
-		u.SetResult(r.Reply.Result)
-	}
+	status, code, text := pendingcommand.StatusSucceeded, "", ""
 	if e := r.Reply.Error; e != nil {
-		text := e.Message
+		status, text = pendingcommand.StatusFailed, e.Message
+		// A code that is not one is only kept in the text.
+		if errorCodeRE.MatchString(e.Code) {
+			code = e.Code
+		}
 		if e.Code != "" {
 			text = e.Code + ": " + text
 		}
-		u.SetStatus(pendingcommand.StatusFailed).SetError(recordable(text))
+	}
+	u := update().SetStatus(status).SetErrorCode(code).SetError(recordable(text))
+	if len(r.Reply.Result) > 0 {
+		u.SetResult(r.Reply.Result)
 	}
 	err := u.Exec(ctx)
 	if err == nil || len(r.Reply.Result) == 0 {
 		return err
 	}
 	// PostgreSQL refuses some valid JSON, such as an escaped NUL.
-	status := pendingcommand.StatusSucceeded
-	if r.Reply.Error != nil {
-		status = pendingcommand.StatusFailed
-	}
-	return update().SetStatus(status).SetError("the result of the device could not be stored").Exec(ctx)
+	return update().SetStatus(status).SetErrorCode(code).SetError("the result of the device could not be stored").Exec(ctx)
 }
+
+// errorCodeRE is the form of an error code that is recorded as one.
+var errorCodeRE = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 
 func replyError(r downlink.Response) *core.ServiceError {
 	if r.Reply == nil {
@@ -221,16 +231,17 @@ func replyError(r downlink.Response) *core.ServiceError {
 	return r.Reply.Error
 }
 
-func commandFailure(c downlink.Code) string {
+// commandFailure is what is recorded of a command without a reply.
+func commandFailure(c downlink.Code) (code, text string) {
 	switch c {
 	case downlink.CodeUnsupported:
-		return "the device cannot take this command"
+		return core.CodeUnsupported, "the device cannot take this command"
 	case downlink.CodeLost:
-		return downlink.ReasonLost
+		return core.CodeConnectionLost, downlink.ReasonLost
 	case downlink.CodeTimeout:
-		return "the device did not answer in time; it may or may not have carried the command out"
+		return core.CodeNoReply, "the device did not answer in time; it may or may not have carried the command out"
 	}
-	return "the platform failed to run the command"
+	return core.CodePlatformError, "the platform failed to run the command"
 }
 
 // recordable makes a text from a device fit for both databases.

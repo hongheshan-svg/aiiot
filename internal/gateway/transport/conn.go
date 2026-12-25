@@ -102,6 +102,12 @@ func (c *Conn) Kind() Kind { return c.link.Kind() }
 // Encrypted reports whether the connection is encrypted; see Link.Encrypted.
 func (c *Conn) Encrypted() bool { return c.link.Encrypted() }
 
+// ForwardedProtoIgnored is that of a ForwardedLink, and false for other links.
+func (c *Conn) ForwardedProtoIgnored() bool {
+	l, ok := c.link.(ForwardedLink)
+	return ok && l.ForwardedProtoIgnored()
+}
+
 // Handshake returns what the device presented when connecting.
 func (c *Conn) Handshake() Handshake { return c.handshake }
 

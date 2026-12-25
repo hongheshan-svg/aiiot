@@ -38,6 +38,8 @@ const (
 	FieldResult = "result"
 	// FieldError holds the string denoting the error field in the database.
 	FieldError = "error"
+	// FieldErrorCode holds the string denoting the error_code field in the database.
+	FieldErrorCode = "error_code"
 	// FieldExpiresAt holds the string denoting the expires_at field in the database.
 	FieldExpiresAt = "expires_at"
 	// FieldDeliveredAt holds the string denoting the delivered_at field in the database.
@@ -81,6 +83,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldResult,
 	FieldError,
+	FieldErrorCode,
 	FieldExpiresAt,
 	FieldDeliveredAt,
 	FieldFinishedAt,
@@ -117,6 +120,10 @@ var (
 	DefaultArguments jsontext.Value
 	// DefaultError holds the default value on creation for the "error" field.
 	DefaultError string
+	// DefaultErrorCode holds the default value on creation for the "error_code" field.
+	DefaultErrorCode string
+	// ErrorCodeValidator is a validator for the "error_code" field. It is called by the builders before save.
+	ErrorCodeValidator func(string) error
 	// DefaultCreatedBy holds the default value on creation for the "created_by" field.
 	DefaultCreatedBy string
 	// DefaultID holds the default value on creation for the "id" field.
@@ -225,6 +232,11 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByError orders the results by the error field.
 func ByError(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldError, opts...).ToFunc()
+}
+
+// ByErrorCode orders the results by the error_code field.
+func ByErrorCode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldErrorCode, opts...).ToFunc()
 }
 
 // ByExpiresAt orders the results by the expires_at field.

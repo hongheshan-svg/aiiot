@@ -97,6 +97,14 @@ type Link interface {
 	Close(reason core.CloseReason)
 }
 
+// ForwardedLink is a Link that can be reached through a reverse proxy.
+type ForwardedLink interface {
+	// ForwardedProtoIgnored reports whether the handshake said which protocol
+	// the device used and was not believed, because it did not come from a
+	// trusted proxy. It serves to explain why a link counts as unencrypted.
+	ForwardedProtoIgnored() bool
+}
+
 // Handshake is what a device presents when it asks for a connection, before any
 // frame. It holds credentials: its log form leaves them out, and nothing else
 // may print it.

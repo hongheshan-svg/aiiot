@@ -16,6 +16,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/product"
 	"github.com/hongheshan-svg/aiiot/internal/version"
 	"github.com/hongheshan-svg/aiiot/internal/worker"
 )
@@ -99,7 +100,7 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 		Metrics: metrics,
 
 		Downlink:      downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store)),
-		DevicePlugins: newDevicePlugins(inf),
+		DevicePlugins: product.NewPlugins(product.Checker{Config: inf.Config, Store: inf.Store, Log: inf.Log}),
 	})
 	if err != nil {
 		return err

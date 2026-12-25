@@ -44,14 +44,22 @@ const (
 	AgentManage      Permission = "agent.manage"
 	AppUserRead      Permission = "app_user.read"
 	AppUserManage    Permission = "app_user.manage"
-	UsageRead        Permission = "usage.read"
-	AuditRead        Permission = "audit.read"
+	// DeviceControl is to send commands to devices: writes and service calls.
+	DeviceControl Permission = "device.control"
+	AlarmRead     Permission = "alarm.read"
+	// AlarmManage is to acknowledge alarms and to change alarm rules.
+	AlarmManage Permission = "alarm.manage"
+	GroupRead   Permission = "group.read"
+	GroupManage Permission = "group.manage"
+	UsageRead   Permission = "usage.read"
+	AuditRead   Permission = "audit.read"
 )
 
 var (
-	viewing = []Permission{BrandRead, ProductRead, DeviceRead, FirmwareRead, AgentRead, UsageRead}
-	running = []Permission{ProductManage, DeviceManage, FirmwareManage, AgentManage, AppUserRead, AppUserManage}
-	owning  = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead}
+	viewing = []Permission{BrandRead, ProductRead, DeviceRead, AlarmRead, GroupRead, FirmwareRead, AgentRead, UsageRead}
+	running = []Permission{ProductManage, DeviceManage, DeviceControl, AlarmManage, GroupManage,
+		FirmwareManage, AgentManage, AppUserRead, AppUserManage}
+	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead}
 
 	// rolePermissions is the whole authorisation table.
 	rolePermissions = map[Role][]Permission{

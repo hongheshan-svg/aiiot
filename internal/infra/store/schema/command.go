@@ -30,6 +30,8 @@ func (PendingCommand) Fields() []ent.Field {
 		field.Enum("status").Values("pending", "delivered", "succeeded", "failed", "expired", "cancelled").Default("pending"),
 		field.JSON("result", json.RawMessage{}).Optional(),
 		field.Text("error").Default(""),
+		field.String("error_code").Default("").MaxLen(64).
+			Comment("Why a failed command failed, as a code: the device's, its adapter's or the platform's."),
 		field.Time("expires_at"),
 		field.Time("delivered_at").Optional().Nillable(),
 		field.Time("finished_at").Optional().Nillable(),

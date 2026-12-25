@@ -22123,6 +22123,7 @@ type PendingCommandMutation struct {
 	result          *jsontext.Value
 	appendresult    jsontext.Value
 	error           *string
+	error_code      *string
 	expires_at      *time.Time
 	delivered_at    *time.Time
 	finished_at     *time.Time
@@ -22645,6 +22646,42 @@ func (m *PendingCommandMutation) ResetError() {
 	m.error = nil
 }
 
+// SetErrorCode sets the "error_code" field.
+func (m *PendingCommandMutation) SetErrorCode(s string) {
+	m.error_code = &s
+}
+
+// ErrorCode returns the value of the "error_code" field in the mutation.
+func (m *PendingCommandMutation) ErrorCode() (r string, exists bool) {
+	v := m.error_code
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldErrorCode returns the old "error_code" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldErrorCode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldErrorCode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldErrorCode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldErrorCode: %w", err)
+	}
+	return oldValue.ErrorCode, nil
+}
+
+// ResetErrorCode resets all changes to the "error_code" field.
+func (m *PendingCommandMutation) ResetErrorCode() {
+	m.error_code = nil
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (m *PendingCommandMutation) SetExpiresAt(t time.Time) {
 	m.expires_at = &t
@@ -22903,7 +22940,7 @@ func (m *PendingCommandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PendingCommandMutation) Fields() []string {
-	fields := make([]string, 0, 14)
+	fields := make([]string, 0, 15)
 	if m.created_at != nil {
 		fields = append(fields, pendingcommand.FieldCreatedAt)
 	}
@@ -22933,6 +22970,9 @@ func (m *PendingCommandMutation) Fields() []string {
 	}
 	if m.error != nil {
 		fields = append(fields, pendingcommand.FieldError)
+	}
+	if m.error_code != nil {
+		fields = append(fields, pendingcommand.FieldErrorCode)
 	}
 	if m.expires_at != nil {
 		fields = append(fields, pendingcommand.FieldExpiresAt)
@@ -22974,6 +23014,8 @@ func (m *PendingCommandMutation) Field(name string) (ent.Value, bool) {
 		return m.Result()
 	case pendingcommand.FieldError:
 		return m.Error()
+	case pendingcommand.FieldErrorCode:
+		return m.ErrorCode()
 	case pendingcommand.FieldExpiresAt:
 		return m.ExpiresAt()
 	case pendingcommand.FieldDeliveredAt:
@@ -23011,6 +23053,8 @@ func (m *PendingCommandMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldResult(ctx)
 	case pendingcommand.FieldError:
 		return m.OldError(ctx)
+	case pendingcommand.FieldErrorCode:
+		return m.OldErrorCode(ctx)
 	case pendingcommand.FieldExpiresAt:
 		return m.OldExpiresAt(ctx)
 	case pendingcommand.FieldDeliveredAt:
@@ -23097,6 +23141,13 @@ func (m *PendingCommandMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetError(v)
+		return nil
+	case pendingcommand.FieldErrorCode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetErrorCode(v)
 		return nil
 	case pendingcommand.FieldExpiresAt:
 		v, ok := value.(time.Time)
@@ -23225,6 +23276,9 @@ func (m *PendingCommandMutation) ResetField(name string) error {
 		return nil
 	case pendingcommand.FieldError:
 		m.ResetError()
+		return nil
+	case pendingcommand.FieldErrorCode:
+		m.ResetErrorCode()
 		return nil
 	case pendingcommand.FieldExpiresAt:
 		m.ResetExpiresAt()
@@ -23359,6 +23413,7 @@ type ProductMutation struct {
 	status                  *product.Status
 	require_proof           *bool
 	allow_plaintext_control *bool
+	presentation            *map[string]schema.PropertyHint
 	clearedFields           map[string]struct{}
 	tenant                  *uuid.UUID
 	clearedtenant           bool
@@ -24113,6 +24168,42 @@ func (m *ProductMutation) ResetAllowPlaintextControl() {
 	m.allow_plaintext_control = nil
 }
 
+// SetPresentation sets the "presentation" field.
+func (m *ProductMutation) SetPresentation(mh map[string]schema.PropertyHint) {
+	m.presentation = &mh
+}
+
+// Presentation returns the value of the "presentation" field in the mutation.
+func (m *ProductMutation) Presentation() (r map[string]schema.PropertyHint, exists bool) {
+	v := m.presentation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPresentation returns the old "presentation" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldPresentation(ctx context.Context) (v map[string]schema.PropertyHint, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPresentation is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPresentation requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPresentation: %w", err)
+	}
+	return oldValue.Presentation, nil
+}
+
+// ResetPresentation resets all changes to the "presentation" field.
+func (m *ProductMutation) ResetPresentation() {
+	m.presentation = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProductMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -24282,7 +24373,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 17)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -24331,6 +24422,9 @@ func (m *ProductMutation) Fields() []string {
 	if m.allow_plaintext_control != nil {
 		fields = append(fields, product.FieldAllowPlaintextControl)
 	}
+	if m.presentation != nil {
+		fields = append(fields, product.FieldPresentation)
+	}
 	return fields
 }
 
@@ -24371,6 +24465,8 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.RequireProof()
 	case product.FieldAllowPlaintextControl:
 		return m.AllowPlaintextControl()
+	case product.FieldPresentation:
+		return m.Presentation()
 	}
 	return nil, false
 }
@@ -24412,6 +24508,8 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldRequireProof(ctx)
 	case product.FieldAllowPlaintextControl:
 		return m.OldAllowPlaintextControl(ctx)
+	case product.FieldPresentation:
+		return m.OldPresentation(ctx)
 	}
 	return nil, fmt.Errorf("unknown Product field %s", name)
 }
@@ -24533,6 +24631,13 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAllowPlaintextControl(v)
 		return nil
+	case product.FieldPresentation:
+		v, ok := value.(map[string]schema.PropertyHint)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPresentation(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
 }
@@ -24629,6 +24734,9 @@ func (m *ProductMutation) ResetField(name string) error {
 		return nil
 	case product.FieldAllowPlaintextControl:
 		m.ResetAllowPlaintextControl()
+		return nil
+	case product.FieldPresentation:
+		m.ResetPresentation()
 		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)

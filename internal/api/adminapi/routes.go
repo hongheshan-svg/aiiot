@@ -15,10 +15,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // TenantHeader is how a platform administrator, who has no tenant, names the
@@ -29,6 +32,13 @@ const TenantHeader = "X-Tenant-Id"
 type Deps struct {
 	Infra *infra.Infra
 	IAM   *iam.Service
+	// TSDB holds what devices have measured.
+	TSDB tsdb.Store
+	// Downlink queues commands for devices.
+	Downlink *downlink.Client
+	// DevicePlugins checks what is entered about devices, as for the operator
+	// commands. Without it nothing can be registered or put behind a gateway.
+	DevicePlugins device.Plugins
 }
 
 // Call is one request of a signed-in console account.

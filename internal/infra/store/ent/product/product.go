@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 const (
@@ -50,6 +51,8 @@ const (
 	FieldRequireProof = "require_proof"
 	// FieldAllowPlaintextControl holds the string denoting the allow_plaintext_control field in the database.
 	FieldAllowPlaintextControl = "allow_plaintext_control"
+	// FieldPresentation holds the string denoting the presentation field in the database.
+	FieldPresentation = "presentation"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevices holds the string denoting the devices edge name in mutations.
@@ -100,6 +103,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldRequireProof,
 	FieldAllowPlaintextControl,
+	FieldPresentation,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -152,6 +156,8 @@ var (
 	DefaultRequireProof bool
 	// DefaultAllowPlaintextControl holds the default value on creation for the "allow_plaintext_control" field.
 	DefaultAllowPlaintextControl bool
+	// DefaultPresentation holds the default value on creation for the "presentation" field.
+	DefaultPresentation map[string]schema.PropertyHint
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )

@@ -90,6 +90,7 @@ func TestControlOverAPlainLink(t *testing.T) {
 		require.Zero(t, offered.Load(), "nor a capability")
 		require.EqualValues(t, 14, n.metric("control_refused_total"))
 		require.Equal(t, 1, strings.Count(n.logs.String(), "refused to control"), "logged once")
+		require.NotContains(t, n.logs.String(), "trusted_proxies", "no header was ignored")
 
 		// MCP and native messages: discovery and what the adapter calls
 		// harmless go through, the rest is refused from Send and counted.
@@ -170,6 +171,8 @@ func TestTrustedProxySaysTLS(t *testing.T) {
 		} else {
 			refused(t, r, err)
 		}
+		// Only a header that was not believed is worth a hint.
+		require.Equal(t, !c.want, strings.Contains(n.logs.String(), "xiaozhi.trusted_proxies"), c.trusted)
 		require.NoError(t, client.WS.Close(websocket.StatusNormalClosure, ""))
 		n.eventually("offline", func() bool { return !w.reload().Online })
 		require.False(t, w.reload().LinkEncrypted)

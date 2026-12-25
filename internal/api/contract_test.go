@@ -96,6 +96,37 @@ var adminUnreachable = map[string][]int{
 	"POST /accounts":                      {429},
 	"PATCH /accounts/{account_id}":        {429, 503},
 	"PUT /accounts/{account_id}/password": {429, 503},
+	// The resources. What has no parameter and no body refuses nothing with 422,
+	// and only what creates something is kept from running twice.
+	"GET /catalog":                                      {422, 429, 503},
+	"GET /products":                                     {429, 503},
+	"POST /products":                                    {429},
+	"GET /products/{product_id}":                        {422, 429, 503},
+	"PATCH /products/{product_id}":                      {429, 503},
+	"GET /devices":                                      {429, 503},
+	"POST /devices":                                     {429},
+	"GET /devices/{device_id}":                          {422, 429, 503},
+	"PATCH /devices/{device_id}":                        {429, 503},
+	"PUT /devices/{device_id}/parent":                   {429, 503},
+	"GET /devices/{device_id}/data":                     {422, 429, 503},
+	"GET /devices/{device_id}/history":                  {429, 503},
+	"GET /devices/{device_id}/history/buckets":          {429, 503},
+	"POST /devices/{device_id}/properties":              {429},
+	"POST /devices/{device_id}/services/{service_id}":   {429},
+	"GET /devices/{device_id}/commands":                 {429, 503},
+	"DELETE /devices/{device_id}/commands/{command_id}": {422, 429, 503},
+	"GET /alarms":                                       {429, 503},
+	"POST /alarms/{alarm_id}/acknowledge":               {422, 429, 503},
+	"GET /alarm-rules":                                  {429, 503},
+	"POST /alarm-rules":                                 {429},
+	"PATCH /alarm-rules/{rule_id}":                      {429, 503},
+	"DELETE /alarm-rules/{rule_id}":                     {422, 429, 503},
+	"GET /groups":                                       {429, 503},
+	"POST /groups":                                      {429},
+	"GET /groups/{group_id}":                            {422, 429, 503},
+	"PATCH /groups/{group_id}":                          {429, 503},
+	"DELETE /groups/{group_id}":                         {422, 429, 503},
+	"POST /groups/{group_id}/devices":                   {429, 503},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first
@@ -231,6 +262,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 		{"GET", "/tenants", ""}, {"POST", "/tenants", `{}`}, {"PATCH", tenantPath, `{}`},
 		{"GET", "/accounts", ""}, {"POST", "/accounts", `{}`}, {"PATCH", ops, `{}`}, {"PUT", ops + "/password", `{}`},
 	}
+	signed = append(signed, consoleOperations()...)
 	for _, q := range signed {
 		var b any
 		if q.body != "" {
@@ -247,7 +279,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 		}
 		if q.body != "" {
 			who := root
-			if strings.HasPrefix(q.path, "/accounts") {
+			if !platformOnly && !strings.HasPrefix(q.path, "/me") {
 				who = inAcme
 			}
 			expect(t, who.do(q.method, q.path, "{"), 400, "request.malformed")
@@ -257,6 +289,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 		}
 	}
 	expect(t, root.do("PATCH", "/me", "{}"), 422, "request.validation_failed")
+	provokeConsole(t, e, inAcme)
 	expect(t, root.do("GET", "/tenants?limit=0", nil), 422, "request.validation_failed")
 	expect(t, boss.do("GET", "/accounts?limit=0", nil), 422, "request.validation_failed")
 	expect(t, broken.do("GET", "/context", nil), 400, "request.malformed")
@@ -385,7 +418,11 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	stale := admin{e: e, token: rootIn.String("access_token")}
 	e.Clock.Advance(-16 * time.Minute)
 	for _, q := range signed {
-		expect(t, stale.do(q.method, q.path, nil), 500, "server.internal")
+		who := stale
+		if slices.Contains(consoleOperations(), q) {
+			who.tenant = f.id.String()
+		}
+		expect(t, who.do(q.method, q.path, nil), 500, "server.internal")
 	}
 	require.NotContains(t, expect(t, a.do("GET", "/brand", nil), 500, "server.internal").String("detail"), "database")
 
