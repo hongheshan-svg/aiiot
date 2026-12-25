@@ -60,6 +60,8 @@ const (
 	FieldLoginMethods = "login_methods"
 	// FieldRegions holds the string denoting the regions field in the database.
 	FieldRegions = "regions"
+	// FieldTermsVersion holds the string denoting the terms_version field in the database.
+	FieldTermsVersion = "terms_version"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the brand in the database.
@@ -97,6 +99,7 @@ var Columns = []string{
 	FieldPhoneCountryCodes,
 	FieldLoginMethods,
 	FieldRegions,
+	FieldTermsVersion,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -165,6 +168,8 @@ var (
 	LoginMethodsValidator func([]string) error
 	// DefaultRegions holds the default value on creation for the "regions" field.
 	DefaultRegions []core.Region
+	// DefaultTermsVersion holds the default value on creation for the "terms_version" field.
+	DefaultTermsVersion string
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -277,6 +282,11 @@ func ByCustomDomain(opts ...sql.OrderTermOption) OrderOption {
 // ByDefaultLocale orders the results by the default_locale field.
 func ByDefaultLocale(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDefaultLocale, opts...).ToFunc()
+}
+
+// ByTermsVersion orders the results by the terms_version field.
+func ByTermsVersion(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTermsVersion, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

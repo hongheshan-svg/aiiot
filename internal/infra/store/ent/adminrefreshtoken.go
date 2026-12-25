@@ -32,6 +32,8 @@ type AdminRefreshToken struct {
 	FamilyID uuid.UUID `json:"family_id,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	// First exchanged for a successor.
+	UsedAt *time.Time `json:"used_at,omitempty"`
 	// RevokedAt holds the value of the "revoked_at" field.
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 	// IP holds the value of the "ip" field.
@@ -88,7 +90,7 @@ func (*AdminRefreshToken) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case adminrefreshtoken.FieldTokenHash, adminrefreshtoken.FieldIP, adminrefreshtoken.FieldUserAgent:
 			values[i] = new(sql.NullString)
-		case adminrefreshtoken.FieldCreatedAt, adminrefreshtoken.FieldUpdatedAt, adminrefreshtoken.FieldExpiresAt, adminrefreshtoken.FieldRevokedAt:
+		case adminrefreshtoken.FieldCreatedAt, adminrefreshtoken.FieldUpdatedAt, adminrefreshtoken.FieldExpiresAt, adminrefreshtoken.FieldUsedAt, adminrefreshtoken.FieldRevokedAt:
 			values[i] = new(sql.NullTime)
 		case adminrefreshtoken.FieldID, adminrefreshtoken.FieldFamilyID, adminrefreshtoken.FieldAdminUserID:
 			values[i] = new(uuid.UUID)
@@ -149,6 +151,13 @@ func (_m *AdminRefreshToken) assignValues(columns []string, values []any) error 
 				return fmt.Errorf("unexpected type %T for field expires_at", values[i])
 			} else if value.Valid {
 				_m.ExpiresAt = value.Time
+			}
+		case adminrefreshtoken.FieldUsedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field used_at", values[i])
+			} else if value.Valid {
+				_m.UsedAt = new(time.Time)
+				*_m.UsedAt = value.Time
 			}
 		case adminrefreshtoken.FieldRevokedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -239,6 +248,11 @@ func (_m *AdminRefreshToken) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("expires_at=")
 	builder.WriteString(_m.ExpiresAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	if v := _m.UsedAt; v != nil {
+		builder.WriteString("used_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	if v := _m.RevokedAt; v != nil {
 		builder.WriteString("revoked_at=")

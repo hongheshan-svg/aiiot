@@ -90,6 +90,8 @@ func (Brand) Fields() []ent.Field {
 		field.Strings("login_methods").Default([]string{"sms", "email"}).Validate(nonEmpty(loginMethod)),
 		field.JSON("regions", []core.Region{}).Default([]core.Region{}).
 			Comment("Deployments the app can choose from."),
+		field.String("terms_version").Default("").
+			Comment("Version of the terms of service and privacy policy together; the app asks for consent again when it changes."),
 	}
 }
 
@@ -127,6 +129,8 @@ func (AdminUser) Fields() []ent.Field {
 		field.String("password_hash").Sensitive().NotEmpty(),
 		field.Enum("role").Values("platform_admin", "tenant_admin", "operator", "viewer"),
 		field.Enum("status").Values("active", "disabled").Default("active"),
+		field.String("locale").Default("").Validate(optional(locale)).
+			Comment("Display language of the console."),
 		field.Time("last_login_at").Optional().Nillable(),
 	}
 }
@@ -178,13 +182,16 @@ func (EndUser) Annotations() []schema.Annotation {
 }
 
 // tokenFields are shared by the refresh tokens of app users and admins. A
-// refresh revokes the presented token and creates its successor in the same
-// family; presenting a revoked token means theft and revokes the family.
+// refresh marks the presented token used and creates its successor in the same
+// family. A used token is accepted again for a short grace period, so that a
+// client that lost the answer can retry; presenting it later means theft and
+// revokes the family. Signing out revokes the family too.
 func tokenFields() []ent.Field {
 	return []ent.Field{
 		field.String("token_hash").Unique().Immutable().NotEmpty().Sensitive(),
 		field.UUID("family_id", uuid.UUID{}).Immutable(),
 		field.Time("expires_at").Immutable(),
+		field.Time("used_at").Optional().Nillable().Comment("First exchanged for a successor."),
 		field.Time("revoked_at").Optional().Nillable(),
 		field.String("ip").Default("").Immutable(),
 		field.String("user_agent").Default("").Immutable(),
@@ -275,6 +282,7 @@ func (AuditLog) Fields() []ent.Field {
 		field.String("target_id").Default("").Immutable(),
 		field.JSON("detail", map[string]any{}).Optional().Immutable(),
 		field.String("ip").Default("").Immutable(),
+		field.Enum("outcome").Values("success", "failure").Default("success").Immutable(),
 	}
 }
 

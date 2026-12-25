@@ -23,12 +23,12 @@
 `id`、`name`、`slug`（唯一）、`status`（`active` / `suspended`）、`timezone`（IANA 时区名，默认 `Asia/Shanghai`，用量按它的自然日统计）、`default_locale`（默认语言，默认 `zh-CN`）。
 
 ### Brand 品牌（OEM 配置，一个租户可有多个）
-`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `sms_login`、`email_login`、`blufi`）、`default_locale`（品牌的默认语言，默认 `zh-CN`）、`supported_locales`（支持的语言列表，默认 `["zh-CN"]`）、`localized`、`phone_country_codes`（允许的国家区号，默认 `["+86"]`）、`login_methods`（可用的登录方式：`sms` 手机验证码、`email` 邮箱，默认两者，不能为空）、`regions`（地区列表，App 据此选择连哪个地区，默认空）。
+`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `sms_login`、`email_login`、`blufi`）、`default_locale`（品牌的默认语言，默认 `zh-CN`）、`supported_locales`（支持的语言列表，默认 `["zh-CN"]`）、`localized`、`phone_country_codes`（允许的国家区号，默认 `["+86"]`）、`login_methods`（可用的登录方式：`sms` 手机验证码、`email` 邮箱，默认两者，不能为空；品牌接口里的 `sms_login`、`email_login` 由它得出，短信另需服务端配置了发送通道，写在 `features` 里的这两项不起作用）、`terms_version`（用户协议版本，默认空串）、`regions`（地区列表，App 据此选择连哪个地区，默认空）。
 
 `localized` 按语言保存展示给用户的内容，键是语言标识；每个值的字段都可省略：`name`、`activation_message`、`terms_url`、`privacy_url`、`support_url`。上面的单值字段是默认语言的值。`regions` 的每一项是 `{"code": "", "name": "", "api_base_url": ""}`。
 
 ### AdminUser 后台账号
-`id`、`tenant_id`（平台级账号为空）、`username`、`email`、`password_hash`、`role`（`platform_admin` / `tenant_admin` / `operator` / `viewer`）、`status`（`active` / `disabled`）、`last_login_at`。
+`id`、`tenant_id`（平台级账号为空）、`username`、`email`、`password_hash`、`role`（`platform_admin` / `tenant_admin` / `operator` / `viewer`）、`status`（`active` / `disabled`）、`locale`（后台界面与提示语言，可空串）、`last_login_at`。
 
 ### EndUser App 用户
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
@@ -140,7 +140,7 @@
 按租户、设备、自然日（租户 `timezone` 的自然日）聚合：`day`、`device_id`、`asr_seconds`、`tts_chars`、`llm_input_tokens`、`llm_output_tokens`。
 
 ### AuditLog 审计
-`id`、`actor_type`（`admin` / `user` / `system`）、`actor_id`、`action`、`target_type`、`target_id`、`detail`（JSON）、`ip`。
+`id`、`actor_type`（`admin` / `user` / `system`）、`actor_id`、`action`、`target_type`、`target_id`、`detail`（JSON）、`ip`、`outcome`（`success` 默认 / `failure`）。记录登录、退出、登录失败和后台的每个写操作；`detail` 里不放密码、验证码和令牌。
 
 ## 存储层规则
 
@@ -148,7 +148,7 @@
 
 **补充的表和字段**
 
-- `RefreshToken`（App 用户）与 `AdminRefreshToken`（后台账号）：`token_hash`、`family_id`、`expires_at`、`revoked_at`、`ip`、`user_agent`。只存哈希；同一 `family_id` 内旧令牌被重用时整族作废。
+- `RefreshToken`（App 用户）与 `AdminRefreshToken`（后台账号）：`token_hash`、`family_id`、`expires_at`、`used_at`（已轮换）、`revoked_at`（已作废）、`ip`、`user_agent`。只存哈希；同一 `family_id` 内旧令牌在 30 秒宽限期之后被重用时整族作废。一次登录对应一个 `family_id`。
 - `Device.connection_id`：设备连上时写入本次连接的标识并置 `online`；断开时只有标识仍相同才清 `online`，迟到的断开事件因此无害。`last_seen_at` 每隔几分钟刷新一次（不是每包），长时间没刷新的设备由后台任务判为离线。在线设备的列表和计数都查数据库。
 - `Product.is_default`：每个租户至多一个，用于按域名到达、不带产品标识的设备。
 
@@ -332,6 +332,23 @@
 **不返回给 App 的字段**
 
 `tenant_id`、`client_id`、`ip`、`metadata`、厂商侧字段、`latency_ms`、`owner_user_id`、`llm_profile_id`、`audio_key`。消息的录音以签名地址 `audio_url` 给出，一小时有效，格式为 MP3、AAC 或 WAV，因此后端保存或下发前要把 Opus 录音转码。
+
+### 账号与权限的实现规则
+
+- access token 是签名令牌，按受众（App、后台）各自从配置的密钥派生签名密钥，与设备令牌互不通用；每个请求都重新读账号，停用立即生效。
+- App 的 access token 在退出后仍有效到过期；后台的 access token 在退出、重置密码、停用账号后立即失效（请求时检查所属登录是否还在）。
+- 密码用 argon2id，参数写在哈希里。后台账号密码 10–128 位。账号是否存在，登录的应答和耗时一样。
+- 同一账号名 15 分钟内输错 10 次后暂停尝试（因此别人可以故意让某个账号暂时登不上）。按来源地址的限流在反向代理后面要配 `api.trusted_proxies`，否则所有客户端算作一个地址。
+- 列表的 `cursor` 是加密的，只对发出它的列表、租户和过滤条件有效。
+- 带 `Idempotency-Key` 时，请求还在处理中返回 503 `server.unavailable`（带 `Retry-After`），同一键换了请求体返回 409。
+
+## 管理后台接口（`/api/admin/v1`）
+
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码。
+
+- 平台管理员不属于任何租户，操作某个租户时每个请求带 `X-Tenant-Id` 指明；租户账号带这个头一律 403（`admin.tenant_header_not_allowed`），哪怕填的是自己的租户。
+- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、固件、角色和 App 用户；`tenant_admin` 另管账号、品牌和厂商配置；`platform_admin` 另管租户。
+- 租户管理员只能管理本租户的 `operator` 和 `viewer`；平台管理员还能管理租户管理员和平台账号。没有人能改自己的角色、状态或用管理接口重置自己的密码；最后一个可用的平台管理员不能被停用。
 
 ### 尚未提供、已定去向的能力
 

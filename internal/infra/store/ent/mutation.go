@@ -1053,6 +1053,7 @@ type AdminRefreshTokenMutation struct {
 	token_hash        *string
 	family_id         *uuid.UUID
 	expires_at        *time.Time
+	used_at           *time.Time
 	revoked_at        *time.Time
 	ip                *string
 	user_agent        *string
@@ -1399,6 +1400,55 @@ func (m *AdminRefreshTokenMutation) ResetExpiresAt() {
 	m.expires_at = nil
 }
 
+// SetUsedAt sets the "used_at" field.
+func (m *AdminRefreshTokenMutation) SetUsedAt(t time.Time) {
+	m.used_at = &t
+}
+
+// UsedAt returns the value of the "used_at" field in the mutation.
+func (m *AdminRefreshTokenMutation) UsedAt() (r time.Time, exists bool) {
+	v := m.used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsedAt returns the old "used_at" field's value of the AdminRefreshToken entity.
+// If the AdminRefreshToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AdminRefreshTokenMutation) OldUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsedAt: %w", err)
+	}
+	return oldValue.UsedAt, nil
+}
+
+// ClearUsedAt clears the value of the "used_at" field.
+func (m *AdminRefreshTokenMutation) ClearUsedAt() {
+	m.used_at = nil
+	m.clearedFields[adminrefreshtoken.FieldUsedAt] = struct{}{}
+}
+
+// UsedAtCleared returns if the "used_at" field was cleared in this mutation.
+func (m *AdminRefreshTokenMutation) UsedAtCleared() bool {
+	_, ok := m.clearedFields[adminrefreshtoken.FieldUsedAt]
+	return ok
+}
+
+// ResetUsedAt resets all changes to the "used_at" field.
+func (m *AdminRefreshTokenMutation) ResetUsedAt() {
+	m.used_at = nil
+	delete(m.clearedFields, adminrefreshtoken.FieldUsedAt)
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (m *AdminRefreshTokenMutation) SetRevokedAt(t time.Time) {
 	m.revoked_at = &t
@@ -1644,7 +1694,7 @@ func (m *AdminRefreshTokenMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AdminRefreshTokenMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, adminrefreshtoken.FieldCreatedAt)
 	}
@@ -1662,6 +1712,9 @@ func (m *AdminRefreshTokenMutation) Fields() []string {
 	}
 	if m.expires_at != nil {
 		fields = append(fields, adminrefreshtoken.FieldExpiresAt)
+	}
+	if m.used_at != nil {
+		fields = append(fields, adminrefreshtoken.FieldUsedAt)
 	}
 	if m.revoked_at != nil {
 		fields = append(fields, adminrefreshtoken.FieldRevokedAt)
@@ -1695,6 +1748,8 @@ func (m *AdminRefreshTokenMutation) Field(name string) (ent.Value, bool) {
 		return m.FamilyID()
 	case adminrefreshtoken.FieldExpiresAt:
 		return m.ExpiresAt()
+	case adminrefreshtoken.FieldUsedAt:
+		return m.UsedAt()
 	case adminrefreshtoken.FieldRevokedAt:
 		return m.RevokedAt()
 	case adminrefreshtoken.FieldIP:
@@ -1724,6 +1779,8 @@ func (m *AdminRefreshTokenMutation) OldField(ctx context.Context, name string) (
 		return m.OldFamilyID(ctx)
 	case adminrefreshtoken.FieldExpiresAt:
 		return m.OldExpiresAt(ctx)
+	case adminrefreshtoken.FieldUsedAt:
+		return m.OldUsedAt(ctx)
 	case adminrefreshtoken.FieldRevokedAt:
 		return m.OldRevokedAt(ctx)
 	case adminrefreshtoken.FieldIP:
@@ -1782,6 +1839,13 @@ func (m *AdminRefreshTokenMutation) SetField(name string, value ent.Value) error
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetExpiresAt(v)
+		return nil
+	case adminrefreshtoken.FieldUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsedAt(v)
 		return nil
 	case adminrefreshtoken.FieldRevokedAt:
 		v, ok := value.(time.Time)
@@ -1844,6 +1908,9 @@ func (m *AdminRefreshTokenMutation) ClearedFields() []string {
 	if m.FieldCleared(adminrefreshtoken.FieldTenantID) {
 		fields = append(fields, adminrefreshtoken.FieldTenantID)
 	}
+	if m.FieldCleared(adminrefreshtoken.FieldUsedAt) {
+		fields = append(fields, adminrefreshtoken.FieldUsedAt)
+	}
 	if m.FieldCleared(adminrefreshtoken.FieldRevokedAt) {
 		fields = append(fields, adminrefreshtoken.FieldRevokedAt)
 	}
@@ -1863,6 +1930,9 @@ func (m *AdminRefreshTokenMutation) ClearField(name string) error {
 	switch name {
 	case adminrefreshtoken.FieldTenantID:
 		m.ClearTenantID()
+		return nil
+	case adminrefreshtoken.FieldUsedAt:
+		m.ClearUsedAt()
 		return nil
 	case adminrefreshtoken.FieldRevokedAt:
 		m.ClearRevokedAt()
@@ -1892,6 +1962,9 @@ func (m *AdminRefreshTokenMutation) ResetField(name string) error {
 		return nil
 	case adminrefreshtoken.FieldExpiresAt:
 		m.ResetExpiresAt()
+		return nil
+	case adminrefreshtoken.FieldUsedAt:
+		m.ResetUsedAt()
 		return nil
 	case adminrefreshtoken.FieldRevokedAt:
 		m.ResetRevokedAt()
@@ -2014,6 +2087,7 @@ type AdminUserMutation struct {
 	password_hash *string
 	role          *adminuser.Role
 	status        *adminuser.Status
+	locale        *string
 	last_login_at *time.Time
 	clearedFields map[string]struct{}
 	tenant        *uuid.UUID
@@ -2441,6 +2515,42 @@ func (m *AdminUserMutation) ResetStatus() {
 	m.status = nil
 }
 
+// SetLocale sets the "locale" field.
+func (m *AdminUserMutation) SetLocale(s string) {
+	m.locale = &s
+}
+
+// Locale returns the value of the "locale" field in the mutation.
+func (m *AdminUserMutation) Locale() (r string, exists bool) {
+	v := m.locale
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLocale returns the old "locale" field's value of the AdminUser entity.
+// If the AdminUser object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AdminUserMutation) OldLocale(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLocale is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLocale requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLocale: %w", err)
+	}
+	return oldValue.Locale, nil
+}
+
+// ResetLocale resets all changes to the "locale" field.
+func (m *AdminUserMutation) ResetLocale() {
+	m.locale = nil
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (m *AdminUserMutation) SetLastLoginAt(t time.Time) {
 	m.last_login_at = &t
@@ -2551,7 +2661,7 @@ func (m *AdminUserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AdminUserMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.created_at != nil {
 		fields = append(fields, adminuser.FieldCreatedAt)
 	}
@@ -2575,6 +2685,9 @@ func (m *AdminUserMutation) Fields() []string {
 	}
 	if m.status != nil {
 		fields = append(fields, adminuser.FieldStatus)
+	}
+	if m.locale != nil {
+		fields = append(fields, adminuser.FieldLocale)
 	}
 	if m.last_login_at != nil {
 		fields = append(fields, adminuser.FieldLastLoginAt)
@@ -2603,6 +2716,8 @@ func (m *AdminUserMutation) Field(name string) (ent.Value, bool) {
 		return m.Role()
 	case adminuser.FieldStatus:
 		return m.Status()
+	case adminuser.FieldLocale:
+		return m.Locale()
 	case adminuser.FieldLastLoginAt:
 		return m.LastLoginAt()
 	}
@@ -2630,6 +2745,8 @@ func (m *AdminUserMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldRole(ctx)
 	case adminuser.FieldStatus:
 		return m.OldStatus(ctx)
+	case adminuser.FieldLocale:
+		return m.OldLocale(ctx)
 	case adminuser.FieldLastLoginAt:
 		return m.OldLastLoginAt(ctx)
 	}
@@ -2696,6 +2813,13 @@ func (m *AdminUserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case adminuser.FieldLocale:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLocale(v)
 		return nil
 	case adminuser.FieldLastLoginAt:
 		v, ok := value.(time.Time)
@@ -2797,6 +2921,9 @@ func (m *AdminUserMutation) ResetField(name string) error {
 		return nil
 	case adminuser.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case adminuser.FieldLocale:
+		m.ResetLocale()
 		return nil
 	case adminuser.FieldLastLoginAt:
 		m.ResetLastLoginAt()
@@ -4193,6 +4320,7 @@ type AuditLogMutation struct {
 	target_id     *string
 	detail        *map[string]interface{}
 	ip            *string
+	outcome       *auditlog.Outcome
 	clearedFields map[string]struct{}
 	tenant        *uuid.UUID
 	clearedtenant bool
@@ -4691,6 +4819,42 @@ func (m *AuditLogMutation) ResetIP() {
 	m.ip = nil
 }
 
+// SetOutcome sets the "outcome" field.
+func (m *AuditLogMutation) SetOutcome(a auditlog.Outcome) {
+	m.outcome = &a
+}
+
+// Outcome returns the value of the "outcome" field in the mutation.
+func (m *AuditLogMutation) Outcome() (r auditlog.Outcome, exists bool) {
+	v := m.outcome
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOutcome returns the old "outcome" field's value of the AuditLog entity.
+// If the AuditLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AuditLogMutation) OldOutcome(ctx context.Context) (v auditlog.Outcome, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOutcome is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOutcome requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOutcome: %w", err)
+	}
+	return oldValue.Outcome, nil
+}
+
+// ResetOutcome resets all changes to the "outcome" field.
+func (m *AuditLogMutation) ResetOutcome() {
+	m.outcome = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *AuditLogMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -4752,7 +4916,7 @@ func (m *AuditLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AuditLogMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, auditlog.FieldCreatedAt)
 	}
@@ -4783,6 +4947,9 @@ func (m *AuditLogMutation) Fields() []string {
 	if m.ip != nil {
 		fields = append(fields, auditlog.FieldIP)
 	}
+	if m.outcome != nil {
+		fields = append(fields, auditlog.FieldOutcome)
+	}
 	return fields
 }
 
@@ -4811,6 +4978,8 @@ func (m *AuditLogMutation) Field(name string) (ent.Value, bool) {
 		return m.Detail()
 	case auditlog.FieldIP:
 		return m.IP()
+	case auditlog.FieldOutcome:
+		return m.Outcome()
 	}
 	return nil, false
 }
@@ -4840,6 +5009,8 @@ func (m *AuditLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldDetail(ctx)
 	case auditlog.FieldIP:
 		return m.OldIP(ctx)
+	case auditlog.FieldOutcome:
+		return m.OldOutcome(ctx)
 	}
 	return nil, fmt.Errorf("unknown AuditLog field %s", name)
 }
@@ -4918,6 +5089,13 @@ func (m *AuditLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetIP(v)
+		return nil
+	case auditlog.FieldOutcome:
+		v, ok := value.(auditlog.Outcome)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOutcome(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)
@@ -5012,6 +5190,9 @@ func (m *AuditLogMutation) ResetField(name string) error {
 		return nil
 	case auditlog.FieldIP:
 		m.ResetIP()
+		return nil
+	case auditlog.FieldOutcome:
+		m.ResetOutcome()
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)
@@ -5122,6 +5303,7 @@ type BrandMutation struct {
 	appendlogin_methods       []string
 	regions                   *[]core.Region
 	appendregions             []core.Region
+	terms_version             *string
 	clearedFields             map[string]struct{}
 	tenant                    *uuid.UUID
 	clearedtenant             bool
@@ -6078,6 +6260,42 @@ func (m *BrandMutation) ResetRegions() {
 	m.appendregions = nil
 }
 
+// SetTermsVersion sets the "terms_version" field.
+func (m *BrandMutation) SetTermsVersion(s string) {
+	m.terms_version = &s
+}
+
+// TermsVersion returns the value of the "terms_version" field in the mutation.
+func (m *BrandMutation) TermsVersion() (r string, exists bool) {
+	v := m.terms_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTermsVersion returns the old "terms_version" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldTermsVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTermsVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTermsVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTermsVersion: %w", err)
+	}
+	return oldValue.TermsVersion, nil
+}
+
+// ResetTermsVersion resets all changes to the "terms_version" field.
+func (m *BrandMutation) ResetTermsVersion() {
+	m.terms_version = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *BrandMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -6139,7 +6357,7 @@ func (m *BrandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *BrandMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 22)
 	if m.created_at != nil {
 		fields = append(fields, brand.FieldCreatedAt)
 	}
@@ -6203,6 +6421,9 @@ func (m *BrandMutation) Fields() []string {
 	if m.regions != nil {
 		fields = append(fields, brand.FieldRegions)
 	}
+	if m.terms_version != nil {
+		fields = append(fields, brand.FieldTermsVersion)
+	}
 	return fields
 }
 
@@ -6253,6 +6474,8 @@ func (m *BrandMutation) Field(name string) (ent.Value, bool) {
 		return m.LoginMethods()
 	case brand.FieldRegions:
 		return m.Regions()
+	case brand.FieldTermsVersion:
+		return m.TermsVersion()
 	}
 	return nil, false
 }
@@ -6304,6 +6527,8 @@ func (m *BrandMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldLoginMethods(ctx)
 	case brand.FieldRegions:
 		return m.OldRegions(ctx)
+	case brand.FieldTermsVersion:
+		return m.OldTermsVersion(ctx)
 	}
 	return nil, fmt.Errorf("unknown Brand field %s", name)
 }
@@ -6460,6 +6685,13 @@ func (m *BrandMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRegions(v)
 		return nil
+	case brand.FieldTermsVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTermsVersion(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Brand field %s", name)
 }
@@ -6580,6 +6812,9 @@ func (m *BrandMutation) ResetField(name string) error {
 		return nil
 	case brand.FieldRegions:
 		m.ResetRegions()
+		return nil
+	case brand.FieldTermsVersion:
+		m.ResetTermsVersion()
 		return nil
 	}
 	return fmt.Errorf("unknown Brand field %s", name)
@@ -20940,6 +21175,7 @@ type RefreshTokenMutation struct {
 	token_hash    *string
 	family_id     *uuid.UUID
 	expires_at    *time.Time
+	used_at       *time.Time
 	revoked_at    *time.Time
 	ip            *string
 	user_agent    *string
@@ -21273,6 +21509,55 @@ func (m *RefreshTokenMutation) ResetExpiresAt() {
 	m.expires_at = nil
 }
 
+// SetUsedAt sets the "used_at" field.
+func (m *RefreshTokenMutation) SetUsedAt(t time.Time) {
+	m.used_at = &t
+}
+
+// UsedAt returns the value of the "used_at" field in the mutation.
+func (m *RefreshTokenMutation) UsedAt() (r time.Time, exists bool) {
+	v := m.used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsedAt returns the old "used_at" field's value of the RefreshToken entity.
+// If the RefreshToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RefreshTokenMutation) OldUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsedAt: %w", err)
+	}
+	return oldValue.UsedAt, nil
+}
+
+// ClearUsedAt clears the value of the "used_at" field.
+func (m *RefreshTokenMutation) ClearUsedAt() {
+	m.used_at = nil
+	m.clearedFields[refreshtoken.FieldUsedAt] = struct{}{}
+}
+
+// UsedAtCleared returns if the "used_at" field was cleared in this mutation.
+func (m *RefreshTokenMutation) UsedAtCleared() bool {
+	_, ok := m.clearedFields[refreshtoken.FieldUsedAt]
+	return ok
+}
+
+// ResetUsedAt resets all changes to the "used_at" field.
+func (m *RefreshTokenMutation) ResetUsedAt() {
+	m.used_at = nil
+	delete(m.clearedFields, refreshtoken.FieldUsedAt)
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (m *RefreshTokenMutation) SetRevokedAt(t time.Time) {
 	m.revoked_at = &t
@@ -21518,7 +21803,7 @@ func (m *RefreshTokenMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RefreshTokenMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, refreshtoken.FieldCreatedAt)
 	}
@@ -21536,6 +21821,9 @@ func (m *RefreshTokenMutation) Fields() []string {
 	}
 	if m.expires_at != nil {
 		fields = append(fields, refreshtoken.FieldExpiresAt)
+	}
+	if m.used_at != nil {
+		fields = append(fields, refreshtoken.FieldUsedAt)
 	}
 	if m.revoked_at != nil {
 		fields = append(fields, refreshtoken.FieldRevokedAt)
@@ -21569,6 +21857,8 @@ func (m *RefreshTokenMutation) Field(name string) (ent.Value, bool) {
 		return m.FamilyID()
 	case refreshtoken.FieldExpiresAt:
 		return m.ExpiresAt()
+	case refreshtoken.FieldUsedAt:
+		return m.UsedAt()
 	case refreshtoken.FieldRevokedAt:
 		return m.RevokedAt()
 	case refreshtoken.FieldIP:
@@ -21598,6 +21888,8 @@ func (m *RefreshTokenMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldFamilyID(ctx)
 	case refreshtoken.FieldExpiresAt:
 		return m.OldExpiresAt(ctx)
+	case refreshtoken.FieldUsedAt:
+		return m.OldUsedAt(ctx)
 	case refreshtoken.FieldRevokedAt:
 		return m.OldRevokedAt(ctx)
 	case refreshtoken.FieldIP:
@@ -21657,6 +21949,13 @@ func (m *RefreshTokenMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetExpiresAt(v)
 		return nil
+	case refreshtoken.FieldUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsedAt(v)
+		return nil
 	case refreshtoken.FieldRevokedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -21715,6 +22014,9 @@ func (m *RefreshTokenMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *RefreshTokenMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(refreshtoken.FieldUsedAt) {
+		fields = append(fields, refreshtoken.FieldUsedAt)
+	}
 	if m.FieldCleared(refreshtoken.FieldRevokedAt) {
 		fields = append(fields, refreshtoken.FieldRevokedAt)
 	}
@@ -21732,6 +22034,9 @@ func (m *RefreshTokenMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *RefreshTokenMutation) ClearField(name string) error {
 	switch name {
+	case refreshtoken.FieldUsedAt:
+		m.ClearUsedAt()
+		return nil
 	case refreshtoken.FieldRevokedAt:
 		m.ClearRevokedAt()
 		return nil
@@ -21760,6 +22065,9 @@ func (m *RefreshTokenMutation) ResetField(name string) error {
 		return nil
 	case refreshtoken.FieldExpiresAt:
 		m.ResetExpiresAt()
+		return nil
+	case refreshtoken.FieldUsedAt:
+		m.ResetUsedAt()
 		return nil
 	case refreshtoken.FieldRevokedAt:
 		m.ResetRevokedAt()

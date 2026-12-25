@@ -94,6 +94,7 @@ var (
 		{Name: "token_hash", Type: field.TypeString, Unique: true},
 		{Name: "family_id", Type: field.TypeUUID},
 		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
 		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "user_agent", Type: field.TypeString, Default: ""},
@@ -108,13 +109,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "admin_refresh_tokens_tenants_tenant",
-				Columns:    []*schema.Column{AdminRefreshTokensColumns[9]},
+				Columns:    []*schema.Column{AdminRefreshTokensColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "admin_refresh_tokens_admin_users_admin_user",
-				Columns:    []*schema.Column{AdminRefreshTokensColumns[10]},
+				Columns:    []*schema.Column{AdminRefreshTokensColumns[11]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -123,12 +124,12 @@ var (
 			{
 				Name:    "adminrefreshtoken_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AdminRefreshTokensColumns[9], AdminRefreshTokensColumns[0]},
+				Columns: []*schema.Column{AdminRefreshTokensColumns[10], AdminRefreshTokensColumns[0]},
 			},
 			{
 				Name:    "adminrefreshtoken_admin_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{AdminRefreshTokensColumns[10]},
+				Columns: []*schema.Column{AdminRefreshTokensColumns[11]},
 			},
 			{
 				Name:    "adminrefreshtoken_family_id",
@@ -152,6 +153,7 @@ var (
 		{Name: "password_hash", Type: field.TypeString},
 		{Name: "role", Type: field.TypeEnum, Enums: []string{"platform_admin", "tenant_admin", "operator", "viewer"}},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
+		{Name: "locale", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
 	}
@@ -163,7 +165,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "admin_users_tenants_tenant",
-				Columns:    []*schema.Column{AdminUsersColumns[9]},
+				Columns:    []*schema.Column{AdminUsersColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -172,7 +174,7 @@ var (
 			{
 				Name:    "adminuser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AdminUsersColumns[9], AdminUsersColumns[0]},
+				Columns: []*schema.Column{AdminUsersColumns[10], AdminUsersColumns[0]},
 			},
 		},
 	}
@@ -260,6 +262,7 @@ var (
 		{Name: "target_id", Type: field.TypeString, Default: ""},
 		{Name: "detail", Type: field.TypeJSON, Nullable: true},
 		{Name: "ip", Type: field.TypeString, Default: ""},
+		{Name: "outcome", Type: field.TypeEnum, Enums: []string{"success", "failure"}, Default: "success"},
 		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// AuditLogsTable holds the schema information for the "audit_logs" table.
@@ -270,7 +273,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "audit_logs_tenants_tenant",
-				Columns:    []*schema.Column{AuditLogsColumns[10]},
+				Columns:    []*schema.Column{AuditLogsColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -279,12 +282,12 @@ var (
 			{
 				Name:    "auditlog_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AuditLogsColumns[10], AuditLogsColumns[0]},
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[0]},
 			},
 			{
 				Name:    "auditlog_tenant_id_target_type_target_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{AuditLogsColumns[10], AuditLogsColumns[6], AuditLogsColumns[7], AuditLogsColumns[0]},
+				Columns: []*schema.Column{AuditLogsColumns[11], AuditLogsColumns[6], AuditLogsColumns[7], AuditLogsColumns[0]},
 			},
 		},
 	}
@@ -311,6 +314,7 @@ var (
 		{Name: "phone_country_codes", Type: field.TypeJSON},
 		{Name: "login_methods", Type: field.TypeJSON},
 		{Name: "regions", Type: field.TypeJSON},
+		{Name: "terms_version", Type: field.TypeString, Default: ""},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// BrandsTable holds the schema information for the "brands" table.
@@ -321,7 +325,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "brands_tenants_tenant",
-				Columns:    []*schema.Column{BrandsColumns[21]},
+				Columns:    []*schema.Column{BrandsColumns[22]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -330,7 +334,7 @@ var (
 			{
 				Name:    "brand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{BrandsColumns[21], BrandsColumns[0]},
+				Columns: []*schema.Column{BrandsColumns[22], BrandsColumns[0]},
 			},
 		},
 	}
@@ -1063,6 +1067,7 @@ var (
 		{Name: "token_hash", Type: field.TypeString, Unique: true},
 		{Name: "family_id", Type: field.TypeUUID},
 		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
 		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "user_agent", Type: field.TypeString, Default: ""},
@@ -1077,13 +1082,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "refresh_tokens_tenants_tenant",
-				Columns:    []*schema.Column{RefreshTokensColumns[9]},
+				Columns:    []*schema.Column{RefreshTokensColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "refresh_tokens_end_users_user",
-				Columns:    []*schema.Column{RefreshTokensColumns[10]},
+				Columns:    []*schema.Column{RefreshTokensColumns[11]},
 				RefColumns: []*schema.Column{EndUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1092,12 +1097,12 @@ var (
 			{
 				Name:    "refreshtoken_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{RefreshTokensColumns[9], RefreshTokensColumns[0]},
+				Columns: []*schema.Column{RefreshTokensColumns[10], RefreshTokensColumns[0]},
 			},
 			{
 				Name:    "refreshtoken_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{RefreshTokensColumns[10]},
+				Columns: []*schema.Column{RefreshTokensColumns[11]},
 			},
 			{
 				Name:    "refreshtoken_family_id",

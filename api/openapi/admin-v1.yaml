@@ -1,0 +1,1235 @@
+openapi: 3.1.0
+info:
+  title: AIIoT Admin API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    The API used by the web console. Every operation is relative to `/api/admin/v1`.
+
+    ## Conventions
+
+    The conventions of `app-v1.yaml` apply: identifiers, timestamps, nullable and unknown
+    fields, PATCH, pagination, 404 for what the caller may not see, `Accept-Language`, problem
+    documents with stable codes listed per operation in `x-error-codes`, and `Idempotency-Key`.
+    Requests are JSON objects; unknown members are refused.
+
+    ## Authentication
+
+    Access tokens live 15 minutes, refresh tokens 30 days, and each refresh returns a new refresh
+    token. Status 401 always means "the token is not usable" and nothing else. An access token of
+    the app API is never accepted here, nor the other way round. Unlike in the app API, signing
+    out, a password reset and disabling an account take effect at once.
+
+    ## Tenants and roles
+
+    A console account belongs to one tenant, except platform administrators. A platform
+    administrator names the tenant to act in with the `X-Tenant-Id` header, request by request;
+    any other account that sends it is refused. Operations on the data of a tenant answer a
+    platform administrator who names none with 400 `admin.tenant_required`.
+
+    Roles are `platform_admin`, `tenant_admin`, `operator` and `viewer`. What each may do is a set
+    of permission codes, which `getContext` returns. An operation a role lacks the permission
+    for is refused with 403 `admin.permission_denied`.
+servers:
+  - url: /api/admin/v1
+    description: Relative to the host serving the platform.
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+    description: Sign-in, token refresh and sign-out.
+  - name: me
+    description: The signed-in account.
+  - name: tenants
+    description: Tenants, for platform administrators.
+  - name: accounts
+    description: Console accounts.
+
+paths:
+  /auth/login:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Sign in with user name and password
+      description: |
+        An unknown user name and a wrong password give the same error. After ten failures within
+        15 minutes further attempts on the name are refused for a while, whether or not it exists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '403': [auth.account_disabled, tenant.suspended]
+        '422': [request.validation_failed, auth.invalid_credentials]
+        '429': [request.rate_limited, auth.too_many_attempts]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/refresh:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: refreshTokens
+      tags: [auth]
+      summary: Exchange a refresh token for a new token pair
+      description: |
+        Rotation as in the app API: the replaced token is accepted for 30 seconds more, and
+        presenting it later revokes every token of the sign-in.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: A new token pair.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.refresh_token_invalid]
+        '403': [auth.account_disabled, tenant.suspended]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /auth/logout:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: End a sign-in
+      description: |
+        Authenticated by the refresh token in the body. The access tokens of the sign-in stop
+        working at once. An unknown or revoked token also returns 204.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: The sign-in has ended.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /me:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: Get the own account
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateMe
+      tags: [me]
+      summary: Change the display language
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+      responses:
+        '200':
+          description: The updated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /me/password:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    put:
+      operationId: changeMyPassword
+      tags: [me]
+      summary: Change the own password
+      description: |
+        Needs the old password. Every other sign-in of the account ends; this one stays.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: The password is changed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed, auth.invalid_credentials]
+        '429': [request.rate_limited, auth.too_many_attempts]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /context:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getContext
+      tags: [me]
+      summary: What the console needs after sign-in
+      description: |
+        The account with its permissions, the tenant in effect (its own, or the one a platform
+        administrator names with `X-Tenant-Id`), and what this server offers.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      responses:
+        '200':
+          description: The context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Context'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /tenants:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listTenants
+      tags: [tenants]
+      summary: List tenants, oldest first
+      description: |
+        Requires `tenant.read`, which only platform administrators hold.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of tenants.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createTenant
+      tags: [tenants]
+      summary: Create a tenant with its brand
+      description: |
+        Requires `tenant.manage`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTenant'
+      responses:
+        '201':
+          description: The new tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '409': [request.idempotency_conflict, tenant.already_exists]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /tenants/{tenant_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/TenantId'
+    patch:
+      operationId: updateTenant
+      tags: [tenants]
+      summary: Suspend or resume a tenant
+      description: |
+        Requires `tenant.manage`. A suspended tenant's app and console accounts are refused from
+        their next request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantUpdate'
+      responses:
+        '200':
+          description: The tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /accounts:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      summary: List console accounts, oldest first
+      description: |
+        Requires `account.read`. Lists the accounts of the tenant in effect; a platform
+        administrator who names no tenant gets the platform administrators.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of accounts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Create a console account
+      description: |
+        Requires `account.manage`. A tenant administrator creates operators and viewers of their
+        tenant. A platform administrator also creates tenant administrators of the tenant named by
+        `X-Tenant-Id`, and, naming none, other platform administrators.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAccount'
+      responses:
+        '201':
+          description: The new account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied, account.role_not_allowed]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, account.username_taken, account.email_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /accounts/{account_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AccountId'
+    patch:
+      operationId: updateAccount
+      tags: [accounts]
+      summary: Change the role or status of an account
+      description: |
+        Requires `account.manage`. Nobody changes their own role or status. A role takes effect
+        at the account's next request; disabling also ends its sign-ins. Nobody becomes or stops being
+        a platform administrator, and the last active one cannot be disabled.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdate'
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied, account.role_not_allowed]
+        '404': [tenant.not_found, account.not_found]
+        '409': [account.self_change_not_allowed, account.last_platform_admin]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /accounts/{account_id}/password:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AccountId'
+    put:
+      operationId: resetPassword
+      tags: [accounts]
+      summary: Set the password of another account
+      description: |
+        Requires `account.manage`. Ends every sign-in of that account.
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+      responses:
+        '204':
+          description: The password is set.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied, account.role_not_allowed]
+        '404': [tenant.not_found, account.not_found]
+        '409': [account.self_change_not_allowed]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The access token from a sign-in or refresh. Its format is opaque to clients.
+
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      description: Preferred language of server-produced text. Falls back to the account's, then the tenant's.
+      schema:
+        type: string
+      example: zh-CN
+    TenantHeader:
+      name: X-Tenant-Id
+      in: header
+      description: The tenant a platform administrator acts in. Refused from anybody else.
+      schema:
+        $ref: '#/components/schemas/Id'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: A client-chosen unique value, such as a UUID, identifying this attempt.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page. Leave out for the first page.
+      schema:
+        type: string
+    TenantId:
+      name: tenant_id
+      in: path
+      required: true
+      description: The tenant's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      description: The account's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+
+  responses:
+    BadRequest:
+      description: The request cannot be read.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 请求格式不正确
+            status: 400
+            code: request.malformed
+            request_id: 01JFYE4M6V9Q
+    Unauthorized:
+      description: The token is not usable. Refresh once, then sign in again.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 登录已过期
+            status: 401
+            code: auth.token_expired
+            request_id: 01JFYE4M6V9Q
+    Forbidden:
+      description: The account or its role is not allowed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 没有执行此操作的权限
+            status: 403
+            code: admin.permission_denied
+            request_id: 01JFYE4M6V9Q
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 找不到这个账号
+            status: 404
+            code: account.not_found
+            request_id: 01JFYE4M6V9Q
+    Conflict:
+      description: The resource is in a state that prevents this.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 用户名已被使用
+            status: 409
+            code: account.username_taken
+            request_id: 01JFYE4M6V9Q
+    UnprocessableContent:
+      description: A value is refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 提交的内容有误
+            status: 422
+            code: request.validation_failed
+            request_id: 01JFYE4M6V9Q
+    TooManyRequests:
+      description: Too many requests or attempts.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 操作太频繁，请稍后再试
+            status: 429
+            code: request.rate_limited
+            request_id: 01JFYE4M6V9Q
+    InternalError:
+      description: Unexpected failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 服务器出错了
+            status: 500
+            code: server.internal
+            request_id: 01JFYE4M6V9Q
+    ServiceUnavailable:
+      description: Temporarily unavailable.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: 服务暂时不可用，请稍后再试
+            status: 503
+            code: server.unavailable
+            request_id: 01JFYE4M6V9Q
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      description: A UUIDv7.
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable `code`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: [string, 'null']
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        request_id:
+          type: [string, 'null']
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          description: Dotted path in the body, or the parameter name.
+        code:
+          type: string
+          description: |
+            One of `required`, `too_short`, `too_long`, `invalid_format`, `out_of_range`,
+            `not_allowed`, `read_only`, `unknown`.
+        message:
+          type: [string, 'null']
+    ErrorCode:
+      type: string
+      description: |
+        | Code | Meaning |
+        |---|---|
+        | `request.malformed` | The body is not valid JSON or a header is malformed. |
+        | `request.validation_failed` | One or more fields are refused; see `errors`. |
+        | `request.rate_limited` | Too many requests; wait for `Retry-After` seconds. |
+        | `request.idempotency_conflict` | The idempotency key was used with another body. |
+        | `request.unknown_route` | No operation has this path. |
+        | `request.method_not_allowed` | The path has no operation with this method. |
+        | `server.internal` | Unexpected failure. |
+        | `server.unavailable` | Temporarily overloaded, or the same request is still running. |
+        | `auth.token_invalid` | The access token is missing, malformed or revoked. |
+        | `auth.token_expired` | The access token has expired. |
+        | `auth.refresh_token_invalid` | The refresh token is unknown, expired or already used. |
+        | `auth.account_disabled` | The account is disabled. |
+        | `auth.invalid_credentials` | Unknown user name or wrong password. |
+        | `auth.too_many_attempts` | Too many failed sign-in attempts. |
+        | `admin.permission_denied` | The role of the account does not allow the operation. |
+        | `admin.tenant_required` | A platform administrator must name a tenant with `X-Tenant-Id`. |
+        | `admin.tenant_header_not_allowed` | `X-Tenant-Id` is for platform administrators only. |
+        | `tenant.suspended` | The tenant of the account is suspended. |
+        | `tenant.not_found` | No such tenant. |
+        | `tenant.already_exists` | The slug or app key is taken. |
+        | `account.not_found` | No such account within reach. |
+        | `account.username_taken` | The user name is taken. |
+        | `account.email_taken` | The email address is taken. |
+        | `account.role_not_allowed` | The caller may not manage or grant this role. |
+        | `account.self_change_not_allowed` | The operation is not for the own account. |
+        | `account.last_platform_admin` | The last active platform administrator cannot be disabled. |
+      enum:
+        - request.malformed
+        - request.validation_failed
+        - request.rate_limited
+        - request.idempotency_conflict
+        - request.unknown_route
+        - request.method_not_allowed
+        - server.internal
+        - server.unavailable
+        - auth.token_invalid
+        - auth.token_expired
+        - auth.refresh_token_invalid
+        - auth.account_disabled
+        - auth.invalid_credentials
+        - auth.too_many_attempts
+        - admin.permission_denied
+        - admin.tenant_required
+        - admin.tenant_header_not_allowed
+        - tenant.suspended
+        - tenant.not_found
+        - tenant.already_exists
+        - account.not_found
+        - account.username_taken
+        - account.email_taken
+        - account.role_not_allowed
+        - account.self_change_not_allowed
+        - account.last_platform_admin
+
+    Role:
+      type: string
+      enum: [platform_admin, tenant_admin, operator, viewer]
+    Password:
+      type: string
+      format: password
+      minLength: 10
+      maxLength: 128
+    Username:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._@-]{2,63}$'
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+          description: Compared without regard to case.
+        password:
+          type: string
+          format: password
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in, account]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+        account:
+          $ref: '#/components/schemas/Account'
+    Account:
+      type: object
+      required: [id, username, role, status, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        tenant_id:
+          anyOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+          description: Null for platform administrators.
+        username:
+          $ref: '#/components/schemas/Username'
+        email:
+          type: [string, 'null']
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          type: string
+          enum: [active, disabled]
+        locale:
+          type: [string, 'null']
+          description: BCP 47. The display language of the console.
+        last_login_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    NewAccount:
+      type: object
+      required: [username, password, role]
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        password:
+          $ref: '#/components/schemas/Password'
+        role:
+          $ref: '#/components/schemas/Role'
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    AccountUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          type: string
+          enum: [active, disabled]
+    AccountList:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+        next_cursor:
+          type: string
+    ProfileUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        locale:
+          type: string
+          description: A canonical BCP 47 tag such as `en-US`, or an empty string to clear it.
+    PasswordChange:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password:
+          type: string
+          format: password
+        new_password:
+          $ref: '#/components/schemas/Password'
+    PasswordReset:
+      type: object
+      required: [password]
+      properties:
+        password:
+          $ref: '#/components/schemas/Password'
+    Tenant:
+      type: object
+      required: [id, name, slug, status, timezone, default_locale, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended]
+        timezone:
+          type: string
+          description: IANA name.
+        default_locale:
+          type: string
+          description: BCP 47.
+        created_at:
+          type: string
+          format: date-time
+    TenantList:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tenant'
+        next_cursor:
+          type: string
+    NewTenant:
+      type: object
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,62}$'
+        brand_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Defaults to the tenant's name.
+        app_key:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{1,128}$'
+          description: Unique across tenants. Defaults to the slug.
+        timezone:
+          type: string
+          description: IANA name; `Asia/Shanghai` when left out.
+        locale:
+          type: string
+          description: Canonical BCP 47 default language of the tenant and brand; `zh-CN` when left out.
+    TenantUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, suspended]
+    Context:
+      type: object
+      required: [account, permissions, categories, provisioning_modes]
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        permissions:
+          type: array
+          description: Permission codes of the role, sorted. Clients ignore codes they do not know.
+          items:
+            type: string
+        tenant:
+          anyOf:
+            - $ref: '#/components/schemas/TenantContext'
+            - type: 'null'
+          description: Null for a platform administrator who names no tenant.
+        categories:
+          type: array
+          description: The product categories this server knows.
+          items:
+            $ref: '#/components/schemas/Category'
+        provisioning_modes:
+          type: array
+          items:
+            type: string
+    TenantContext:
+      type: object
+      required: [id, name, slug, status, timezone, default_locale, created_at, brands]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended]
+        timezone:
+          type: string
+        default_locale:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        brands:
+          type: array
+          items:
+            $ref: '#/components/schemas/Brand'
+    Brand:
+      type: object
+      required: [id, name, app_key]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        app_key:
+          type: string
+    Category:
+      type: object
+      required: [name, capabilities, provisioning]
+      properties:
+        name:
+          type: string
+        protocol:
+          type: [string, 'null']
+          description: Null when a product of the category has to name one.
+        capabilities:
+          type: array
+          items:
+            type: string
+        provisioning:
+          type: string

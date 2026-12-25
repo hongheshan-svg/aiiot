@@ -29,7 +29,7 @@ func newRootCmd() *cobra.Command {
 		SilenceErrors: true, // main prints them
 	}
 	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd(), newSetupCmd(), newTenantCmd(), newProductCmd(),
-		newAgentCmd(), newVoiceCmd(), newCredentialCmd(), newGroupCmd(), newDeviceCmd())
+		newAgentCmd(), newVoiceCmd(), newCredentialCmd(), newGroupCmd(), newDeviceCmd(), newAccountCmd())
 	return root
 }
 

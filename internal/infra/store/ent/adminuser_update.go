@@ -110,6 +110,20 @@ func (_u *AdminUserUpdate) SetNillableStatus(v *adminuser.Status) *AdminUserUpda
 	return _u
 }
 
+// SetLocale sets the "locale" field.
+func (_u *AdminUserUpdate) SetLocale(v string) *AdminUserUpdate {
+	_u.mutation.SetLocale(v)
+	return _u
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_u *AdminUserUpdate) SetNillableLocale(v *string) *AdminUserUpdate {
+	if v != nil {
+		_u.SetLocale(*v)
+	}
+	return _u
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (_u *AdminUserUpdate) SetLastLoginAt(v time.Time) *AdminUserUpdate {
 	_u.mutation.SetLastLoginAt(v)
@@ -204,6 +218,11 @@ func (_u *AdminUserUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "AdminUser.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Locale(); ok {
+		if err := adminuser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -239,6 +258,9 @@ func (_u *AdminUserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(adminuser.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Locale(); ok {
+		_spec.SetField(adminuser.FieldLocale, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(adminuser.FieldLastLoginAt, field.TypeTime, value)
@@ -344,6 +366,20 @@ func (_u *AdminUserUpdateOne) SetStatus(v adminuser.Status) *AdminUserUpdateOne 
 func (_u *AdminUserUpdateOne) SetNillableStatus(v *adminuser.Status) *AdminUserUpdateOne {
 	if v != nil {
 		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetLocale sets the "locale" field.
+func (_u *AdminUserUpdateOne) SetLocale(v string) *AdminUserUpdateOne {
+	_u.mutation.SetLocale(v)
+	return _u
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_u *AdminUserUpdateOne) SetNillableLocale(v *string) *AdminUserUpdateOne {
+	if v != nil {
+		_u.SetLocale(*v)
 	}
 	return _u
 }
@@ -455,6 +491,11 @@ func (_u *AdminUserUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "AdminUser.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Locale(); ok {
+		if err := adminuser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -507,6 +548,9 @@ func (_u *AdminUserUpdateOne) sqlSave(ctx context.Context) (_node *AdminUser, er
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(adminuser.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Locale(); ok {
+		_spec.SetField(adminuser.FieldLocale, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(adminuser.FieldLastLoginAt, field.TypeTime, value)

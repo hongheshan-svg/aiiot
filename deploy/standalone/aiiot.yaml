@@ -89,6 +89,20 @@ security:
   master_key: ""        # base64 of 32 bytes (openssl rand -base64 32)
   jwt_secret: ""        # base64 of at least 32 bytes
 
+api:                    # the REST API for the app and the console
+  # Reverse proxies whose X-Forwarded-For is believed, as addresses or CIDR
+  # ranges. Behind a proxy, list it: otherwise the limits per client address
+  # count the proxy, and all clients share them.
+  trusted_proxies: []
+
+# Delivery of verification codes. Empty: none, and signing in by SMS code is not
+# offered. The only driver so far is the development one of the demo build,
+# "fake", which writes messages to <data_dir>/dev-outbox.jsonl.
+sms:
+  driver: ""
+email:                  # nothing sends mail yet
+  driver: ""
+
 log:
   level: info           # debug | info | warn | error
   format: text          # text | json

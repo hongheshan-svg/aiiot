@@ -28,6 +28,8 @@ const (
 	FieldFamilyID = "family_id"
 	// FieldExpiresAt holds the string denoting the expires_at field in the database.
 	FieldExpiresAt = "expires_at"
+	// FieldUsedAt holds the string denoting the used_at field in the database.
+	FieldUsedAt = "used_at"
 	// FieldRevokedAt holds the string denoting the revoked_at field in the database.
 	FieldRevokedAt = "revoked_at"
 	// FieldIP holds the string denoting the ip field in the database.
@@ -67,6 +69,7 @@ var Columns = []string{
 	FieldTokenHash,
 	FieldFamilyID,
 	FieldExpiresAt,
+	FieldUsedAt,
 	FieldRevokedAt,
 	FieldIP,
 	FieldUserAgent,
@@ -143,6 +146,11 @@ func ByFamilyID(opts ...sql.OrderTermOption) OrderOption {
 // ByExpiresAt orders the results by the expires_at field.
 func ByExpiresAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldExpiresAt, opts...).ToFunc()
+}
+
+// ByUsedAt orders the results by the used_at field.
+func ByUsedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUsedAt, opts...).ToFunc()
 }
 
 // ByRevokedAt orders the results by the revoked_at field.

@@ -110,6 +110,20 @@ func (_c *AdminUserCreate) SetNillableStatus(v *adminuser.Status) *AdminUserCrea
 	return _c
 }
 
+// SetLocale sets the "locale" field.
+func (_c *AdminUserCreate) SetLocale(v string) *AdminUserCreate {
+	_c.mutation.SetLocale(v)
+	return _c
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_c *AdminUserCreate) SetNillableLocale(v *string) *AdminUserCreate {
+	if v != nil {
+		_c.SetLocale(*v)
+	}
+	return _c
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (_c *AdminUserCreate) SetLastLoginAt(v time.Time) *AdminUserCreate {
 	_c.mutation.SetLastLoginAt(v)
@@ -198,6 +212,10 @@ func (_c *AdminUserCreate) defaults() error {
 		v := adminuser.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.Locale(); !ok {
+		v := adminuser.DefaultLocale
+		_c.mutation.SetLocale(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if adminuser.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized adminuser.DefaultID (forgotten import ent/runtime?)")
@@ -251,6 +269,14 @@ func (_c *AdminUserCreate) check() error {
 	if v, ok := _c.mutation.Status(); ok {
 		if err := adminuser.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "AdminUser.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Locale(); !ok {
+		return &ValidationError{Name: "locale", err: errors.New(`ent: missing required field "AdminUser.locale"`)}
+	}
+	if v, ok := _c.mutation.Locale(); ok {
+		if err := adminuser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "AdminUser.locale": %w`, err)}
 		}
 	}
 	return nil
@@ -315,6 +341,10 @@ func (_c *AdminUserCreate) createSpec() (*AdminUser, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(adminuser.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.Locale(); ok {
+		_spec.SetField(adminuser.FieldLocale, field.TypeString, value)
+		_node.Locale = value
 	}
 	if value, ok := _c.mutation.LastLoginAt(); ok {
 		_spec.SetField(adminuser.FieldLastLoginAt, field.TypeTime, value)

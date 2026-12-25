@@ -67,6 +67,9 @@ type Config struct {
 	Security Security `yaml:"security"`
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
 	Log      Log      `yaml:"log"`
+	API      API      `yaml:"api"`
+	SMS      Sender   `yaml:"sms"`
+	Email    Sender   `yaml:"email"`
 }
 
 // Node identifies this process.
@@ -537,6 +540,7 @@ func (c *Config) Validate() error {
 	c.Gateway.validate(fail)
 	c.Voice.validate(fail)
 	c.Xiaozhi.validate(fail)
+	c.API.validate(fail)
 
 	if c.Distributed() {
 		where := "in cluster mode"

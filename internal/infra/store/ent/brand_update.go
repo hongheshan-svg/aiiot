@@ -276,6 +276,20 @@ func (_u *BrandUpdate) AppendRegions(v []core.Region) *BrandUpdate {
 	return _u
 }
 
+// SetTermsVersion sets the "terms_version" field.
+func (_u *BrandUpdate) SetTermsVersion(v string) *BrandUpdate {
+	_u.mutation.SetTermsVersion(v)
+	return _u
+}
+
+// SetNillableTermsVersion sets the "terms_version" field if the given value is not nil.
+func (_u *BrandUpdate) SetNillableTermsVersion(v *string) *BrandUpdate {
+	if v != nil {
+		_u.SetTermsVersion(*v)
+	}
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdate) Mutation() *BrandMutation {
 	return _u.mutation
@@ -467,6 +481,9 @@ func (_u *BrandUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, brand.FieldRegions, value)
 		})
+	}
+	if value, ok := _u.mutation.TermsVersion(); ok {
+		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -734,6 +751,20 @@ func (_u *BrandUpdateOne) AppendRegions(v []core.Region) *BrandUpdateOne {
 	return _u
 }
 
+// SetTermsVersion sets the "terms_version" field.
+func (_u *BrandUpdateOne) SetTermsVersion(v string) *BrandUpdateOne {
+	_u.mutation.SetTermsVersion(v)
+	return _u
+}
+
+// SetNillableTermsVersion sets the "terms_version" field if the given value is not nil.
+func (_u *BrandUpdateOne) SetNillableTermsVersion(v *string) *BrandUpdateOne {
+	if v != nil {
+		_u.SetTermsVersion(*v)
+	}
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdateOne) Mutation() *BrandMutation {
 	return _u.mutation
@@ -955,6 +986,9 @@ func (_u *BrandUpdateOne) sqlSave(ctx context.Context) (_node *Brand, err error)
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, brand.FieldRegions, value)
 		})
+	}
+	if value, ok := _u.mutation.TermsVersion(); ok {
+		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
 	}
 	_node = &Brand{config: _u.config}
 	_spec.Assign = _node.assignValues

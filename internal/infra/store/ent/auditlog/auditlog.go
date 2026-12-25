@@ -37,6 +37,8 @@ const (
 	FieldDetail = "detail"
 	// FieldIP holds the string denoting the ip field in the database.
 	FieldIP = "ip"
+	// FieldOutcome holds the string denoting the outcome field in the database.
+	FieldOutcome = "outcome"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the auditlog in the database.
@@ -63,6 +65,7 @@ var Columns = []string{
 	FieldTargetID,
 	FieldDetail,
 	FieldIP,
+	FieldOutcome,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -127,6 +130,32 @@ func ActorTypeValidator(at ActorType) error {
 	}
 }
 
+// Outcome defines the type for the "outcome" enum field.
+type Outcome string
+
+// OutcomeSuccess is the default value of the Outcome enum.
+const DefaultOutcome = OutcomeSuccess
+
+// Outcome values.
+const (
+	OutcomeSuccess Outcome = "success"
+	OutcomeFailure Outcome = "failure"
+)
+
+func (o Outcome) String() string {
+	return string(o)
+}
+
+// OutcomeValidator is a validator for the "outcome" field enum values. It is called by the builders before save.
+func OutcomeValidator(o Outcome) error {
+	switch o {
+	case OutcomeSuccess, OutcomeFailure:
+		return nil
+	default:
+		return fmt.Errorf("auditlog: invalid enum value for outcome field: %q", o)
+	}
+}
+
 // OrderOption defines the ordering options for the AuditLog queries.
 type OrderOption func(*sql.Selector)
 
@@ -178,6 +207,11 @@ func ByTargetID(opts ...sql.OrderTermOption) OrderOption {
 // ByIP orders the results by the ip field.
 func ByIP(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIP, opts...).ToFunc()
+}
+
+// ByOutcome orders the results by the outcome field.
+func ByOutcome(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOutcome, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

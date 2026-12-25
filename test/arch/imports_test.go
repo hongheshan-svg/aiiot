@@ -33,6 +33,10 @@ type pkg struct {
 //   - internal/core depends on nothing of the module outside itself;
 //   - capabilities do not depend on the gateway;
 //   - the device registry depends on neither the gateway nor a capability;
+//   - accounts (internal/iam) depend on neither the HTTP layer, the gateway nor
+//     a capability;
+//   - the API (internal/api) imports no capability, no infrastructure driver
+//     and nothing of the gateway but its downlink;
 //   - no protocol adapter depends on another;
 //   - only cmd/aiiotd imports a concrete adapter, a capability or a vendor
 //     adapter from outside its own tree. Fakes and test helpers are excepted.
@@ -60,12 +64,26 @@ func violations(pkgs []pkg) []string {
 			if within(from, "internal/device") && (within(to, "internal/gateway") || within(to, "internal/capability")) {
 				report(from, to, "the device registry imports neither the gateway nor capabilities")
 			}
+			if within(from, "internal/iam") && (within(to, "internal/api") || within(to, "internal/httpserver") ||
+				within(to, "internal/app") || within(to, "internal/gateway") || within(to, "internal/capability")) {
+				report(from, to, "accounts import no HTTP layer, gateway or capability")
+			}
 			if a, b := adapter(from), adapter(to); a != "" && b != "" && a != b {
 				report(from, to, "adapters do not import each other")
 			}
 		}
 		for _, imp := range p.Imports {
 			to, ok := strings.CutPrefix(imp, module)
+			if ok && within(from, "internal/api") {
+				switch {
+				case within(to, "internal/capability"):
+					report(from, to, "the API imports no capability")
+				case driverPackage(to):
+					report(from, to, "the API imports no driver")
+				case within(to, "internal/gateway") && !within(to, "internal/gateway/downlink"):
+					report(from, to, "of the gateway the API imports only the downlink")
+				}
+			}
 			if !ok || from == "cmd/aiiotd" || helper(from) || helper(to) {
 				continue
 			}
@@ -94,6 +112,17 @@ func root(path, prefix string, n int) string {
 		return ""
 	}
 	return strings.Join(parts[:n], "/")
+}
+
+// driverPackage reports a driver of an infrastructure interface, such as
+// internal/infra/kv/rediskv.
+func driverPackage(path string) bool {
+	for _, kind := range []string{"blob", "bus", "kv", "notify"} {
+		if strings.HasPrefix(path, "internal/infra/"+kind+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // adapter is the tree of the protocol adapter that path belongs to.
@@ -129,7 +158,7 @@ func TestDependencyDirections(t *testing.T) {
 			pkgs = append(pkgs, p)
 		}
 		// Guard against a rule that passes because it looks at nothing.
-		for _, want := range []string{"internal/core", "internal/capability/voice", "internal/gateway/protocol/xiaozhi"} {
+		for _, want := range []string{"internal/core", "internal/capability/voice", "internal/gateway/protocol/xiaozhi", "internal/iam", "internal/api/appapi"} {
 			require.True(t, slices.ContainsFunc(pkgs, func(p pkg) bool { return p.ImportPath == module+want }), want)
 		}
 		require.Empty(t, violations(pkgs), "tags %q", tags)
@@ -175,6 +204,16 @@ func TestViolations(t *testing.T) {
 		return violations([]pkg{{ImportPath: module + from, Imports: []string{module + to}, Deps: []string{module + to}}})
 	}
 	for _, c := range [][2]string{
+		{"internal/iam", "internal/api/rest"},
+		{"internal/iam", "internal/httpserver"},
+		{"internal/iam", "internal/gateway/token"},
+		{"internal/iam", "internal/capability"},
+		{"internal/api/appapi", "internal/capability"},
+		{"internal/api/appapi", "internal/capability/voice/credential"},
+		{"internal/api", "internal/gateway"},
+		{"internal/api/adminapi", "internal/gateway/session"},
+		{"internal/api/rest", "internal/infra/kv/memkv"},
+		{"internal/api", "internal/infra/notify/fake"},
 		{"internal/core", "internal/infra"},
 		{"internal/core/plugin", "internal/gateway/transport"},
 		{"internal/capability", "internal/gateway/transport"},
@@ -190,6 +229,9 @@ func TestViolations(t *testing.T) {
 		require.NotEmpty(t, broken(c[0], c[1]), "%s -> %s", c[0], c[1])
 	}
 	for _, c := range [][2]string{
+		{"internal/iam", "internal/infra/store"},
+		{"internal/api/appapi", "internal/gateway/downlink"},
+		{"internal/api/rest", "internal/infra/kv"},
 		{"internal/core", "internal/core/plugin"},
 		{"internal/gateway/session", "internal/capability"},
 		{"internal/gateway/session", "internal/gateway/protocol"},

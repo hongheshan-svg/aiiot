@@ -83,6 +83,20 @@ func (_c *AdminRefreshTokenCreate) SetExpiresAt(v time.Time) *AdminRefreshTokenC
 	return _c
 }
 
+// SetUsedAt sets the "used_at" field.
+func (_c *AdminRefreshTokenCreate) SetUsedAt(v time.Time) *AdminRefreshTokenCreate {
+	_c.mutation.SetUsedAt(v)
+	return _c
+}
+
+// SetNillableUsedAt sets the "used_at" field if the given value is not nil.
+func (_c *AdminRefreshTokenCreate) SetNillableUsedAt(v *time.Time) *AdminRefreshTokenCreate {
+	if v != nil {
+		_c.SetUsedAt(*v)
+	}
+	return _c
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (_c *AdminRefreshTokenCreate) SetRevokedAt(v time.Time) *AdminRefreshTokenCreate {
 	_c.mutation.SetRevokedAt(v)
@@ -312,6 +326,10 @@ func (_c *AdminRefreshTokenCreate) createSpec() (*AdminRefreshToken, *sqlgraph.C
 	if value, ok := _c.mutation.ExpiresAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldExpiresAt, field.TypeTime, value)
 		_node.ExpiresAt = value
+	}
+	if value, ok := _c.mutation.UsedAt(); ok {
+		_spec.SetField(adminrefreshtoken.FieldUsedAt, field.TypeTime, value)
+		_node.UsedAt = &value
 	}
 	if value, ok := _c.mutation.RevokedAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldRevokedAt, field.TypeTime, value)
