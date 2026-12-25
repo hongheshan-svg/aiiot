@@ -86,6 +86,10 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 			Acceptor: acceptor,
 			WebSocket: websocket.Handler(acceptor, websocket.Options{
 				MaxFrameBytes: c.MaxMessageBytes, PingInterval: c.PingInterval, Log: r.log,
+				// The proxies in front of the node are the same for every
+				// adapter; the list is configured with the xiaozhi adapter,
+				// which was the first to need it.
+				TrustedProxies: h.Infra.Config.Xiaozhi.TrustedPrefixes(),
 			}),
 		})
 		r.log.Info("protocol adapter mounted", "adapter", a.Name())

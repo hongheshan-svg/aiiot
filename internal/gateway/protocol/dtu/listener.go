@@ -3,6 +3,7 @@ package dtu
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -17,24 +18,58 @@ import (
 // kindTCP is the transport of this adapter.
 const kindTCP transport.Kind = "tcp"
 
-// Start implements protocol.Runner: it opens the listener, unless the
-// configuration has none.
+// Start implements protocol.Runner: it opens the listeners that the
+// configuration has.
 func (a *adapter) Start(ctx context.Context) error {
-	if a.cfg.Listen == "" {
+	if !a.cfg.Enabled() {
 		return nil
 	}
 	if len(a.masterKey) == 0 {
 		return errors.New("dtu: security.master_key is required")
 	}
-	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
-	if err != nil {
-		return fmt.Errorf("dtu: listen: %w", err)
+	// Both are opened before either serves, so that a failure leaves nothing.
+	var plain, secure net.Listener
+	listen := func(key, address string) (net.Listener, error) {
+		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+		if err != nil {
+			return nil, fmt.Errorf("dtu: %s: %w", key, err)
+		}
+		return l, nil
+	}
+	var certificate tls.Certificate
+	var err error
+	if a.cfg.TLS.Listen != "" {
+		if certificate, err = tls.LoadX509KeyPair(a.cfg.TLS.CertFile, a.cfg.TLS.KeyFile); err != nil {
+			return fmt.Errorf("dtu: dtu.tls.cert_file, dtu.tls.key_file: %w", err)
+		}
+	}
+	if a.cfg.Listen != "" {
+		if plain, err = listen("dtu.listen", a.cfg.Listen); err != nil {
+			return err
+		}
+	}
+	if a.cfg.TLS.Listen != "" {
+		l, err := listen("dtu.tls.listen", a.cfg.TLS.Listen)
+		if err != nil {
+			if plain != nil {
+				_ = plain.Close()
+			}
+			return err
+		}
+		secure = tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})
 	}
 	a.mu.Lock()
-	a.listener = l
+	a.listener, a.secure = plain, secure
 	a.mu.Unlock()
-	a.accept.Go(func() { a.serve(l) })
-	a.log.Info("listening for DTUs", "address", l.Addr().String())
+	if plain != nil {
+		a.accept.Go(func() { a.serve(plain) })
+		a.log.Info("listening for DTUs without TLS; their devices can be controlled only where the product allows it",
+			"address", plain.Addr().String())
+	}
+	if secure != nil {
+		a.accept.Go(func() { a.serve(secure) })
+		a.log.Info("listening for DTUs with TLS", "address", secure.Addr().String())
+	}
 	return nil
 }
 
@@ -43,19 +78,21 @@ func (a *adapter) Start(ctx context.Context) error {
 func (a *adapter) Stop(context.Context) error {
 	a.mu.Lock()
 	a.stopped = true
-	l := a.listener
+	listeners := []net.Listener{a.listener, a.secure}
 	for c := range a.opening {
 		_ = c.Close()
 	}
 	a.mu.Unlock()
-	if l != nil {
-		_ = l.Close()
+	for _, l := range listeners {
+		if l != nil {
+			_ = l.Close()
+		}
 	}
 	a.accept.Wait()
 	return nil
 }
 
-// address is where the adapter listens, for tests.
+// address is where the adapter listens without TLS, for tests.
 func (a *adapter) address() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -132,15 +169,22 @@ func (a *adapter) handle(c net.Conn, source string) {
 		_, _ = c.Write(answer{Version: wireVersion, Error: why, Time: a.now().Unix()}.line())
 		// Take in what the other side still sends, so that closing does not
 		// reset the connection before the refusal is read.
-		if tcp, ok := c.(*net.TCPConn); ok {
-			_ = tcp.CloseWrite()
-			_ = tcp.SetReadDeadline(time.Now().Add(time.Second))
-			_, _ = io.CopyN(io.Discard, tcp, 4*maxLine)
+		if half, ok := c.(interface{ CloseWrite() error }); ok {
+			_ = half.CloseWrite()
+			_ = c.SetReadDeadline(time.Now().Add(time.Second))
+			_, _ = io.CopyN(io.Discard, c, 4*maxLine)
 		}
 	}
 	// One deadline for the whole opening, however slowly the bytes come.
 	if err := c.SetDeadline(time.Now().Add(a.cfg.HelloTimeout)); err != nil {
 		return
+	}
+	if secure, ok := c.(*tls.Conn); ok {
+		if err := secure.Handshake(); err != nil {
+			a.metrics.refused.WithLabelValues("tls_handshake").Inc()
+			a.log.Debug("TLS handshake failed", "remote", source, "error", err)
+			return
+		}
 	}
 	r := bufio.NewReaderSize(c, maxLine)
 	line, err := r.ReadSlice('\n')
@@ -203,7 +247,15 @@ type link struct {
 	once  sync.Once
 }
 
-func (l *link) Kind() transport.Kind            { return kindTCP }
+func (l *link) Kind() transport.Kind { return kindTCP }
+
+// Encrypted implements transport.Link: whether the connection came in on the
+// TLS listener.
+func (l *link) Encrypted() bool {
+	_, ok := l.conn.(*tls.Conn)
+	return ok
+}
+
 func (l *link) Media() (core.MediaParams, bool) { return core.MediaParams{}, false }
 
 func (l *link) Read() (transport.Frame, error) {

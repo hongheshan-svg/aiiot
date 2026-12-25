@@ -83,6 +83,9 @@ xiaozhi:                # devices with the stock xiaozhi firmware
   # Reverse proxies whose X-Forwarded-For, -Proto and -Host are believed, as
   # addresses or CIDR ranges. Devices are given http.public_url, unless that is
   # a loopback address: then the address they called.
+  # A trusted proxy is also believed when its X-Forwarded-Proto says that the
+  # device used TLS; otherwise control of devices behind it is refused. It must
+  # set the header itself, not pass on what the device sent.
   trusted_proxies: []
   requests_per_minute: 300        # per source address, on check-in and activation
   registrations_per_hour: 30      # unknown devices one source may add
@@ -90,9 +93,16 @@ xiaozhi:                # devices with the stock xiaozhi firmware
 
 dtu:                    # transparent DTUs, see docs/protocol-dtu.md
   # TCP address they connect to, such as ":9500". Empty: off, as for a
-  # deployment with toys only. The connection is not encrypted.
+  # deployment with toys only. The connection is not encrypted, so writes to
+  # these devices are refused unless their product allows it
+  # (aiiotd product set <key> --allow-plaintext-control). Prefer tls below.
   listen: ""
   public_address: ""    # host:port to set in the DTUs; empty: derived
+  tls:                  # the same protocol over TLS, on another port
+    listen: ""          # such as ":9501"; empty: off
+    public_address: ""
+    cert_file: ""       # PEM, both required with listen; read at start
+    key_file: ""
   hello_timeout: 10s
   clock_window: 5m      # how far the clock of a DTU may be off
   heartbeat: 30s        # keep-alive of the DTUs; silent for 3 times as long: closed

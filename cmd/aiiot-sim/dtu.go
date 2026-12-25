@@ -18,12 +18,13 @@ import (
 // runDTU plays a DTU with simulated power meters until it is interrupted.
 func runDTU(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) int {
 	var c sim.DTUConfig
-	var key, meters string
+	var key, meters, caFile string
 	var seed uint64
 	var holds holdFlags
 	fs := flag.NewFlagSet("aiiot-sim dtu", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&c.Address, "addr", "127.0.0.1:9500", "host:port of the DTU listener (dtu.listen)")
+	fs.StringVar(&c.Address, "addr", "127.0.0.1:9500", "host:port of the DTU listener (dtu.listen, or dtu.tls.listen with -tls-ca)")
+	fs.StringVar(&caFile, "tls-ca", "", "connect with TLS and verify the server against this PEM file")
 	fs.StringVar(&c.Product, "product", "", "product key of the gateway")
 	fs.StringVar(&c.Serial, "serial", "", "serial number, the device key of the gateway")
 	fs.StringVar(&key, "hmac-key", "", "hex key from `aiiotd device serial-key` (or "+hmacKeyEnv+")")
@@ -44,6 +45,11 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 		key = getenv(hmacKeyEnv)
 	}
 	var err error
+	if caFile != "" {
+		if c.TLS, err = sim.TLSConfig(caFile); err != nil {
+			return usage(err)
+		}
+	}
 	if c.Key, err = hex.DecodeString(key); err != nil {
 		return usage(errors.New("the HMAC key is not hexadecimal"))
 	}

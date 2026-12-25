@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
-	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -28,7 +27,7 @@ func newDeviceConfirmCmd() *cobra.Command {
 	return o.tenantCommand("confirm <code>", "Activate the device that shows this code, without an owner; prints its id",
 		cobra.ExactArgs(1), func(ctx context.Context, args []string) error {
 			// Confirming without a user needs no key-value store.
-			d, err := device.New(o.store, nil, device.Options{}).Confirm(ctx, args[0], nil)
+			d, err := device.New(o.store, nil, device.Options{Plugins: o.devicePlugins()}).Confirm(ctx, args[0], nil)
 			if err != nil {
 				return err
 			}
@@ -49,6 +48,17 @@ type deviceRow struct {
 	Group    *uuid.UUID `json:"group_id"`
 	Parent   *uuid.UUID `json:"parent_id"`
 	Address  string     `json:"address"`
+	// Encrypted is whether the current connection is; null while offline.
+	Encrypted *bool `json:"link_encrypted"`
+}
+
+// linkEncrypted is what is known about the connection of d: nothing while it is
+// offline.
+func linkEncrypted(d *ent.Device) *bool {
+	if !d.Online {
+		return nil
+	}
+	return &d.LinkEncrypted
 }
 
 // listPage is how many devices are read at a time.
@@ -56,7 +66,8 @@ const listPage = 500
 
 func newDeviceListCmd() *cobra.Command {
 	o := &operator{}
-	return o.tenantCommand("list", "List devices: id, product key, device key, status, online, last seen, firmware, serial number",
+	return o.tenantCommand("list", "List devices: id, product key, device key, status, online, last seen, firmware, serial number, "+
+		"and whether an online device's connection is encrypted",
 		cobra.NoArgs, func(ctx context.Context, _ []string) error {
 			rows := []deviceRow{}
 			q := func() *ent.DeviceQuery {
@@ -68,7 +79,7 @@ func newDeviceListCmd() *cobra.Command {
 					rows = append(rows, deviceRow{
 						ID: d.ID.String(), Product: d.Edges.Product.Key, Key: d.DeviceKey, Status: string(d.Status),
 						Online: d.Online, LastSeen: d.LastSeenAt, Firmware: d.FirmwareVersion, Serial: d.SerialNumber,
-						Name: d.Name, Group: d.GroupID, Parent: d.ParentID, Address: d.Address,
+						Name: d.Name, Group: d.GroupID, Parent: d.ParentID, Address: d.Address, Encrypted: linkEncrypted(d),
 					})
 				}
 				page, err = q().Where(entdevice.IDGT(page[len(page)-1].ID)).All(ctx)
@@ -87,9 +98,17 @@ func newDeviceListCmd() *cobra.Command {
 				if r.Online {
 					online = "online"
 				}
+				link := "-"
+				switch {
+				case r.Encrypted == nil:
+				case *r.Encrypted:
+					link = "encrypted"
+				default:
+					link = "unencrypted"
+				}
 				// A reported value may be empty: a dash keeps the columns.
-				_, err := fmt.Fprintf(o.out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-					r.ID, r.Product, r.Key, r.Status, online, seen, dash(r.Firmware), dash(r.Serial))
+				_, err := fmt.Fprintf(o.out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+					r.ID, r.Product, r.Key, r.Status, online, seen, dash(r.Firmware), dash(r.Serial), link)
 				if err != nil {
 					return err
 				}
@@ -129,7 +148,7 @@ func findDevice(ctx context.Context, c *ent.Client, ref string) (*ent.Device, er
 func deviceJSON(d *ent.Device) map[string]any {
 	return map[string]any{
 		"device_id": d.ID, "device_key": d.DeviceKey, "status": d.Status, "name": d.Name,
-		"group_id": d.GroupID, "parent_id": d.ParentID, "address": d.Address,
+		"group_id": d.GroupID, "parent_id": d.ParentID, "address": d.Address, "link_encrypted": linkEncrypted(d),
 	}
 }
 
@@ -156,32 +175,15 @@ func newDeviceAddCmd() *cobra.Command {
 				return fmt.Errorf("find the product: %w", err)
 			}
 			in.ProductID = p.ID
-			if p.Provisioning == category.ProvisioningPreregistered { // otherwise Register refuses
-				if in.Key, err = o.deviceKey(p, in.Key); err != nil {
-					return err
-				}
-				if err := o.checkDeviceConfig(p, in.ProtocolConfig); err != nil {
-					return err
-				}
-			}
 			if parent != "" {
 				gateway, err := findDevice(ctx, c, parent)
 				if err != nil {
 					return fmt.Errorf("--parent: %w", err)
 				}
 				in.ParentID = &gateway.ID
-				if in.Address != "" { // otherwise Register refuses
-					p, err := c.Product.Get(ctx, gateway.ProductID)
-					if err != nil {
-						return fmt.Errorf("find the gateway's product: %w", err)
-					}
-					if err := o.checkAddress(p, in.Address); err != nil {
-						return err
-					}
-				}
 			}
 			// Registering needs no key-value store.
-			d, err := device.New(o.store, nil, device.Options{}).Register(ctx, in)
+			d, err := device.New(o.store, nil, device.Options{Plugins: o.devicePlugins()}).Register(ctx, in)
 			if err != nil {
 				return err
 			}

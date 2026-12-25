@@ -40,6 +40,8 @@ const (
 	FieldOnline = "online"
 	// FieldConnectionID holds the string denoting the connection_id field in the database.
 	FieldConnectionID = "connection_id"
+	// FieldLinkEncrypted holds the string denoting the link_encrypted field in the database.
+	FieldLinkEncrypted = "link_encrypted"
 	// FieldLastSeenAt holds the string denoting the last_seen_at field in the database.
 	FieldLastSeenAt = "last_seen_at"
 	// FieldFirmwareVersion holds the string denoting the firmware_version field in the database.
@@ -139,6 +141,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldOnline,
 	FieldConnectionID,
+	FieldLinkEncrypted,
 	FieldLastSeenAt,
 	FieldFirmwareVersion,
 	FieldBoardType,
@@ -187,6 +190,8 @@ var (
 	DefaultName string
 	// DefaultOnline holds the default value on creation for the "online" field.
 	DefaultOnline bool
+	// DefaultLinkEncrypted holds the default value on creation for the "link_encrypted" field.
+	DefaultLinkEncrypted bool
 	// DefaultFirmwareVersion holds the default value on creation for the "firmware_version" field.
 	DefaultFirmwareVersion string
 	// DefaultBoardType holds the default value on creation for the "board_type" field.
@@ -301,6 +306,11 @@ func ByOnline(opts ...sql.OrderTermOption) OrderOption {
 // ByConnectionID orders the results by the connection_id field.
 func ByConnectionID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldConnectionID, opts...).ToFunc()
+}
+
+// ByLinkEncrypted orders the results by the link_encrypted field.
+func ByLinkEncrypted(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLinkEncrypted, opts...).ToFunc()
 }
 
 // ByLastSeenAt orders the results by the last_seen_at field.

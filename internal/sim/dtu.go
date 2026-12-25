@@ -10,12 +10,15 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -32,6 +35,9 @@ type DTUConfig struct {
 	// prints it.
 	Key    []byte
 	Meters []*Meter
+	// TLS, if set, makes the DTU connect with TLS and verify the server as it
+	// says; see TLSConfig.
+	TLS *tls.Config
 	// Retry is the wait before connecting again; default 1s.
 	Retry time.Duration
 	// Logf, if set, receives progress. It never receives the key.
@@ -159,8 +165,30 @@ func (d *DTU) Sessions() int {
 	return d.sessions
 }
 
+// TLSConfig verifies the server against the certificates of the PEM file at
+// caFile, and nothing else.
+func TLSConfig(caFile string) (*tls.Config, error) {
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("sim: read the CA file: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("sim: %s holds no certificate", caFile)
+	}
+	return &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, nil
+}
+
+func (d *DTU) dial(ctx context.Context) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	if d.cfg.TLS == nil {
+		return dialer.DialContext(ctx, "tcp", d.cfg.Address)
+	}
+	return (&tls.Dialer{NetDialer: dialer, Config: d.cfg.TLS}).DialContext(ctx, "tcp", d.cfg.Address)
+}
+
 func (d *DTU) session(ctx context.Context) error {
-	c, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", d.cfg.Address)
+	c, err := d.dial(ctx)
 	if err != nil {
 		return fmt.Errorf("sim: connect: %w", err)
 	}

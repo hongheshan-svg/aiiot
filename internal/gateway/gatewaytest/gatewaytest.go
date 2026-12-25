@@ -10,10 +10,20 @@ package gatewaytest
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +59,39 @@ const (
 
 // Down is what the adapter tells every device to expect.
 var Down = core.AudioParams{Codec: core.CodecOpus, SampleRate: 24000, Channels: 1, FrameDuration: 60 * time.Millisecond}
+
+// Certificate writes a throwaway self-signed certificate for 127.0.0.1 and its
+// key into dir, in PEM, and returns the two files. The certificate is also the
+// CA file that verifies it.
+func Certificate(dir string) (certFile, keyFile string, err error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", err
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "aiiot test"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		KeyUsage:    x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		return "", "", err
+	}
+	private, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return "", "", err
+	}
+	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	for file, block := range map[string]*pem.Block{
+		certFile: {Type: "CERTIFICATE", Bytes: der}, keyFile: {Type: "EC PRIVATE KEY", Bytes: private},
+	} {
+		if err := os.WriteFile(file, pem.EncodeToMemory(block), 0o600); err != nil {
+			return "", "", err
+		}
+	}
+	return certFile, keyFile, nil
+}
 
 // Hello is the opening message in both directions.
 type Hello struct {
@@ -204,6 +247,9 @@ func encode(m core.Message) (transport.Frame, error) {
 	return transport.Frame{Lane: transport.Control, Data: b}, err
 }
 
+// HarmlessNative implements protocol.NativeClassifier: the farewell of Close.
+func (s *session) HarmlessNative(m core.Native) bool { return m.Name == "goodbye" }
+
 func (s *session) Send(m core.Message) error {
 	if _, ok := m.(core.OTAStatus); ok { // something this protocol lacks
 		return core.ErrUnsupported
@@ -228,8 +274,8 @@ type Client struct {
 
 // Dial connects to the server at base, an http:// URL, and says hello. The
 // returned status is that of a refused handshake.
-func Dial(ctx context.Context, base, token string) (c *Client, status int, err error) {
-	ws, status, err := DialRaw(ctx, base, token)
+func Dial(ctx context.Context, base, token string, header ...http.Header) (c *Client, status int, err error) {
+	ws, status, err := DialRaw(ctx, base, token, header...)
 	if err != nil {
 		return nil, status, err
 	}
@@ -248,10 +294,16 @@ func Dial(ctx context.Context, base, token string) (c *Client, status int, err e
 	return c, 0, json.Unmarshal(b, &helloFrame{&c.Hello})
 }
 
-// DialRaw connects without a hello.
-func DialRaw(ctx context.Context, base, token string) (*websocket.Conn, int, error) {
+// DialRaw connects without a hello. Each header is added to the handshake.
+func DialRaw(ctx context.Context, base, token string, header ...http.Header) (*websocket.Conn, int, error) {
+	h := http.Header{"Authorization": {"Bearer " + token}}
+	for _, more := range header {
+		for name, values := range more {
+			h[name] = values
+		}
+	}
 	ws, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+SocketPath,
-		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+		&websocket.DialOptions{HTTPHeader: h})
 	status := 0
 	if resp != nil {
 		status = resp.StatusCode
@@ -302,12 +354,16 @@ type Capability struct {
 	OnClose  func(s capability.Session)
 	// OnCall makes the handler a capability.ServiceHandler that takes calls.
 	OnCall func(ctx context.Context, call core.ServiceCall) (core.ServiceReply, bool, error)
-	// SubDevices makes it a capability.SubServiceHandler.
+	// SubDevices declares that it serves devices behind a gateway, as
+	// capability.SubDeviceCapability.
 	SubDevices bool
 }
 
 // Name implements capability.Capability.
 func (c *Capability) Name() string { return c.Called }
+
+// ServesSubDevices implements capability.SubDeviceCapability.
+func (c *Capability) ServesSubDevices() bool { return c.SubDevices }
 
 // Attach implements capability.Capability.
 func (c *Capability) Attach(ctx context.Context, s capability.Session) (capability.Handler, error) {
@@ -317,9 +373,6 @@ func (c *Capability) Attach(ctx context.Context, s capability.Session) (capabili
 		}
 	}
 	h := &handler{c: c, s: s}
-	if c.OnCall != nil && c.SubDevices {
-		return subServiceHandler{serviceHandler{h}}, nil
-	}
 	if c.OnCall != nil {
 		return serviceHandler{h}, nil
 	}
@@ -351,7 +404,3 @@ type serviceHandler struct{ *handler }
 func (h serviceHandler) CallService(ctx context.Context, call core.ServiceCall) (core.ServiceReply, bool, error) {
 	return h.c.OnCall(ctx, call)
 }
-
-type subServiceHandler struct{ serviceHandler }
-
-func (subServiceHandler) ServesSubDevices() bool { return true }

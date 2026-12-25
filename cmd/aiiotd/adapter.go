@@ -16,10 +16,16 @@ import (
 
 // adapter builds an adapter that serves nobody, for its optional interfaces.
 func (o *operator) adapter(name string) (protocol.Adapter, error) {
-	log := slog.New(slog.NewTextHandler(o.errs, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	return protocol.Registered().BuildOne(name, protocol.Env{
-		Infra: &infra.Infra{Config: o.cfg, Store: o.store, Log: log}, Log: log,
-	})
+	return buildAdapter(&infra.Infra{Config: o.cfg, Store: o.store, Log: o.log()}, name)
+}
+
+// log is where plugins built for an operator command report.
+func (o *operator) log() *slog.Logger {
+	return slog.New(slog.NewTextHandler(o.errs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+}
+
+func buildAdapter(inf *infra.Infra, name string) (protocol.Adapter, error) {
+	return protocol.Registered().BuildOne(name, protocol.Env{Infra: inf, Log: inf.Log})
 }
 
 func (o *operator) validator(p *ent.Product) (protocol.ConfigValidator, error) {
@@ -77,34 +83,4 @@ func (o *operator) checkModel(p *ent.Product, config, model json.RawMessage) err
 		return fmt.Errorf("the protocol configuration and the thing model of the product: %w", err)
 	}
 	return nil
-}
-
-// checkAddress checks the address of a device behind a gateway of the product p.
-func (o *operator) checkAddress(p *ent.Product, address string) error {
-	a, err := o.adapter(p.Protocol)
-	if err != nil {
-		return err
-	}
-	if v, ok := a.(protocol.AddressValidator); ok {
-		if err := v.ValidateAddress(address); err != nil {
-			return fmt.Errorf("--address: %w", err)
-		}
-	}
-	return nil
-}
-
-// deviceKey returns the key in the form the product's adapter uses.
-func (o *operator) deviceKey(p *ent.Product, key string) (string, error) {
-	a, err := o.adapter(p.Protocol)
-	if err != nil {
-		return "", err
-	}
-	n, ok := a.(protocol.KeyNormalizer)
-	if !ok {
-		return key, nil
-	}
-	if key, err = n.NormalizeDeviceKey(key); err != nil {
-		return "", fmt.Errorf("--key: %w", err)
-	}
-	return key, nil
 }

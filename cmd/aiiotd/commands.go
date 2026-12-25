@@ -94,7 +94,8 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 		API:     srv.API(),
 		Metrics: metrics,
 
-		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store)),
+		Downlink:      downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store)),
+		DevicePlugins: newDevicePlugins(inf),
 	})
 	if err != nil {
 		return err

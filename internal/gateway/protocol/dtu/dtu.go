@@ -45,7 +45,8 @@ type adapter struct {
 	acceptor transport.Acceptor // set by Mount
 
 	mu       sync.Mutex
-	listener net.Listener
+	listener net.Listener          // without TLS
+	secure   net.Listener          // with
 	opening  map[net.Conn]struct{} // not yet served
 	sources  map[string]int        // connections by source address
 	stopped  bool
@@ -94,23 +95,27 @@ func (a *adapter) DescribeConnection(p *core.Product) []protocol.ConnectionInfo 
 	if cfg, err := parseProduct(p.ProtocolConfig); err == nil && len(cfg.points) > 0 {
 		return nil // a meter connects to its gateway, not to us
 	}
-	address := a.cfg.PublicAddress
-	if address == "" {
-		if a.cfg.Listen == "" {
-			address = "disabled: set dtu.listen"
-		} else {
+	if !a.cfg.Enabled() && a.cfg.PublicAddress == "" {
+		return []protocol.ConnectionInfo{{Name: "dtu_server", Value: "disabled: set dtu.tls.listen or dtu.listen"}}
+	}
+	var out []protocol.ConnectionInfo
+	add := func(name, listen, public string) {
+		if public == "" && listen != "" {
 			host := "127.0.0.1"
 			if u, err := url.Parse(a.publicURL); err == nil && u.Hostname() != "" {
 				host = u.Hostname()
 			}
-			_, port, err := net.SplitHostPort(a.cfg.Listen)
-			if err != nil {
-				return nil
+			if _, port, err := net.SplitHostPort(listen); err == nil {
+				public = net.JoinHostPort(host, port)
 			}
-			address = net.JoinHostPort(host, port)
+		}
+		if public != "" {
+			out = append(out, protocol.ConnectionInfo{Name: name, Value: public})
 		}
 	}
-	return []protocol.ConnectionInfo{{Name: "dtu_server", Value: address}}
+	add("dtu_tls_server", a.cfg.TLS.Listen, a.cfg.TLS.PublicAddress)
+	add("dtu_server", a.cfg.Listen, a.cfg.PublicAddress)
+	return out
 }
 
 // Authenticate implements protocol.Adapter: the proof of the opening line, which

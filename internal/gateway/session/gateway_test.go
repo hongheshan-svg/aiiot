@@ -17,6 +17,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	devices "github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/gatewaytest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -29,14 +30,14 @@ func (w *world) child(gw *ent.Device, address string) *ent.Device {
 	w.t.Helper()
 	c := w.store.Client(w.ctx)
 	p := c.Product.Create().SetKey("m-" + uuid.NewString()).SetName("Meter").SetCategory("generic").
-		SetProtocol("test-meter").SetProvisioning(category.ProvisioningPreregistered).
+		SetProtocol(gatewaytest.Protocol).SetProvisioning(category.ProvisioningPreregistered).
 		SetCapabilities([]string{"first", "second"}).SaveX(w.ctx)
 	d, err := w.registry().Register(w.ctx, devices.Registration{ProductID: p.ID, Key: "meter-" + address, ParentID: &gw.ID, Address: address})
 	require.NoError(w.t, err)
 	return w.get(d.ID) // d belongs to the transaction
 }
 
-func (w *world) registry() *devices.Registry { return devices.New(w.store, nil, devices.Options{}) }
+func (w *world) registry() *devices.Registry { return devices.New(w.store, nil, devicetest.Options()) }
 
 func (w *world) get(id uuid.UUID) *ent.Device { return w.store.Client(w.ctx).Device.GetX(w.ctx, id) }
 
@@ -54,7 +55,7 @@ type seen struct {
 // watcher is a capability that passes on all it sees.
 func watcher(name string) (*gatewaytest.Capability, chan seen) {
 	got := make(chan seen, 256)
-	return &gatewaytest.Capability{Called: name, OnHandle: func(_ context.Context, s capability.Session, m core.Message) {
+	return &gatewaytest.Capability{Called: name, SubDevices: true, OnHandle: func(_ context.Context, s capability.Session, m core.Message) {
 		ref, ok := s.Sub(core.SubOf(m))
 		got <- seen{m, ref, ok}
 	}}, got

@@ -106,6 +106,11 @@ func RequireProof(v bool) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldRequireProof, v))
 }
 
+// AllowPlaintextControl applies equality check predicate on the "allow_plaintext_control" field. It's identical to AllowPlaintextControlEQ.
+func AllowPlaintextControl(v bool) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldAllowPlaintextControl, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldCreatedAt, v))
@@ -569,6 +574,16 @@ func RequireProofEQ(v bool) predicate.Product {
 // RequireProofNEQ applies the NEQ predicate on the "require_proof" field.
 func RequireProofNEQ(v bool) predicate.Product {
 	return predicate.Product(sql.FieldNEQ(FieldRequireProof, v))
+}
+
+// AllowPlaintextControlEQ applies the EQ predicate on the "allow_plaintext_control" field.
+func AllowPlaintextControlEQ(v bool) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldAllowPlaintextControl, v))
+}
+
+// AllowPlaintextControlNEQ applies the NEQ predicate on the "allow_plaintext_control" field.
+func AllowPlaintextControlNEQ(v bool) predicate.Product {
+	return predicate.Product(sql.FieldNEQ(FieldAllowPlaintextControl, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

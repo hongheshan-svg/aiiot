@@ -62,6 +62,7 @@ func (t tenantSpec) create(ctx context.Context, s *store.Store) (tenantID, brand
 type productSpec struct {
 	name, key, category, agent string
 	isDefault, requireProof    bool
+	allowPlaintextControl      bool
 	// Empty and nil take the category's defaults.
 	protocol, provisioning string
 	capabilities           []string
@@ -120,7 +121,7 @@ func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, 
 		}
 		create := c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(p.category).
 			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetProvisioning(p.provisioning).
-			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof)
+			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof).SetAllowPlaintextControl(p.allowPlaintextControl)
 		if model := cmp.Or(string(p.model), string(kind.ThingModel)); model != "" {
 			create.SetThingModel(json.RawMessage(model))
 		}
@@ -405,12 +406,13 @@ func newProductCmd() *cobra.Command {
 	f.StringVar(&p.agent, "agent", "", "id of the default character")
 	f.BoolVar(&p.isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	f.BoolVar(&p.requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	f.BoolVar(&p.allowPlaintextControl, "allow-plaintext-control", false, plaintextControlUsage)
 	createModel.flags(create)
 	mustSet(create, "name")
 
 	so := &operator{}
 	var agent string
-	var isDefault, requireProof bool
+	var isDefault, requireProof, allowPlaintext bool
 	var set *cobra.Command
 	var config protocolConfig
 	set = so.tenantCommand("set <product-key>", "Change a product's default character, protocol configuration or switches",
@@ -469,6 +471,9 @@ func newProductCmd() *cobra.Command {
 				if set.Flags().Changed("require-proof") {
 					u.SetRequireProof(requireProof)
 				}
+				if set.Flags().Changed("allow-plaintext-control") {
+					u.SetAllowPlaintextControl(allowPlaintext)
+				}
 				if set.Flags().Changed("default") {
 					if isDefault {
 						err := c.Product.Update().Where(entproduct.IsDefault(true), entproduct.IDNEQ(current.ID)).
@@ -490,10 +495,14 @@ func newProductCmd() *cobra.Command {
 	set.Flags().StringVar(&agent, "agent", "", "id of the default character")
 	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
 	set.Flags().BoolVar(&requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	set.Flags().BoolVar(&allowPlaintext, "allow-plaintext-control", false, plaintextControlUsage)
 	config.flags(set)
 	setModel.flags(set)
 	return group("product", "Manage products", create, set)
 }
+
+const plaintextControlUsage = "allow writes and service calls over connections that are not encrypted; " +
+	"only where a private network or a VPN protects them"
 
 // describe returns what the product's adapter says about how its devices
 // connect, if anything.
@@ -528,6 +537,11 @@ func (o *operator) printProduct(ctx context.Context, p *ent.Product) error {
 		for _, l := range lines {
 			fmt.Fprintf(o.errs, "%s: %s\n", l.Name, l.Value)
 		}
+		if p.AllowPlaintextControl {
+			fmt.Fprintln(o.errs, "allow_plaintext_control: true\n"+
+				"warning: devices of this product can be controlled over connections that are not encrypted, "+
+				"where anyone on the network path can forge or change a command")
+		}
 	}
 	return o.print(p.Key, out)
 }
@@ -554,7 +568,8 @@ func (o *operator) productJSON(ctx context.Context, p *ent.Product) (map[string]
 	return map[string]any{
 		"product_id": p.ID, "product_key": p.Key, "category": p.Category, "protocol": p.Protocol,
 		"provisioning": p.Provisioning, "require_proof": p.RequireProof,
-		"default_agent_id": agentID,
+		"allow_plaintext_control": p.AllowPlaintextControl,
+		"default_agent_id":        agentID,
 	}, nil
 }
 

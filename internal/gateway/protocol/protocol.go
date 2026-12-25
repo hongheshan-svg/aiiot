@@ -159,6 +159,15 @@ type Session interface {
 	Close(reason core.CloseReason)
 }
 
+// NativeClassifier is an optional interface of a Session. Over a connection
+// that is not encrypted the runtime refuses, without the product's consent,
+// every core.Native toward the device, unless the session says it is harmless.
+type NativeClassifier interface {
+	// HarmlessNative reports whether m cannot change what the device, or
+	// anything it drives, does.
+	HarmlessNative(m core.Native) bool
+}
+
 // Endpoints is what an adapter can mount to receive connections. More fields
 // follow with more transports; an adapter ignores those it has no use for.
 type Endpoints struct {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
@@ -94,7 +95,7 @@ func TestPreregisteredCheckIn(t *testing.T) {
 // check-in devices can be neither entered nor activated by connecting.
 func TestProvisioningSwitch(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
-		w := newWorld(t, s, device.Options{})
+		w := newWorld(t, s, devicetest.Options())
 		rep := report("toy")
 		st := w.checkIn(t, rep)
 		require.Equal(t, device.StatePending, st.State)
@@ -113,11 +114,11 @@ func TestProvisioningSwitch(t *testing.T) {
 
 func TestRegisterRefuses(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
-		w := newWorld(t, s, device.Options{})
+		w := newWorld(t, s, devicetest.Options())
 		w.preregister()
 		gateway := w.register(t, "gw")
 		missing := uuid.New()
-		other := newWorld(t, s, device.Options{})
+		other := newWorld(t, s, devicetest.Options())
 		other.preregister()
 		foreign := other.register(t, "gw")
 		foreignGroup := s.Client(other.ctx).DeviceGroup.Create().SetName("site").SaveX(other.ctx)
@@ -155,7 +156,7 @@ func TestRegisterRefuses(t *testing.T) {
 
 func TestGateway(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
-		w := newWorld(t, s, device.Options{})
+		w := newWorld(t, s, devicetest.Options())
 		w.preregister()
 		c := s.Client(w.ctx)
 		one, two := w.register(t, "gw1"), w.register(t, "gw2")
@@ -220,7 +221,7 @@ func TestGateway(t *testing.T) {
 // Two writers that would together build a second level: at most one wins.
 func TestGatewayStaysFlat(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
-		w := newWorld(t, s, device.Options{})
+		w := newWorld(t, s, devicetest.Options())
 		w.preregister()
 		c := s.Client(w.ctx)
 		for i := range 20 {
@@ -240,7 +241,7 @@ func TestGatewayStaysFlat(t *testing.T) {
 // Whoever holds the connection has reached the device at its old place only.
 func TestMovedDeviceIsOffline(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
-		w := newWorld(t, s, device.Options{})
+		w := newWorld(t, s, devicetest.Options())
 		w.preregister()
 		gw, d := w.register(t, "gw"), w.register(t, "m")
 		online := func() bool {

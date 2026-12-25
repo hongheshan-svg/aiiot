@@ -157,6 +157,20 @@ func (_c *DeviceCreate) SetNillableConnectionID(v *string) *DeviceCreate {
 	return _c
 }
 
+// SetLinkEncrypted sets the "link_encrypted" field.
+func (_c *DeviceCreate) SetLinkEncrypted(v bool) *DeviceCreate {
+	_c.mutation.SetLinkEncrypted(v)
+	return _c
+}
+
+// SetNillableLinkEncrypted sets the "link_encrypted" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableLinkEncrypted(v *bool) *DeviceCreate {
+	if v != nil {
+		_c.SetLinkEncrypted(*v)
+	}
+	return _c
+}
+
 // SetLastSeenAt sets the "last_seen_at" field.
 func (_c *DeviceCreate) SetLastSeenAt(v time.Time) *DeviceCreate {
 	_c.mutation.SetLastSeenAt(v)
@@ -463,6 +477,10 @@ func (_c *DeviceCreate) defaults() error {
 		v := device.DefaultOnline
 		_c.mutation.SetOnline(v)
 	}
+	if _, ok := _c.mutation.LinkEncrypted(); !ok {
+		v := device.DefaultLinkEncrypted
+		_c.mutation.SetLinkEncrypted(v)
+	}
 	if _, ok := _c.mutation.FirmwareVersion(); !ok {
 		v := device.DefaultFirmwareVersion
 		_c.mutation.SetFirmwareVersion(v)
@@ -546,6 +564,9 @@ func (_c *DeviceCreate) check() error {
 	}
 	if _, ok := _c.mutation.Online(); !ok {
 		return &ValidationError{Name: "online", err: errors.New(`ent: missing required field "Device.online"`)}
+	}
+	if _, ok := _c.mutation.LinkEncrypted(); !ok {
+		return &ValidationError{Name: "link_encrypted", err: errors.New(`ent: missing required field "Device.link_encrypted"`)}
 	}
 	if _, ok := _c.mutation.FirmwareVersion(); !ok {
 		return &ValidationError{Name: "firmware_version", err: errors.New(`ent: missing required field "Device.firmware_version"`)}
@@ -662,6 +683,10 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ConnectionID(); ok {
 		_spec.SetField(device.FieldConnectionID, field.TypeString, value)
 		_node.ConnectionID = &value
+	}
+	if value, ok := _c.mutation.LinkEncrypted(); ok {
+		_spec.SetField(device.FieldLinkEncrypted, field.TypeBool, value)
+		_node.LinkEncrypted = value
 	}
 	if value, ok := _c.mutation.LastSeenAt(); ok {
 		_spec.SetField(device.FieldLastSeenAt, field.TypeTime, value)

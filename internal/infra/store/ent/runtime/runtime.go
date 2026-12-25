@@ -542,42 +542,46 @@ func init() {
 	deviceDescOnline := deviceFields[6].Descriptor()
 	// device.DefaultOnline holds the default value on creation for the online field.
 	device.DefaultOnline = deviceDescOnline.Default.(bool)
+	// deviceDescLinkEncrypted is the schema descriptor for link_encrypted field.
+	deviceDescLinkEncrypted := deviceFields[8].Descriptor()
+	// device.DefaultLinkEncrypted holds the default value on creation for the link_encrypted field.
+	device.DefaultLinkEncrypted = deviceDescLinkEncrypted.Default.(bool)
 	// deviceDescFirmwareVersion is the schema descriptor for firmware_version field.
-	deviceDescFirmwareVersion := deviceFields[9].Descriptor()
+	deviceDescFirmwareVersion := deviceFields[10].Descriptor()
 	// device.DefaultFirmwareVersion holds the default value on creation for the firmware_version field.
 	device.DefaultFirmwareVersion = deviceDescFirmwareVersion.Default.(string)
 	// deviceDescBoardType is the schema descriptor for board_type field.
-	deviceDescBoardType := deviceFields[10].Descriptor()
+	deviceDescBoardType := deviceFields[11].Descriptor()
 	// device.DefaultBoardType holds the default value on creation for the board_type field.
 	device.DefaultBoardType = deviceDescBoardType.Default.(string)
 	// deviceDescIP is the schema descriptor for ip field.
-	deviceDescIP := deviceFields[11].Descriptor()
+	deviceDescIP := deviceFields[12].Descriptor()
 	// device.DefaultIP holds the default value on creation for the ip field.
 	device.DefaultIP = deviceDescIP.Default.(string)
 	// deviceDescAddress is the schema descriptor for address field.
-	deviceDescAddress := deviceFields[15].Descriptor()
+	deviceDescAddress := deviceFields[16].Descriptor()
 	// device.DefaultAddress holds the default value on creation for the address field.
 	device.DefaultAddress = deviceDescAddress.Default.(string)
 	// device.AddressValidator is a validator for the "address" field. It is called by the builders before save.
 	device.AddressValidator = deviceDescAddress.Validators[0].(func(string) error)
 	// deviceDescProtocolConfig is the schema descriptor for protocol_config field.
-	deviceDescProtocolConfig := deviceFields[16].Descriptor()
+	deviceDescProtocolConfig := deviceFields[17].Descriptor()
 	// device.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
 	device.DefaultProtocolConfig = deviceDescProtocolConfig.Default.(jsontext.Value)
 	// deviceDescLanguage is the schema descriptor for language field.
-	deviceDescLanguage := deviceFields[17].Descriptor()
+	deviceDescLanguage := deviceFields[18].Descriptor()
 	// device.DefaultLanguage holds the default value on creation for the language field.
 	device.DefaultLanguage = deviceDescLanguage.Default.(string)
 	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
 	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
-	deviceDescCredentialEpoch := deviceFields[18].Descriptor()
+	deviceDescCredentialEpoch := deviceFields[19].Descriptor()
 	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
 	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
 	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
 	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[19].Descriptor()
+	deviceDescMetadata := deviceFields[20].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -955,6 +959,10 @@ func init() {
 	productDescRequireProof := productFields[11].Descriptor()
 	// product.DefaultRequireProof holds the default value on creation for the require_proof field.
 	product.DefaultRequireProof = productDescRequireProof.Default.(bool)
+	// productDescAllowPlaintextControl is the schema descriptor for allow_plaintext_control field.
+	productDescAllowPlaintextControl := productFields[12].Descriptor()
+	// product.DefaultAllowPlaintextControl holds the default value on creation for the allow_plaintext_control field.
+	product.DefaultAllowPlaintextControl = productDescAllowPlaintextControl.Default.(bool)
 	// productDescID is the schema descriptor for id field.
 	productDescID := productMixinFields0[0].Descriptor()
 	// product.DefaultID holds the default value on creation for the id field.

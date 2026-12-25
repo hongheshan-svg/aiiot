@@ -7,6 +7,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -23,6 +26,9 @@ type Options struct {
 	// take. This finds connections that broke silently.
 	PingInterval time.Duration
 	Log          *slog.Logger
+	// TrustedProxies are the reverse proxies whose X-Forwarded-Proto header is
+	// believed when it says whether the device used TLS.
+	TrustedProxies []netip.Prefix
 }
 
 // Private close codes for reasons that no standard code covers.
@@ -80,7 +86,7 @@ func Handler(a transport.Acceptor, o Options) http.Handler {
 			return
 		}
 		c.SetReadLimit(int64(o.MaxFrameBytes))
-		l := &link{c: c}
+		l := &link{c: c, encrypted: encrypted(r, o.TrustedProxies)}
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
 		go l.keepAlive(ctx, o.PingInterval)
@@ -88,7 +94,41 @@ func Handler(a transport.Acceptor, o Options) http.Handler {
 	})
 }
 
-type link struct{ c *websocket.Conn }
+// encrypted reports whether the device's side of the connection is encrypted.
+// A trusted proxy that says which scheme the device used is believed, also when
+// its own connection to us is encrypted and the device's is not. Each proxy
+// appends to the header, so the last entry is the one the nearest proxy wrote.
+// From any other address the header is ignored.
+func encrypted(r *http.Request, trusted []netip.Prefix) bool {
+	if fromTrusted(r.RemoteAddr, trusted) {
+		if values := r.Header.Values("X-Forwarded-Proto"); len(values) > 0 {
+			entries := strings.Split(values[len(values)-1], ",")
+			switch strings.ToLower(strings.TrimSpace(entries[len(entries)-1])) {
+			case "https", "wss":
+				return true
+			default:
+				return false
+			}
+		}
+	}
+	return r.TLS != nil
+}
+
+func fromTrusted(remote string, trusted []netip.Prefix) bool {
+	ap, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return false
+	}
+	ip := ap.Addr().Unmap().WithZone("")
+	return slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+type link struct {
+	c         *websocket.Conn
+	encrypted bool
+}
+
+func (l *link) Encrypted() bool { return l.encrypted }
 
 func (l *link) Kind() transport.Kind { return transport.KindWebSocket }
 

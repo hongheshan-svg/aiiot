@@ -597,6 +597,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"inactive", "active", "disabled"}, Default: "inactive"},
 		{Name: "online", Type: field.TypeBool, Default: false},
 		{Name: "connection_id", Type: field.TypeString, Nullable: true},
+		{Name: "link_encrypted", Type: field.TypeBool, Default: false},
 		{Name: "last_seen_at", Type: field.TypeTime, Nullable: true},
 		{Name: "firmware_version", Type: field.TypeString, Default: ""},
 		{Name: "board_type", Type: field.TypeString, Default: ""},
@@ -620,25 +621,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[20]},
+				Columns:    []*schema.Column{DevicesColumns[21]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_device_groups_group",
-				Columns:    []*schema.Column{DevicesColumns[21]},
+				Columns:    []*schema.Column{DevicesColumns[22]},
 				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_devices_children",
-				Columns:    []*schema.Column{DevicesColumns[22]},
+				Columns:    []*schema.Column{DevicesColumns[23]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[23]},
+				Columns:    []*schema.Column{DevicesColumns[24]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -647,27 +648,27 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[23], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[23], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[24], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[21]},
+				Columns: []*schema.Column{DevicesColumns[22]},
 			},
 			{
 				Name:    "device_parent_address",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[15]},
+				Columns: []*schema.Column{DevicesColumns[23], DevicesColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "parent_id IS NOT NULL",
 				},
@@ -675,7 +676,7 @@ var (
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -683,7 +684,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[23], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[21], DevicesColumns[24], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -691,7 +692,7 @@ var (
 			{
 				Name:    "device_online_last_seen",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[10]},
+				Columns: []*schema.Column{DevicesColumns[11]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -1112,6 +1113,7 @@ var (
 		{Name: "is_default", Type: field.TypeBool, Default: false},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "require_proof", Type: field.TypeBool, Default: false},
+		{Name: "allow_plaintext_control", Type: field.TypeBool, Default: false},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// ProductsTable holds the schema information for the "products" table.
@@ -1122,7 +1124,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[15]},
+				Columns:    []*schema.Column{ProductsColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1131,12 +1133,12 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[15], ProductsColumns[0]},
+				Columns: []*schema.Column{ProductsColumns[16], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[15]},
+				Columns: []*schema.Column{ProductsColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},

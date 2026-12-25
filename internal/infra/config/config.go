@@ -255,10 +255,11 @@ func (g Gateway) validate(fail func(format string, a ...any)) {
 	}
 }
 
-// DTU configures the protocol adapter for transparent DTUs, which has a TCP
-// listener of its own.
+// DTU configures the protocol adapter for transparent DTUs, which has TCP
+// listeners of its own: a plain one and one with TLS, each optional.
 type DTU struct {
-	// Listen is the address the DTUs connect to; empty turns the listener off.
+	// Listen is the address the DTUs connect to without TLS; empty turns the
+	// listener off.
 	Listen string `yaml:"listen"`
 	// PublicAddress is the host:port to set in the DTUs; empty derives it from
 	// http.public_url and the port of Listen.
@@ -278,7 +279,28 @@ type DTU struct {
 	ConnectionsPerSource int `yaml:"connections_per_source"`
 	// MaxOpening limits the connections that have not yet proven who they are.
 	MaxOpening int `yaml:"max_opening"`
+	// TLS is the listener for DTUs that use TLS. Only over it, or where the
+	// product allows otherwise, can their devices be controlled.
+	TLS DTUTLS `yaml:"tls"`
 }
+
+// DTUTLS configures the TLS listener of the DTU adapter. It authenticates the
+// server only: the DTU proves itself with its opening line.
+type DTUTLS struct {
+	// Listen is the address; empty turns the listener off.
+	Listen string `yaml:"listen"`
+	// PublicAddress is the host:port to set in the DTUs, whose host the
+	// certificate must name; empty derives it from http.public_url and the port
+	// of Listen.
+	PublicAddress string `yaml:"public_address"`
+	// CertFile and KeyFile are the certificate chain and the private key, in
+	// PEM. They are read when the node starts.
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
+}
+
+// Enabled reports whether any listener is on.
+func (d DTU) Enabled() bool { return d.Listen != "" || d.TLS.Listen != "" }
 
 func (d DTU) validate(g Gateway, fail func(format string, a ...any)) {
 	if d.Listen != "" {
@@ -289,6 +311,24 @@ func (d DTU) validate(g Gateway, fail func(format string, a ...any)) {
 	if d.PublicAddress != "" {
 		if host, port, err := net.SplitHostPort(d.PublicAddress); err != nil || host == "" || port == "" {
 			fail("dtu.public_address: %q is not host:port", d.PublicAddress)
+		}
+	}
+	if d.TLS.Listen != "" {
+		if _, _, err := net.SplitHostPort(d.TLS.Listen); err != nil {
+			fail("dtu.tls.listen: %q is not host:port (empty turns the listener off)", d.TLS.Listen)
+		}
+		if d.TLS.CertFile == "" || d.TLS.KeyFile == "" {
+			fail("dtu.tls.cert_file, dtu.tls.key_file: both are required with dtu.tls.listen")
+		}
+		if sameListener(d.Listen, d.TLS.Listen) {
+			fail("dtu.tls.listen: %q collides with dtu.listen; use another port", d.TLS.Listen)
+		}
+	} else if d.TLS.CertFile != "" || d.TLS.KeyFile != "" {
+		fail("dtu.tls.listen: required with dtu.tls.cert_file and dtu.tls.key_file")
+	}
+	if d.TLS.PublicAddress != "" {
+		if host, port, err := net.SplitHostPort(d.TLS.PublicAddress); err != nil || host == "" || port == "" {
+			fail("dtu.tls.public_address: %q is not host:port", d.TLS.PublicAddress)
 		}
 	}
 	for _, v := range []struct {
@@ -302,7 +342,7 @@ func (d DTU) validate(g Gateway, fail func(format string, a ...any)) {
 			fail("dtu.%s: %s is too short; use at least %s, with a unit", v.key, v.v, v.min)
 		}
 	}
-	if d.Listen != "" && d.Heartbeat > g.IdleTimeout/2 {
+	if d.Enabled() && d.Heartbeat > g.IdleTimeout/2 {
 		fail("dtu.heartbeat: %s must be at most half of gateway.idle_timeout %s", d.Heartbeat, g.IdleTimeout)
 	}
 	if d.Heartbeat%time.Second != 0 {
@@ -622,9 +662,11 @@ func (c *Config) Validate() error {
 	c.Voice.validate(fail)
 	c.Xiaozhi.validate(fail)
 	c.DTU.validate(c.Gateway, fail)
-	if c.DTU.Listen != "" && (sameListener(c.HTTP.Listen, c.DTU.Listen) ||
-		(c.Ops.Listen != "" && sameListener(c.Ops.Listen, c.DTU.Listen))) {
-		fail("dtu.listen: %q collides with http.listen or ops.listen; use another port", c.DTU.Listen)
+	for _, l := range []struct{ key, address string }{{"dtu.listen", c.DTU.Listen}, {"dtu.tls.listen", c.DTU.TLS.Listen}} {
+		if l.address != "" && (sameListener(c.HTTP.Listen, l.address) ||
+			(c.Ops.Listen != "" && sameListener(c.Ops.Listen, l.address))) {
+			fail("%s: %q collides with http.listen or ops.listen; use another port", l.key, l.address)
+		}
 	}
 	c.API.validate(fail)
 

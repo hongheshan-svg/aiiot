@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -26,6 +27,9 @@ type Host struct {
 	// Downlink reaches connected devices and queues commands for those that are
 	// away.
 	Downlink *downlink.Client
+	// DevicePlugins goes into device.Options wherever a role registers devices
+	// or moves them behind a gateway.
+	DevicePlugins device.Plugins
 }
 
 // RoleConstructor builds the component that runs a role.

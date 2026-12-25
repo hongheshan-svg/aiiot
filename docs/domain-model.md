@@ -34,7 +34,7 @@
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）、`allow_plaintext_control`（布尔，默认否：允许在没有加密的连接上控制本产品的设备，见“链路加密与控制”）。
 
 **品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
 
@@ -52,7 +52,7 @@
 `type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。运维手写的模型（`--model-file`）按严格方式解析：不认识的字段（如拼错的 `min`）和类型不对的值会被拒绝，错误指明属性和字段（`core.ParseThingModelStrict`）。读库里已存的模型则忽略不认识的字段，旧节点因此能接受新模型。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
 
 ### Device 设备
-`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
+`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
 设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
 
@@ -72,12 +72,13 @@
 - 两者同时有或同时没有；地址在同一网关下唯一，至多 128 字节，不含控制字符和首尾空白。
 - 只有一层：上级自己不能有上级；已经带下挂设备的设备不能再指定上级；设备不能是自己的上级。
 - 上级必须是同一租户的设备。还有下挂设备的网关不能删。
-- 网关产品的适配器实现了 `protocol.AddressValidator` 时，运维命令在挂接设备前检查地址的格式（`dtu` 要求 `1`–`247` 的十进制数）；没有实现则任何地址都接受。
+- 注册表（`internal/device`）在 `Register`（带上级）和 `SetParent` 时检查：下挂设备产品的协议与网关产品相同（`ErrProtocolMismatch`）；下挂设备产品的每个能力都声明能服务网关下挂设备（`ErrNotBehindGateway`）；适配器实现了 `protocol.AddressValidator` 时地址格式合法（`dtu` 要求 `1`–`247` 的十进制数），没有实现则任何地址都接受。
+- 这些检查需要协议适配器和能力，经 `device.Options.Plugins` 注入（实现见 `cmd/aiiotd`）。没有注入时，`Register` 和挂接（`SetParent` 带上级）一律失败（`ErrNoPlugins`），不会跳过任何检查。服务端角色从 `app.Host.DevicePlugins` 取得它，管理接口登记或挂接设备时必须传给 `device.Options`。
 - 注册表提供：列出网关的下挂设备（按地址排序）、按（网关，地址）找到设备、挂上或摘下。挂上、移动或摘下都会清掉它的在线状态。
 
 下挂设备自己没有连接，由网关的会话代表它：
 
-- **能力看设备自己的产品**：不带 `sub` 的消息和调用，只交给连接设备的产品列出的能力；带 `sub` 的，只交给该下挂设备的产品列出的能力（按它的顺序），由能力处理的服务调用（`SubServiceHandler`）同样如此。只有下挂设备的产品才列出的能力，在第一次遇到这样的设备时挂到网关的会话上，每个会话一次；挂接失败只记日志和指标（`aiiot_gateway_capability_attach_failures_total`），不结束网关会话，下次重读下挂清单后再试。能力通过会话的 `SubDevice` 拿到下挂设备及其产品（与清单一起缓存，改产品最迟约 1 分钟生效）。
+- **能力看设备自己的产品**：不带 `sub` 的消息和调用，只交给连接设备的产品列出的能力；带 `sub` 的，只交给该下挂设备的产品列出的能力（按它的顺序），由能力处理的服务调用同样如此。能力要实现 `capability.SubDeviceCapability` 并返回真，才会服务下挂设备（`telemetry` 能，`voice` 不能）；不能的能力不会为下挂设备挂载。只有下挂设备的产品才列出的能力，在第一次遇到这样的设备时挂到网关的会话上，每个会话一次；挂接失败只记日志和指标（`aiiot_gateway_capability_attach_failures_total`），不结束网关会话，下次重读下挂清单后再试。能力通过会话的 `SubDevice` 拿到下挂设备及其产品（与清单一起缓存，改产品最迟约 1 分钟生效）。
 - 它自己来连接时一律拒绝（403），不管出示什么凭据；已经连着的设备被挂到网关下后，下一次刷新在线状态时断开。
 - **上行**：带 `sub`（地址）的消息由会话解析成设备。地址上没有登记设备，或设备、产品已停用，消息丢弃并计数（指标 `aiiot_gateway_sub_device_messages_dropped_total`）。会话缓存网关的整份下挂清单，最长 1 分钟；遇到不认识的地址最多每 10 秒重读一次，所以新登记的设备最迟约 10 秒后可用。
 - **激活**：状态为 `registered` 的下挂设备，要有证据表明它确实在：一次带有至少一个质量不是 `bad` 的值的属性上报，或一条在线（`online` 为真）的 `presence`。全是 `bad` 的上报（适配器用它表示“这个地址没有应答”）、离线的 `presence`、事件和应答都不激活。
@@ -100,6 +101,12 @@
 
 ### Agent 角色（智能体）
 `id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
+
+### 链路加密与控制
+
+- 每条设备连接都标记是否加密：WebSocket 在本进程终结 TLS，或受信代理（`xiaozhi.trusted_proxies`）用 `X-Forwarded-Proto` 声明 `https`/`wss` 时算加密，来自其他地址的该请求头忽略；DTU 在 TLS 监听上连入时算加密。标记写在 `Device.link_encrypted`（下挂设备记网关连接的值）。
+- 连接没有加密时，下发给设备的消息**默认拒绝**，只有明确列出的不算控制（清单在 `internal/gateway/session/gate.go`，新消息类型在加进去之前一律拒绝）：媒体帧和开关、唤醒词、字幕文本、表情、在线状态、对设备请求的应答；MCP 的 `initialize`、`notifications/initialized`、`tools/list`、`ping` 和应答（`tools/call`、其他方法、解析不了或有歧义的内容算控制）；适配器经 `protocol.NativeClassifier` 声明无害的原生消息（其余原生消息算控制）。适配器自己发的握手和告别不经过这里。控制被拒绝时：应答错误代码 `link_not_encrypted`（Go 中为 `core.ErrLinkNotEncrypted`），不向设备发送任何东西，调用方不应重试；排队指令记为 `failed`。指标 `aiiot_gateway_control_refused_total{adapter,transport}`，每个会话只记一次警告日志。
+- 放开与否看**连接设备**的产品（网关下挂设备看网关的产品）的 `allow_plaintext_control`，每次控制时读库，改动立即生效。
 
 ### VoiceProductSetting / VoiceDeviceSetting 语音能力的设置
 语音能力自己的表，让其他品类的产品和设备不带任何语音字段；以后的设置（如 `voice_lock`）也放这里。

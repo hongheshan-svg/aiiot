@@ -46,6 +46,8 @@ type Device struct {
 	Online bool `json:"online,omitempty"`
 	// Identifies the connection that set online.
 	ConnectionID *string `json:"connection_id,omitempty"`
+	// Whether the connection that set online is encrypted; meaningful only while online.
+	LinkEncrypted bool `json:"link_encrypted,omitempty"`
 	// LastSeenAt holds the value of the "last_seen_at" field.
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 	// FirmwareVersion holds the value of the "firmware_version" field.
@@ -179,7 +181,7 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case device.FieldProtocolConfig, device.FieldMetadata:
 			values[i] = new([]byte)
-		case device.FieldOnline:
+		case device.FieldOnline, device.FieldLinkEncrypted:
 			values[i] = new(sql.NullBool)
 		case device.FieldCredentialEpoch:
 			values[i] = new(sql.NullInt64)
@@ -276,6 +278,12 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ConnectionID = new(string)
 				*_m.ConnectionID = value.String
+			}
+		case device.FieldLinkEncrypted:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field link_encrypted", values[i])
+			} else if value.Valid {
+				_m.LinkEncrypted = value.Bool
 			}
 		case device.FieldLastSeenAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -462,6 +470,9 @@ func (_m *Device) String() string {
 		builder.WriteString("connection_id=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("link_encrypted=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LinkEncrypted))
 	builder.WriteString(", ")
 	if v := _m.LastSeenAt; v != nil {
 		builder.WriteString("last_seen_at=")

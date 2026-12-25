@@ -40,6 +40,8 @@ func (Product) Fields() []ent.Field {
 		field.Enum("status").Values("active", "disabled").Default("active"),
 		field.Bool("require_proof").Default(false).
 			Comment("Activate a device only after it has proven to hold the key of its serial number."),
+		field.Bool("allow_plaintext_control").Default(false).
+			Comment("Allow writes and service calls over a connection that is not encrypted."),
 	}
 }
 
@@ -92,6 +94,8 @@ func (Device) Fields() []ent.Field {
 		field.Bool("online").Default(false),
 		field.String("connection_id").Optional().Nillable().
 			Comment("Identifies the connection that set online."),
+		field.Bool("link_encrypted").Default(false).
+			Comment("Whether the connection that set online is encrypted; meaningful only while online."),
 		field.Time("last_seen_at").Optional().Nillable(),
 		field.String("firmware_version").Default(""),
 		field.String("board_type").Default(""),

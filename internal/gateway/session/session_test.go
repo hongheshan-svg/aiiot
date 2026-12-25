@@ -59,7 +59,9 @@ func newWorld(t *testing.T, s *store.Store) *world {
 	t.Cleanup(func() { require.NoError(t, b.Close()) })
 	w := &world{t: t, store: s, bus: b, ctx: storetest.Tenant(t, s)}
 	w.product = s.Client(w.ctx).Product.Create().SetKey("p-" + uuid.NewString()).SetName("Toy").
-		SetCategory("generic").SetProtocol(gatewaytest.Protocol).SetCapabilities([]string{"first", "absent", "second"}).SaveX(w.ctx)
+		SetCategory("generic").SetProtocol(gatewaytest.Protocol).SetCapabilities([]string{"first", "absent", "second"}).
+		// The tests connect without TLS and control their devices.
+		SetAllowPlaintextControl(true).SaveX(w.ctx)
 	w.device = w.newDevice()
 	return w
 }

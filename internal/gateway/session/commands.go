@@ -184,6 +184,10 @@ func (s *session) finishCommand(ctx context.Context, id uuid.UUID, r downlink.Re
 			Where(pendingcommand.ID(id), pendingcommand.StatusEQ(pendingcommand.StatusDelivered)).
 			SetFinishedAt(time.Now())
 	}
+	if e := replyError(r); e != nil && e.Code == core.CodeLinkNotEncrypted {
+		// Nothing was sent, so the command was not delivered.
+		return update().ClearDeliveredAt().SetStatus(pendingcommand.StatusFailed).SetError(e.Code + ": " + e.Message).Exec(ctx)
+	}
 	if r.Reply == nil {
 		return update().SetStatus(pendingcommand.StatusFailed).SetError(commandFailure(r.Code)).Exec(ctx)
 	}
@@ -208,6 +212,13 @@ func (s *session) finishCommand(ctx context.Context, id uuid.UUID, r downlink.Re
 		status = pendingcommand.StatusFailed
 	}
 	return update().SetStatus(status).SetError("the result of the device could not be stored").Exec(ctx)
+}
+
+func replyError(r downlink.Response) *core.ServiceError {
+	if r.Reply == nil {
+		return nil
+	}
+	return r.Reply.Error
 }
 
 func commandFailure(c downlink.Code) string {

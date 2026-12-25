@@ -181,16 +181,26 @@ bin/aiiotd device serial-key --product <产品标识> --serial <序列号>
 
 ## 一个工业网关从零到告警
 
-用模拟器扮演一台透传 DTU 和它后面的两块电表：建产品、登记设备、设阈值、看到告警，再下发一条写指令。接入协议、点表写法和轮询行为见 [protocol-dtu.md](protocol-dtu.md)。DTU 监听默认关闭，用配置项 `dtu.listen` 打开；连接没有加密，不要直接放在公网上。
+用模拟器扮演一台透传 DTU 和它后面的两块电表：建产品、登记设备、设阈值、看到告警，再下发一条写指令。接入协议、点表写法和轮询行为见 [protocol-dtu.md](protocol-dtu.md)。DTU 监听默认关闭。这里用 TLS 监听（`dtu.tls.listen`）和一张自签名证书：平台默认拒绝在没有加密的连接上下发写指令。
 
-前提：`make build sim`。下面要用三个终端，都在仓库根目录；每个终端都先设同一个数据目录。默认端口是 8080（HTTP）、9090（运维）、9500（DTU），被占用时用 `AIIOT_HTTP__LISTEN`、`AIIOT_OPS__LISTEN`、`AIIOT_DTU__LISTEN` 改（模拟器的 `-addr` 跟着改）。
+前提：`make build sim`。下面要用三个终端，都在仓库根目录；每个终端都先设同一个数据目录。默认端口是 8080（HTTP）、9090（运维）、9500（DTU），被占用时用 `AIIOT_HTTP__LISTEN`、`AIIOT_OPS__LISTEN`、`AIIOT_DTU__TLS__LISTEN` 改（模拟器的 `-addr` 跟着改）。
 
 ### 1. 终端一：建产品和设备，启动服务
 
 ```sh
 export AIIOT_DATA_DIR=./data/plant
-export AIIOT_DTU__LISTEN=:9500
+export AIIOT_DTU__TLS__LISTEN=:9500
+export AIIOT_DTU__TLS__CERT_FILE="$AIIOT_DATA_DIR/dtu-cert.pem"
+export AIIOT_DTU__TLS__KEY_FILE="$AIIOT_DATA_DIR/dtu-key.pem"
 bin/aiiotd tenant create --name 工厂 --slug plant
+```
+
+试用的自签名证书（只对 `127.0.0.1` 和 `localhost` 有效；正式部署换成设备能校验的证书）：
+
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -subj /CN=localhost -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" \
+  -keyout "$AIIOT_DTU__TLS__KEY_FILE" -out "$AIIOT_DTU__TLS__CERT_FILE"
 ```
 
 电表的物模型（它有哪些属性）和点表（每个属性在哪个寄存器）：
@@ -246,7 +256,7 @@ DTU 的设备号（`--key SN-GW-1`）就是它的序列号。
 ```sh
 export AIIOT_DATA_DIR=./data/plant
 export AIIOT_SIM_HMAC_KEY=$(bin/aiiotd device serial-key --product gw --serial SN-GW-1)
-bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2 -hold 1:0=2500
+bin/aiiot-sim dtu -addr 127.0.0.1:9500 -tls-ca "$AIIOT_DATA_DIR/dtu-cert.pem" -product gw -serial SN-GW-1 -meters 1,2 -hold 1:0=2500
 ```
 
 ### 3. 终端三：看数据和告警，下发写指令
@@ -260,13 +270,15 @@ bin/aiiotd alarm list --active
 bin/aiiotd device write M1 --set setpoint=23.5 --set relay=true
 ```
 
-依次看到：网关和两块表为 `active`、`online`；M1 的最新值里 `voltage` 是 250；M2 最近的电压样本；M1 的一条 `critical` 告警。
+依次看到：网关和两块表为 `active`、`online`，末列是 `encrypted`；M1 的最新值里 `voltage` 是 250；M2 最近的电压样本；M1 的一条 `critical` 告警。
 
 写指令先入库，网关在线时最迟一个 `gateway.command_check_interval`（默认 15 秒）后下发。稍等再看，`setpoint` 变为 23.5，`relay` 变为 `true`：
 
 ```sh
 bin/aiiotd device data M1
 ```
+
+如果改用明文监听（`dtu.listen`，模拟器不带 `-tls-ca`），上面的 `device write` 会以 `link_not_encrypted` 被拒绝。只有链路另由专网或 VPN 保护时，才应当用 `bin/aiiotd product set gw --allow-plaintext-control` 放开：放开之后，链路上的任何人都能伪造或篡改写指令。
 
 确认告警（`<告警 id>` 换成 `alarm list` 输出的第一列）：
 
@@ -277,7 +289,7 @@ bin/aiiotd alarm ack <告警 id> --by 值班员
 让电压恢复：在终端二按 Ctrl-C，不带 `-hold` 重新启动模拟器：
 
 ```sh
-bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2
+bin/aiiot-sim dtu -addr 127.0.0.1:9500 -tls-ca "$AIIOT_DATA_DIR/dtu-cert.pem" -product gw -serial SN-GW-1 -meters 1,2
 ```
 
 几秒后回到终端三，告警状态变为 `cleared`：

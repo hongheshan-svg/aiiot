@@ -410,3 +410,26 @@ func TestStreamReplicas(t *testing.T) {
 		require.ErrorContains(t, err, "bus.nats.stream_replicas:", n)
 	}
 }
+
+func TestDTUListeners(t *testing.T) {
+	const tls = "tls: { listen: ':9443', cert_file: c.pem, key_file: k.pem }"
+	for _, yaml := range []string{"listen: ':9000'", tls, "listen: ':9000', " + tls} {
+		c, err := load(t, "dtu: { "+yaml+" }")
+		require.NoError(t, err, yaml)
+		require.True(t, c.DTU.Enabled(), yaml)
+	}
+	c, err := load(t, "", "AIIOT_DTU__TLS__LISTEN=:9443", "AIIOT_DTU__TLS__CERT_FILE=c.pem", "AIIOT_DTU__TLS__KEY_FILE=k.pem")
+	require.NoError(t, err)
+	require.Equal(t, DTUTLS{Listen: ":9443", CertFile: "c.pem", KeyFile: "k.pem"}, c.DTU.TLS)
+	for yaml, want := range map[string]string{
+		"tls: { listen: ':9443' }":                                    "dtu.tls",
+		"tls: { listen: ':9443', cert_file: c.pem }":                  "dtu.tls",
+		"tls: { cert_file: c.pem, key_file: k.pem }":                  "dtu.tls",
+		"tls: { listen: nope, cert_file: c.pem, key_file: k.pem }":    "dtu.tls.listen",
+		"listen: ':9443', " + tls:                                     "dtu.tls.listen",
+		"tls: { listen: ':8080', cert_file: c.pem, key_file: k.pem }": "dtu.tls.listen",
+	} {
+		_, err := load(t, "dtu: { "+yaml+" }")
+		require.ErrorContains(t, err, want, yaml)
+	}
+}

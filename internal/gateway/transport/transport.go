@@ -75,6 +75,11 @@ type Frame struct {
 // Link is the raw connection a transport implements.
 type Link interface {
 	Kind() Kind
+	// Encrypted reports whether what travels between the device and the
+	// platform is encrypted: this process ended TLS, or a proxy that is trusted
+	// says the device used it. A transport that cannot tell answers false. It
+	// does not change while the link lives.
+	Encrypted() bool
 	// Media returns the audio parameters when the transport itself fixes them,
 	// as WebRTC does. It is false when the adapter negotiates them.
 	Media() (core.MediaParams, bool)

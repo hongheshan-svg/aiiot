@@ -78,7 +78,7 @@ type Capability struct {
 	metrics metrics
 }
 
-var _ capability.Capability = (*Capability)(nil)
+var _ capability.SubDeviceCapability = (*Capability)(nil)
 
 // New builds the capability.
 func New(d Deps) (*Capability, error) {
@@ -94,6 +94,10 @@ func New(d Deps) (*Capability, error) {
 
 // Name implements capability.Capability.
 func (c *Capability) Name() string { return Name }
+
+// ServesSubDevices implements capability.SubDeviceCapability: the readings of
+// the devices behind a gateway are recorded under those devices.
+func (c *Capability) ServesSubDevices() bool { return true }
 
 // Attach implements capability.Capability. Nothing is started until the device
 // reports something.

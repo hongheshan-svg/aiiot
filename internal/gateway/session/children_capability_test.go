@@ -53,7 +53,7 @@ func (j *journal) take() []string {
 }
 
 func (j *journal) capability(name string) *gatewaytest.Capability {
-	return &gatewaytest.Capability{Called: name,
+	return &gatewaytest.Capability{Called: name, SubDevices: true,
 		OnAttach: func(context.Context, capability.Session) error { j.add("attach " + name); return nil },
 		OnHandle: func(_ context.Context, s capability.Session, m core.Message) {
 			if e, ok := m.(core.Event); ok {
