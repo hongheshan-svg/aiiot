@@ -14,7 +14,7 @@ LDFLAGS := -X $(MODULE)/internal/version.Version=$(VERSION) \
 GOFMT_DIRS := $(wildcard cmd internal test)
 
 .PHONY: check fmt-check vet staticcheck test build run \
-        generate migration migration-baseline static-linux build-macos-static
+        generate migration migration-baseline static-linux build-macos-static sim
 
 check: fmt-check vet staticcheck test
 
@@ -36,6 +36,10 @@ build:
 
 run: build
 	bin/aiiotd serve --config deploy/standalone/aiiot.yaml
+
+# Device simulator: plays a xiaozhi device against a running server.
+sim:
+	CGO_ENABLED=1 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/aiiot-sim ./cmd/aiiot-sim
 
 # Regenerate the ent code after changing internal/infra/store/schema.
 generate:
