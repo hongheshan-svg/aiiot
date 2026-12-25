@@ -859,6 +859,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "services", Type: field.TypeJSON},
+		{Name: "discovered_at", Type: field.TypeTime},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 	}
@@ -870,13 +871,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "device_manifests_tenants_tenant",
-				Columns:    []*schema.Column{DeviceManifestsColumns[4]},
+				Columns:    []*schema.Column{DeviceManifestsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "device_manifests_devices_device",
-				Columns:    []*schema.Column{DeviceManifestsColumns[5]},
+				Columns:    []*schema.Column{DeviceManifestsColumns[6]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -885,12 +886,12 @@ var (
 			{
 				Name:    "devicemanifest_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceManifestsColumns[4], DeviceManifestsColumns[0]},
+				Columns: []*schema.Column{DeviceManifestsColumns[5], DeviceManifestsColumns[0]},
 			},
 			{
 				Name:    "devicemanifest_device_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceManifestsColumns[5]},
+				Columns: []*schema.Column{DeviceManifestsColumns[6]},
 			},
 		},
 	}
@@ -901,6 +902,7 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "reported", Type: field.TypeJSON},
 		{Name: "desired", Type: field.TypeJSON},
+		{Name: "failed", Type: field.TypeJSON},
 		{Name: "version", Type: field.TypeInt64, Default: 0},
 		{Name: "device_id", Type: field.TypeUUID, Unique: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
@@ -913,13 +915,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "device_shadows_devices_shadow",
-				Columns:    []*schema.Column{DeviceShadowsColumns[6]},
+				Columns:    []*schema.Column{DeviceShadowsColumns[7]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "device_shadows_tenants_tenant",
-				Columns:    []*schema.Column{DeviceShadowsColumns[7]},
+				Columns:    []*schema.Column{DeviceShadowsColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -928,7 +930,7 @@ var (
 			{
 				Name:    "deviceshadow_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DeviceShadowsColumns[7], DeviceShadowsColumns[0]},
+				Columns: []*schema.Column{DeviceShadowsColumns[8], DeviceShadowsColumns[0]},
 			},
 		},
 	}

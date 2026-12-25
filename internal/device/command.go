@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -488,27 +489,81 @@ func CheckServiceArguments(spec core.ServiceSpec, arguments json.RawMessage) err
 	return out
 }
 
+// toolsCapability is the capability that asks devices for their tools; it bears
+// the name of the source of the services it finds.
+const toolsCapability = core.SourceMCP
+
+// Offer is what one device offers.
+type Offer struct {
+	// Model is what the product declares together with what the device reported.
+	Model core.ThingModel
+	// Declared is what the product declares.
+	Declared core.ThingModel
+	// Discovered are the services the device reported when it was last asked.
+	Discovered []core.ServiceSpec
+	// DiscoveredAt is when that was; zero if the device never has, or if its
+	// product does not have the capability that asks.
+	DiscoveredAt time.Time
+}
+
+// Known reports whether the list of the device is known.
+func (o Offer) Known() bool { return !o.DiscoveredAt.IsZero() }
+
+// Backs reports whether the device has what a property needs: the service that
+// sets it, or for one that cannot be set the one that reads it. A property
+// without either is the protocol's. Until the list of the device is known,
+// every property is backed.
+func (o Offer) Backs(p core.Property) bool {
+	var service string
+	switch {
+	case p.Write != nil:
+		service = p.Write.Service
+	case p.Read != nil:
+		service = p.Read.Service
+	default:
+		return true
+	}
+	if !o.Known() {
+		return true
+	}
+	_, ok := o.Model.Service(service)
+	return ok
+}
+
+// Describe returns what a device offers. The product of d has to be loaded.
+func Describe(ctx context.Context, s *store.Store, d *ent.Device) (Offer, error) {
+	if d.Edges.Product == nil {
+		return Offer{}, errors.New("device: the product is not loaded")
+	}
+	model, err := core.ParseThingModel(d.Edges.Product.ThingModel)
+	if err != nil {
+		return Offer{}, err
+	}
+	out := Offer{Model: model, Declared: model}
+	// What was stored for a product that asks no more says nothing now.
+	if !slices.Contains(d.Edges.Product.Capabilities, toolsCapability) {
+		return out, nil
+	}
+	row, err := s.Client(ctx).DeviceManifest.Query().Where(devicemanifest.DeviceID(d.ID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return out, nil
+	}
+	if err != nil {
+		return Offer{}, fmt.Errorf("device: read what the device offers: %w", err)
+	}
+	// The list may have been stored before a check that there is now.
+	out.Discovered = slices.DeleteFunc(row.Services, func(s core.ServiceSpec) bool { return CheckDeviceSchema(s.InputSchema) != nil })
+	out.DiscoveredAt = row.DiscoveredAt
+	out.Model = model.WithDiscovered(out.Discovered)
+	return out, nil
+}
+
 // Model is the thing model of one device: what its product declares together
 // with the services that the device reported when it was last connected. The
 // product of d has to be loaded.
 func Model(ctx context.Context, s *store.Store, d *ent.Device) (core.ThingModel, error) {
-	if d.Edges.Product == nil {
-		return core.ThingModel{}, errors.New("device: the product is not loaded")
-	}
-	model, err := core.ParseThingModel(d.Edges.Product.ThingModel)
-	if err != nil {
-		return core.ThingModel{}, err
-	}
-	row, err := s.Client(ctx).DeviceManifest.Query().Where(devicemanifest.DeviceID(d.ID)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return model, nil
-	}
-	if err != nil {
-		return core.ThingModel{}, fmt.Errorf("device: read what the device offers: %w", err)
-	}
-	// The list may have been stored before a check that there is now.
-	services := slices.DeleteFunc(row.Services, func(s core.ServiceSpec) bool { return CheckDeviceSchema(s.InputSchema) != nil })
-	return model.WithDiscovered(services), nil
+	o, err := Describe(ctx, s, d)
+	return o.Model, err
 }
 
 // ForgetServices deletes the list of a device that does not report one any more.
@@ -519,8 +574,8 @@ func ForgetServices(ctx context.Context, s *store.Store, deviceID uuid.UUID) err
 	return nil
 }
 
-// SaveServices records the complete list of services that a device reports. An
-// unchanged list writes nothing.
+// SaveServices records the complete list of services that a device reports, and
+// when it did. An unchanged list does not count as a change of the row.
 func SaveServices(ctx context.Context, s *store.Store, deviceID uuid.UUID, services []core.ServiceSpec) error {
 	if services == nil {
 		services = []core.ServiceSpec{}
@@ -550,10 +605,13 @@ func SaveServices(ctx context.Context, s *store.Store, deviceID uuid.UUID, servi
 		if err != nil {
 			return fail(err)
 		}
+		update := db.DeviceManifest.UpdateOneID(row.ID).SetDiscoveredAt(time.Now().UTC().Truncate(time.Microsecond))
 		if SameValue(before, after) { // a database may have changed the form of the JSON
-			return nil
+			update.SetUpdatedAt(row.UpdatedAt)
+		} else {
+			update.SetServices(services)
 		}
-		if err := db.DeviceManifest.UpdateOneID(row.ID).SetServices(services).Exec(ctx); err != nil {
+		if err := update.Exec(ctx); err != nil {
 			return fail(err)
 		}
 		return nil

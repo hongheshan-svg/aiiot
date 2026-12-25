@@ -91,6 +91,9 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 	if err != nil {
 		return err
 	}
+	// As serve has told the egress guard: the demo build allows private ones.
+	apiOptions = append(apiOptions, api.WithPublicVendorAddressesOnly(
+		!inf.Config.Voice.AllowPrivateVendorAddresses && demo == nil))
 	roles := app.RoleRegistry{
 		config.RoleGateway: gateway.New,
 		config.RoleAPI:     api.NewWith(apiOptions...),

@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 const (
@@ -29,6 +30,8 @@ const (
 	FieldReported = "reported"
 	// FieldDesired holds the string denoting the desired field in the database.
 	FieldDesired = "desired"
+	// FieldFailed holds the string denoting the failed field in the database.
+	FieldFailed = "failed"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -62,6 +65,7 @@ var Columns = []string{
 	FieldDeviceID,
 	FieldReported,
 	FieldDesired,
+	FieldFailed,
 	FieldVersion,
 }
 
@@ -93,6 +97,8 @@ var (
 	DefaultReported map[string]jsontext.Value
 	// DefaultDesired holds the default value on creation for the "desired" field.
 	DefaultDesired map[string]jsontext.Value
+	// DefaultFailed holds the default value on creation for the "failed" field.
+	DefaultFailed map[string]schema.FailedChange
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int64
 	// VersionValidator is a validator for the "version" field. It is called by the builders before save.

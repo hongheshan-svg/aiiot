@@ -67,10 +67,6 @@ type addressSetting struct{ name, secure, plain string }
 
 // addressSettings are the settings of the providers that name where the server
 // connects, with the scheme each needs.
-//
-// Only platform administrators may set them, for now: until the vendor clients
-// refuse to dial addresses that are not public, a tenant could otherwise aim the
-// server's requests at the network it runs in.
 var addressSettings = []addressSetting{
 	{"base_url", "https", "http"}, // language models
 	{"endpoint", "wss", "ws"},     // speech recognition and synthesis
@@ -86,15 +82,23 @@ func address(name string) (addressSetting, bool) {
 	return addressSettings[i], true
 }
 
-// checkAddresses refuses address settings from anyone but a platform
-// administrator, and addresses that are not fit for one.
-func checkAddresses(role iam.Role, settings map[string]any) error {
+// mayAddress reports whether an account may set where the server connects. A
+// platform administrator always may. A tenant may while the server refuses to
+// dial addresses that are not public; otherwise it could aim the server's
+// requests at the network it runs in.
+func mayAddress(d *Deps, role iam.Role) bool {
+	return role == iam.PlatformAdmin || d.PublicAddressesOnly
+}
+
+// checkAddresses refuses address settings from an account that may not set
+// them, and addresses that are not fit for one.
+func checkAddresses(allowed bool, settings map[string]any) error {
 	var refused []rest.FieldError
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
 		a, ok := address(name)
 		switch {
 		case !ok:
-		case role != iam.PlatformAdmin:
+		case !allowed:
 			refused = append(refused, rest.FieldError{Field: "config." + a.name, Code: setByPlatform})
 		case !goodAddress(settings[name], a):
 			refused = append(refused, rest.FieldError{Field: "config." + a.name, Code: iam.InvalidFormat})
@@ -312,7 +316,7 @@ func init() {
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
-			if err := checkAddresses(c.Account.Role, in.settings); err != nil {
+			if err := checkAddresses(mayAddress(d, c.Account.Role), in.settings); err != nil {
 				return rest.Response{}, err
 			}
 			return c.Idempotent(c.Account.ID.String(), func() (rest.Response, error) {
@@ -376,7 +380,7 @@ func init() {
 			if c.EmptyObject() {
 				return rest.Response{}, rest.Field("body", iam.Required)
 			}
-			if err := checkAddresses(c.Account.Role, in.settings); err != nil {
+			if err := checkAddresses(mayAddress(d, c.Account.Role), in.settings); err != nil {
 				return rest.Response{}, err
 			}
 			var sealed []byte
@@ -406,7 +410,7 @@ func init() {
 				if in.settings != nil {
 					// A clone, as the change may be tried again.
 					settings = maps.Clone(in.settings)
-					if c.Account.Role != iam.PlatformAdmin {
+					if !mayAddress(d, c.Account.Role) {
 						keepAddresses(settings, old.Config)
 					}
 				}

@@ -29,6 +29,7 @@ import (
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 const (
@@ -89,6 +90,17 @@ func Model(d *ent.Device) (core.ThingModel, error) {
 	return core.ParseThingModel(d.Edges.Product.ThingModel)
 }
 
+// Properties are the properties of a device that its users see: those of its
+// product, without the ones backed by a tool that the device is known not to
+// have.
+func (c *Control) Properties(ctx context.Context, d *ent.Device) ([]core.Property, error) {
+	offer, err := device.Describe(ctx, c.store, d)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(offer.Model.Properties), func(p core.Property) bool { return !offer.Backs(p) }), nil
+}
+
 // Services are the services of a device that its users have: those of its
 // product and those the device reported, without the hidden ones.
 func (c *Control) Services(ctx context.Context, d *ent.Device) ([]core.ServiceSpec, error) {
@@ -102,8 +114,10 @@ func (c *Control) Services(ctx context.Context, d *ent.Device) ([]core.ServiceSp
 // Shadow is the property values of a device.
 type Shadow struct {
 	Reported, Desired map[string]json.RawMessage
-	Version           int64
-	UpdatedAt         time.Time
+	// Failed says, by property, why the last change was given up.
+	Failed    map[string]downlink.Failure
+	Version   int64
+	UpdatedAt time.Time
 }
 
 // Shadow reads the values of a device. A desired value that the device reports
@@ -111,15 +125,16 @@ type Shadow struct {
 func (c *Control) Shadow(ctx context.Context, d *ent.Device) (Shadow, error) {
 	row, err := c.store.Client(ctx).DeviceShadow.Query().Where(deviceshadow.DeviceID(d.ID)).Only(ctx)
 	if ent.IsNotFound(err) {
-		return Shadow{Reported: map[string]json.RawMessage{}, Desired: map[string]json.RawMessage{}, UpdatedAt: d.CreatedAt}, nil
+		return Shadow{Reported: map[string]json.RawMessage{}, Desired: map[string]json.RawMessage{},
+			Failed: map[string]downlink.Failure{}, UpdatedAt: d.CreatedAt}, nil
 	}
 	if err != nil {
 		return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
 	}
-	return view(row), nil
+	return c.view(ctx, row)
 }
 
-func view(row *ent.DeviceShadow) Shadow {
+func (c *Control) view(ctx context.Context, row *ent.DeviceShadow) (Shadow, error) {
 	s := Shadow{Reported: map[string]json.RawMessage{}, Desired: map[string]json.RawMessage{},
 		Version: row.Version, UpdatedAt: row.UpdatedAt}
 	maps.Copy(s.Reported, row.Reported)
@@ -128,7 +143,12 @@ func view(row *ent.DeviceShadow) Shadow {
 			s.Desired[id] = v
 		}
 	}
-	return s
+	failed, err := downlink.Failures(ctx, c.store, row)
+	if err != nil {
+		return Shadow{}, fmt.Errorf("devicecontrol: %w", err)
+	}
+	s.Failed = failed
+	return s, nil
 }
 
 // SetProperties stores new desired values and has them sent to the device, now
@@ -227,15 +247,23 @@ func (c *Control) desire(ctx context.Context, deviceID uuid.UUID, values map[str
 			if err != nil {
 				return Shadow{}, fmt.Errorf("devicecontrol: create the shadow: %w", err)
 			}
-			return view(row), nil
+			return c.view(ctx, row)
 		}
 		if err != nil {
 			return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
 		}
-		desired := view(row).Desired
+		current, err := c.view(ctx, row)
+		if err != nil {
+			return Shadow{}, err
+		}
+		desired := current.Desired
 		maps.Copy(desired, values)
+		// Writing a property again forgets why it failed before.
+		failed := map[string]schema.FailedChange{}
+		maps.Copy(failed, row.Failed)
+		maps.DeleteFunc(failed, func(id string, _ schema.FailedChange) bool { _, ok := values[id]; return ok })
 		n, err := db.DeviceShadow.Update().Where(deviceshadow.ID(row.ID), deviceshadow.Version(row.Version)).
-			SetDesired(desired).SetVersion(row.Version + 1).Save(ctx)
+			SetDesired(desired).SetFailed(failed).SetVersion(row.Version + 1).Save(ctx)
 		if err != nil {
 			return Shadow{}, fmt.Errorf("devicecontrol: write the shadow: %w", err)
 		}
@@ -245,7 +273,7 @@ func (c *Control) desire(ctx context.Context, deviceID uuid.UUID, values map[str
 		if row, err = db.DeviceShadow.Get(ctx, row.ID); err != nil {
 			return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
 		}
-		return view(row), nil
+		return c.view(ctx, row)
 	}
 	return Shadow{}, errors.New("devicecontrol: the shadow keeps changing")
 }

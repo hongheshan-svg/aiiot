@@ -26,6 +26,18 @@ type propertyBody struct {
 	Step    jsontext.Value `json:"step,omitempty"`
 	Unit    string         `json:"unit,omitempty"`
 	Options []optionBody   `json:"options,omitempty"`
+	Read    *readBody      `json:"read,omitzero"`
+	Write   *writeBody     `json:"write,omitzero"`
+}
+
+type readBody struct {
+	Service string `json:"service"`
+	Path    string `json:"path,omitempty"`
+}
+
+type writeBody struct {
+	Service  string `json:"service"`
+	Argument string `json:"argument"`
 }
 
 type optionBody struct {
@@ -45,6 +57,8 @@ type serviceBody struct {
 	Source      string         `json:"source,omitempty"`
 	Description string         `json:"description,omitempty"`
 	InputSchema jsontext.Value `json:"input_schema,omitempty"`
+	Hidden      bool           `json:"hidden,omitzero"`
+	UserOnly    bool           `json:"user_only,omitzero"`
 }
 
 func thingModelView(m core.ThingModel) thingModelBody {
@@ -55,16 +69,26 @@ func thingModelView(m core.ThingModel) thingModelBody {
 		for _, o := range p.Options {
 			b.Options = append(b.Options, optionBody{Value: o.Value, Name: o.Name})
 		}
+		if r := p.Read; r != nil {
+			b.Read = &readBody{Service: r.Service, Path: r.Path}
+		}
+		if w := p.Write; w != nil {
+			b.Write = &writeBody{Service: w.Service, Argument: w.Argument}
+		}
 		out.Properties = append(out.Properties, b)
 	}
 	for _, e := range m.Events {
 		out.Events = append(out.Events, eventBody{ID: e.ID, Name: e.Name, Params: deviceJSON(e.Params)})
 	}
 	for _, s := range m.Services {
-		out.Services = append(out.Services, serviceBody{ID: s.ID, Name: s.Name, Source: s.Source,
-			Description: s.Description, InputSchema: deviceJSON(s.InputSchema)})
+		out.Services = append(out.Services, serviceView(s))
 	}
 	return out
+}
+
+func serviceView(s core.ServiceSpec) serviceBody {
+	return serviceBody{ID: s.ID, Name: s.Name, Source: s.Source, Description: s.Description,
+		InputSchema: deviceJSON(s.InputSchema), Hidden: s.Hidden, UserOnly: s.UserOnly}
 }
 
 // number is nil for a limit that is not set, which is then left out.

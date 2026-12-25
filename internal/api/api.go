@@ -69,6 +69,12 @@ func WithCredentialCheck(check func(context.Context, adminapi.CredentialCheck) e
 	return func(_ *appapi.Deps, d *adminapi.Deps) { d.CheckCredential = check }
 }
 
+// WithPublicVendorAddressesOnly says whether the server refuses vendor
+// addresses that are not public; without this option it is taken not to.
+func WithPublicVendorAddressesOnly(only bool) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.PublicAddressesOnly = only }
+}
+
 // WithProvided names optional features that the server can provide.
 func WithProvided(features ...string) Option {
 	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Provided = append(d.Provided, features...) }

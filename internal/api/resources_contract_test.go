@@ -21,6 +21,7 @@ var consoleResources = func() []operation {
 	return []operation{
 		{"GET", "/catalog", ""},
 		{"GET", "/products", ""}, {"POST", "/products", `{}`}, {"GET", "/products/" + id, ""}, {"PATCH", "/products/" + id, `{}`},
+		{"POST", "/products/" + id + "/apply-category-defaults", ""},
 		{"GET", "/devices", ""}, {"POST", "/devices", `{}`}, {"GET", device, ""}, {"PATCH", device, `{}`},
 		{"PUT", device + "/parent", `{}`}, {"GET", device + "/data", ""}, {"GET", device + "/history", ""},
 		{"GET", device + "/history/buckets", ""}, {"POST", device + "/properties", `{}`},
@@ -57,6 +58,7 @@ func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
 		"alarms":   func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
 		"commands": func(t *testing.T) { commandScenario(t, storetest.New(t)) },
 		"repeated": func(t *testing.T) { repeatedScenario(t) },
+		"defaults": func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
 	} {
 		t.Run(name, scenario)
 	}

@@ -23,6 +23,7 @@ var resourceOperations = []string{
 	"DELETE /agents/{agent_id}", "DELETE /devices/{device_id}/binding", "DELETE /me", "DELETE /members/{member_id}",
 	"DELETE /sessions/{session_id}", "DELETE /voices/{voice_id}", "GET /agents", "GET /agents/{agent_id}",
 	"GET /devices", "GET /devices/{device_id}", "GET /devices/{device_id}/services", "GET /devices/{device_id}/sessions",
+	"GET /devices/{device_id}/firmware", "POST /devices/{device_id}/firmware/upgrade",
 	"GET /devices/{device_id}/shadow", "GET /members", "GET /sessions/{session_id}",
 	"GET /sessions/{session_id}/messages", "GET /voices", "GET /voices/{voice_id}", "PATCH /agents/{agent_id}",
 	"PATCH /devices/{device_id}", "PATCH /members/{member_id}", "POST /agents", "POST /devices/bind",
@@ -34,7 +35,7 @@ var resourceOperations = []string{
 // any is found overloaded.
 var idempotentOperations = map[string]bool{
 	"POST /agents": true, "POST /devices/bind": true, "POST /members": true, "POST /uploads/images": true,
-	"POST /devices/{device_id}/services/{service_id}/invoke": true,
+	"POST /devices/{device_id}/services/{service_id}/invoke": true, "POST /devices/{device_id}/firmware/upgrade": true,
 }
 
 // Lists take parameters that can be refused.
@@ -67,6 +68,9 @@ func init() {
 		}
 		unreachable[op] = never
 	}
+	// Firmware upgrades are only refused yet, and there is no body to read.
+	unreachable["GET /devices/{device_id}/firmware"] = append(unreachable["GET /devices/{device_id}/firmware"], 200)
+	unreachable["POST /devices/{device_id}/firmware/upgrade"] = append(unreachable["POST /devices/{device_id}/firmware/upgrade"], 202, 400)
 }
 
 type resources struct {
@@ -139,7 +143,8 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 		}
 		require.Equal(t, 404, a.do(method, path+nothing, in).Status, q)
 	}
-	for _, q := range []string{"DELETE /binding", "GET /services", "GET /sessions", "GET /shadow", "PUT /properties", "POST /services/reboot/invoke"} {
+	for _, q := range []string{"DELETE /binding", "GET /services", "GET /sessions", "GET /shadow", "PUT /properties", "POST /services/reboot/invoke",
+		"GET /firmware", "POST /firmware/upgrade"} {
 		method, path, _ := strings.Cut(q, " ")
 		expect(t, a.do(method, "/devices/"+nothing+path, body{}), 404, "device.not_found")
 	}
@@ -151,6 +156,12 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	expect(t, a.do("DELETE", "/voices/"+preset.ID.String(), nil), 403, "voice.preset_read_only")
 	expect(t, dad.do("PATCH", devicePath, body{"name": "x"}), 403, "device.owner_required")
 	expect(t, dad.do("DELETE", chatPath, nil), 403, "device.owner_required")
+
+	// What is not built yet.
+	expect(t, a.do("GET", devicePath+"/firmware", nil), 409, "firmware.unavailable")
+	expect(t, a.do("POST", devicePath+"/firmware/upgrade", nil), 409, "firmware.unavailable")
+	expect(t, dad.do("POST", devicePath+"/firmware/upgrade", nil), 403, "device.owner_required")
+	expect(t, a.do("POST", devicePath+"/firmware/upgrade", nil, "Idempotency-Key", "short"), 422, "request.validation_failed")
 
 	// Conflicts and failures of the device.
 	expect(t, a.do("PATCH", devicePath, body{"voice_lock": "soft"}), 409, "device.voice_lock_requires_voiceprint")
@@ -182,6 +193,7 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 		{"/members", body{"name": "x", "role": "child"}, nil, 409},
 		{"/devices/bind", body{"activation_code": code}, nil, 201},
 		{invoke, body{"arguments": body{}}, nil, 200},
+		{devicePath + "/firmware/upgrade", nil, nil, 409},
 		{"/uploads/images", file, []string{"Content-Type", fileType}, 201},
 	} {
 		header := append([]string{"Idempotency-Key", "contract-0001"}, q.header...)

@@ -632,6 +632,10 @@ paths:
         Makes the caller the device's `owner` and activates it. A code is six digits, valid for
         ten minutes and usable once; it only matches devices of the caller's tenant. Failed
         attempts are limited per user and per address to prevent guessing.
+
+        Sending a code again, while it would still be valid, after the caller has bound the
+        device with it and still owns it answers 201 with that device, unchanged.
+        `device.already_bound` means that somebody else owns it.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -688,6 +692,9 @@ paths:
       operationId: getDevice
       tags: [devices]
       summary: Get a device with its property definitions
+      description: |
+        Once the device has reported its tools, a property whose tool it does not have, such as
+        the brightness of a toy without a screen, is left out of `properties`.
       responses:
         '200':
           description: The device.
@@ -1049,6 +1056,8 @@ paths:
         A device also fetches an update by itself when it starts. The owner can ask for one with
         `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
         this operation to follow it.
+
+        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
       responses:
         '200':
           description: Firmware versions.
@@ -1064,6 +1073,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
         '429':
@@ -1077,6 +1088,7 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
         '404': [device.not_found]
+        '409': [firmware.unavailable]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -1101,6 +1113,8 @@ paths:
         Refused with `firmware.nothing_to_upgrade` when there is no newer release for the
         device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
         `downloading`.
+
+        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1141,7 +1155,7 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
         '404': [device.not_found]
-        '409': [request.idempotency_conflict, device.disabled, firmware.nothing_to_upgrade, firmware.upgrade_in_progress]
+        '409': [request.idempotency_conflict, device.disabled, firmware.nothing_to_upgrade, firmware.upgrade_in_progress, firmware.unavailable]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -2434,6 +2448,7 @@ components:
         | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
         | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
         | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
+        | `firmware.unavailable` | This server cannot report or upgrade firmware yet. |
         | `agent.not_found` | No such agent visible to the caller. |
         | `agent.template_read_only` | Templates cannot be changed or deleted. |
         | `agent.limit_reached` | The caller has the maximum number of own agents. |
@@ -2491,6 +2506,7 @@ components:
         - device.voice_lock_requires_voiceprint
         - firmware.nothing_to_upgrade
         - firmware.upgrade_in_progress
+        - firmware.unavailable
         - agent.not_found
         - agent.template_read_only
         - agent.limit_reached
@@ -3060,6 +3076,15 @@ components:
             Requested values the device has not confirmed. An entry disappears once `reported`
             matches it, so show `desired` over `reported`, marked as pending.
           additionalProperties: true
+        failed:
+          type: object
+          description: |
+            Why the last change of a property was given up, by property id; left out when there
+            is nothing to say. There is one entry per property. It goes when the property is
+            written again, and is not shown once the device reports another value than it had
+            when the change failed.
+          additionalProperties:
+            $ref: '#/components/schemas/PropertyFailure'
         version:
           type: integer
           format: int64
@@ -3076,6 +3101,24 @@ components:
             volume: 60
           version: 42
           updated_at: '2026-12-25T06:30:00Z'
+    PropertyFailure:
+      type: object
+      required: [code, at]
+      properties:
+        code:
+          type: string
+          description: |
+            An open set; show a general message for one you do not know. Known values:
+            `link_not_encrypted` (nothing was sent: the connection is not encrypted),
+            `unsupported` (the device cannot take it), `invalid_arguments` and `tool_failed`
+            (the device refused it), `mismatch` (the device reads back another value),
+            `no_reply`, `no_answer`, `connection_lost` and `platform_error` (it may or may not
+            have been carried out), `expired` (the device did not connect in time), `cancelled`
+            (an operator took it back), `refused` and `unknown` (no code). Devices and their
+            adapters may add codes of their own.
+        at:
+          type: string
+          format: date-time
     ThingService:
       type: object
       required: [id, name, input_schema]

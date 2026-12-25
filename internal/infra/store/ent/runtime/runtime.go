@@ -706,6 +706,10 @@ func init() {
 	devicemanifestDescServices := devicemanifestFields[1].Descriptor()
 	// devicemanifest.DefaultServices holds the default value on creation for the services field.
 	devicemanifest.DefaultServices = devicemanifestDescServices.Default.([]core.ServiceSpec)
+	// devicemanifestDescDiscoveredAt is the schema descriptor for discovered_at field.
+	devicemanifestDescDiscoveredAt := devicemanifestFields[2].Descriptor()
+	// devicemanifest.DefaultDiscoveredAt holds the default value on creation for the discovered_at field.
+	devicemanifest.DefaultDiscoveredAt = devicemanifestDescDiscoveredAt.Default.(func() time.Time)
 	// devicemanifestDescID is the schema descriptor for id field.
 	devicemanifestDescID := devicemanifestMixinFields0[0].Descriptor()
 	// devicemanifest.DefaultID holds the default value on creation for the id field.
@@ -737,8 +741,12 @@ func init() {
 	deviceshadowDescDesired := deviceshadowFields[2].Descriptor()
 	// deviceshadow.DefaultDesired holds the default value on creation for the desired field.
 	deviceshadow.DefaultDesired = deviceshadowDescDesired.Default.(map[string]jsontext.Value)
+	// deviceshadowDescFailed is the schema descriptor for failed field.
+	deviceshadowDescFailed := deviceshadowFields[3].Descriptor()
+	// deviceshadow.DefaultFailed holds the default value on creation for the failed field.
+	deviceshadow.DefaultFailed = deviceshadowDescFailed.Default.(map[string]schema.FailedChange)
 	// deviceshadowDescVersion is the schema descriptor for version field.
-	deviceshadowDescVersion := deviceshadowFields[3].Descriptor()
+	deviceshadowDescVersion := deviceshadowFields[4].Descriptor()
 	// deviceshadow.DefaultVersion holds the default value on creation for the version field.
 	deviceshadow.DefaultVersion = deviceshadowDescVersion.Default.(int64)
 	// deviceshadow.VersionValidator is a validator for the "version" field. It is called by the builders before save.

@@ -85,12 +85,35 @@ func ParseModel(raw []byte) (json.RawMessage, error) {
 	if err != nil {
 		return refuse(err)
 	}
+	for _, p := range model.Properties {
+		if err := checkMapping(p); err != nil {
+			return refuse(fmt.Errorf("property %q: %w", p.ID, err))
+		}
+	}
 	for _, s := range model.Services {
 		if err := device.CheckInputSchema(s.InputSchema); err != nil {
 			return refuse(fmt.Errorf("the input schema of service %q: %w", s.ID, err))
 		}
 	}
 	return out.Bytes(), nil
+}
+
+// The sizes of what a mapping of a property names; a tool of a device has a name
+// of at most maxMappingName bytes.
+const (
+	maxMappingName = 128
+	maxMappingPath = 512
+)
+
+// checkMapping bounds the services, the argument and the path of a property.
+func checkMapping(p core.Property) error {
+	if r := p.Read; r != nil && (len(r.Service) > maxMappingName || len(r.Path) > maxMappingPath) {
+		return fmt.Errorf("read: the service is at most %d bytes and the path %d", maxMappingName, maxMappingPath)
+	}
+	if w := p.Write; w != nil && (len(w.Service) > maxMappingName || len(w.Argument) > maxMappingName) {
+		return fmt.Errorf("write: the service and the argument are at most %d bytes", maxMappingName)
+	}
+	return nil
 }
 
 // checkConfigSize refuses what the store would not take.

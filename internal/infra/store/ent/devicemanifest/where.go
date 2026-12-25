@@ -76,6 +76,11 @@ func DeviceID(v uuid.UUID) predicate.DeviceManifest {
 	return predicate.DeviceManifest(sql.FieldEQ(FieldDeviceID, v))
 }
 
+// DiscoveredAt applies equality check predicate on the "discovered_at" field. It's identical to DiscoveredAtEQ.
+func DiscoveredAt(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldEQ(FieldDiscoveredAt, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.DeviceManifest {
 	return predicate.DeviceManifest(sql.FieldEQ(FieldCreatedAt, v))
@@ -194,6 +199,46 @@ func DeviceIDIn(vs ...uuid.UUID) predicate.DeviceManifest {
 // DeviceIDNotIn applies the NotIn predicate on the "device_id" field.
 func DeviceIDNotIn(vs ...uuid.UUID) predicate.DeviceManifest {
 	return predicate.DeviceManifest(sql.FieldNotIn(FieldDeviceID, vs...))
+}
+
+// DiscoveredAtEQ applies the EQ predicate on the "discovered_at" field.
+func DiscoveredAtEQ(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldEQ(FieldDiscoveredAt, v))
+}
+
+// DiscoveredAtNEQ applies the NEQ predicate on the "discovered_at" field.
+func DiscoveredAtNEQ(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldNEQ(FieldDiscoveredAt, v))
+}
+
+// DiscoveredAtIn applies the In predicate on the "discovered_at" field.
+func DiscoveredAtIn(vs ...time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldIn(FieldDiscoveredAt, vs...))
+}
+
+// DiscoveredAtNotIn applies the NotIn predicate on the "discovered_at" field.
+func DiscoveredAtNotIn(vs ...time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldNotIn(FieldDiscoveredAt, vs...))
+}
+
+// DiscoveredAtGT applies the GT predicate on the "discovered_at" field.
+func DiscoveredAtGT(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldGT(FieldDiscoveredAt, v))
+}
+
+// DiscoveredAtGTE applies the GTE predicate on the "discovered_at" field.
+func DiscoveredAtGTE(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldGTE(FieldDiscoveredAt, v))
+}
+
+// DiscoveredAtLT applies the LT predicate on the "discovered_at" field.
+func DiscoveredAtLT(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldLT(FieldDiscoveredAt, v))
+}
+
+// DiscoveredAtLTE applies the LTE predicate on the "discovered_at" field.
+func DiscoveredAtLTE(v time.Time) predicate.DeviceManifest {
+	return predicate.DeviceManifest(sql.FieldLTE(FieldDiscoveredAt, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

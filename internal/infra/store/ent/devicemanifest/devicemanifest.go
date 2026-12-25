@@ -27,6 +27,8 @@ const (
 	FieldDeviceID = "device_id"
 	// FieldServices holds the string denoting the services field in the database.
 	FieldServices = "services"
+	// FieldDiscoveredAt holds the string denoting the discovered_at field in the database.
+	FieldDiscoveredAt = "discovered_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevice holds the string denoting the device edge name in mutations.
@@ -57,6 +59,7 @@ var Columns = []string{
 	FieldTenantID,
 	FieldDeviceID,
 	FieldServices,
+	FieldDiscoveredAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -85,6 +88,8 @@ var (
 	UpdateDefaultUpdatedAt func() time.Time
 	// DefaultServices holds the default value on creation for the "services" field.
 	DefaultServices []core.ServiceSpec
+	// DefaultDiscoveredAt holds the default value on creation for the "discovered_at" field.
+	DefaultDiscoveredAt func() time.Time
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -115,6 +120,11 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 // ByDeviceID orders the results by the device_id field.
 func ByDeviceID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDeviceID, opts...).ToFunc()
+}
+
+// ByDiscoveredAt orders the results by the discovered_at field.
+func ByDiscoveredAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDiscoveredAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

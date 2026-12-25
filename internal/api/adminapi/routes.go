@@ -51,6 +51,10 @@ type Deps struct {
 	// "config" or "secret". Without it no credential can be created or changed
 	// in a way that matters.
 	CheckCredential func(context.Context, CredentialCheck) error
+	// PublicAddressesOnly: the server refuses to connect to addresses that are
+	// not public when it calls a vendor, so a tenant may say where to call.
+	// False leaves that to platform administrators.
+	PublicAddressesOnly bool
 	// Now is the clock of the API, nil for time.Now.
 	Now func() time.Time
 }

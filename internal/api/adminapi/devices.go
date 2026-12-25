@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -63,6 +64,40 @@ type deviceDetail struct {
 	deviceBody
 	Parent         *parentBody    `json:"parent"`
 	ProtocolConfig jsontext.Value `json:"protocol_config"`
+	// Services are those of the product together with the tools the device
+	// reported, hidden ones included.
+	Services          []deviceServiceBody `json:"services"`
+	ToolsDiscoveredAt *time.Time          `json:"tools_discovered_at"`
+}
+
+// Where a service of a device comes from.
+const (
+	originDeclared   = "declared"
+	originDiscovered = "discovered"
+	originBoth       = "both"
+)
+
+type deviceServiceBody struct {
+	serviceBody
+	Origin string `json:"origin"`
+}
+
+func deviceServices(o device.Offer) []deviceServiceBody {
+	found := core.ThingModel{Services: o.Discovered}
+	out := []deviceServiceBody{}
+	for _, s := range o.Model.Services {
+		_, declared := o.Declared.Service(s.ID)
+		_, discovered := found.Service(s.ID)
+		b := deviceServiceBody{serviceBody: serviceView(s), Origin: originDeclared}
+		switch {
+		case declared && discovered:
+			b.Origin = originBoth
+		case discovered:
+			b.Origin = originDiscovered
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 type parentBody struct {
@@ -189,6 +224,14 @@ func oneDevice(ctx context.Context, d *Deps, id uuid.UUID) (deviceDetail, error)
 			return out, err
 		}
 		out.Parent = &parentBody{ID: p.ID, Name: p.Name, Key: p.DeviceKey, Online: p.Online}
+	}
+	offer, err := device.Describe(ctx, d.Infra.Store, r)
+	if err != nil {
+		return out, err
+	}
+	out.Services = deviceServices(offer)
+	if offer.Known() {
+		out.ToolsDiscoveredAt = utc(&offer.DiscoveredAt)
 	}
 	return out, nil
 }

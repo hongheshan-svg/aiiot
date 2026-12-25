@@ -215,7 +215,7 @@ func commandTarget(ctx context.Context, d *Deps, id uuid.UUID) (target, error) {
 	if disabled {
 		return t, rest.E(http.StatusConflict, "device.disabled")
 	}
-	t.model, err = modelOf(dev.Edges.Product)
+	t.model, err = device.Model(ctx, d.Infra.Store, dev)
 	return t, err
 }
 
@@ -326,6 +326,11 @@ func init() {
 				if len(fields) > 0 {
 					return rest.Response{}, rest.Refused(fields...)
 				}
+				// Writing a property again forgets why it failed before; before
+				// the command is queued, which may fail at once.
+				if err := downlink.ClearFailed(c.Context(), d.Infra.Store, t.device.ID, slices.Collect(maps.Keys(values))); err != nil {
+					return rest.Response{}, err
+				}
 				return send(c, d, t, &in.commandOptions, core.PropertySet{Values: values}, map[string]any{"values": values})
 			}, id.String())
 		})
@@ -414,7 +419,15 @@ func init() {
 				n, err := client.PendingCommand.Update().Where(pendingcommand.ID(commandID), pendingcommand.DeviceID(id),
 					pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 					SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(time.Now().UTC()).Save(ctx)
-				if err != nil || n == 1 {
+				if err != nil {
+					return id, nil, err
+				}
+				if n == 1 {
+					// What it was to set is not on its way any more.
+					cmd, err := client.PendingCommand.Get(ctx, commandID)
+					if err == nil {
+						err = downlink.Withdraw(ctx, d.Infra.Store, cmd)
+					}
 					return id, map[string]any{"command_id": commandID.String()}, err
 				}
 				exists, err := client.PendingCommand.Query().

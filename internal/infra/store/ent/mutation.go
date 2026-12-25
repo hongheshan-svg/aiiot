@@ -15917,6 +15917,7 @@ type DeviceManifestMutation struct {
 	updated_at     *time.Time
 	services       *[]core.ServiceSpec
 	appendservices []core.ServiceSpec
+	discovered_at  *time.Time
 	clearedFields  map[string]struct{}
 	tenant         *uuid.UUID
 	clearedtenant  bool
@@ -16226,6 +16227,42 @@ func (m *DeviceManifestMutation) ResetServices() {
 	m.appendservices = nil
 }
 
+// SetDiscoveredAt sets the "discovered_at" field.
+func (m *DeviceManifestMutation) SetDiscoveredAt(t time.Time) {
+	m.discovered_at = &t
+}
+
+// DiscoveredAt returns the value of the "discovered_at" field in the mutation.
+func (m *DeviceManifestMutation) DiscoveredAt() (r time.Time, exists bool) {
+	v := m.discovered_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDiscoveredAt returns the old "discovered_at" field's value of the DeviceManifest entity.
+// If the DeviceManifest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceManifestMutation) OldDiscoveredAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDiscoveredAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDiscoveredAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDiscoveredAt: %w", err)
+	}
+	return oldValue.DiscoveredAt, nil
+}
+
+// ResetDiscoveredAt resets all changes to the "discovered_at" field.
+func (m *DeviceManifestMutation) ResetDiscoveredAt() {
+	m.discovered_at = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *DeviceManifestMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -16314,7 +16351,7 @@ func (m *DeviceManifestMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceManifestMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.created_at != nil {
 		fields = append(fields, devicemanifest.FieldCreatedAt)
 	}
@@ -16329,6 +16366,9 @@ func (m *DeviceManifestMutation) Fields() []string {
 	}
 	if m.services != nil {
 		fields = append(fields, devicemanifest.FieldServices)
+	}
+	if m.discovered_at != nil {
+		fields = append(fields, devicemanifest.FieldDiscoveredAt)
 	}
 	return fields
 }
@@ -16348,6 +16388,8 @@ func (m *DeviceManifestMutation) Field(name string) (ent.Value, bool) {
 		return m.DeviceID()
 	case devicemanifest.FieldServices:
 		return m.Services()
+	case devicemanifest.FieldDiscoveredAt:
+		return m.DiscoveredAt()
 	}
 	return nil, false
 }
@@ -16367,6 +16409,8 @@ func (m *DeviceManifestMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldDeviceID(ctx)
 	case devicemanifest.FieldServices:
 		return m.OldServices(ctx)
+	case devicemanifest.FieldDiscoveredAt:
+		return m.OldDiscoveredAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown DeviceManifest field %s", name)
 }
@@ -16410,6 +16454,13 @@ func (m *DeviceManifestMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetServices(v)
+		return nil
+	case devicemanifest.FieldDiscoveredAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDiscoveredAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceManifest field %s", name)
@@ -16474,6 +16525,9 @@ func (m *DeviceManifestMutation) ResetField(name string) error {
 		return nil
 	case devicemanifest.FieldServices:
 		m.ResetServices()
+		return nil
+	case devicemanifest.FieldDiscoveredAt:
+		m.ResetDiscoveredAt()
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceManifest field %s", name)
@@ -16581,6 +16635,7 @@ type DeviceShadowMutation struct {
 	updated_at    *time.Time
 	reported      *map[string]jsontext.Value
 	desired       *map[string]jsontext.Value
+	failed        *map[string]schema.FailedChange
 	version       *int64
 	addversion    *int64
 	clearedFields map[string]struct{}
@@ -16913,6 +16968,42 @@ func (m *DeviceShadowMutation) ResetDesired() {
 	m.desired = nil
 }
 
+// SetFailed sets the "failed" field.
+func (m *DeviceShadowMutation) SetFailed(mc map[string]schema.FailedChange) {
+	m.failed = &mc
+}
+
+// Failed returns the value of the "failed" field in the mutation.
+func (m *DeviceShadowMutation) Failed() (r map[string]schema.FailedChange, exists bool) {
+	v := m.failed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailed returns the old "failed" field's value of the DeviceShadow entity.
+// If the DeviceShadow object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceShadowMutation) OldFailed(ctx context.Context) (v map[string]schema.FailedChange, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailed: %w", err)
+	}
+	return oldValue.Failed, nil
+}
+
+// ResetFailed resets all changes to the "failed" field.
+func (m *DeviceShadowMutation) ResetFailed() {
+	m.failed = nil
+}
+
 // SetVersion sets the "version" field.
 func (m *DeviceShadowMutation) SetVersion(i int64) {
 	m.version = &i
@@ -17057,7 +17148,7 @@ func (m *DeviceShadowMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceShadowMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.created_at != nil {
 		fields = append(fields, deviceshadow.FieldCreatedAt)
 	}
@@ -17075,6 +17166,9 @@ func (m *DeviceShadowMutation) Fields() []string {
 	}
 	if m.desired != nil {
 		fields = append(fields, deviceshadow.FieldDesired)
+	}
+	if m.failed != nil {
+		fields = append(fields, deviceshadow.FieldFailed)
 	}
 	if m.version != nil {
 		fields = append(fields, deviceshadow.FieldVersion)
@@ -17099,6 +17193,8 @@ func (m *DeviceShadowMutation) Field(name string) (ent.Value, bool) {
 		return m.Reported()
 	case deviceshadow.FieldDesired:
 		return m.Desired()
+	case deviceshadow.FieldFailed:
+		return m.Failed()
 	case deviceshadow.FieldVersion:
 		return m.Version()
 	}
@@ -17122,6 +17218,8 @@ func (m *DeviceShadowMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldReported(ctx)
 	case deviceshadow.FieldDesired:
 		return m.OldDesired(ctx)
+	case deviceshadow.FieldFailed:
+		return m.OldFailed(ctx)
 	case deviceshadow.FieldVersion:
 		return m.OldVersion(ctx)
 	}
@@ -17174,6 +17272,13 @@ func (m *DeviceShadowMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDesired(v)
+		return nil
+	case deviceshadow.FieldFailed:
+		v, ok := value.(map[string]schema.FailedChange)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailed(v)
 		return nil
 	case deviceshadow.FieldVersion:
 		v, ok := value.(int64)
@@ -17263,6 +17368,9 @@ func (m *DeviceShadowMutation) ResetField(name string) error {
 		return nil
 	case deviceshadow.FieldDesired:
 		m.ResetDesired()
+		return nil
+	case deviceshadow.FieldFailed:
+		m.ResetFailed()
 		return nil
 	case deviceshadow.FieldVersion:
 		m.ResetVersion()

@@ -33,12 +33,22 @@ const disconnectedPrefix = "unbound-"
 
 // Bind confirms an activation code for a user, who becomes the owner of the
 // device, and gives it a name in the same transaction; an empty name leaves it
-// unnamed. The errors are those of Confirm, iam.ErrTokenInvalid for an account
+// unnamed. A user who already owns the device of the code gets it back as it is. The errors are those of Confirm, iam.ErrTokenInvalid for an account
 // that is not active, and ErrDisabled when the operator has disabled the device
 // of the code.
 func (r *Registry) Bind(ctx context.Context, code string, userID uuid.UUID, name string) (*ent.Device, error) {
 	d, err := r.confirmAs(ctx, code, userID, name)
 	if errors.Is(err, ErrAlreadyBound) {
+		own, qerr := r.ownedByCode(ctx, code, userID)
+		if qerr != nil {
+			return nil, fmt.Errorf("device: bind: %w", qerr)
+		}
+		if own != nil {
+			if own.Status == entdevice.StatusDisabled {
+				return nil, ErrDisabled
+			}
+			return own, nil
+		}
 		disabled, qerr := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.Code(strings.TrimSpace(code)),
 			activationcode.UsedAtIsNil(), activationcode.HasDeviceWith(entdevice.StatusEQ(entdevice.StatusDisabled))).Exist(ctx)
 		if qerr != nil {
@@ -49,6 +59,24 @@ func (r *Registry) Bind(ctx context.Context, code string, userID uuid.UUID, name
 		}
 	}
 	return d, err
+}
+
+// ownedByCode is the device that userID has bound with code and still owns, or
+// nil: binding it again succeeds and changes nothing.
+func (r *Registry) ownedByCode(ctx context.Context, code string, userID uuid.UUID) (*ent.Device, error) {
+	used, err := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.Code(strings.TrimSpace(code)),
+		activationcode.UsedBy(userID), activationcode.UsedAtNotNil(), activationcode.ExpiresAtGT(r.now()),
+		activationcode.HasDeviceWith(entdevice.HasBindingsWith(devicebinding.UserID(userID),
+			devicebinding.RoleEQ(devicebinding.RoleOwner)))).
+		WithDevice(func(q *ent.DeviceQuery) { q.WithProduct() }).
+		Order(activationcode.ByID(sql.OrderDesc())).First(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return used.Edges.Device, nil
 }
 
 // ErrNotBound: the user is not, or no longer, bound to the device as needed.
