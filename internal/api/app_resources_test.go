@@ -224,9 +224,13 @@ func TestAppSessions(t *testing.T) {
 
 		dad, dadID := w.parent("dad@example.com")
 		w.member(id, dadID)
-		require.Equal(t, ids, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
-		expect(t, dad.do("GET", path, nil), 200, "")
-		expect(t, dad.do("DELETE", path, nil), 403, "device.owner_required")
+		// A member sees what was said since joining.
+		require.Empty(t, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
+		expect(t, dad.do("GET", path, nil), 404, "chat.session_not_found")
+		later := w.db().ChatSession.Create().SetDeviceID(deviceID).SetUserID(userID).SaveX(w.f.ctx)
+		require.Equal(t, []string{later.ID.String()}, pages(t, dad, "/devices/"+id+"/sessions", 10, "id"))
+		expect(t, dad.do("GET", "/sessions/"+later.ID.String(), nil), 200, "")
+		expect(t, dad.do("DELETE", "/sessions/"+later.ID.String(), nil), 403, "device.owner_required")
 
 		expect(t, a.do("DELETE", path, nil), 204, "")
 		expect(t, a.do("GET", path, nil), 404, "chat.session_not_found")

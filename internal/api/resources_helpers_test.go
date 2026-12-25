@@ -134,6 +134,13 @@ func (w *consoleWorld) device(id string) *ent.Device {
 // report records values of a device as its session would.
 func (w *consoleWorld) report(id string, at time.Time, values string) {
 	w.t.Helper()
+	w.reportReceived(id, at, time.Now(), values)
+}
+
+// reportReceived is report for a device whose clock says at when the server
+// receives the report at received.
+func (w *consoleWorld) reportReceived(id string, at, received time.Time, values string) {
+	w.t.Helper()
 	d := w.device(id)
 	p := w.e.Store.Client(w.f.ctx).Product.GetX(w.f.ctx, d.ProductID)
 	model, err := core.ParseThingModel(p.ThingModel)
@@ -141,13 +148,17 @@ func (w *consoleWorld) report(id string, at time.Time, values string) {
 	var report core.PropertyReport
 	require.NoError(w.t, json.Unmarshal([]byte(values), &report.Values))
 	report.At = at
-	out := telemetry.Normalize(model, d.ID, report, at)
+	out := telemetry.Normalize(model, d.ID, report, received)
 	require.Zero(w.t, out.Undeclared+out.Invalid+out.Future)
 	series, err := tsdb.Open(w.f.ctx, config.TSDB{Driver: "store"}, tsdb.Env{Env: driver.Env{Logger: slog.New(slog.DiscardHandler)}, Store: w.e.Store})
 	require.NoError(w.t, err)
 	require.NoError(w.t, series.Write(w.f.ctx, out.Samples))
+	ref := core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID}
+	if d.ParentID != nil {
+		ref.Via = *d.ParentID
+	}
 	_, err = telemetry.Record(w.f.ctx, w.e.Store, telemetry.NewRuleCache(w.e.Store, 0),
-		core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID}, out.Current)
+		ref, out.Current)
 	require.NoError(w.t, err)
 }
 

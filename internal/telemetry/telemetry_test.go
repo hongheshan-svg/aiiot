@@ -107,3 +107,27 @@ func TestHistoryAndSummary(t *testing.T) {
 	require.Equal(t, 3, intervals[0].Count)
 	require.Equal(t, 3.0, *intervals[0].Avg)
 }
+
+func TestSummaryBound(t *testing.T) {
+	w := newWorld(t, storetest.New(t))
+	w.send(w.rules(), report(0, "temperature", "1"), report(time.Second, "temperature", "3"),
+		report(2*time.Second, "temperature", "5"))
+	series := tsdb.Series{Device: w.device.ID, Property: "temperature"}
+	all := tsdb.Range{From: base, To: base.Add(time.Minute)}
+	bound := func(width time.Duration, limit int) (time.Time, bool) {
+		r, truncated, err := Bound(w.ctx, w.db, series, all, width, limit)
+		require.NoError(t, err)
+		require.Equal(t, all.To, r.To)
+		return r.From, truncated
+	}
+	from, truncated := bound(time.Second, 3)
+	require.Equal(t, base, from)
+	require.False(t, truncated)
+	from, truncated = bound(time.Second, 2)
+	require.True(t, from.Equal(base.Add(time.Second)), from)
+	require.True(t, truncated)
+	// No whole interval is left: what there is of the last one.
+	from, truncated = bound(time.Hour, 2)
+	require.True(t, from.Equal(base.Add(time.Second)), from)
+	require.True(t, truncated)
+}

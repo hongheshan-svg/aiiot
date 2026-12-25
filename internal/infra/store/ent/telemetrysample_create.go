@@ -40,6 +40,20 @@ func (_c *TelemetrySampleCreate) SetAtMs(v int64) *TelemetrySampleCreate {
 	return _c
 }
 
+// SetReceivedMs sets the "received_ms" field.
+func (_c *TelemetrySampleCreate) SetReceivedMs(v int64) *TelemetrySampleCreate {
+	_c.mutation.SetReceivedMs(v)
+	return _c
+}
+
+// SetNillableReceivedMs sets the "received_ms" field if the given value is not nil.
+func (_c *TelemetrySampleCreate) SetNillableReceivedMs(v *int64) *TelemetrySampleCreate {
+	if v != nil {
+		_c.SetReceivedMs(*v)
+	}
+	return _c
+}
+
 // SetValue sets the "value" field.
 func (_c *TelemetrySampleCreate) SetValue(v float64) *TelemetrySampleCreate {
 	_c.mutation.SetValue(v)
@@ -129,6 +143,10 @@ func (_c *TelemetrySampleCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *TelemetrySampleCreate) defaults() error {
+	if _, ok := _c.mutation.ReceivedMs(); !ok {
+		v := telemetrysample.DefaultReceivedMs
+		_c.mutation.SetReceivedMs(v)
+	}
 	if _, ok := _c.mutation.Quality(); !ok {
 		v := telemetrysample.DefaultQuality
 		_c.mutation.SetQuality(v)
@@ -146,6 +164,9 @@ func (_c *TelemetrySampleCreate) check() error {
 	}
 	if _, ok := _c.mutation.AtMs(); !ok {
 		return &ValidationError{Name: "at_ms", err: errors.New(`ent: missing required field "TelemetrySample.at_ms"`)}
+	}
+	if _, ok := _c.mutation.ReceivedMs(); !ok {
+		return &ValidationError{Name: "received_ms", err: errors.New(`ent: missing required field "TelemetrySample.received_ms"`)}
 	}
 	if _, ok := _c.mutation.Quality(); !ok {
 		return &ValidationError{Name: "quality", err: errors.New(`ent: missing required field "TelemetrySample.quality"`)}
@@ -185,6 +206,10 @@ func (_c *TelemetrySampleCreate) createSpec() (*TelemetrySample, *sqlgraph.Creat
 	if value, ok := _c.mutation.AtMs(); ok {
 		_spec.SetField(telemetrysample.FieldAtMs, field.TypeInt64, value)
 		_node.AtMs = value
+	}
+	if value, ok := _c.mutation.ReceivedMs(); ok {
+		_spec.SetField(telemetrysample.FieldReceivedMs, field.TypeInt64, value)
+		_node.ReceivedMs = value
 	}
 	if value, ok := _c.mutation.Value(); ok {
 		_spec.SetField(telemetrysample.FieldValue, field.TypeFloat64, value)

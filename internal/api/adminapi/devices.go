@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
@@ -466,6 +467,7 @@ func (b *deviceUpdate) Validate(f *rest.Fields) {
 type deviceMove struct {
 	ParentID *string `json:"parent_id"`
 	Address  *string `json:"address"`
+	confirmation
 
 	parent *uuid.UUID
 }
@@ -478,6 +480,7 @@ func (b *deviceMove) Validate(f *rest.Fields) {
 		return
 	}
 	f.Length("address", *b.Address, 0, 128)
+	b.confirmation.Validate(f)
 	switch {
 	case b.parent != nil && *b.Address == "":
 		f.Add("address", iam.Required)
@@ -489,7 +492,7 @@ func (b *deviceMove) Validate(f *rest.Fields) {
 // registry is the device registry without a key-value store, which what an
 // operator does needs none of.
 func registry(d *Deps) *device.Registry {
-	return device.New(d.Infra.Store, nil, device.Options{Plugins: d.DevicePlugins})
+	return device.New(d.Infra.Store, nil, device.Options{Plugins: d.DevicePlugins, Now: d.Now})
 }
 
 func init() {
@@ -660,16 +663,39 @@ func init() {
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
+			row, err := findDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			// Taking a device from whoever holds it needs what a reset needs:
+			// its permission and its key typed again.
+			typed := value(in.Confirm)
+			if typed != "" && typed != row.DeviceKey {
+				return rest.Response{}, rest.Field("confirm", iam.NotAllowed)
+			}
+			allowed := iam.AccountAllows(c.Account, iam.DeviceReset)
+			var moved device.Moved
 			err = change(c, d, "device.move", "device", func(ctx context.Context) (uuid.UUID, map[string]any, error) {
-				err := registry(d).SetParent(ctx, id, in.parent, *in.Address)
-				return id, map[string]any{"parent_id": *in.ParentID, "address": *in.Address}, err
+				var err error
+				moved, err = registry(d).Move(ctx, id, in.parent, *in.Address, typed != "" && allowed)
+				detail := map[string]any{"parent_id": *in.ParentID, "address": *in.Address}
+				if moved.Taken {
+					detail["taken_from_holder"] = true
+				}
+				return id, detail, err
 			})
-			if errors.Is(err, device.ErrUnknownDevice) {
+			switch {
+			case errors.Is(err, device.ErrUnknownDevice):
 				err = rest.E(http.StatusNotFound, deviceNotFound)
+			case errors.Is(err, device.ErrBound) && typed != "" && !allowed:
+				err = rest.E(http.StatusForbidden, "admin.permission_denied")
+			case errors.Is(err, device.ErrBound):
+				err = rest.E(http.StatusConflict, "device.bound")
 			}
 			if err != nil {
 				return rest.Response{}, err
 			}
+			blobtrash.Bin{Store: d.Infra.Store, Blob: d.Infra.Blob, Log: d.Infra.Log}.Empty(context.WithoutCancel(c.Context()), moved.Discarded...)
 			out, err := oneDevice(c.Context(), d, id)
 			if err != nil {
 				return rest.Response{}, err

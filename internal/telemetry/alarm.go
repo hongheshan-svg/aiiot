@@ -109,7 +109,7 @@ func evaluate(ctx context.Context, c *ent.Client, rules []*ent.AlarmRule, device
 			switch {
 			case active == nil && raises(r, n):
 				active, err = c.Alarm.Create().SetRuleID(r.ID).SetDeviceID(device.DeviceID).SetProperty(r.Property).
-					SetSeverity(alarm.Severity(r.Severity)).SetFirstAt(v.at).SetLastAt(v.at).SetValue(n).Save(ctx)
+					SetSeverity(alarm.Severity(r.Severity)).SetFirstAt(v.at).SetRaisedAt(v.received).SetLastAt(v.at).SetValue(n).Save(ctx)
 				if err != nil {
 					return changes, err
 				}

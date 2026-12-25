@@ -1211,7 +1211,7 @@ paths:
       operationId: resetDevice
       tags: [devices]
       summary: "Return a device to never activated"
-      description: "Requires `device.reset`. Deletes its bindings, conversations and recordings, discards waiting commands, ends its session and withdraws its credential; registration, group and place behind a gateway stay. A device that an app user is bound to is reset only if `confirm` is its `device_key`."
+      description: "Requires `device.reset`. Deletes its bindings, conversations and recordings, discards waiting commands, ends its session and withdraws its credential; registration, group and place behind a gateway stay, and the name of a device that a user held is cleared. A device that an app user is bound to is reset only if `confirm` is its `device_key`."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
         - {"$ref": "#/components/parameters/IdempotencyKey"}
@@ -1281,7 +1281,7 @@ paths:
       operationId: moveDevice
       tags: [devices]
       summary: "Move a device behind a gateway or back"
-      description: "Requires `device.manage`."
+      description: "Requires `device.manage`. A move that takes the device from the user who holds it (directly or through a gateway) ends what was theirs, as a reset does: it also requires `device.reset` and `confirm`, and is `409 device.bound` without it. Moving a user's own device behind that user's own gateway keeps its data."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceMove"}}}}
@@ -1301,7 +1301,7 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
         '404': [tenant.not_found, device.not_found]
-        '409': [device.nested_parent, device.has_children, device.address_taken, device.protocol_mismatch, device.not_behind_gateway]
+        '409': [device.nested_parent, device.has_children, device.address_taken, device.protocol_mismatch, device.not_behind_gateway, device.bound]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -3841,7 +3841,7 @@ components:
     DeviceMove:
       type: "object"
       required: ["parent_id", "address"]
-      properties: {"parent_id": {"type": "string", "description": "Empty takes the device from behind its gateway."}, "address": {"type": "string", "maxLength": 128, "description": "Empty with an empty `parent_id`."}}
+      properties: {"parent_id": {"type": "string", "description": "Empty takes the device from behind its gateway."}, "address": {"type": "string", "maxLength": 128, "description": "Empty with an empty `parent_id`."}, "confirm": {"type": "string", "maxLength": 128, "description": "The `device_key` of the device, typed again. Needed when the move takes the device from the user who holds it."}}
     Value:
       type: "object"
       required: ["property", "value", "at", "quality"]

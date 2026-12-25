@@ -25,6 +25,8 @@ type TelemetrySample struct {
 	SeriesID int `json:"series_id,omitempty"`
 	// AtMs holds the value of the "at_ms" field.
 	AtMs int64 `json:"at_ms,omitempty"`
+	// When the server received it.
+	ReceivedMs int64 `json:"received_ms,omitempty"`
 	// Value holds the value of the "value" field.
 	Value *float64 `json:"value,omitempty"`
 	// The value of a string or enum property.
@@ -77,7 +79,7 @@ func (*TelemetrySample) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case telemetrysample.FieldValue:
 			values[i] = new(sql.NullFloat64)
-		case telemetrysample.FieldID, telemetrysample.FieldSeriesID, telemetrysample.FieldAtMs:
+		case telemetrysample.FieldID, telemetrysample.FieldSeriesID, telemetrysample.FieldAtMs, telemetrysample.FieldReceivedMs:
 			values[i] = new(sql.NullInt64)
 		case telemetrysample.FieldText, telemetrysample.FieldQuality:
 			values[i] = new(sql.NullString)
@@ -121,6 +123,12 @@ func (_m *TelemetrySample) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field at_ms", values[i])
 			} else if value.Valid {
 				_m.AtMs = value.Int64
+			}
+		case telemetrysample.FieldReceivedMs:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field received_ms", values[i])
+			} else if value.Valid {
+				_m.ReceivedMs = value.Int64
 			}
 		case telemetrysample.FieldValue:
 			if value, ok := values[i].(*sql.NullFloat64); !ok {
@@ -196,6 +204,9 @@ func (_m *TelemetrySample) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("at_ms=")
 	builder.WriteString(fmt.Sprintf("%v", _m.AtMs))
+	builder.WriteString(", ")
+	builder.WriteString("received_ms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ReceivedMs))
 	builder.WriteString(", ")
 	if v := _m.Value; v != nil {
 		builder.WriteString("value=")

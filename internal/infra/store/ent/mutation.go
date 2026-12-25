@@ -4465,6 +4465,7 @@ type AlarmMutation struct {
 	severity        *alarm.Severity
 	active          *bool
 	first_at        *time.Time
+	raised_at       *time.Time
 	last_at         *time.Time
 	count           *int
 	addcount        *int
@@ -4926,6 +4927,42 @@ func (m *AlarmMutation) ResetFirstAt() {
 	m.first_at = nil
 }
 
+// SetRaisedAt sets the "raised_at" field.
+func (m *AlarmMutation) SetRaisedAt(t time.Time) {
+	m.raised_at = &t
+}
+
+// RaisedAt returns the value of the "raised_at" field in the mutation.
+func (m *AlarmMutation) RaisedAt() (r time.Time, exists bool) {
+	v := m.raised_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRaisedAt returns the old "raised_at" field's value of the Alarm entity.
+// If the Alarm object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlarmMutation) OldRaisedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRaisedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRaisedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRaisedAt: %w", err)
+	}
+	return oldValue.RaisedAt, nil
+}
+
+// ResetRaisedAt resets all changes to the "raised_at" field.
+func (m *AlarmMutation) ResetRaisedAt() {
+	m.raised_at = nil
+}
+
 // SetLastAt sets the "last_at" field.
 func (m *AlarmMutation) SetLastAt(t time.Time) {
 	m.last_at = &t
@@ -5323,7 +5360,7 @@ func (m *AlarmMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlarmMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, alarm.FieldCreatedAt)
 	}
@@ -5350,6 +5387,9 @@ func (m *AlarmMutation) Fields() []string {
 	}
 	if m.first_at != nil {
 		fields = append(fields, alarm.FieldFirstAt)
+	}
+	if m.raised_at != nil {
+		fields = append(fields, alarm.FieldRaisedAt)
 	}
 	if m.last_at != nil {
 		fields = append(fields, alarm.FieldLastAt)
@@ -5395,6 +5435,8 @@ func (m *AlarmMutation) Field(name string) (ent.Value, bool) {
 		return m.Active()
 	case alarm.FieldFirstAt:
 		return m.FirstAt()
+	case alarm.FieldRaisedAt:
+		return m.RaisedAt()
 	case alarm.FieldLastAt:
 		return m.LastAt()
 	case alarm.FieldCount:
@@ -5434,6 +5476,8 @@ func (m *AlarmMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldActive(ctx)
 	case alarm.FieldFirstAt:
 		return m.OldFirstAt(ctx)
+	case alarm.FieldRaisedAt:
+		return m.OldRaisedAt(ctx)
 	case alarm.FieldLastAt:
 		return m.OldLastAt(ctx)
 	case alarm.FieldCount:
@@ -5517,6 +5561,13 @@ func (m *AlarmMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetFirstAt(v)
+		return nil
+	case alarm.FieldRaisedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRaisedAt(v)
 		return nil
 	case alarm.FieldLastAt:
 		v, ok := value.(time.Time)
@@ -5683,6 +5734,9 @@ func (m *AlarmMutation) ResetField(name string) error {
 		return nil
 	case alarm.FieldFirstAt:
 		m.ResetFirstAt()
+		return nil
+	case alarm.FieldRaisedAt:
+		m.ResetRaisedAt()
 		return nil
 	case alarm.FieldLastAt:
 		m.ResetLastAt()
@@ -13947,6 +14001,8 @@ type DeviceMutation struct {
 	activated_at          *time.Time
 	address               *string
 	parent_since          *time.Time
+	carried               *map[string]time.Time
+	held_since            *time.Time
 	protocol_config       *jsontext.Value
 	appendprotocol_config jsontext.Value
 	language              *string
@@ -14913,6 +14969,104 @@ func (m *DeviceMutation) ResetParentSince() {
 	delete(m.clearedFields, device.FieldParentSince)
 }
 
+// SetCarried sets the "carried" field.
+func (m *DeviceMutation) SetCarried(value map[string]time.Time) {
+	m.carried = &value
+}
+
+// Carried returns the value of the "carried" field in the mutation.
+func (m *DeviceMutation) Carried() (r map[string]time.Time, exists bool) {
+	v := m.carried
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCarried returns the old "carried" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldCarried(ctx context.Context) (v map[string]time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCarried is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCarried requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCarried: %w", err)
+	}
+	return oldValue.Carried, nil
+}
+
+// ClearCarried clears the value of the "carried" field.
+func (m *DeviceMutation) ClearCarried() {
+	m.carried = nil
+	m.clearedFields[device.FieldCarried] = struct{}{}
+}
+
+// CarriedCleared returns if the "carried" field was cleared in this mutation.
+func (m *DeviceMutation) CarriedCleared() bool {
+	_, ok := m.clearedFields[device.FieldCarried]
+	return ok
+}
+
+// ResetCarried resets all changes to the "carried" field.
+func (m *DeviceMutation) ResetCarried() {
+	m.carried = nil
+	delete(m.clearedFields, device.FieldCarried)
+}
+
+// SetHeldSince sets the "held_since" field.
+func (m *DeviceMutation) SetHeldSince(t time.Time) {
+	m.held_since = &t
+}
+
+// HeldSince returns the value of the "held_since" field in the mutation.
+func (m *DeviceMutation) HeldSince() (r time.Time, exists bool) {
+	v := m.held_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHeldSince returns the old "held_since" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldHeldSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHeldSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHeldSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHeldSince: %w", err)
+	}
+	return oldValue.HeldSince, nil
+}
+
+// ClearHeldSince clears the value of the "held_since" field.
+func (m *DeviceMutation) ClearHeldSince() {
+	m.held_since = nil
+	m.clearedFields[device.FieldHeldSince] = struct{}{}
+}
+
+// HeldSinceCleared returns if the "held_since" field was cleared in this mutation.
+func (m *DeviceMutation) HeldSinceCleared() bool {
+	_, ok := m.clearedFields[device.FieldHeldSince]
+	return ok
+}
+
+// ResetHeldSince resets all changes to the "held_since" field.
+func (m *DeviceMutation) ResetHeldSince() {
+	m.held_since = nil
+	delete(m.clearedFields, device.FieldHeldSince)
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (m *DeviceMutation) SetProtocolConfig(j jsontext.Value) {
 	m.protocol_config = &j
@@ -15381,7 +15535,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 27)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -15445,6 +15599,12 @@ func (m *DeviceMutation) Fields() []string {
 	if m.parent_since != nil {
 		fields = append(fields, device.FieldParentSince)
 	}
+	if m.carried != nil {
+		fields = append(fields, device.FieldCarried)
+	}
+	if m.held_since != nil {
+		fields = append(fields, device.FieldHeldSince)
+	}
 	if m.protocol_config != nil {
 		fields = append(fields, device.FieldProtocolConfig)
 	}
@@ -15507,6 +15667,10 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.Address()
 	case device.FieldParentSince:
 		return m.ParentSince()
+	case device.FieldCarried:
+		return m.Carried()
+	case device.FieldHeldSince:
+		return m.HeldSince()
 	case device.FieldProtocolConfig:
 		return m.ProtocolConfig()
 	case device.FieldLanguage:
@@ -15566,6 +15730,10 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldAddress(ctx)
 	case device.FieldParentSince:
 		return m.OldParentSince(ctx)
+	case device.FieldCarried:
+		return m.OldCarried(ctx)
+	case device.FieldHeldSince:
+		return m.OldHeldSince(ctx)
 	case device.FieldProtocolConfig:
 		return m.OldProtocolConfig(ctx)
 	case device.FieldLanguage:
@@ -15730,6 +15898,20 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetParentSince(v)
 		return nil
+	case device.FieldCarried:
+		v, ok := value.(map[string]time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCarried(v)
+		return nil
+	case device.FieldHeldSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHeldSince(v)
+		return nil
 	case device.FieldProtocolConfig:
 		v, ok := value.(jsontext.Value)
 		if !ok {
@@ -15821,6 +16003,12 @@ func (m *DeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(device.FieldParentSince) {
 		fields = append(fields, device.FieldParentSince)
 	}
+	if m.FieldCleared(device.FieldCarried) {
+		fields = append(fields, device.FieldCarried)
+	}
+	if m.FieldCleared(device.FieldHeldSince) {
+		fields = append(fields, device.FieldHeldSince)
+	}
 	return fields
 }
 
@@ -15852,6 +16040,12 @@ func (m *DeviceMutation) ClearField(name string) error {
 		return nil
 	case device.FieldParentSince:
 		m.ClearParentSince()
+		return nil
+	case device.FieldCarried:
+		m.ClearCarried()
+		return nil
+	case device.FieldHeldSince:
+		m.ClearHeldSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Device nullable field %s", name)
@@ -15923,6 +16117,12 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldParentSince:
 		m.ResetParentSince()
+		return nil
+	case device.FieldCarried:
+		m.ResetCarried()
+		return nil
+	case device.FieldHeldSince:
+		m.ResetHeldSince()
 		return nil
 	case device.FieldProtocolConfig:
 		m.ResetProtocolConfig()
@@ -29665,23 +29865,25 @@ func (m *RefreshTokenMutation) ResetEdge(name string) error {
 // TelemetrySampleMutation represents an operation that mutates the TelemetrySample nodes in the graph.
 type TelemetrySampleMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *int
-	at_ms         *int64
-	addat_ms      *int64
-	value         *float64
-	addvalue      *float64
-	text          *string
-	quality       *string
-	clearedFields map[string]struct{}
-	tenant        *uuid.UUID
-	clearedtenant bool
-	series        *int
-	clearedseries bool
-	done          bool
-	oldValue      func(context.Context) (*TelemetrySample, error)
-	predicates    []predicate.TelemetrySample
+	op             Op
+	typ            string
+	id             *int
+	at_ms          *int64
+	addat_ms       *int64
+	received_ms    *int64
+	addreceived_ms *int64
+	value          *float64
+	addvalue       *float64
+	text           *string
+	quality        *string
+	clearedFields  map[string]struct{}
+	tenant         *uuid.UUID
+	clearedtenant  bool
+	series         *int
+	clearedseries  bool
+	done           bool
+	oldValue       func(context.Context) (*TelemetrySample, error)
+	predicates     []predicate.TelemetrySample
 }
 
 var _ ent.Mutation = (*TelemetrySampleMutation)(nil)
@@ -29908,6 +30110,62 @@ func (m *TelemetrySampleMutation) AddedAtMs() (r int64, exists bool) {
 func (m *TelemetrySampleMutation) ResetAtMs() {
 	m.at_ms = nil
 	m.addat_ms = nil
+}
+
+// SetReceivedMs sets the "received_ms" field.
+func (m *TelemetrySampleMutation) SetReceivedMs(i int64) {
+	m.received_ms = &i
+	m.addreceived_ms = nil
+}
+
+// ReceivedMs returns the value of the "received_ms" field in the mutation.
+func (m *TelemetrySampleMutation) ReceivedMs() (r int64, exists bool) {
+	v := m.received_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReceivedMs returns the old "received_ms" field's value of the TelemetrySample entity.
+// If the TelemetrySample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TelemetrySampleMutation) OldReceivedMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReceivedMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReceivedMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReceivedMs: %w", err)
+	}
+	return oldValue.ReceivedMs, nil
+}
+
+// AddReceivedMs adds i to the "received_ms" field.
+func (m *TelemetrySampleMutation) AddReceivedMs(i int64) {
+	if m.addreceived_ms != nil {
+		*m.addreceived_ms += i
+	} else {
+		m.addreceived_ms = &i
+	}
+}
+
+// AddedReceivedMs returns the value that was added to the "received_ms" field in this mutation.
+func (m *TelemetrySampleMutation) AddedReceivedMs() (r int64, exists bool) {
+	v := m.addreceived_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReceivedMs resets all changes to the "received_ms" field.
+func (m *TelemetrySampleMutation) ResetReceivedMs() {
+	m.received_ms = nil
+	m.addreceived_ms = nil
 }
 
 // SetValue sets the "value" field.
@@ -30153,7 +30411,7 @@ func (m *TelemetrySampleMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TelemetrySampleMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.tenant != nil {
 		fields = append(fields, telemetrysample.FieldTenantID)
 	}
@@ -30162,6 +30420,9 @@ func (m *TelemetrySampleMutation) Fields() []string {
 	}
 	if m.at_ms != nil {
 		fields = append(fields, telemetrysample.FieldAtMs)
+	}
+	if m.received_ms != nil {
+		fields = append(fields, telemetrysample.FieldReceivedMs)
 	}
 	if m.value != nil {
 		fields = append(fields, telemetrysample.FieldValue)
@@ -30186,6 +30447,8 @@ func (m *TelemetrySampleMutation) Field(name string) (ent.Value, bool) {
 		return m.SeriesID()
 	case telemetrysample.FieldAtMs:
 		return m.AtMs()
+	case telemetrysample.FieldReceivedMs:
+		return m.ReceivedMs()
 	case telemetrysample.FieldValue:
 		return m.Value()
 	case telemetrysample.FieldText:
@@ -30207,6 +30470,8 @@ func (m *TelemetrySampleMutation) OldField(ctx context.Context, name string) (en
 		return m.OldSeriesID(ctx)
 	case telemetrysample.FieldAtMs:
 		return m.OldAtMs(ctx)
+	case telemetrysample.FieldReceivedMs:
+		return m.OldReceivedMs(ctx)
 	case telemetrysample.FieldValue:
 		return m.OldValue(ctx)
 	case telemetrysample.FieldText:
@@ -30243,6 +30508,13 @@ func (m *TelemetrySampleMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAtMs(v)
 		return nil
+	case telemetrysample.FieldReceivedMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReceivedMs(v)
+		return nil
 	case telemetrysample.FieldValue:
 		v, ok := value.(float64)
 		if !ok {
@@ -30275,6 +30547,9 @@ func (m *TelemetrySampleMutation) AddedFields() []string {
 	if m.addat_ms != nil {
 		fields = append(fields, telemetrysample.FieldAtMs)
 	}
+	if m.addreceived_ms != nil {
+		fields = append(fields, telemetrysample.FieldReceivedMs)
+	}
 	if m.addvalue != nil {
 		fields = append(fields, telemetrysample.FieldValue)
 	}
@@ -30288,6 +30563,8 @@ func (m *TelemetrySampleMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case telemetrysample.FieldAtMs:
 		return m.AddedAtMs()
+	case telemetrysample.FieldReceivedMs:
+		return m.AddedReceivedMs()
 	case telemetrysample.FieldValue:
 		return m.AddedValue()
 	}
@@ -30305,6 +30582,13 @@ func (m *TelemetrySampleMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddAtMs(v)
+		return nil
+	case telemetrysample.FieldReceivedMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReceivedMs(v)
 		return nil
 	case telemetrysample.FieldValue:
 		v, ok := value.(float64)
@@ -30363,6 +30647,9 @@ func (m *TelemetrySampleMutation) ResetField(name string) error {
 		return nil
 	case telemetrysample.FieldAtMs:
 		m.ResetAtMs()
+		return nil
+	case telemetrysample.FieldReceivedMs:
+		m.ResetReceivedMs()
 		return nil
 	case telemetrysample.FieldValue:
 		m.ResetValue()

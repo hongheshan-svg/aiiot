@@ -159,7 +159,13 @@ func gatewayScenario(t *testing.T, s *store.Store) {
 	expect(t, owner.do("DELETE", meterPath+"/binding", nil), 409, "device.bound_through_gateway")
 
 	// Moving the meter away and unbinding the gateway end the access at once.
-	expect(t, w.boss.do("PUT", meterPath+"/parent", body{"parent_id": spare, "address": "1"}), 200, "")
+	// Taking a device from its holder is confirmed like a reset.
+	move := body{"parent_id": spare, "address": "1"}
+	expect(t, w.boss.do("PUT", meterPath+"/parent", move), 409, "device.bound")
+	move["confirm"] = "gw-1"
+	expect(t, w.boss.do("PUT", meterPath+"/parent", move), 422, "request.validation_failed")
+	move["confirm"] = "m-1"
+	expect(t, w.boss.do("PUT", meterPath+"/parent", move), 200, "")
 	for _, path := range []string{"/history?property=volts", "/alarms", ""} {
 		expect(t, owner.do("GET", meterPath+path, nil), 404, "device.not_found")
 	}

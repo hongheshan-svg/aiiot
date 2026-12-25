@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 )
 
@@ -149,7 +151,8 @@ func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device
 			create.SetProtocolConfig(in.ProtocolConfig)
 		}
 		if in.ParentID != nil {
-			create.SetParentSince(r.now())
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			create.SetHeldSince(now).SetParentSince(now)
 		}
 		d, err = create.Save(ctx)
 		return err
@@ -188,75 +191,102 @@ func (r *Registry) claim(ctx context.Context, c *ent.Client, parent uuid.UUID, a
 	return nil
 }
 
-// SetParent puts a device behind a gateway at address, moves it, or with a nil
-// parent and an empty address takes it out again. A device that changes its place
-// goes offline: nobody has reached it there yet. A new place behind a gateway is
-// checked as by Register, which needs Options.Plugins.
+// Moved is what moving a device did.
+type Moved struct {
+	// Taken reports that whoever held the device holds it no longer.
+	Taken bool
+	// Discarded are the object keys of the recordings of the deleted
+	// conversations: empty the trash of them after the move.
+	Discarded []string
+}
+
+// SetParent is Move for a device that the move takes from nobody.
 func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, address string) error {
+	_, err := r.Move(ctx, id, parentID, address, false)
+	return err
+}
+
+// Move puts a device behind a gateway at address, moves it, or with a nil parent
+// and an empty address takes it out again. A device that changes its place goes
+// offline: nobody has reached it there yet. A new place behind a gateway is
+// checked as by Register, which needs Options.Plugins.
+//
+// A move that takes the device from the user who holds it, ending what was
+// theirs as changeHands does, happens only if confirmed is set; otherwise
+// nothing changes and the error is ErrBound.
+func (r *Registry) Move(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, address string, confirmed bool) (out Moved, err error) {
 	if err := checkPlace(parentID, address); err != nil {
-		return err
+		return out, err
 	}
 	if parentID != nil && *parentID == id {
-		return fmt.Errorf("%w: a device cannot sit behind itself", ErrInvalid)
+		return out, fmt.Errorf("%w: a device cannot sit behind itself", ErrInvalid)
 	}
 	if parentID != nil && r.opts.Plugins == nil {
-		return ErrNoPlugins
+		return out, ErrNoPlugins
 	}
-	err := r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-		current, err := c.Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
-		if ent.IsNotFound(err) {
-			return ErrUnknownDevice
-		}
+	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		out = Moved{}
+		done, err := r.changeHands(ctx, c, id, handing{gateway: parentID}, func() error {
+			return r.place(ctx, c, id, parentID, address)
+		})
 		if err != nil {
 			return err
 		}
-		if parentID == nil {
-			u := c.Device.UpdateOne(current).ClearParentID().ClearParentSince().SetAddress("")
-			if current.ParentID != nil {
-				if err := r.revokeQueued(ctx, c, id); err != nil {
-					return err
-				}
-				u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
-			}
-			return u.Exec(ctx)
+		if done.taken && !confirmed {
+			return ErrBound // rolls the move back
 		}
-		u := c.Device.UpdateOneID(id).SetParentID(*parentID).SetAddress(address)
-		if current.ParentID == nil || *current.ParentID != *parentID || current.Address != address {
-			if err := r.claim(ctx, c, *parentID, address); err != nil {
-				return err
-			}
-			if err := r.behindGateway(ctx, c, *parentID, current.Edges.Product, address); err != nil {
-				return err
-			}
-			u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
-		}
-		if current.ParentID == nil || *current.ParentID != *parentID {
-			u.SetParentSince(r.now())
-			// It is the gateway owner's now: a code for it alone must not come
-			// back to life when it is moved away again.
-			if _, err := revokeClaims(ctx, c, id, r.now()); err != nil {
-				return err
-			}
-			if err := r.revokeQueued(ctx, c, id); err != nil {
-				return err
-			}
-		}
-		// Written before its children are counted: whoever gives it one writes
-		// this row too, and so waits.
-		if err := u.Exec(ctx); err != nil {
-			return err
-		}
-		gateway, err := c.Device.Query().Where(entdevice.ParentID(id)).Exist(ctx)
-		if err != nil {
-			return err
-		}
-		if gateway {
-			return ErrHasChildren
-		}
+		out = Moved{Taken: done.taken, Discarded: done.discarded}
 		return nil
 	})
 	if err != nil {
-		return wrap("set parent", err)
+		return Moved{}, wrap("move", err)
+	}
+	return out, nil
+}
+
+// place writes the new place of a device, which the caller has locked.
+func (r *Registry) place(ctx context.Context, c *ent.Client, id uuid.UUID, parentID *uuid.UUID, address string) error {
+	current, err := c.Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
+	if err != nil {
+		return err
+	}
+	if parentID == nil {
+		u := c.Device.UpdateOne(current).ClearParentID().ClearParentSince().ClearCarried().SetAddress("")
+		if current.ParentID != nil {
+			u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
+		}
+		return u.Exec(ctx)
+	}
+	u := c.Device.UpdateOneID(id).SetParentID(*parentID).SetAddress(address)
+	if current.ParentID == nil || *current.ParentID != *parentID || current.Address != address {
+		if err := r.claim(ctx, c, *parentID, address); err != nil {
+			return err
+		}
+		if err := r.behindGateway(ctx, c, *parentID, current.Edges.Product, address); err != nil {
+			return err
+		}
+		u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
+	}
+	if current.ParentID == nil || *current.ParentID != *parentID {
+		// Not the registry's clock: see beginHolding.
+		u.SetParentSince(time.Now().UTC().Truncate(time.Microsecond))
+		// It is the gateway owner's now: a code for it alone must not come back
+		// to life when it is moved away again.
+		if _, err := revokeClaims(ctx, c, r.now(), id); err != nil {
+			return err
+		}
+	}
+	// Written before its children are counted: whoever gives it one writes this
+	// row too, and so waits.
+	if err := u.Exec(ctx); err != nil {
+		return err
+	}
+	gateway, err := c.Device.Query().Where(entdevice.ParentID(id)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if gateway {
+		return ErrHasChildren
 	}
 	return nil
 }
@@ -279,7 +309,7 @@ func (r *Registry) Roster(ctx context.Context, parentID uuid.UUID) ([]*ent.Devic
 			q.Select(product.FieldID, product.FieldKey, product.FieldStatus, product.FieldProvisioning)
 		}).
 		Select(entdevice.FieldID, entdevice.FieldTenantID, entdevice.FieldProductID, entdevice.FieldDeviceKey,
-			entdevice.FieldClientID, entdevice.FieldLanguage, entdevice.FieldStatus, entdevice.FieldAddress).
+			entdevice.FieldClientID, entdevice.FieldLanguage, entdevice.FieldStatus, entdevice.FieldAddress, entdevice.FieldParentSince).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("device: roster: %w", err)
@@ -305,17 +335,28 @@ func (r *Registry) Child(ctx context.Context, parentID uuid.UUID, address string
 // empty for a protocol without one. A device that is already active is returned
 // as it is.
 func (r *Registry) Activate(ctx context.Context, id uuid.UUID, clientID string) (*ent.Device, error) {
+	return r.activate(ctx, id, clientID)
+}
+
+// ActivateBehind is Activate for a device that a gateway has spoken for: only
+// while it is at that address behind the gateway, and ErrUnknownDevice once it
+// is not.
+func (r *Registry) ActivateBehind(ctx context.Context, id, gateway uuid.UUID, address string) (*ent.Device, error) {
+	return r.activate(ctx, id, "", entdevice.ParentID(gateway), entdevice.Address(address))
+}
+
+func (r *Registry) activate(ctx context.Context, id uuid.UUID, clientID string, at ...predicate.Device) (*ent.Device, error) {
 	if !plain(clientID, maxIdentity) {
 		return nil, fmt.Errorf("%w: client id", ErrInvalid)
 	}
 	preregistered := entdevice.HasProductWith(product.Provisioning(category.ProvisioningPreregistered))
 	_, err := r.store.Client(ctx).Device.Update().
-		Where(entdevice.ID(id), entdevice.StatusEQ(entdevice.StatusInactive), preregistered).
+		Where(entdevice.ID(id), entdevice.StatusEQ(entdevice.StatusInactive), preregistered).Where(at...).
 		SetStatus(entdevice.StatusActive).SetActivatedAt(r.now()).SetClientID(clientID).Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("device: activate: %w", err)
 	}
-	d, err := r.store.Client(ctx).Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
+	d, err := r.store.Client(ctx).Device.Query().Where(entdevice.ID(id)).Where(at...).WithProduct().Only(ctx)
 	switch {
 	case ent.IsNotFound(err):
 		return nil, ErrUnknownDevice

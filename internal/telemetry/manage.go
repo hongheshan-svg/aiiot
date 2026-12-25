@@ -31,6 +31,8 @@ type LatestValue struct {
 	Value    json.RawMessage `json:"value"`
 	At       time.Time       `json:"at"`
 	Quality  core.Quality    `json:"quality,omitempty"`
+	// Received is when the server got it.
+	Received time.Time `json:"-"`
 }
 
 // Latest returns the latest values that the capability has recorded for a
@@ -54,7 +56,8 @@ func Latest(ctx context.Context, s *store.Store, device uuid.UUID) ([]LatestValu
 	out := []LatestValue{}
 	for id, p := range state.Properties {
 		if v, ok := shadow.Reported[id]; ok {
-			out = append(out, LatestValue{Property: id, Value: compact(v), At: time.UnixMilli(p.AtMs).UTC(), Quality: core.Quality(p.Quality)})
+			out = append(out, LatestValue{Property: id, Value: compact(v), At: time.UnixMilli(p.AtMs).UTC(), Quality: core.Quality(p.Quality),
+				Received: time.UnixMilli(p.ReceivedMs).UTC()})
 		}
 	}
 	slices.SortFunc(out, func(a, b LatestValue) int { return strings.Compare(a.Property, b.Property) })
@@ -85,7 +88,8 @@ func LatestOf(ctx context.Context, s *store.Store, devices []uuid.UUID) (map[uui
 		values := map[string]LatestValue{}
 		for id, p := range state.Properties {
 			if v, ok := reported[state.DeviceID][id]; ok {
-				values[id] = LatestValue{Property: id, Value: compact(v), At: time.UnixMilli(p.AtMs).UTC(), Quality: core.Quality(p.Quality)}
+				values[id] = LatestValue{Property: id, Value: compact(v), At: time.UnixMilli(p.AtMs).UTC(), Quality: core.Quality(p.Quality),
+					Received: time.UnixMilli(p.ReceivedMs).UTC()}
 			}
 		}
 		out[state.DeviceID] = values
@@ -120,6 +124,41 @@ func History(ctx context.Context, db tsdb.Store, series tsdb.Series, r tsdb.Rang
 		}
 	}
 	return out, nil
+}
+
+// Bound narrows the range of a summary so that it covers at most limit samples,
+// the newest: with more in the range, the older ones are left out, and truncated
+// is set. It starts with a whole interval of width where one is left.
+func Bound(ctx context.Context, db tsdb.Store, series tsdb.Series, r tsdb.Range, width time.Duration,
+	limit int) (bounded tsdb.Range, truncated bool, err error) {
+	// Back from the end, a read at a time, until limit samples are passed.
+	older := r
+	var oldest time.Time
+	for left := limit; left > 0; {
+		n := min(left, tsdb.MaxRead)
+		samples, err := db.Read(ctx, series, older, tsdb.NewestFirst, n)
+		if err != nil || len(samples) < n {
+			return r, false, err
+		}
+		left -= n
+		oldest = samples[n-1].At
+		older.To = oldest
+	}
+	more, err := db.Read(ctx, series, older, tsdb.NewestFirst, 1)
+	if err != nil || len(more) == 0 {
+		return r, false, err
+	}
+	// Intervals start at multiples of the width since the Unix epoch.
+	cut, w := oldest.UnixMilli(), width.Milliseconds()
+	start := cut - ((cut%w)+w)%w
+	if start < cut {
+		start += w
+	}
+	if !time.UnixMilli(start).Before(r.To) {
+		start = cut
+	}
+	r.From = time.UnixMilli(start).UTC()
+	return r, true, nil
 }
 
 // Interval summarises a property over one interval of time. The numbers are nil

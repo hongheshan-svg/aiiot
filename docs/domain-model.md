@@ -54,7 +54,7 @@
 属性可带 `read`（`{"service", "path"}`）和 `write`（`{"service", "argument"}`），表示它由设备的服务读出和写入；没有的由协议适配器负责。服务的 `source` 为 `mcp` 表示它是设备自己的 MCP 工具；`hidden`（布尔）对最终用户隐藏，`user_only`（布尔）不提供给语言模型。设备上报的工具不写进产品，见 `DeviceManifest` 和 [device-tools.md](device-tools.md)。
 
 ### Device 设备
-`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`parent_since`（挂到当前网关的时间，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
+`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`link_encrypted`（只读：当前连接是否加密，只在 `online` 时有意义）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`held_since`（本次持有开始的时间，可空）、`parent_since`（来到当前网关的时间，可空）、`carried`（经上次移动仍保有访问的用户各自的起点，可空 JSON）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
 设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用，且受保护（见下文“换了客户端标识的设备”）；`disabled` 已停用；`unregistered` 预登记产品上没有登记过的设备号（此时没有设备行）；`registered` 已登记、还没有连接过。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
 
@@ -183,11 +183,11 @@
 **时序数据**（时序接口 `internal/infra/tsdb` 的内置驱动 `store`，两张表）
 
 - `TelemetrySeries` 序列：整数 `id`、`device_id`、`property`，（租户、设备、属性）唯一。第一次写入时创建。
-- `TelemetrySample` 样本：整数 `id`、`series_id`、`at_ms`（Unix 毫秒，UTC）、`value`（数值，布尔为 0/1，可空）、`text`（字符串和枚举，可空）、`quality`（空串为好）。为了窄，不重复设备和属性，没有 `created_at`、`updated_at`。（序列，时间）唯一：同一样本重发只保留**先到**的那个。
+- `TelemetrySample` 样本：整数 `id`、`series_id`、`at_ms`（Unix 毫秒，UTC，设备时间）、`received_ms`（服务器收到的时间）、`value`（数值，布尔为 0/1，可空）、`text`（字符串和枚举，可空）、`quality`（空串为好）。为了窄，不重复设备和属性，没有 `created_at`、`updated_at`。（序列，时间）唯一：同一样本重发只保留**先到**的那个。
 - 时序库按设计独立于关系库（以后的驱动是外部数据库），所以**没有指向设备的外键，删设备不会连带删除时序数据**。删除设备时必须调用接口的 `DeleteDevice`（分小批删除）：后台删除设备在事务提交后调用；调用失败只记错误日志，数据库里已经没有这台设备，残留的样本靠保留期限清理。
 - **保留期限**：配置项 `tsdb.retention`（如 `2160h`；至少 `1h`；默认 `0` 表示永久保留）。设了之后，worker 角色启动时和此后每小时用接口的 `DeleteBefore` 按序列分批删除更早的样本（空了的序列行保留），删除条数见指标 `aiiot_telemetry_samples_expired_total`，有删除时记一条日志。只删时序样本，最新值和告警不受影响。按租户设置期限尚未实现。
 
-**最新值**：值放在 `DeviceShadow.reported`（它本来就是“属性当前值”的唯一出处，不在键值存储里另存一份；单机模式的键值存储在进程内存里，重启即失，运维命令也读不到）。影子里没有时间和质量，这两项记在能力自己的 `TelemetryState`：`device_id`（唯一）、`properties`（属性 → `{at_ms, quality}`）、`version`（并发写用它做比较交换）。两者在同一事务里更新。补传、`bad`、以及比该属性现有时间更早的值不改变最新值。
+**最新值**：值放在 `DeviceShadow.reported`（它本来就是“属性当前值”的唯一出处，不在键值存储里另存一份；单机模式的键值存储在进程内存里，重启即失，运维命令也读不到）。影子里没有时间和质量，这两项记在能力自己的 `TelemetryState`：`device_id`（唯一）、`properties`（属性 → `{at_ms, received_ms, quality}`）、`version`（并发写用它做比较交换）。两者在同一事务里更新。补传、`bad`、以及比该属性现有时间更早的值不改变最新值。
 
 **告警规则 AlarmRule**
 
@@ -195,13 +195,18 @@
 
 **告警 Alarm**
 
-`id`、`rule_id`（规则删除后为空）、`device_id`、`property`、`severity`、`active`（是否仍在发生）、`first_at`、`last_at`、`count`、`value`（触发时的值）、`cleared_at`、`acknowledged_at`、`acknowledged_by`。“仍在发生”和“已确认”相互独立，先确认者保留。同一（规则、设备、属性）至多一条未结束的告警，由部分唯一索引保证。
+`id`、`rule_id`（规则删除后为空）、`device_id`、`property`、`severity`、`active`（是否仍在发生）、`raised_at`（服务器收到触发值的时间）、`first_at`、`last_at`、`count`、`value`（触发时的值）、`cleared_at`、`acknowledged_at`、`acknowledged_by`。“仍在发生”和“已确认”相互独立，先确认者保留。同一（规则、设备、属性）至多一条未结束的告警，由部分唯一索引保证。
 
 - 只用**当前**值判断：补传、`bad`、过时的值和缺失的属性都让状态保持原样；`uncertain` 的值照常参与。
 - 满足触发条件且没有未结束的告警时新建一条（`count` = 1）；已有时，时间更晚的满足条件的值使 `count` 加一并更新 `last_at`。`count` 是满足条件的样本次数。
 - 值**越过**恢复阈值（`>`、`>=` 时小于它，`<`、`<=` 时大于它）才恢复；停在两个阈值之间或恰好等于恢复阈值时保持。恢复后再次满足条件是一条新告警。
 - 会话缓存规则最长 30 秒。停用的规则不再判断，它已经触发的告警保持原样。删除规则时，它未结束的告警置为已结束，告警记录保留。
 - 通知、持续时间、生效时段和表达式尚未实现。
+
+**易手与补传的已知限制**
+- 后加入的成员看不到加入时已经在持续的告警。
+- 设备时钟偏快时，补传数据可能绕过“按较早时间算”的规则。
+- 参与比较的时间可能来自不同节点，各节点时钟必须同步。
 
 ### AuditLog 审计
 `id`、`actor_type`（`admin` / `user` / `system`）、`actor_id`、`action`、`target_type`、`target_id`、`detail`（JSON）、`ip`、`outcome`（`success` 默认 / `failure`）。记录登录、退出、登录失败和后台的每个写操作；`detail` 里不放密码、验证码和令牌。
@@ -235,7 +240,7 @@
 | 已激活、有绑定 | `foreign`：不给令牌、不给激活码，什么都不改。指标 `aiiot_xiaozhi_foreign_client_checkins_total`，日志每台设备每 10 分钟至多一条，不含客户端标识 |
 | 已激活、没有绑定，但记有序列号、产品要求证明或为预登记、或挂在网关下 | 同样是 `foreign`：凭密钥证明取回（`Reclaim`），或由运维重置 |
 
-**运维重置**（`aiiotd device reset <设备号或 id> [--yes]`，`device.Registry.Reset`）：让设备回到“从未激活”。与 `owner` 解绑删除同样的内容（同一段代码），另外清掉客户端标识、删除全部激活码、`credential_epoch` 加一；设备行、产品、序列号、分组和名称保留，停用的仍停用。有绑定时不带 `--yes` 会拒绝，只列出数量。写审计 `device.reset`。之后任何客户端标识签到都拿到新激活码（预登记产品则由下一次连接直接激活）；正在进行的会话：后台接口立即通知它结束；命令行在外部 NATS 总线上同样立即通知，内置总线不接受进程外连接（或总线连不上），会话在下一次续期时结束，最长等待 `gateway.presence_interval`（默认 3 分钟），命令输出里会说明。
+**运维重置**（`aiiotd device reset <设备号或 id> [--yes]`，`device.Registry.Reset`）：让设备回到“从未激活”。与 `owner` 解绑删除同样的内容（同一段代码），另外清掉客户端标识、删除全部激活码、`credential_epoch` 加一；设备行、产品、序列号、分组保留（有人持有的设备清掉名称，无人持有的保留），停用的仍停用。有绑定时不带 `--yes` 会拒绝，只列出数量。写审计 `device.reset`。之后任何客户端标识签到都拿到新激活码（预登记产品则由下一次连接直接激活）；正在进行的会话：后台接口立即通知它结束；命令行在外部 NATS 总线上同样立即通知，内置总线不接受进程外连接（或总线连不上），会话在下一次续期时结束，最长等待 `gateway.presence_interval`（默认 3 分钟），命令输出里会说明。
 
 后台做同一件事是 `POST /devices/{device_id}/reset`（权限 `device.reset`）。设备有绑定时必须在 `confirm` 里重填设备号，否则 409 `device.bound`。
 
@@ -274,13 +279,13 @@
 - 还有设备或子分组的分组不能删。
 - 被引用的角色不能直接删：先在同一事务里清掉语音设置里的 `agent_id`、`default_agent_id` 和会话的 `agent_id`，再删。
 
-**网关下挂设备的访问**：下挂设备没有自己的绑定，看网关的绑定（`internal/device/access.go`，App 的每个操作都经过它）。`owner` 解绑网关时，下挂设备的影子、`TelemetryState`、设备上报的功能、遗留绑定一并删除，待下发指令取消；把设备移到别的网关或摘下时，取消 App 发出的待下发指令、清掉影子的期望值。细则见 [app-framework.md](app-framework.md)。
+**网关下挂设备的访问**：下挂设备没有自己的绑定，看网关的绑定（`internal/device/access.go`，App 的每个操作都经过它）。设备易手时清掉什么、移动何时需要确认，见 [app-framework.md](app-framework.md) 的“设备易手”。
 
 **解绑**
 
 - `member` 解绑：只删自己的绑定，会话记录不动。
-- `owner` 解绑（设备重置）：删除全部绑定、影子（含未确认的期望值）、最新值的时间与质量（`TelemetryState`）、设备上报的功能（`DeviceManifest`）、语音设置、未使用的激活码，以及这台设备的全部会话、消息和录音（与其余重置在同一事务里删除，录音文件提交后清除）；`pending` 指令改为 `cancelled`；清掉名称和激活时间，状态回到 `inactive`（运维停用的保持 `disabled`），`credential_epoch` 加一，在线状态清除，现有会话随即结束。
-- 保留：设备号、客户端标识、序列号、分组；时序数据、告警与告警规则、用量（属于租户的运营数据）。
+- `owner` 解绑（设备重置）：删除全部绑定、影子（含未确认的期望值）、最新值的时间与质量（`TelemetryState`）、设备上报的功能（`DeviceManifest`）、语音设置、未使用的激活码，以及这台设备的全部会话、消息和录音（与其余重置在同一事务里删除，录音文件提交后清除）；`pending` 指令改为 `cancelled`；清掉名称和激活时间，进行中的告警关闭，下挂设备一并结束原持有，状态回到 `inactive`（运维停用的保持 `disabled`），`credential_epoch` 加一，在线状态清除，现有会话随即结束。
+- 保留：设备号、客户端标识、序列号、分组；时序数据、告警记录与告警规则、用量（属于租户的运营数据，新持有人看不到之前的部分）。
 - 解绑后，还在排队写库的对话不再保存：写入前在同一事务里核对会话开始时的那条绑定还在、账号未注销。以后会话里保存照片时，解绑要一并删除照片（见 `docs/plan-phase1.md`）。
 
 **待删除的文件** `BlobDeletion`（`blob_key`）：删除引用文件的行时在同一事务里记下对象键，提交后立即删除（不随请求取消而中断），删不掉的由 worker 角色每分钟重试，删掉后记录随之删除。

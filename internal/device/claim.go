@@ -145,7 +145,7 @@ func (r *Registry) NewClaimCodes(ctx context.Context, devices []uuid.UUID, ttl t
 			if owned {
 				return &ClaimError{id, ErrAlreadyBound}
 			}
-			if _, err := revokeClaims(ctx, c, id, now); err != nil {
+			if _, err := revokeClaims(ctx, c, now, id); err != nil {
 				return err
 			}
 			code := newClaimCode()
@@ -188,8 +188,8 @@ func claimable(ctx context.Context, c *ent.Client, id uuid.UUID, now time.Time) 
 	return d, nil
 }
 
-func revokeClaims(ctx context.Context, c *ent.Client, id uuid.UUID, now time.Time) (int, error) {
-	return c.ClaimCode.Update().Where(claimcode.DeviceID(id), claimcode.UsedAtIsNil(), claimcode.RevokedAtIsNil()).
+func revokeClaims(ctx context.Context, c *ent.Client, now time.Time, ids ...uuid.UUID) (int, error) {
+	return c.ClaimCode.Update().Where(claimcode.DeviceIDIn(ids...), claimcode.UsedAtIsNil(), claimcode.RevokedAtIsNil()).
 		SetRevokedAt(now).Save(ctx)
 }
 
@@ -204,7 +204,7 @@ func (r *Registry) RevokeClaimCode(ctx context.Context, deviceID uuid.UUID, acto
 		if !ok {
 			return ErrUnknownDevice
 		}
-		n, err := revokeClaims(ctx, c, deviceID, r.now())
+		n, err := revokeClaims(ctx, c, r.now(), deviceID)
 		if err != nil {
 			return err
 		}
@@ -258,46 +258,55 @@ func (r *Registry) redeem(ctx context.Context, code string, userID uuid.UUID, na
 		if row.RevokedAt != nil || row.ExpiresAt != nil && !row.ExpiresAt.After(now) {
 			return ErrCodeNotFound
 		}
-		// Device before code: the lock order of record.
-		waiting, err := claimable(ctx, c, row.DeviceID, now)
-		if errors.Is(err, ErrBehindGateway) || errors.Is(err, ErrNotPreregistered) || errors.Is(err, ErrUnknownDevice) {
-			return ErrCodeNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if waiting.Status == entdevice.StatusDisabled {
-			return ErrDisabled
-		}
-		owned, err := c.DeviceBinding.Query().
-			Where(devicebinding.DeviceID(row.DeviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Exist(ctx)
-		if err != nil {
-			return err
-		}
-		if owned {
-			return ErrAlreadyBound
-		}
-		n, err := c.ClaimCode.Update().Where(claimcode.ID(row.ID), claimcode.UsedAtIsNil(), claimcode.RevokedAtIsNil()).
-			SetUsedAt(now).SetUsedBy(userID).Save(ctx)
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return ErrCodeNotFound
-		}
-		// A binding as a member, if there is one, becomes the owner's.
-		if _, err := c.DeviceBinding.Delete().
-			Where(devicebinding.DeviceID(row.DeviceID), devicebinding.UserID(userID)).Exec(ctx); err != nil {
-			return err
-		}
-		if err := c.DeviceBinding.Create().SetDeviceID(row.DeviceID).SetUserID(userID).
-			SetRole(devicebinding.RoleOwner).Exec(ctx); err != nil {
-			return err
-		}
-		if name != "" {
-			if err := c.Device.UpdateOneID(row.DeviceID).SetName(name).Exec(ctx); err != nil {
+		// Device before code: the lock order of record, which changeHands keeps.
+		_, err = r.changeHands(ctx, c, row.DeviceID, handing{}, func() error {
+			waiting, err := claimable(ctx, c, row.DeviceID, now)
+			if errors.Is(err, ErrBehindGateway) || errors.Is(err, ErrNotPreregistered) || errors.Is(err, ErrUnknownDevice) {
+				return ErrCodeNotFound
+			}
+			if err != nil {
 				return err
 			}
+			if waiting.Status == entdevice.StatusDisabled {
+				return ErrDisabled
+			}
+			owned, err := c.DeviceBinding.Query().
+				Where(devicebinding.DeviceID(row.DeviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if owned {
+				return ErrAlreadyBound
+			}
+			n, err := c.ClaimCode.Update().Where(claimcode.ID(row.ID), claimcode.UsedAtIsNil(), claimcode.RevokedAtIsNil()).
+				SetUsedAt(now).SetUsedBy(userID).Save(ctx)
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return ErrCodeNotFound
+			}
+			// A binding as a member, if there is one, becomes the owner's.
+			if _, err := c.DeviceBinding.Delete().
+				Where(devicebinding.DeviceID(row.DeviceID), devicebinding.UserID(userID)).Exec(ctx); err != nil {
+				return err
+			}
+			if err := c.DeviceBinding.Create().SetDeviceID(row.DeviceID).SetUserID(userID).
+				SetRole(devicebinding.RoleOwner).Exec(ctx); err != nil {
+				return err
+			}
+			if name != "" {
+				if err := c.Device.UpdateOneID(row.DeviceID).SetName(name).Exec(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if errors.Is(err, ErrUnknownDevice) {
+			return ErrCodeNotFound
+		}
+		if err != nil {
+			return err
 		}
 		d, err = c.Device.Get(ctx, row.DeviceID)
 		return err

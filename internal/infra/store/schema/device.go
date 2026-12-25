@@ -123,7 +123,11 @@ func (Device) Fields() []ent.Field {
 		field.String("address").Default("").Validate(maxBytes(128)).
 			Comment("Where the device is on its gateway; empty exactly when it has none."),
 		field.Time("parent_since").Optional().Nillable().
-			Comment("Since when the device has been behind its gateway: what happened before is not the gateway's."),
+			Comment("When it came behind its present gateway."),
+		field.JSON("carried", map[string]time.Time{}).Optional().
+			Comment("By user id, since when those had access who kept it through the last move."),
+		field.Time("held_since").Optional().Nillable().
+			Comment("When the present holding began: nothing recorded before is the holder's."),
 		protocolConfig(),
 		field.String("language").Default("").Validate(optional(locale)).
 			Comment("What the firmware reported at its last check-in."),

@@ -261,6 +261,7 @@ var (
 		{Name: "severity", Type: field.TypeEnum, Enums: []string{"info", "warning", "critical"}},
 		{Name: "active", Type: field.TypeBool, Default: true},
 		{Name: "first_at", Type: field.TypeTime},
+		{Name: "raised_at", Type: field.TypeTime},
 		{Name: "last_at", Type: field.TypeTime},
 		{Name: "count", Type: field.TypeInt, Default: 1},
 		{Name: "value", Type: field.TypeFloat64},
@@ -279,19 +280,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "alarms_tenants_tenant",
-				Columns:    []*schema.Column{AlarmsColumns[13]},
+				Columns:    []*schema.Column{AlarmsColumns[14]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "alarms_alarm_rules_rule",
-				Columns:    []*schema.Column{AlarmsColumns[14]},
+				Columns:    []*schema.Column{AlarmsColumns[15]},
 				RefColumns: []*schema.Column{AlarmRulesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "alarms_devices_device",
-				Columns:    []*schema.Column{AlarmsColumns[15]},
+				Columns:    []*schema.Column{AlarmsColumns[16]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -300,12 +301,12 @@ var (
 			{
 				Name:    "alarm_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[0]},
+				Columns: []*schema.Column{AlarmsColumns[14], AlarmsColumns[0]},
 			},
 			{
 				Name:    "alarm_one_active",
 				Unique:  true,
-				Columns: []*schema.Column{AlarmsColumns[14], AlarmsColumns[15], AlarmsColumns[3]},
+				Columns: []*schema.Column{AlarmsColumns[15], AlarmsColumns[16], AlarmsColumns[3]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "active",
 				},
@@ -313,22 +314,22 @@ var (
 			{
 				Name:    "alarm_rule_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlarmsColumns[14]},
+				Columns: []*schema.Column{AlarmsColumns[15]},
 			},
 			{
 				Name:    "alarm_device_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlarmsColumns[15]},
+				Columns: []*schema.Column{AlarmsColumns[16]},
 			},
 			{
 				Name:    "alarm_tenant_id_active_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[5], AlarmsColumns[0]},
+				Columns: []*schema.Column{AlarmsColumns[14], AlarmsColumns[5], AlarmsColumns[0]},
 			},
 			{
 				Name:    "alarm_active_device",
 				Unique:  false,
-				Columns: []*schema.Column{AlarmsColumns[13], AlarmsColumns[15]},
+				Columns: []*schema.Column{AlarmsColumns[14], AlarmsColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "active",
 				},
@@ -770,6 +771,8 @@ var (
 		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
 		{Name: "address", Type: field.TypeString, Default: ""},
 		{Name: "parent_since", Type: field.TypeTime, Nullable: true},
+		{Name: "carried", Type: field.TypeJSON, Nullable: true},
+		{Name: "held_since", Type: field.TypeTime, Nullable: true},
 		{Name: "protocol_config", Type: field.TypeJSON},
 		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "credential_epoch", Type: field.TypeInt64, Default: 0},
@@ -787,25 +790,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[22]},
+				Columns:    []*schema.Column{DevicesColumns[24]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_device_groups_group",
-				Columns:    []*schema.Column{DevicesColumns[23]},
+				Columns:    []*schema.Column{DevicesColumns[25]},
 				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_devices_children",
-				Columns:    []*schema.Column{DevicesColumns[24]},
+				Columns:    []*schema.Column{DevicesColumns[26]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[25]},
+				Columns:    []*schema.Column{DevicesColumns[27]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -814,27 +817,27 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[27], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[25], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[27], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[23]},
+				Columns: []*schema.Column{DevicesColumns[25]},
 			},
 			{
 				Name:    "device_parent_address",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[16]},
+				Columns: []*schema.Column{DevicesColumns[26], DevicesColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "parent_id IS NOT NULL",
 				},
@@ -842,7 +845,7 @@ var (
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -850,7 +853,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[22], DevicesColumns[25], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[27], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -1552,6 +1555,7 @@ var (
 	TelemetrySamplesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "at_ms", Type: field.TypeInt64},
+		{Name: "received_ms", Type: field.TypeInt64, Default: 0},
 		{Name: "value", Type: field.TypeFloat64, Nullable: true},
 		{Name: "text", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "quality", Type: field.TypeString, Default: ""},
@@ -1566,13 +1570,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "telemetry_samples_tenants_tenant",
-				Columns:    []*schema.Column{TelemetrySamplesColumns[5]},
+				Columns:    []*schema.Column{TelemetrySamplesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "telemetry_samples_telemetry_series_series",
-				Columns:    []*schema.Column{TelemetrySamplesColumns[6]},
+				Columns:    []*schema.Column{TelemetrySamplesColumns[7]},
 				RefColumns: []*schema.Column{TelemetrySeriesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1581,7 +1585,7 @@ var (
 			{
 				Name:    "telemetrysample_series_id_at_ms",
 				Unique:  true,
-				Columns: []*schema.Column{TelemetrySamplesColumns[6], TelemetrySamplesColumns[1]},
+				Columns: []*schema.Column{TelemetrySamplesColumns[7], TelemetrySamplesColumns[1]},
 			},
 		},
 	}

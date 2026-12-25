@@ -150,9 +150,16 @@ func (h *handler) warn(msg string, err error) {
 	h.s.Log().Warn("telemetry: "+msg+"; more may follow unlogged", attrs...)
 }
 
+// sampled are the samples of one report.
+type sampled struct {
+	device   uuid.UUID
+	received time.Time
+	samples  []tsdb.Sample
+}
+
 // batch is what one flush records, by device in the order of first appearance.
 type batch struct {
-	samples []tsdb.Sample
+	reports []sampled
 	devices []core.DeviceRef
 	current map[uuid.UUID][]telemetry.Current
 }
@@ -177,20 +184,36 @@ func (h *handler) flush() {
 	for _, r := range reports {
 		h.collect(r, &b)
 	}
-	if len(b.samples) > 0 {
-		if err := h.c.tsdb.Write(ctx, b.samples); err != nil {
-			h.c.metrics.dropped.WithLabelValues(dropStore).Add(float64(len(b.samples)))
-			h.warn("could not write the samples", err)
-		} else {
-			h.c.metrics.written.Add(float64(len(b.samples)))
-		}
-	}
+	// First what decides whether the reporter still speaks for the device; the
+	// samples follow that decision.
+	decisions := map[uuid.UUID]telemetry.Changes{}
+	failed := map[uuid.UUID]bool{}
 	for _, d := range b.devices {
 		changes, err := telemetry.Record(ctx, h.c.store, h.rules, d, b.current[d.DeviceID])
+		decisions[d.DeviceID], failed[d.DeviceID] = changes, err != nil
 		h.c.metrics.alarms.WithLabelValues(raised).Add(float64(changes.Raised))
 		h.c.metrics.alarms.WithLabelValues(cleared).Add(float64(changes.Cleared))
 		if err != nil {
 			h.warn("could not update the latest values and alarms", err)
+		}
+	}
+	var samples []tsdb.Sample
+	for _, r := range b.reports {
+		switch {
+		case decisions[r.device].Keeps(r.received):
+			samples = append(samples, r.samples...)
+		case failed[r.device]:
+			h.c.metrics.dropped.WithLabelValues(dropStore).Add(float64(len(r.samples)))
+		default:
+			h.c.metrics.dropped.WithLabelValues(dropHandedOver).Add(float64(len(r.samples)))
+		}
+	}
+	if len(samples) > 0 {
+		if err := h.c.tsdb.Write(ctx, samples); err != nil {
+			h.c.metrics.dropped.WithLabelValues(dropStore).Add(float64(len(samples)))
+			h.warn("could not write the samples", err)
+		} else {
+			h.c.metrics.written.Add(float64(len(samples)))
 		}
 	}
 }
@@ -210,12 +233,13 @@ func (h *handler) collect(r pendingReport, b *batch) {
 	if n.ClockAdjusted {
 		h.c.metrics.clock.Inc()
 	}
-	b.samples = append(b.samples, n.Samples...)
-	if len(n.Current) == 0 {
+	if len(n.Samples) == 0 && len(n.Current) == 0 {
 		return
 	}
 	id := r.device.DeviceID
+	b.reports = append(b.reports, sampled{id, r.received, n.Samples})
 	if _, ok := b.current[id]; !ok {
+		b.current[id] = nil
 		b.devices = append(b.devices, r.device)
 	}
 	b.current[id] = append(b.current[id], n.Current...)

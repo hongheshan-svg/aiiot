@@ -81,7 +81,10 @@ type children struct {
 
 // reachability is what the gateway last said about the device at an address.
 type reachability struct {
-	device  uuid.UUID
+	device uuid.UUID
+	// since is when the device had come behind the gateway: what was said of it
+	// does not hold once it has been away.
+	since   *time.Time
 	online  bool
 	written bool
 }
@@ -117,7 +120,7 @@ func (c *children) find(ctx context.Context, address string, activate bool) (_ c
 	case now.Before(found.retry):
 		return child{}, dropError, nil
 	}
-	_, err = c.registry.Activate(ctx, found.ref.DeviceID, "")
+	_, err = c.registry.ActivateBehind(ctx, found.ref.DeviceID, c.gateway, address)
 	switch {
 	case err == nil:
 		found.inactive, found.registered = false, false
@@ -151,7 +154,9 @@ func (c *children) load(ctx context.Context, now time.Time) error {
 	c.loaded, c.list = now, make(map[string]*child, len(devices))
 	for _, d := range devices {
 		if p := products[d.ProductID]; p != nil {
-			c.list[d.Address] = newChild(d, p, c.loads)
+			found := newChild(d, p, c.loads)
+			found.ref.Via = c.gateway
+			c.list[d.Address] = found
 		}
 	}
 	return nil
@@ -205,11 +210,23 @@ func (c *children) reach(ctx context.Context, address string, id uuid.UUID, onli
 		return nil
 	}
 	r := reachability{device: id, online: online}
+	if online {
+		// Read first, so that the write is refused if the device moves in between.
+		d, err := c.store.Client(ctx).Device.Query().Where(entdevice.ID(id)).
+			Select(entdevice.FieldID, entdevice.FieldParentSince).Only(ctx)
+		if ent.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		r.since = d.ParentSince
+	}
 	u := c.store.Client(ctx).Device.Update().
 		Where(entdevice.ID(id), entdevice.ParentID(c.gateway), entdevice.Address(address))
 	if online {
 		c.touched = true
-		u.Where(c.current()).SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now())
+		u.Where(c.current(), since(r.since)).SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now())
 	} else {
 		// A newer connection of the gateway may know better.
 		u.Where(entdevice.Or(entdevice.ConnectionID(c.connection), entdevice.ConnectionIDIsNil())).
@@ -226,6 +243,20 @@ func (c *children) reach(ctx context.Context, address string, id uuid.UUID, onli
 func (c *children) current() predicate.Device {
 	return entdevice.HasParentWith(entdevice.ConnectionID(c.connection))
 }
+
+// restoreBatch is how many devices one statement marks online again:
+// databases limit how long a condition may be.
+const restoreBatch = 200
+
+// since holds for a device that has not left its gateway since it came at t.
+func since(t *time.Time) predicate.Device {
+	if t == nil {
+		return entdevice.ParentSinceIsNil()
+	}
+	return entdevice.ParentSinceEQ(*t)
+}
+
+func sameTime(a, b *time.Time) bool { return a == b || a != nil && b != nil && a.Equal(*b) }
 
 // renew refreshes last_seen_at of the devices that answer, so that they do not
 // look forgotten while the gateway only reports changes. It writes again what has
@@ -255,16 +286,21 @@ func (c *children) renew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	there := make(map[string]uuid.UUID, len(list))
+	there := make(map[string]*ent.Device, len(list))
 	for _, d := range list {
-		there[d.Address] = d.ID
+		there[d.Address] = d
 	}
 	var ids []uuid.UUID
+	// still holds, for each device that answers, only as long as it is where the
+	// list has just said it is.
+	var still []predicate.Device
 	for address, r := range c.reported {
-		if there[address] != r.device {
+		switch d := there[address]; {
+		case d == nil || d.ID != r.device || r.online && !sameTime(d.ParentSince, r.since):
 			delete(c.reported, address)
-		} else if r.online {
+		case r.online:
 			ids = append(ids, r.device)
+			still = append(still, entdevice.And(entdevice.ID(r.device), entdevice.Address(address), since(r.since)))
 		}
 	}
 	err = c.store.Client(ctx).Device.Update().
@@ -273,11 +309,15 @@ func (c *children) renew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	n, err = c.store.Client(ctx).Device.Update().
-		Where(entdevice.ParentID(c.gateway), entdevice.IDIn(ids...), c.current()).
-		SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now()).Save(ctx)
-	if err != nil {
-		return err
+	n = 0
+	for batch := range slices.Chunk(still, restoreBatch) {
+		m, err := c.store.Client(ctx).Device.Update().
+			Where(entdevice.ParentID(c.gateway), entdevice.Or(batch...), c.current()).
+			SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now()).Save(ctx)
+		if err != nil {
+			return err
+		}
+		n += m
 	}
 	for address, r := range c.reported {
 		r.written = !r.online || n == len(ids)

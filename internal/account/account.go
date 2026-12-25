@@ -81,6 +81,10 @@ func (d *Deleter) delete(ctx context.Context, userID uuid.UUID,
 		}
 		for _, b := range devices {
 			done, err := d.Devices.Unbind(ctx, userID, b.DeviceID)
+			// Gone with the gateway that was unbound before it.
+			if ent.IsNotFound(err) {
+				continue
+			}
 			if err != nil {
 				return err
 			}

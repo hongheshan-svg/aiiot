@@ -297,6 +297,26 @@ func (_c *DeviceCreate) SetNillableParentSince(v *time.Time) *DeviceCreate {
 	return _c
 }
 
+// SetCarried sets the "carried" field.
+func (_c *DeviceCreate) SetCarried(v map[string]time.Time) *DeviceCreate {
+	_c.mutation.SetCarried(v)
+	return _c
+}
+
+// SetHeldSince sets the "held_since" field.
+func (_c *DeviceCreate) SetHeldSince(v time.Time) *DeviceCreate {
+	_c.mutation.SetHeldSince(v)
+	return _c
+}
+
+// SetNillableHeldSince sets the "held_since" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableHeldSince(v *time.Time) *DeviceCreate {
+	if v != nil {
+		_c.SetHeldSince(*v)
+	}
+	return _c
+}
+
 // SetProtocolConfig sets the "protocol_config" field.
 func (_c *DeviceCreate) SetProtocolConfig(v jsontext.Value) *DeviceCreate {
 	_c.mutation.SetProtocolConfig(v)
@@ -729,6 +749,14 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ParentSince(); ok {
 		_spec.SetField(device.FieldParentSince, field.TypeTime, value)
 		_node.ParentSince = &value
+	}
+	if value, ok := _c.mutation.Carried(); ok {
+		_spec.SetField(device.FieldCarried, field.TypeJSON, value)
+		_node.Carried = value
+	}
+	if value, ok := _c.mutation.HeldSince(); ok {
+		_spec.SetField(device.FieldHeldSince, field.TypeTime, value)
+		_node.HeldSince = &value
 	}
 	if value, ok := _c.mutation.ProtocolConfig(); ok {
 		_spec.SetField(device.FieldProtocolConfig, field.TypeJSON, value)

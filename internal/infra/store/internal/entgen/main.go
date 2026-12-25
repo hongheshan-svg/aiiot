@@ -29,6 +29,8 @@ func main() {
 		Target:    target,
 		Package:   "github.com/hongheshan-svg/aiiot/internal/infra/store/ent",
 		Templates: []*gen.Template{t},
+		// Row locks, which store.Share uses.
+		Features: []gen.Feature{gen.FeatureLock},
 	})
 	if err != nil {
 		log.Fatal("entgen: ", err)

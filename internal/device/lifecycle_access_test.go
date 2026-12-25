@@ -51,7 +51,7 @@ func TestLifecycleAndAccess(t *testing.T) {
 		// Registered behind a gateway, as an import does it, and moved.
 		child := w.enter(t, product, &gateway, "2")
 		since := func() time.Time {
-			at := s.Client(w.ctx).Device.GetX(w.ctx, child).ParentSince
+			at := s.Client(w.ctx).Device.GetX(w.ctx, child).HeldSince
 			require.NotNil(t, at)
 			return *at
 		}

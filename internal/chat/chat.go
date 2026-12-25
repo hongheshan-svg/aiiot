@@ -11,17 +11,19 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 )
 
 // Service is safe for concurrent use.
@@ -34,27 +36,17 @@ type Service struct {
 type access struct {
 	// owner of the device, uuid.Nil when it has none.
 	owner uuid.UUID
+	// since is when the user's access began: what was said before is not theirs.
+	since time.Time
 }
 
+// access applies the rule of device access (internal/device).
 func (s *Service) access(ctx context.Context, userID, deviceID uuid.UUID) (access, error) {
-	c := s.Store.Client(ctx)
-	own, err := c.DeviceBinding.Query().
-		Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID)).Only(ctx)
-	if err != nil {
-		return access{}, err
+	owner, since, err := device.Holder(ctx, s.Store.Client(ctx), userID, deviceID)
+	if errors.Is(err, device.ErrNotBound) {
+		return access{}, &ent.NotFoundError{}
 	}
-	if own.Role == devicebinding.RoleOwner {
-		return access{owner: userID}, nil
-	}
-	owner, err := c.DeviceBinding.Query().
-		Where(devicebinding.DeviceID(deviceID), devicebinding.RoleEQ(devicebinding.RoleOwner)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return access{}, nil
-	}
-	if err != nil {
-		return access{}, err
-	}
-	return access{owner: owner.UserID}, nil
+	return access{owner: owner, since: since}, err
 }
 
 // List returns the conversations of a device of the user, newest first, after
@@ -65,7 +57,7 @@ func (s *Service) List(ctx context.Context, userID, deviceID, after uuid.UUID, l
 		return nil, err
 	}
 	q := s.Store.Client(ctx).ChatSession.Query().
-		Where(chatsession.DeviceID(deviceID), chatsession.UserID(a.owner))
+		Where(chatsession.DeviceID(deviceID), chatsession.UserID(a.owner), chatsession.StartedAtGTE(a.since))
 	if after != uuid.Nil {
 		q.Where(chatsession.IDLT(after))
 	}
@@ -83,7 +75,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (*ent.ChatSessi
 	if err != nil {
 		return nil, false, err
 	}
-	if session.UserID == nil || *session.UserID != a.owner {
+	if session.UserID == nil || *session.UserID != a.owner || session.StartedAt.Before(a.since) {
 		// The same error as for a conversation that does not exist.
 		_, err = s.Store.Client(ctx).ChatSession.Query().Where(chatsession.ID(uuid.Nil)).Only(ctx)
 		return nil, false, err

@@ -66,6 +66,13 @@ func ref(d *ent.Device) core.DeviceRef {
 	return core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, DeviceKey: d.DeviceKey}
 }
 
+// behind is ref for a device behind a gateway, as its session has it.
+func behind(d *ent.Device) core.DeviceRef {
+	r := ref(d)
+	r.Via = *d.ParentID
+	return r
+}
+
 // fakeSession has what the capability uses of a session.
 type fakeSession struct {
 	capability.Session // the rest must not be called
@@ -98,7 +105,7 @@ func (w *world) session() *fakeSession {
 	meter, err := core.ParseThingModel(w.meterProduct.ThingModel)
 	require.NoError(w.t, err)
 	return &fakeSession{device: ref(w.device), product: &core.Product{ID: w.product.ID, Model: model},
-		meter: &core.Product{ID: w.meterProduct.ID, Model: meter}, subs: map[string]core.DeviceRef{"1": ref(w.meter)}}
+		meter: &core.Product{ID: w.meterProduct.ID, Model: meter}, subs: map[string]core.DeviceRef{"1": behind(w.meter)}}
 }
 
 func (w *world) capability(o Options, change ...func(*Deps)) *Capability {

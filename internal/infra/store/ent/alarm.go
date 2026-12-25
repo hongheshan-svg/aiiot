@@ -37,8 +37,10 @@ type Alarm struct {
 	Severity alarm.Severity `json:"severity,omitempty"`
 	// Active holds the value of the "active" field.
 	Active bool `json:"active,omitempty"`
-	// When it was raised.
+	// When it was raised, by the time of the value.
 	FirstAt time.Time `json:"first_at,omitempty"`
+	// When the server received the value that raised it: whose it is depends on this.
+	RaisedAt time.Time `json:"raised_at,omitempty"`
 	// The latest value that met the condition.
 	LastAt time.Time `json:"last_at,omitempty"`
 	// How many values met the condition.
@@ -118,7 +120,7 @@ func (*Alarm) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case alarm.FieldProperty, alarm.FieldSeverity, alarm.FieldAcknowledgedBy:
 			values[i] = new(sql.NullString)
-		case alarm.FieldCreatedAt, alarm.FieldUpdatedAt, alarm.FieldFirstAt, alarm.FieldLastAt, alarm.FieldClearedAt, alarm.FieldAcknowledgedAt:
+		case alarm.FieldCreatedAt, alarm.FieldUpdatedAt, alarm.FieldFirstAt, alarm.FieldRaisedAt, alarm.FieldLastAt, alarm.FieldClearedAt, alarm.FieldAcknowledgedAt:
 			values[i] = new(sql.NullTime)
 		case alarm.FieldID, alarm.FieldTenantID, alarm.FieldDeviceID:
 			values[i] = new(uuid.UUID)
@@ -197,6 +199,12 @@ func (_m *Alarm) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field first_at", values[i])
 			} else if value.Valid {
 				_m.FirstAt = value.Time
+			}
+		case alarm.FieldRaisedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field raised_at", values[i])
+			} else if value.Valid {
+				_m.RaisedAt = value.Time
 			}
 		case alarm.FieldLastAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -315,6 +323,9 @@ func (_m *Alarm) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("first_at=")
 	builder.WriteString(_m.FirstAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("raised_at=")
+	builder.WriteString(_m.RaisedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("last_at=")
 	builder.WriteString(_m.LastAt.Format(time.ANSIC))

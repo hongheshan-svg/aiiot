@@ -125,12 +125,23 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 	var children []*ent.Device
 	if len(ids) > 0 {
 		children, err = db.Device.Query().Where(entdevice.ParentIDIn(ids...)).
-			Select(entdevice.FieldID, entdevice.FieldParentID).All(ctx)
+			Select(entdevice.FieldID, entdevice.FieldParentID, entdevice.FieldHeldSince,
+				entdevice.FieldParentSince, entdevice.FieldCarried).All(ctx)
 		if err != nil {
 			return nil, err
 		}
 	}
-	alarms, err := activeAlarms(ctx, db, ids, children)
+	// What a device has behind it is reached as the gateway is, from when it
+	// was put there.
+	reach := slices.Clone(held)
+	for _, a := range held {
+		for _, child := range children {
+			if *child.ParentID == a.Device.ID {
+				reach = append(reach, a.Behind(child))
+			}
+		}
+	}
+	alarms, err := activeAlarms(ctx, db, reach)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +193,7 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 		}
 		for _, id := range look.Card {
 			view.Display.Card = append(view.Display.Card, byID[id])
-			if v, ok := latest[dev.ID][id]; ok {
+			if v, ok := latest[dev.ID][id]; ok && measuredDuring(a, v.Received) {
 				view.Values = append(view.Values, latestValue{Property: id, Value: jsontext.Value(v.Value),
 					At: v.At.UTC(), Quality: quality(v.Quality)})
 			}
@@ -242,30 +253,36 @@ func ownCategories(ctx context.Context, db *ent.Client, devices []*ent.Device) (
 	return out, err
 }
 
-// activeAlarms counts the alarms going on, by device and place of the severity.
-func activeAlarms(ctx context.Context, db *ent.Client, ids []uuid.UUID, children []*ent.Device) (map[uuid.UUID]map[int]int, error) {
-	all := slices.Clone(ids)
-	for _, child := range children {
-		all = append(all, child.ID)
-	}
+// measuredDuring reports whether the server received a value during an access:
+// what it got before belongs to whoever had the device then. The device's own
+// time of it says nothing about that.
+func measuredDuring(a device.Access, received time.Time) bool {
+	return !received.Before(a.Since)
+}
+
+// activeAlarms counts the alarms going on that the caller may see, by device and
+// place of the severity.
+func activeAlarms(ctx context.Context, db *ent.Client, reach []device.Access) (map[uuid.UUID]map[int]int, error) {
 	out := map[uuid.UUID]map[int]int{}
-	if len(all) == 0 {
-		return out, nil
-	}
-	var rows []struct {
-		DeviceID uuid.UUID `json:"device_id"`
-		Severity string    `json:"severity"`
-		Count    int       `json:"count"`
-	}
-	err := db.Alarm.Query().Where(alarm.DeviceIDIn(all...), alarm.Active(true)).
-		GroupBy(alarm.FieldDeviceID, alarm.FieldSeverity).Aggregate(ent.Count()).Scan(ctx, &rows)
-	for _, r := range rows {
-		if out[r.DeviceID] == nil {
-			out[r.DeviceID] = map[int]int{}
+	for _, visible := range visibleTo(reach) {
+		var rows []struct {
+			DeviceID uuid.UUID `json:"device_id"`
+			Severity string    `json:"severity"`
+			Count    int       `json:"count"`
 		}
-		out[r.DeviceID][slices.Index(severities, r.Severity)] += r.Count
+		err := db.Alarm.Query().Where(visible, alarm.Active(true)).
+			GroupBy(alarm.FieldDeviceID, alarm.FieldSeverity).Aggregate(ent.Count()).Scan(ctx, &rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if out[r.DeviceID] == nil {
+				out[r.DeviceID] = map[int]int{}
+			}
+			out[r.DeviceID][slices.Index(severities, r.Severity)] += r.Count
+		}
 	}
-	return out, err
+	return out, nil
 }
 
 func (d *Deps) deviceDetail(c *UserCall, a device.Access) (deviceDetail, error) {

@@ -156,6 +156,11 @@ func ParentSince(v time.Time) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldParentSince, v))
 }
 
+// HeldSince applies equality check predicate on the "held_since" field. It's identical to HeldSinceEQ.
+func HeldSince(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldHeldSince, v))
+}
+
 // Language applies equality check predicate on the "language" field. It's identical to LanguageEQ.
 func Language(v string) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldLanguage, v))
@@ -1129,6 +1134,66 @@ func ParentSinceIsNil() predicate.Device {
 // ParentSinceNotNil applies the NotNil predicate on the "parent_since" field.
 func ParentSinceNotNil() predicate.Device {
 	return predicate.Device(sql.FieldNotNull(FieldParentSince))
+}
+
+// CarriedIsNil applies the IsNil predicate on the "carried" field.
+func CarriedIsNil() predicate.Device {
+	return predicate.Device(sql.FieldIsNull(FieldCarried))
+}
+
+// CarriedNotNil applies the NotNil predicate on the "carried" field.
+func CarriedNotNil() predicate.Device {
+	return predicate.Device(sql.FieldNotNull(FieldCarried))
+}
+
+// HeldSinceEQ applies the EQ predicate on the "held_since" field.
+func HeldSinceEQ(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldHeldSince, v))
+}
+
+// HeldSinceNEQ applies the NEQ predicate on the "held_since" field.
+func HeldSinceNEQ(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldNEQ(FieldHeldSince, v))
+}
+
+// HeldSinceIn applies the In predicate on the "held_since" field.
+func HeldSinceIn(vs ...time.Time) predicate.Device {
+	return predicate.Device(sql.FieldIn(FieldHeldSince, vs...))
+}
+
+// HeldSinceNotIn applies the NotIn predicate on the "held_since" field.
+func HeldSinceNotIn(vs ...time.Time) predicate.Device {
+	return predicate.Device(sql.FieldNotIn(FieldHeldSince, vs...))
+}
+
+// HeldSinceGT applies the GT predicate on the "held_since" field.
+func HeldSinceGT(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldGT(FieldHeldSince, v))
+}
+
+// HeldSinceGTE applies the GTE predicate on the "held_since" field.
+func HeldSinceGTE(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldGTE(FieldHeldSince, v))
+}
+
+// HeldSinceLT applies the LT predicate on the "held_since" field.
+func HeldSinceLT(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldLT(FieldHeldSince, v))
+}
+
+// HeldSinceLTE applies the LTE predicate on the "held_since" field.
+func HeldSinceLTE(v time.Time) predicate.Device {
+	return predicate.Device(sql.FieldLTE(FieldHeldSince, v))
+}
+
+// HeldSinceIsNil applies the IsNil predicate on the "held_since" field.
+func HeldSinceIsNil() predicate.Device {
+	return predicate.Device(sql.FieldIsNull(FieldHeldSince))
+}
+
+// HeldSinceNotNil applies the NotNil predicate on the "held_since" field.
+func HeldSinceNotNil() predicate.Device {
+	return predicate.Device(sql.FieldNotNull(FieldHeldSince))
 }
 
 // LanguageEQ applies the EQ predicate on the "language" field.

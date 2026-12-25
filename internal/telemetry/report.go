@@ -18,6 +18,7 @@ const maxClockAhead = 10 * time.Minute
 type Current struct {
 	property string
 	at       time.Time
+	received time.Time
 	quality  core.Quality
 	value    value
 }
@@ -37,7 +38,9 @@ type Normalized struct {
 }
 
 // Normalize checks a report of a device against the thing model of its product.
-// received is when it arrived.
+// received is when it arrived. A buffered sample counts, for who may see it, as
+// received when the device says it was measured if that is earlier: a reading
+// taken under one holder does not reach the next.
 func Normalize(model core.ThingModel, device uuid.UUID, in core.PropertyReport, received time.Time) Normalized {
 	var out Normalized
 	at := in.At
@@ -54,6 +57,10 @@ func Normalize(model core.ThingModel, device uuid.UUID, in core.PropertyReport, 
 		at = received
 	}
 	at = time.UnixMilli(at.UnixMilli()).UTC()
+	sampleReceived := received
+	if in.Backfill && at.Before(received) {
+		sampleReceived = at
+	}
 
 	ids := slices.Collect(maps.Keys(in.Values))
 	for id, q := range in.Quality {
@@ -68,7 +75,7 @@ func Normalize(model core.ThingModel, device uuid.UUID, in core.PropertyReport, 
 			out.Undeclared++
 			continue
 		}
-		s := tsdb.Sample{Series: tsdb.Series{Device: device, Property: id}, At: at}
+		s := tsdb.Sample{Series: tsdb.Series{Device: device, Property: id}, At: at, Received: sampleReceived}
 		q := in.Quality[id]
 		if q == core.QualityBad {
 			// No value, but the gap in the series gets a reason.
@@ -91,7 +98,7 @@ func Normalize(model core.ThingModel, device uuid.UUID, in core.PropertyReport, 
 			out.Samples = append(out.Samples, s)
 		}
 		if !in.Backfill {
-			out.Current = append(out.Current, Current{id, at, q, v})
+			out.Current = append(out.Current, Current{id, at, received, q, v})
 		}
 	}
 	return out

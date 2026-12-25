@@ -19,6 +19,8 @@ const (
 	FieldSeriesID = "series_id"
 	// FieldAtMs holds the string denoting the at_ms field in the database.
 	FieldAtMs = "at_ms"
+	// FieldReceivedMs holds the string denoting the received_ms field in the database.
+	FieldReceivedMs = "received_ms"
 	// FieldValue holds the string denoting the value field in the database.
 	FieldValue = "value"
 	// FieldText holds the string denoting the text field in the database.
@@ -53,6 +55,7 @@ var Columns = []string{
 	FieldTenantID,
 	FieldSeriesID,
 	FieldAtMs,
+	FieldReceivedMs,
 	FieldValue,
 	FieldText,
 	FieldQuality,
@@ -76,6 +79,8 @@ func ValidColumn(column string) bool {
 var (
 	Hooks        [1]ent.Hook
 	Interceptors [1]ent.Interceptor
+	// DefaultReceivedMs holds the default value on creation for the "received_ms" field.
+	DefaultReceivedMs int64
 	// DefaultQuality holds the default value on creation for the "quality" field.
 	DefaultQuality string
 )
@@ -101,6 +106,11 @@ func BySeriesID(opts ...sql.OrderTermOption) OrderOption {
 // ByAtMs orders the results by the at_ms field.
 func ByAtMs(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAtMs, opts...).ToFunc()
+}
+
+// ByReceivedMs orders the results by the received_ms field.
+func ByReceivedMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReceivedMs, opts...).ToFunc()
 }
 
 // ByValue orders the results by the value field.

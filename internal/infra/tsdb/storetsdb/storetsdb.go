@@ -224,7 +224,11 @@ func (d *Driver) insert(ctx context.Context, rows []row) error {
 	c := d.s.Client(ctx)
 	return c.TelemetrySample.MapCreateBulk(rows, func(b *ent.TelemetrySampleCreate, i int) {
 		r := rows[i]
-		b.SetSeriesID(r.series).SetAtMs(r.At.UnixMilli()).
+		received := r.Received
+		if received.IsZero() {
+			received = time.Now()
+		}
+		b.SetSeriesID(r.series).SetAtMs(r.At.UnixMilli()).SetReceivedMs(received.UnixMilli()).
 			SetNillableValue(r.Value).SetNillableText(r.Text).SetQuality(string(r.Quality))
 	}).Exec(ctx)
 }
@@ -264,6 +268,10 @@ func (d *Driver) query(ctx context.Context, series int, r tsdb.Range) *ent.Telem
 	}
 	if !r.To.IsZero() {
 		q.Where(telemetrysample.AtMsLT(ceilMs(r.To)))
+	}
+	// Rounded up as well, against the truncated stamp: in doubt it is left out.
+	if !r.Received.IsZero() {
+		q.Where(telemetrysample.ReceivedMsGTE(ceilMs(r.Received)))
 	}
 	return q
 }

@@ -110,7 +110,9 @@ type PropertyReport struct {
 	// there for it as current.
 	Quality map[string]Quality `json:"quality,omitempty"`
 	// Backfill marks data that the device buffered during an outage and sends
-	// late. It is history: consumers must not treat it as the current state.
+	// late. It is history: consumers must not treat it as the current state. An
+	// adapter must set it for such data: unmarked, what was measured under a
+	// previous holder of the device passes for the next one's.
 	Backfill bool `json:"backfill,omitempty"`
 }
 

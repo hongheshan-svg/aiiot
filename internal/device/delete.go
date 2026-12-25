@@ -32,41 +32,38 @@ var ErrDevicesBehind = errors.New("device: it has devices behind it")
 func (r *Registry) Delete(ctx context.Context, deviceID uuid.UUID, actor iam.Actor, confirmed bool) (out ResetResult, err error) {
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = ResetResult{}
-		if err := r.lockGateway(ctx, c, deviceID); err != nil {
-			return err
-		}
-		// The device row first, as in Reset. It also makes whoever puts a
-		// device behind this one wait.
-		if err := detach(c, deviceID).Exec(ctx); err != nil {
-			if ent.IsNotFound(err) {
-				return ErrUnknownDevice
+		var row *ent.Device
+		done, err := r.changeHands(ctx, c, deviceID, handing{end: true}, func() error {
+			// The lock on the device makes whoever puts one behind it wait.
+			if err := detach(c, deviceID).Exec(ctx); err != nil {
+				return err
 			}
-			return err
-		}
-		behind, err := c.Device.Query().Where(entdevice.ParentID(deviceID)).Exist(ctx)
+			behind, err := c.Device.Query().Where(entdevice.ParentID(deviceID)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if behind {
+				return ErrDevicesBehind
+			}
+			if row, err = c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx); err != nil {
+				return err
+			}
+			if err := count(ctx, c, deviceID, &out); err != nil {
+				return err
+			}
+			used, err := inUse(ctx, c, row, out.Bindings)
+			if err != nil {
+				return err
+			}
+			if used && !confirmed {
+				return ErrBound
+			}
+			return release(ctx, c, deviceID)
+		})
 		if err != nil {
 			return err
 		}
-		if behind {
-			return ErrDevicesBehind
-		}
-		row, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
-		if err != nil {
-			return err
-		}
-		if err := count(ctx, c, deviceID, &out); err != nil {
-			return err
-		}
-		used, err := inUse(ctx, c, row, out.Bindings)
-		if err != nil {
-			return err
-		}
-		if used && !confirmed {
-			return ErrBound
-		}
-		if out.Discarded, err = r.wipe(ctx, c, deviceID); err != nil {
-			return err
-		}
+		out.Discarded = done.discarded
 		// Before the rules that are narrowed to the device, which go with it.
 		if _, err := c.Alarm.Delete().Where(alarm.DeviceID(deviceID)).Exec(ctx); err != nil {
 			return err

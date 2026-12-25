@@ -52,43 +52,33 @@ type ResetResult struct {
 func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Actor, confirmed bool) (out ResetResult, err error) {
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = ResetResult{}
-		if err := r.lockGateway(ctx, c, deviceID); err != nil {
-			return err
-		}
-		// The device row first: it locks against a check-in, a binding and an
-		// unbinding, and what is counted next cannot change any more.
-		if err := detach(c, deviceID).SetClientID("").Exec(ctx); err != nil {
-			if ent.IsNotFound(err) {
-				return ErrUnknownDevice
-			}
-			return err
-		}
-		if err := count(ctx, c, deviceID, &out); err != nil {
-			return err
-		}
-		row, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
-		if err != nil {
-			return err
-		}
-		used, err := inUse(ctx, c, row, out.Bindings)
-		if err != nil {
-			return err
-		}
-		if used && !confirmed {
-			return ErrBound // rolls the change to the device back
-		}
-		// What was recorded before the reset is not for whoever holds the
-		// device's gateway.
-		if row.ParentID != nil {
-			if err := c.Device.UpdateOneID(deviceID).SetParentSince(r.now()).Exec(ctx); err != nil {
+		done, err := r.changeHands(ctx, c, deviceID, handing{end: true}, func() error {
+			if err := detach(c, deviceID).SetClientID("").Exec(ctx); err != nil {
 				return err
 			}
-		}
-		if out.Discarded, err = r.wipe(ctx, c, deviceID); err != nil {
+			// With the device locked, what is counted cannot change any more.
+			if err := count(ctx, c, deviceID, &out); err != nil {
+				return err
+			}
+			row, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
+			if err != nil {
+				return err
+			}
+			used, err := inUse(ctx, c, row, out.Bindings)
+			if err != nil {
+				return err
+			}
+			if used && !confirmed {
+				return ErrBound // rolls the change to the device back
+			}
+			return release(ctx, c, deviceID)
+		})
+		if err != nil {
 			return err
 		}
-		// wipe withdraws the unused codes; the used ones are history of the
-		// activation that is forgotten.
+		out.Discarded = done.discarded
+		// endHolding withdraws the unused codes; the used ones are history of
+		// the activation that is forgotten.
 		if _, err := c.ActivationCode.Delete().Where(activationcode.DeviceID(deviceID)).Exec(ctx); err != nil {
 			return err
 		}
@@ -128,21 +118,6 @@ func count(ctx context.Context, c *ent.Client, deviceID uuid.UUID, out *ResetRes
 func (out ResetResult) detail() map[string]any {
 	return map[string]any{"bindings": out.Bindings, "conversations": out.Conversations,
 		"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands}
-}
-
-// lockGateway locks the gateway a device is behind, if it is behind one, so
-// that nobody binds or unbinds it while the device's use is being ended. The
-// gateway is locked before the device, as in SetParent and WhileBound.
-func (r *Registry) lockGateway(ctx context.Context, c *ent.Client, deviceID uuid.UUID) error {
-	d, err := c.Device.Query().Where(entdevice.ID(deviceID)).Only(ctx)
-	if ent.IsNotFound(err) || err == nil && d.ParentID == nil {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = c.Device.Update().Where(entdevice.ID(*d.ParentID)).SetUpdatedAt(r.now()).Save(ctx)
-	return err
 }
 
 // inUse reports whether a user holds the device: by a binding of its own, or

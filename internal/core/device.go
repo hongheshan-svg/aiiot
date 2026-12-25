@@ -31,6 +31,10 @@ type DeviceRef struct {
 	// runtime refuses a connection without one, or with another than the
 	// device's current one.
 	Epoch CredentialEpoch `json:"epoch,omitzero"`
+	// Via is the gateway whose session speaks for the device; zero for a device
+	// that speaks for itself. What it reports is recorded only while it is
+	// behind that gateway.
+	Via uuid.UUID `json:"via,omitzero"`
 }
 
 // CredentialEpoch is the generation of a device's credential. The zero value

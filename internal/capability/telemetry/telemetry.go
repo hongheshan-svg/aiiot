@@ -120,6 +120,7 @@ const (
 	dropFuture     = "future"     // buffered data from a time that has not come
 	dropOverflow   = "overflow"   // the store is too slow
 	dropStore      = "store"      // the database failed
+	dropHandedOver = "handover"   // the device is no longer the reporter's
 )
 
 type metrics struct {
