@@ -18,6 +18,9 @@ var (
 	ErrClosed = errors.New("transport: connection closed")
 	// ErrTooLarge reports a frame over the size limit.
 	ErrTooLarge = errors.New("transport: frame too large")
+	// ErrTrack reports a frame of a track that cannot be queued. It matches
+	// core.ErrUnsupported.
+	ErrTrack = fmt.Errorf("%w: transport: only audio frames can be queued", core.ErrUnsupported)
 )
 
 // ClosedError is ErrClosed with the reason.
@@ -129,11 +132,17 @@ func (c *Conn) Recv() (Frame, error) {
 }
 
 // Send queues a frame without blocking and takes over its data. It returns
-// ErrTooLarge, or a *ClosedError when the connection is closing. A dropped
-// media frame is not an error.
+// ErrTooLarge, ErrTrack or a *ClosedError when the connection is closing. A
+// dropped media frame is not an error.
+//
+// Only audio is accepted as yet. Video needs a queue of its own that drops up
+// to the next keyframe and can never push audio out.
 func (c *Conn) Send(f Frame) error {
 	if len(f.Data) > c.opts.MaxFrameBytes {
 		return fmt.Errorf("%w: %d bytes, limit %d", ErrTooLarge, len(f.Data), c.opts.MaxFrameBytes)
+	}
+	if f.Track != core.TrackAudio {
+		return fmt.Errorf("%w: got %s", ErrTrack, f.Track)
 	}
 	c.mu.Lock()
 	if c.closing {

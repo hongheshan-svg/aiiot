@@ -1,0 +1,177 @@
+package arch
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+const module = "github.com/hongheshan-svg/aiiot/"
+
+// pkg is what go list says about a package. Imports and Deps leave out what
+// only tests import.
+type pkg struct {
+	ImportPath string
+	Imports    []string
+	Deps       []string // transitive
+}
+
+// violations returns the breaches of the rules:
+//
+//   - internal/core depends on nothing of the module outside itself;
+//   - capabilities do not depend on the gateway;
+//   - no protocol adapter depends on another;
+//   - only cmd/aiiotd imports a concrete adapter, a capability or a vendor
+//     adapter from outside its own tree. Fakes and test helpers are excepted.
+func violations(pkgs []pkg) []string {
+	var out []string
+	report := func(from, to, rule string) {
+		out = append(out, fmt.Sprintf("%s -> %s: %s", from, to, rule))
+	}
+	for _, p := range pkgs {
+		from, ok := strings.CutPrefix(p.ImportPath, module)
+		if !ok {
+			continue
+		}
+		for _, dep := range p.Deps {
+			to, ok := strings.CutPrefix(dep, module)
+			if !ok {
+				continue
+			}
+			if within(from, "internal/core") && !within(to, "internal/core") {
+				report(from, to, "core imports nothing else of the module")
+			}
+			if within(from, "internal/capability") && within(to, "internal/gateway") {
+				report(from, to, "capabilities do not import the gateway")
+			}
+			if a, b := adapter(from), adapter(to); a != "" && b != "" && a != b {
+				report(from, to, "adapters do not import each other")
+			}
+		}
+		for _, imp := range p.Imports {
+			to, ok := strings.CutPrefix(imp, module)
+			if !ok || from == "cmd/aiiotd" || helper(from) || helper(to) {
+				continue
+			}
+			for _, root := range []string{adapter(to), capability(to), vendor(to)} {
+				if root != "" && !within(from, root) {
+					report(from, to, "only cmd/aiiotd imports "+root)
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+func within(path, root string) bool { return path == root || strings.HasPrefix(path, root+"/") }
+
+// helper reports a fake or a test helper.
+func helper(path string) bool {
+	return strings.HasSuffix(path, "/fake") || strings.HasSuffix(path, "test")
+}
+
+// root returns the first n elements of path if it lies under prefix, else "".
+func root(path, prefix string, n int) string {
+	parts := strings.Split(path, "/")
+	if !strings.HasPrefix(path, prefix) || len(parts) < n {
+		return ""
+	}
+	return strings.Join(parts[:n], "/")
+}
+
+// adapter is the tree of the protocol adapter that path belongs to.
+func adapter(path string) string { return root(path, "internal/gateway/protocol/", 4) }
+
+// capability is the tree of the capability that path belongs to.
+func capability(path string) string { return root(path, "internal/capability/", 3) }
+
+// vendor is the vendor adapter that path belongs to, such as
+// internal/capability/voice/asr/doubao.
+func vendor(path string) string {
+	if strings.Contains(strings.TrimPrefix(path, "internal/"), "/internal/") {
+		return ""
+	}
+	return root(path, "internal/capability/", 5)
+}
+
+func TestDependencyDirections(t *testing.T) {
+	watchSources(t)
+	for _, tags := range []string{"", "demo"} {
+		cmd := exec.Command("go", "list", "-tags="+tags, "-json=ImportPath,Imports,Deps", "./...")
+		cmd.Dir = "../.."
+		out, err := cmd.Output()
+		require.NoError(t, err)
+		var pkgs []pkg
+		for d := json.NewDecoder(strings.NewReader(string(out))); ; {
+			var p pkg
+			err := d.Decode(&p)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			require.NoError(t, err)
+			pkgs = append(pkgs, p)
+		}
+		// Guard against a rule that passes because it looks at nothing.
+		for _, want := range []string{"internal/core", "internal/capability/voice", "internal/gateway/protocol/xiaozhi"} {
+			require.True(t, slices.ContainsFunc(pkgs, func(p pkg) bool { return p.ImportPath == module+want }), want)
+		}
+		require.Empty(t, violations(pkgs), "tags %q", tags)
+	}
+}
+
+// watchSources looks at every Go file, so that go test does not reuse a cached
+// result after one has changed: it cannot see what the go list process reads.
+func watchSources(t *testing.T) {
+	for _, dir := range []string{"../../cmd", "../../internal", "../../test"} {
+		require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".go") {
+				_, err = os.Stat(path)
+			}
+			return err
+		}))
+	}
+}
+
+func TestViolations(t *testing.T) {
+	broken := func(from, to string) []string {
+		return violations([]pkg{{ImportPath: module + from, Imports: []string{module + to}, Deps: []string{module + to}}})
+	}
+	for _, c := range [][2]string{
+		{"internal/core", "internal/infra"},
+		{"internal/core/plugin", "internal/gateway/transport"},
+		{"internal/capability", "internal/gateway/transport"},
+		{"internal/capability/voice/tts", "internal/gateway/downlink"},
+		{"internal/gateway/protocol/mqtt", "internal/gateway/protocol/xiaozhi"},
+		{"internal/gateway/session", "internal/gateway/protocol/xiaozhi"},
+		{"internal/app", "internal/capability/voice"},
+		{"internal/capability/telemetry", "internal/capability/voice/llm"},
+		{"internal/capability/voice", "internal/capability/voice/asr/doubao"},
+	} {
+		require.NotEmpty(t, broken(c[0], c[1]), "%s -> %s", c[0], c[1])
+	}
+	for _, c := range [][2]string{
+		{"internal/core", "internal/core/plugin"},
+		{"internal/gateway/session", "internal/capability"},
+		{"internal/gateway/session", "internal/gateway/protocol"},
+		{"internal/gateway/protocol/xiaozhi", "internal/gateway/protocol"},
+		{"internal/capability/voice", "internal/capability/voice/asr"},
+		{"internal/capability/voice/asr/doubao", "internal/capability/voice/internal/volc"},
+		{"internal/gateway/gatewaytest", "internal/capability"},
+		{"internal/app", "internal/capability/voice/asr/fake"},
+		{"cmd/aiiotd", "internal/gateway/protocol/xiaozhi"},
+		{"cmd/aiiotd", "internal/capability/voice/asr/doubao"},
+	} {
+		require.Empty(t, broken(c[0], c[1]), "%s -> %s", c[0], c[1])
+	}
+}

@@ -28,8 +28,22 @@ func TestMessagesRoundTrip(t *testing.T) {
 		Native{Name: "system", Payload: json.RawMessage(`{"command":"reboot"}`)},
 		Presence{Online: true, ConnectionID: "c", At: at},
 		OTAStatus{Version: "1.2", State: OTADownloading, Percent: 40},
+		Attachment{ID: "a1", Kind: AttachmentImage, MIMEType: "image/jpeg", BlobKey: "t/d/a1", Size: 5 << 32,
+			Meta: json.RawMessage(`{"question":"what is this"}`)},
+		PropertyReport{Sub: "3", Values: map[string]json.RawMessage{"kwh": json.RawMessage(`1.5`)}, At: at, Backfill: true,
+			Quality: map[string]Quality{"kwh": QualityUncertain, "volt": QualityBad}},
+		PropertyReport{Sub: "3", Quality: map[string]Quality{"kwh": QualityBad}}, // nothing could be read
+		Event{Sub: "3", ID: "alarm"},
+		ServiceCall{ID: "2", Sub: "3", Service: "write"},
+		ServiceReply{ID: "2", Sub: "3", Result: json.RawMessage(`true`)},
+		MediaOpen{Direction: Up, Track: TrackVideo},
+		MediaClose{Direction: Up, Track: TrackVideo},
 	}
-	require.Len(t, msgs, len(decoders), "every message that travels is covered")
+	types := map[string]bool{}
+	for _, m := range msgs {
+		types[m.MessageType()] = true
+	}
+	require.Len(t, types, len(decoders), "every message that travels is covered")
 	for _, m := range msgs {
 		b, err := Marshal(m)
 		require.NoError(t, err)
@@ -37,6 +51,26 @@ func TestMessagesRoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, m, got)
 	}
+}
+
+// A message about the connected device and its audio reads as it did before
+// sub-devices and tracks existed.
+func TestZeroFieldsStayOffTheWire(t *testing.T) {
+	for _, m := range []Message{PropertyReport{}, ServiceCall{Service: "s"}, MediaOpen{Direction: Up}, MediaClose{Direction: Up}} {
+		b, err := Marshal(m)
+		require.NoError(t, err)
+		for _, field := range []string{`"sub"`, `"track"`, `"at"`, `"quality"`, `"backfill"`} {
+			require.NotContains(t, string(b), field)
+		}
+	}
+}
+
+func TestKeyframe(t *testing.T) {
+	require.True(t, MediaFrame{}.Keyframe(), "audio")
+	require.False(t, MediaFrame{Track: TrackVideo}.Keyframe())
+	require.True(t, MediaFrame{Track: TrackVideo, Key: true}.Keyframe())
+	require.Equal(t, "audio", TrackAudio.String())
+	require.Equal(t, "video", TrackVideo.String())
 }
 
 func TestMarshalRefuses(t *testing.T) {

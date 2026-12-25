@@ -62,7 +62,7 @@ type Peer struct {
 // Session translates for one connection. The runtime calls Recv from a single
 // goroutine and the other methods from any.
 type Session interface {
-	// Media returns the negotiated audio parameters. It is false while there is
+	// Media returns the negotiated media parameters. It is false while there is
 	// no media lane. Protocols that open the lane later, such as MQTT with UDP,
 	// must have it ready before they report core.MediaOpen.
 	Media() (core.MediaParams, bool)
@@ -77,7 +77,9 @@ type Session interface {
 	Recv() (core.Message, error)
 	// Send encodes m and queues it with transport.Conn.Send, so it does not
 	// block. It returns core.ErrUnsupported for a message the protocol cannot
-	// express, and takes over the payload of a core.MediaFrame.
+	// express, and takes over the payload of a core.MediaFrame. That includes a
+	// track it cannot carry, and a core.ServiceCall with a Sub when it cannot
+	// address devices behind the connected one.
 	Send(m core.Message) error
 	// Close says goodbye, if the protocol can, and closes the connection with
 	// the reason. It does not block, may be called repeatedly, and is also called

@@ -273,14 +273,17 @@ func (s *session) Send(m core.Message) error {
 	out := outbound{SessionID: s.c.ID()}
 	switch m := m.(type) {
 	case core.MediaFrame:
+		if m.Track != core.TrackAudio { // the firmware would play it
+			return core.ErrUnsupported
+		}
 		return s.audio(m)
 	case core.MediaOpen:
-		if m.Direction != core.Down {
+		if m.Direction != core.Down || m.Track != core.TrackAudio {
 			return core.ErrUnsupported
 		}
 		out.Type, out.State = "tts", "start"
 	case core.MediaClose:
-		if m.Direction != core.Down {
+		if m.Direction != core.Down || m.Track != core.TrackAudio {
 			return core.ErrUnsupported
 		}
 		out.Type, out.State = "tts", "stop"

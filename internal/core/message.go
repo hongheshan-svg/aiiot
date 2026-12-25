@@ -24,18 +24,56 @@ var ErrUnsupported = errors.New("core: message not supported by the device proto
 //	WakeWord up       listen detect           Transcript assistant  tts sentence_start
 //	MCP               mcp                     Emotion down      llm
 //	Native down       system, alert, notify, custom
+//
+// Sub-devices: a connection authenticates as one device, but that device may be
+// a gateway with others behind it, such as meters on a serial bus. The messages
+// of the thing model (PropertyReport, Event, ServiceCall, ServiceReply) have a
+// Sub field that names which of them they concern: the address of the device
+// behind the connected one, as the gateway knows it (for example a Modbus slave
+// number). Empty means the connected device itself. The address is only unique
+// behind that gateway. A receiver that cannot address sub-devices must refuse
+// (ErrUnsupported) or ignore a message with a Sub, never apply it to the
+// connected device.
 type Message interface {
 	// MessageType is the stable name used on the bus.
 	MessageType() string
 }
 
-// PropertyReport carries current property values, by property id. Up.
+// Quality says how far a property value can be trusted. A good value has none.
+type Quality string
+
+// The qualities.
+const (
+	// QualityBad: the device could not read the value, for example because the
+	// instrument did not answer.
+	QualityBad Quality = "bad"
+	// QualityUncertain: there is a value, but it may be stale or out of range.
+	QualityUncertain Quality = "uncertain"
+)
+
+// PropertyReport carries property values measured at one time, by property id.
+// Up. A batch from a device is several reports, sent in the order they were
+// measured; there is no batch message.
 type PropertyReport struct {
+	// Sub is the device behind the connected one; see Message.
+	Sub    string                     `json:"sub,omitempty"`
 	Values map[string]json.RawMessage `json:"values"`
+	// At is when the device measured the values; zero means to use the time of
+	// arrival.
+	At time.Time `json:"at,omitzero"`
+	// Quality lists only the properties whose value is not good. A bad property
+	// may be absent from Values, and a consumer must not take a value that is
+	// there for it as current.
+	Quality map[string]Quality `json:"quality,omitempty"`
+	// Backfill marks data that the device buffered during an outage and sends
+	// late. It is history: consumers must not treat it as the current state.
+	Backfill bool `json:"backfill,omitempty"`
 }
 
 // Event is something that happened on the device. Up.
 type Event struct {
+	// Sub is the device behind the connected one; see Message.
+	Sub    string          `json:"sub,omitempty"`
 	ID     string          `json:"id"`
 	Params json.RawMessage `json:"params,omitempty"`
 	// At is when it happened, if the device knows the time.
@@ -45,14 +83,18 @@ type Event struct {
 // ServiceCall asks the device to run a service of its thing model. Down.
 type ServiceCall struct {
 	// ID pairs the call with its ServiceReply. The session runtime sets it.
-	ID        string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// Sub is the device behind the connected one; see Message.
+	Sub       string          `json:"sub,omitempty"`
 	Service   string          `json:"service"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 }
 
 // ServiceReply answers a ServiceCall. Up.
 type ServiceReply struct {
-	ID     string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// Sub is the device behind the connected one that answers, as in the call.
+	Sub    string          `json:"sub,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	// Error is set when the device received the call but could not do it.
 	Error *ServiceError `json:"error,omitempty"`
@@ -89,18 +131,21 @@ const (
 	ListenRealtime ListenMode = "realtime"
 )
 
-// MediaOpen starts a media stream. Up, the device begins to send audio; down,
-// the platform is about to. The frames follow as MediaFrame, encoded as the
-// session's MediaParams say.
+// MediaOpen starts a media stream on one track. Up, the device begins to send;
+// down, the platform is about to. The frames follow as MediaFrame of the same
+// track, encoded as the session's MediaParams say.
 type MediaOpen struct {
 	Direction Direction `json:"direction"`
-	// Mode is only set for uplink streams.
+	Track     Track     `json:"track,omitempty"`
+	// Mode is only set for uplink audio streams.
 	Mode ListenMode `json:"mode,omitempty"`
 }
 
-// MediaClose ends a media stream after its last frame.
+// MediaClose ends a media stream after its last frame. The streams of other
+// tracks go on.
 type MediaClose struct {
 	Direction Direction `json:"direction"`
+	Track     Track     `json:"track,omitempty"`
 }
 
 // MediaAbort is the device interrupting the platform: stop speaking at once,
@@ -150,6 +195,33 @@ type Native struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
+// AttachmentKind says what an Attachment is.
+type AttachmentKind string
+
+// The attachment kinds.
+const (
+	AttachmentImage AttachmentKind = "image"
+	AttachmentAudio AttachmentKind = "audio"
+	AttachmentFile  AttachmentKind = "file"
+)
+
+// Attachment says that the device uploaded something out of band, such as a
+// photograph, and that the bytes are in blob storage. It carries the reference,
+// never the bytes. Up.
+type Attachment struct {
+	// ID identifies the upload.
+	ID       string         `json:"id"`
+	Kind     AttachmentKind `json:"kind"`
+	MIMEType string         `json:"mime_type"`
+	// BlobKey is where the bytes are. The platform chooses it when it takes the
+	// upload; it is never taken from what the device says.
+	BlobKey string `json:"blob_key"`
+	Size    int64  `json:"size"` // bytes
+	// Meta is what the protocol sent along, such as the question asked about a
+	// photograph. Its members depend on the adapter.
+	Meta json.RawMessage `json:"meta,omitempty"`
+}
+
 // Presence says that a device went online or offline.
 type Presence struct {
 	Online       bool        `json:"online"`
@@ -191,6 +263,7 @@ func (MCP) MessageType() string            { return "mcp" }
 func (Native) MessageType() string         { return "native" }
 func (Presence) MessageType() string       { return "presence" }
 func (OTAStatus) MessageType() string      { return "ota.status" }
+func (Attachment) MessageType() string     { return "attachment" }
 
 var decoders = map[string]func(json.RawMessage) (Message, error){}
 
@@ -218,6 +291,7 @@ func init() {
 	decodable[Native]()
 	decodable[Presence]()
 	decodable[OTAStatus]()
+	decodable[Attachment]()
 }
 
 type envelope struct {

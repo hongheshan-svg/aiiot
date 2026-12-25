@@ -120,10 +120,13 @@ func (c *conversation) post(f func()) {
 	}
 }
 
-// Handle implements capability.Handler.
+// Handle implements capability.Handler. Only the audio track is of interest.
 func (c *conversation) Handle(_ context.Context, m core.Message) {
 	switch m := m.(type) {
 	case core.MediaFrame:
+		if m.Track != core.TrackAudio {
+			return
+		}
 		c.mu.Lock()
 		full := c.frames >= maxFrames
 		if !full {
@@ -140,11 +143,11 @@ func (c *conversation) Handle(_ context.Context, m core.Message) {
 			c.onFrame(m)
 		})
 	case core.MediaOpen:
-		if m.Direction == core.Up {
+		if m.Direction == core.Up && m.Track == core.TrackAudio {
 			c.post(func() { c.onOpen(m.Mode) })
 		}
 	case core.MediaClose:
-		if m.Direction == core.Up {
+		if m.Direction == core.Up && m.Track == core.TrackAudio {
 			c.post(c.onClose)
 		}
 	case core.MediaAbort:
