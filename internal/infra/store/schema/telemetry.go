@@ -109,5 +109,8 @@ func (Alarm) Indexes() []ent.Index {
 		index.Fields("rule_id"),
 		index.Fields("device_id"),
 		index.Fields(tenantColumn, "active", "id"),
+		// For the device list's alarm filter and the counts of the group tree;
+		// partial, so that alarms that are over cost nothing.
+		indexWhere("alarm_active_device", "active", tenantColumn, "device_id"),
 	}
 }

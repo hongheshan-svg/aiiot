@@ -85,6 +85,13 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 // Name implements protocol.Adapter.
 func (a *adapter) Name() string { return Name }
 
+var _ protocol.Describer = (*adapter)(nil)
+
+// Traits implements protocol.Describer.
+func (a *adapter) Traits() protocol.Traits {
+	return protocol.Traits{Transports: []string{"tcp", "tls"}, BehindGateway: true, ConfigKind: protocol.ConfigPointTable}
+}
+
 // Mount implements protocol.Adapter. There is nothing on the HTTP router: the
 // adapter runs a listener of its own, from Start.
 func (a *adapter) Mount(_ chi.Router, e protocol.Endpoints) { a.acceptor = e.Acceptor }

@@ -34,6 +34,8 @@ type Tx struct {
 	ChatMessage *ChatMessageClient
 	// ChatSession is the client for interacting with the ChatSession builders.
 	ChatSession *ChatSessionClient
+	// CustomCategory is the client for interacting with the CustomCategory builders.
+	CustomCategory *CustomCategoryClient
 	// Device is the client for interacting with the Device builders.
 	Device *DeviceClient
 	// DeviceBinding is the client for interacting with the DeviceBinding builders.
@@ -222,6 +224,7 @@ func (tx *Tx) init() {
 	tx.Brand = NewBrandClient(tx.config)
 	tx.ChatMessage = NewChatMessageClient(tx.config)
 	tx.ChatSession = NewChatSessionClient(tx.config)
+	tx.CustomCategory = NewCustomCategoryClient(tx.config)
 	tx.Device = NewDeviceClient(tx.config)
 	tx.DeviceBinding = NewDeviceBindingClient(tx.config)
 	tx.DeviceGroup = NewDeviceGroupClient(tx.config)

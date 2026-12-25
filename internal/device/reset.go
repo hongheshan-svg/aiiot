@@ -46,7 +46,8 @@ type ResetResult struct {
 // A bound device is reset only if confirmed is set; otherwise nothing changes,
 // and the error is ErrBound with what would be deleted. The other error to
 // expect is ErrUnknownDevice. A running session ends when it next renews its
-// presence; the caller may end it sooner. The audit entry names actor.
+// presence; the caller may end it sooner (downlink.Client.Disconnect). The
+// audit entry names actor.
 func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Actor, confirmed bool) (out ResetResult, err error) {
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = ResetResult{}
@@ -58,27 +59,13 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 			}
 			return err
 		}
-		var err error
-		if out.Bindings, err = c.DeviceBinding.Query().Where(devicebinding.DeviceID(deviceID)).Count(ctx); err != nil {
-			return err
-		}
-		if out.Conversations, err = c.ChatSession.Query().Where(chatsession.DeviceID(deviceID)).Count(ctx); err != nil {
-			return err
-		}
-		ofDevice := chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))
-		if out.Messages, err = c.ChatMessage.Query().Where(ofDevice).Count(ctx); err != nil {
-			return err
-		}
-		if out.Recordings, err = c.ChatMessage.Query().Where(ofDevice, chatmessage.AudioKeyNotNil()).Count(ctx); err != nil {
-			return err
-		}
-		if out.Commands, err = c.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
-			pendingcommand.StatusEQ(pendingcommand.StatusPending)).Count(ctx); err != nil {
+		if err := count(ctx, c, deviceID, &out); err != nil {
 			return err
 		}
 		if out.Bindings > 0 && !confirmed {
 			return ErrBound // rolls the change to the device back
 		}
+		var err error
 		if out.Discarded, err = r.wipe(ctx, c, deviceID); err != nil {
 			return err
 		}
@@ -87,7 +74,7 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 		if _, err := c.ActivationCode.Delete().Where(activationcode.DeviceID(deviceID)).Exec(ctx); err != nil {
 			return err
 		}
-		return auditReset(ctx, c, deviceID, actor, out)
+		return audit(ctx, c, "device.reset", deviceID, actor, out.detail())
 	})
 	switch {
 	case err == nil:
@@ -100,15 +87,39 @@ func (r *Registry) Reset(ctx context.Context, deviceID uuid.UUID, actor iam.Acto
 	return ResetResult{}, fmt.Errorf("device: reset: %w", err)
 }
 
-// auditReset writes the entry as iam.Service.Audit would, which needs a whole
+// count fills in what belongs to the use of a device, before it is wiped.
+func count(ctx context.Context, c *ent.Client, deviceID uuid.UUID, out *ResetResult) (err error) {
+	if out.Bindings, err = c.DeviceBinding.Query().Where(devicebinding.DeviceID(deviceID)).Count(ctx); err != nil {
+		return err
+	}
+	if out.Conversations, err = c.ChatSession.Query().Where(chatsession.DeviceID(deviceID)).Count(ctx); err != nil {
+		return err
+	}
+	ofDevice := chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))
+	if out.Messages, err = c.ChatMessage.Query().Where(ofDevice).Count(ctx); err != nil {
+		return err
+	}
+	if out.Recordings, err = c.ChatMessage.Query().Where(ofDevice, chatmessage.AudioKeyNotNil()).Count(ctx); err != nil {
+		return err
+	}
+	out.Commands, err = c.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
+		pendingcommand.StatusEQ(pendingcommand.StatusPending)).Count(ctx)
+	return err
+}
+
+func (out ResetResult) detail() map[string]any {
+	return map[string]any{"bindings": out.Bindings, "conversations": out.Conversations,
+		"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands}
+}
+
+// audit writes the entry as iam.Service.Audit would, which needs a whole
 // Service that a command-line tool does not have.
-func auditReset(ctx context.Context, c *ent.Client, deviceID uuid.UUID, actor iam.Actor, out ResetResult) error {
+func audit(ctx context.Context, c *ent.Client, action string, deviceID uuid.UUID, actor iam.Actor, detail map[string]any) error {
 	kind, id := iam.ActorAdmin, actor.ID.String()
 	if actor.ID == uuid.Nil {
 		kind, id = iam.ActorSystem, ""
 	}
 	return c.AuditLog.Create().SetActorType(auditlog.ActorType(kind)).SetActorID(id).SetIP(actor.IP).
-		SetAction("device.reset").SetTargetType("device").SetTargetID(deviceID.String()).
-		SetDetail(map[string]any{"bindings": out.Bindings, "conversations": out.Conversations,
-			"messages": out.Messages, "recordings": out.Recordings, "commands": out.Commands}).Exec(ctx)
+		SetAction(action).SetTargetType("device").SetTargetID(deviceID.String()).
+		SetDetail(detail).Exec(ctx)
 }

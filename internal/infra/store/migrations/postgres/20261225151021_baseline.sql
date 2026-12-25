@@ -116,6 +116,8 @@ CREATE INDEX "alarmrule_product_id" ON "alarm_rules" ("product_id");
 CREATE UNIQUE INDEX "alarmrule_tenant_id_id" ON "alarm_rules" ("tenant_id", "id");
 -- Create "alarms" table
 CREATE TABLE "alarms" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "property" character varying NOT NULL, "severity" character varying NOT NULL, "active" boolean NOT NULL DEFAULT true, "first_at" timestamptz NOT NULL, "last_at" timestamptz NOT NULL, "count" bigint NOT NULL DEFAULT 1, "value" double precision NOT NULL, "cleared_at" timestamptz NULL, "acknowledged_at" timestamptz NULL, "acknowledged_by" character varying NOT NULL DEFAULT '', "tenant_id" uuid NOT NULL, "rule_id" uuid NULL, "device_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "alarms_alarm_rules_rule" FOREIGN KEY ("tenant_id", "rule_id") REFERENCES "alarm_rules" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "alarms_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "alarms_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "alarm_active_device" to table: "alarms"
+CREATE INDEX "alarm_active_device" ON "alarms" ("tenant_id", "device_id") WHERE active;
 -- Create index "alarm_device_id" to table: "alarms"
 CREATE INDEX "alarm_device_id" ON "alarms" ("device_id");
 -- Create index "alarm_one_active" to table: "alarms"
@@ -168,6 +170,12 @@ CREATE TABLE "chat_messages" ("id" uuid NOT NULL, "created_at" timestamptz NOT N
 CREATE UNIQUE INDEX "chatmessage_tenant_id_id" ON "chat_messages" ("tenant_id", "id");
 -- Create index "chatmessage_tenant_id_session_id_id" to table: "chat_messages"
 CREATE INDEX "chatmessage_tenant_id_session_id_id" ON "chat_messages" ("tenant_id", "session_id", "id");
+-- Create "custom_categories" table
+CREATE TABLE "custom_categories" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "key" character varying NOT NULL, "names" jsonb NOT NULL, "icon" character varying NOT NULL DEFAULT '', "color" character varying NOT NULL DEFAULT '', "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "custom_categories_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "customcategory_tenant_id_id" to table: "custom_categories"
+CREATE UNIQUE INDEX "customcategory_tenant_id_id" ON "custom_categories" ("tenant_id", "id");
+-- Create index "customcategory_tenant_id_key" to table: "custom_categories"
+CREATE UNIQUE INDEX "customcategory_tenant_id_key" ON "custom_categories" ("tenant_id", "key");
 -- Create "device_bindings" table
 CREATE TABLE "device_bindings" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "role" character varying NOT NULL, "device_id" uuid NOT NULL, "tenant_id" uuid NOT NULL, "user_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "device_bindings_devices_bindings" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "device_bindings_end_users_bindings" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "end_users" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "device_bindings_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
 -- Create index "devicebinding_device_id" to table: "device_bindings"

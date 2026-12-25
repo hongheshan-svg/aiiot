@@ -3,6 +3,7 @@ package adminapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,6 +39,14 @@ type alarmBody struct {
 	ClearedAt      *time.Time `json:"cleared_at"`
 	AcknowledgedAt *time.Time `json:"acknowledged_at"`
 	AcknowledgedBy string     `json:"acknowledged_by"`
+}
+
+// categoryList splits the category filter; nil means none.
+func categoryList(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return strings.Split(v, ",")
 }
 
 type alarmList struct {
@@ -150,12 +159,13 @@ func init() {
 				filter.Active, filter.Acknowledged = queryBool(c, f, "active"), queryBool(c, f, "acknowledged")
 				filter.Severity = queryOne(c, f, "severity", severities...)
 				filter.Device, filter.Product = queryID(c, f, "device_id"), queryID(c, f, "product_id")
+				filter.Categories = categoryList(queryText(c, f, "category"))
 			})
 			if err != nil {
 				return rest.Response{}, err
 			}
 			page, err := c.Page("alarms", c.Query("active"), c.Query("acknowledged"), c.Query("severity"),
-				c.Query("device_id"), c.Query("product_id"))
+				c.Query("device_id"), c.Query("product_id"), c.Query("category"))
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -203,13 +213,15 @@ func init() {
 
 		rt.Tenant(http.MethodGet, "/alarm-rules", iam.AlarmRead, func(c *Call) (rest.Response, error) {
 			var product, dev uuid.UUID
+			var categories []string
 			err := parameters(func(f *rest.Fields) {
 				product, dev = queryID(c, f, "product_id"), queryID(c, f, "device_id")
+				categories = categoryList(queryText(c, f, "category"))
 			})
 			if err != nil {
 				return rest.Response{}, err
 			}
-			page, err := c.Page("alarm-rules", c.Query("product_id"), c.Query("device_id"))
+			page, err := c.Page("alarm-rules", c.Query("product_id"), c.Query("device_id"), c.Query("category"))
 			if err != nil {
 				return rest.Response{}, err
 			}
@@ -220,6 +232,9 @@ func init() {
 			}
 			if dev != uuid.Nil {
 				q.Where(alarmrule.DeviceID(dev))
+			}
+			if categories != nil {
+				q.Where(alarmrule.HasProductWith(entproduct.CategoryIn(categories...)))
 			}
 			rows, err := q.All(c.Context())
 			if err != nil {

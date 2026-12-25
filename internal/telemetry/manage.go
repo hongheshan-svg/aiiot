@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
@@ -387,6 +388,8 @@ type AlarmFilter struct {
 	Active, Acknowledged *bool
 	Severity             string
 	Device, Product      uuid.UUID
+	// Categories keeps the alarms of devices whose product is of one of them.
+	Categories []string
 }
 
 func (f AlarmFilter) predicates() []predicate.Alarm {
@@ -409,6 +412,9 @@ func (f AlarmFilter) predicates() []predicate.Alarm {
 	}
 	if f.Product != uuid.Nil {
 		out = append(out, alarm.HasDeviceWith(device.ProductID(f.Product)))
+	}
+	if len(f.Categories) > 0 {
+		out = append(out, alarm.HasDeviceWith(device.HasProductWith(product.CategoryIn(f.Categories...))))
 	}
 	return out
 }

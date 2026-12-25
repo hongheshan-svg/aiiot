@@ -39,12 +39,16 @@ const (
 	ProductManage    Permission = "product.manage"
 	DeviceRead       Permission = "device.read"
 	DeviceManage     Permission = "device.manage"
-	FirmwareRead     Permission = "firmware.read"
-	FirmwareManage   Permission = "firmware.manage"
-	AgentRead        Permission = "agent.read"
-	AgentManage      Permission = "agent.manage"
-	AppUserRead      Permission = "app_user.read"
-	AppUserManage    Permission = "app_user.manage"
+	// DeviceReset is to return a device to "never activated", and DeviceDelete
+	// to remove it. Both delete what an owner has on it, for good.
+	DeviceReset    Permission = "device.reset"
+	DeviceDelete   Permission = "device.delete"
+	FirmwareRead   Permission = "firmware.read"
+	FirmwareManage Permission = "firmware.manage"
+	AgentRead      Permission = "agent.read"
+	AgentManage    Permission = "agent.manage"
+	AppUserRead    Permission = "app_user.read"
+	AppUserManage  Permission = "app_user.manage"
 	// AppUserErase is to delete an app user and everything of theirs.
 	AppUserErase Permission = "app_user.erase"
 	// DeviceControl is to send commands to devices: writes and service calls.
@@ -66,7 +70,7 @@ var (
 	viewing = []Permission{BrandRead, ProductRead, DeviceRead, AlarmRead, GroupRead, FirmwareRead, AgentRead, UsageRead}
 	running = []Permission{ProductManage, DeviceManage, DeviceControl, AlarmManage, GroupManage,
 		FirmwareManage, AgentManage, AppUserRead, AppUserManage}
-	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead, AppUserErase}
+	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead, AppUserErase, DeviceReset, DeviceDelete}
 
 	// grantable is the closed set of permissions that are granted to an account
 	// on its own. The schema of AdminUser accepts no others.

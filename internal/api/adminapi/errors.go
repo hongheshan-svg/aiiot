@@ -22,17 +22,18 @@ import (
 
 // The codes of what does not exist.
 const (
-	productNotFound = "product.not_found"
-	deviceNotFound  = "device.not_found"
-	groupNotFound   = "group.not_found"
-	alarmNotFound   = "alarm.not_found"
-	ruleNotFound    = "alarm_rule.not_found"
-	commandNotFound = "command.not_found"
-	serviceNotFound = "device.service_not_found"
-	maxDetail       = 500
-	outOfRange      = "out_of_range"
-	unknownValue    = "unknown"
-	maxSearch       = 100
+	productNotFound  = "product.not_found"
+	deviceNotFound   = "device.not_found"
+	groupNotFound    = "group.not_found"
+	alarmNotFound    = "alarm.not_found"
+	ruleNotFound     = "alarm_rule.not_found"
+	commandNotFound  = "command.not_found"
+	serviceNotFound  = "device.service_not_found"
+	categoryNotFound = "category.not_found"
+	maxDetail        = 500
+	outOfRange       = "out_of_range"
+	unknownValue     = "unknown"
+	maxSearch        = 100
 )
 
 var domainRefusals = []struct {
@@ -41,6 +42,11 @@ var domainRefusals = []struct {
 	code   string
 }{
 	{product.ErrKeyTaken, http.StatusConflict, "product.key_taken"},
+	{product.ErrUnknownCategory, http.StatusNotFound, categoryNotFound},
+	{product.ErrCategoryTaken, http.StatusConflict, "category.key_taken"},
+	{product.ErrCategoryInUse, http.StatusConflict, "category.in_use"},
+	{product.ErrTooManyCategories, http.StatusConflict, "category.limit_reached"},
+	{device.ErrDevicesBehind, http.StatusConflict, "device.has_devices_behind"},
 	{device.ErrUnknownDevice, http.StatusNotFound, deviceNotFound},
 	{device.ErrExists, http.StatusConflict, "device.already_exists"},
 	{device.ErrNotPreregistered, http.StatusConflict, "product.not_preregistered"},

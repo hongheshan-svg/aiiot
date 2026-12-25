@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,7 +32,9 @@ type auditBody struct {
 }
 
 // auditViews renders entries, reading the names of their actors in one go.
-func auditViews(ctx context.Context, d *Deps, rows []*ent.AuditLog) ([]auditBody, error) {
+// Unless whole is set, the addresses of app users are shortened: a tenant has
+// no need to know which connection of theirs a person signed in from.
+func auditViews(ctx context.Context, d *Deps, rows []*ent.AuditLog, whole bool) ([]auditBody, error) {
 	var ids []uuid.UUID
 	for _, r := range rows {
 		if id, err := uuid.Parse(r.ActorID); err == nil && r.ActorType == iam.ActorAdmin {
@@ -51,6 +54,9 @@ func auditViews(ctx context.Context, d *Deps, rows []*ent.AuditLog) ([]auditBody
 		b := auditBody{ID: r.ID, CreatedAt: r.CreatedAt.UTC(), ActorType: string(r.ActorType), ActorID: r.ActorID,
 			ActorName: names[r.ActorID], Action: r.Action, TargetType: r.TargetType, TargetID: r.TargetID,
 			Outcome: string(r.Outcome), IP: r.IP, Detail: jsontext.Value(`{}`)}
+		if !whole && r.ActorType == iam.ActorUser {
+			b.IP = networkOf(r.IP)
+		}
 		if len(r.Detail) > 0 {
 			raw, err := json.Marshal(r.Detail)
 			if err != nil {
@@ -63,6 +69,25 @@ func auditViews(ctx context.Context, d *Deps, rows []*ent.AuditLog) ([]auditBody
 		out[i] = b
 	}
 	return out, nil
+}
+
+// networkOf is the network of an address, /24 for IPv4 and /48 for IPv6, and
+// "" for what is no address.
+func networkOf(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ""
+	}
+	a = a.Unmap().WithZone("")
+	bits := 48
+	if a.Is4() {
+		bits = 24
+	}
+	p, err := a.Prefix(bits)
+	if err != nil {
+		return ""
+	}
+	return p.String()
 }
 
 func init() {
@@ -90,7 +115,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			views, err := auditViews(c.Context(), d, rows)
+			views, err := auditViews(c.Context(), d, rows, c.Account.Role == iam.PlatformAdmin)
 			if err != nil {
 				return rest.Response{}, err
 			}

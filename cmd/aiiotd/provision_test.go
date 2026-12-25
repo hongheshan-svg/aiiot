@@ -63,6 +63,11 @@ func TestProductAndDeviceCommands(t *testing.T) {
 	other := must("agent", "create", "--name", "Other")["agent_id"].(string)
 	require.Equal(t, other, must("product", "set", second["product_key"].(string), "--agent", other)["default_agent_id"])
 	require.Equal(t, other, must("product", "set", second["product_key"].(string))["default_agent_id"])
+	// A character can be told to stay quiet when it hears its wake word.
+	quiet := must("agent", "create", "--name", "Quiet", "--wake-reply=false")["agent_id"].(string)
+	must("agent", "set", quiet, "--wake-reply=true", "--greeting", "Hello")
+	fails("--greeting or --wake-reply", "agent", "set", quiet)
+	fails("there is no character", "agent", "set", "0190a6a0-0000-7000-8000-000000000000", "--wake-reply=false")
 	must("product", "set", "meter", "--protocol-config", `{"registers":[1]}`)
 	fails("JSON object", "product", "set", "meter", "--protocol-config", `[1]`)
 	fails("language", "voice", "create", "--name", "v", "--provider", "p", "--voice-id", "v")

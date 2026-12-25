@@ -32,6 +32,7 @@ type templateBody struct {
 	Description   string     `json:"description"`
 	PersonaPrompt string     `json:"persona_prompt"`
 	Greeting      string     `json:"greeting"`
+	WakeReply     bool       `json:"wake_reply"`
 	Language      string     `json:"language"`
 	VoiceID       *uuid.UUID `json:"voice_id"`
 	MemoryEnabled bool       `json:"memory_enabled"`
@@ -41,7 +42,7 @@ type templateBody struct {
 
 func templateView(a *ent.Agent) templateBody {
 	return templateBody{ID: a.ID, Name: a.Name, AvatarURL: a.AvatarURL, Description: a.Description,
-		PersonaPrompt: a.PersonaPrompt, Greeting: a.Greeting, Language: a.Language, VoiceID: a.VoiceID,
+		PersonaPrompt: a.PersonaPrompt, Greeting: a.Greeting, WakeReply: a.WakeReply, Language: a.Language, VoiceID: a.VoiceID,
 		MemoryEnabled: a.MemoryEnabled, CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC()}
 }
 
@@ -51,6 +52,7 @@ type templateFields struct {
 	Description   *string `json:"description"`
 	PersonaPrompt *string `json:"persona_prompt"`
 	Greeting      *string `json:"greeting"`
+	WakeReply     *bool   `json:"wake_reply"`
 	Language      *string `json:"language"`
 	VoiceID       *string `json:"voice_id"`
 	MemoryEnabled *bool   `json:"memory_enabled"`
@@ -92,7 +94,7 @@ func (b *templateFields) check(f *rest.Fields) {
 
 func (b *templateFields) values() character.Fields {
 	return character.Fields{Name: b.Name, AvatarURL: b.AvatarURL, Description: b.Description,
-		PersonaPrompt: b.PersonaPrompt, Greeting: b.Greeting, Language: b.Language, Voice: b.voice,
+		PersonaPrompt: b.PersonaPrompt, Greeting: b.Greeting, WakeReply: b.WakeReply, Language: b.Language, Voice: b.voice,
 		MemoryEnabled: b.MemoryEnabled}
 }
 

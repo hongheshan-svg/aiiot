@@ -27,6 +27,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -79,6 +80,8 @@ type Client struct {
 	ChatMessage *ChatMessageClient
 	// ChatSession is the client for interacting with the ChatSession builders.
 	ChatSession *ChatSessionClient
+	// CustomCategory is the client for interacting with the CustomCategory builders.
+	CustomCategory *CustomCategoryClient
 	// Device is the client for interacting with the Device builders.
 	Device *DeviceClient
 	// DeviceBinding is the client for interacting with the DeviceBinding builders.
@@ -147,6 +150,7 @@ func (c *Client) init() {
 	c.Brand = NewBrandClient(c.config)
 	c.ChatMessage = NewChatMessageClient(c.config)
 	c.ChatSession = NewChatSessionClient(c.config)
+	c.CustomCategory = NewCustomCategoryClient(c.config)
 	c.Device = NewDeviceClient(c.config)
 	c.DeviceBinding = NewDeviceBindingClient(c.config)
 	c.DeviceGroup = NewDeviceGroupClient(c.config)
@@ -273,6 +277,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
+		CustomCategory:      NewCustomCategoryClient(cfg),
 		Device:              NewDeviceClient(cfg),
 		DeviceBinding:       NewDeviceBindingClient(cfg),
 		DeviceGroup:         NewDeviceGroupClient(cfg),
@@ -326,6 +331,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Brand:               NewBrandClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
+		CustomCategory:      NewCustomCategoryClient(cfg),
 		Device:              NewDeviceClient(cfg),
 		DeviceBinding:       NewDeviceBindingClient(cfg),
 		DeviceGroup:         NewDeviceGroupClient(cfg),
@@ -380,11 +386,11 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
 		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest, c.DeviceShadow,
-		c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign,
-		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
-		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
-		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
+		c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest,
+		c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload,
+		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
+		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
+		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Use(hooks...)
 	}
@@ -396,11 +402,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
 		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest, c.DeviceShadow,
-		c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload, c.OTACampaign,
-		c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential, c.RefreshToken,
-		c.TelemetrySample, c.TelemetrySeries, c.TelemetryState, c.Tenant,
-		c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
+		c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup, c.DeviceManifest,
+		c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware, c.ImageUpload,
+		c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product, c.ProviderCredential,
+		c.RefreshToken, c.TelemetrySample, c.TelemetrySeries, c.TelemetryState,
+		c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting, c.VoiceProductSetting,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -431,6 +437,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ChatMessage.mutate(ctx, m)
 	case *ChatSessionMutation:
 		return c.ChatSession.mutate(ctx, m)
+	case *CustomCategoryMutation:
+		return c.CustomCategory.mutate(ctx, m)
 	case *DeviceMutation:
 		return c.Device.mutate(ctx, m)
 	case *DeviceBindingMutation:
@@ -2380,6 +2388,157 @@ func (c *ChatSessionClient) mutate(ctx context.Context, m *ChatSessionMutation) 
 		return (&ChatSessionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown ChatSession mutation op: %q", m.Op())
+	}
+}
+
+// CustomCategoryClient is a client for the CustomCategory schema.
+type CustomCategoryClient struct {
+	config
+}
+
+// NewCustomCategoryClient returns a client for the CustomCategory from the given config.
+func NewCustomCategoryClient(c config) *CustomCategoryClient {
+	return &CustomCategoryClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `customcategory.Hooks(f(g(h())))`.
+func (c *CustomCategoryClient) Use(hooks ...Hook) {
+	c.hooks.CustomCategory = append(c.hooks.CustomCategory, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `customcategory.Intercept(f(g(h())))`.
+func (c *CustomCategoryClient) Intercept(interceptors ...Interceptor) {
+	c.inters.CustomCategory = append(c.inters.CustomCategory, interceptors...)
+}
+
+// Create returns a builder for creating a CustomCategory entity.
+func (c *CustomCategoryClient) Create() *CustomCategoryCreate {
+	mutation := newCustomCategoryMutation(c.config, OpCreate)
+	return &CustomCategoryCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of CustomCategory entities.
+func (c *CustomCategoryClient) CreateBulk(builders ...*CustomCategoryCreate) *CustomCategoryCreateBulk {
+	return &CustomCategoryCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *CustomCategoryClient) MapCreateBulk(slice any, setFunc func(*CustomCategoryCreate, int)) *CustomCategoryCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &CustomCategoryCreateBulk{err: fmt.Errorf("calling to CustomCategoryClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*CustomCategoryCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &CustomCategoryCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for CustomCategory.
+func (c *CustomCategoryClient) Update() *CustomCategoryUpdate {
+	mutation := newCustomCategoryMutation(c.config, OpUpdate)
+	return &CustomCategoryUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *CustomCategoryClient) UpdateOne(_m *CustomCategory) *CustomCategoryUpdateOne {
+	mutation := newCustomCategoryMutation(c.config, OpUpdateOne, withCustomCategory(_m))
+	return &CustomCategoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *CustomCategoryClient) UpdateOneID(id uuid.UUID) *CustomCategoryUpdateOne {
+	mutation := newCustomCategoryMutation(c.config, OpUpdateOne, withCustomCategoryID(id))
+	return &CustomCategoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for CustomCategory.
+func (c *CustomCategoryClient) Delete() *CustomCategoryDelete {
+	mutation := newCustomCategoryMutation(c.config, OpDelete)
+	return &CustomCategoryDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *CustomCategoryClient) DeleteOne(_m *CustomCategory) *CustomCategoryDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *CustomCategoryClient) DeleteOneID(id uuid.UUID) *CustomCategoryDeleteOne {
+	builder := c.Delete().Where(customcategory.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &CustomCategoryDeleteOne{builder}
+}
+
+// Query returns a query builder for CustomCategory.
+func (c *CustomCategoryClient) Query() *CustomCategoryQuery {
+	return &CustomCategoryQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeCustomCategory},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a CustomCategory entity by its id.
+func (c *CustomCategoryClient) Get(ctx context.Context, id uuid.UUID) (*CustomCategory, error) {
+	return c.Query().Where(customcategory.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *CustomCategoryClient) GetX(ctx context.Context, id uuid.UUID) *CustomCategory {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a CustomCategory.
+func (c *CustomCategoryClient) QueryTenant(_m *CustomCategory) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(customcategory.Table, customcategory.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, customcategory.TenantTable, customcategory.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *CustomCategoryClient) Hooks() []Hook {
+	hooks := c.hooks.CustomCategory
+	return append(hooks[:len(hooks):len(hooks)], customcategory.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *CustomCategoryClient) Interceptors() []Interceptor {
+	inters := c.inters.CustomCategory
+	return append(inters[:len(inters):len(inters)], customcategory.Interceptors[:]...)
+}
+
+func (c *CustomCategoryClient) mutate(ctx context.Context, m *CustomCategoryMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&CustomCategoryCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&CustomCategoryUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&CustomCategoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&CustomCategoryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown CustomCategory mutation op: %q", m.Op())
 	}
 }
 
@@ -6340,19 +6499,19 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 type (
 	hooks struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
-		DeviceGroup, DeviceManifest, DeviceShadow, EndUser, FamilyMember, Firmware,
-		ImageUpload, OTACampaign, OTARecord, PendingCommand, Product,
-		ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		BlobDeletion, Brand, ChatMessage, ChatSession, CustomCategory, Device,
+		DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
+		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
+		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
 		VoiceProductSetting []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		BlobDeletion, Brand, ChatMessage, ChatSession, Device, DeviceBinding,
-		DeviceGroup, DeviceManifest, DeviceShadow, EndUser, FamilyMember, Firmware,
-		ImageUpload, OTACampaign, OTARecord, PendingCommand, Product,
-		ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		BlobDeletion, Brand, ChatMessage, ChatSession, CustomCategory, Device,
+		DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
+		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
+		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
 		VoiceProductSetting []ent.Interceptor
 	}

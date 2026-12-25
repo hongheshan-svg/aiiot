@@ -71,7 +71,7 @@ type productSpec struct {
 func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, error) {
 	spec := product.Spec{Name: p.name, Key: p.key, Category: p.category, Protocol: p.protocol,
 		Provisioning: p.provisioning, Capabilities: p.capabilities, ThingModel: p.model}
-	if err := product.Resolve(&spec); err != nil {
+	if err := (product.Checker{Store: s}).Resolve(ctx, &spec); err != nil {
 		if e, ok := errors.AsType[*product.Invalid](err); ok {
 			switch {
 			case e.Field == "protocol" && e.Reason == product.Required:
@@ -169,6 +169,9 @@ func (j protocolConfig) read() (json.RawMessage, error) {
 
 type agentSpec struct {
 	name, persona, greeting, language, voice, llm string
+	// quietOnWake is the opposite of Agent.wake_reply, so that the zero value
+	// keeps the default.
+	quietOnWake bool
 }
 
 func (a agentSpec) create(ctx context.Context, s *store.Store) (uuid.UUID, error) {
@@ -192,7 +195,7 @@ func (a agentSpec) create(ctx context.Context, s *store.Store) (uuid.UUID, error
 	}
 	id := store.NewID()
 	err = s.Client(ctx).Agent.Create().SetID(id).SetIsTemplate(true).SetName(a.name).SetPersonaPrompt(a.persona).
-		SetGreeting(a.greeting).SetLanguage(a.language).SetNillableVoiceID(voiceID).SetNillableLlmProfileID(llmID).Exec(ctx)
+		SetGreeting(a.greeting).SetWakeReply(!a.quietOnWake).SetLanguage(a.language).SetNillableVoiceID(voiceID).SetNillableLlmProfileID(llmID).Exec(ctx)
 	return id, friendly("create the character", err)
 }
 
@@ -475,7 +478,7 @@ func newProductCmd() *cobra.Command {
 					if model != nil {
 						thing = model
 					}
-					capabilities, merged, a, err := product.Defaults(current.Category, current.Capabilities, thing)
+					capabilities, merged, a, err := so.checker().DefaultsFor(ctx, current.Category, current.Capabilities, thing)
 					if err != nil {
 						return err
 					}
@@ -636,6 +639,7 @@ func newAgentCmd() *cobra.Command {
 	o := &operator{}
 	var a agentSpec
 	var personaFile string
+	var wakeReply bool
 	create := o.tenantCommand("create", "Create a character; prints its id", cobra.NoArgs,
 		func(ctx context.Context, _ []string) error {
 			if personaFile != "" {
@@ -648,6 +652,7 @@ func newAgentCmd() *cobra.Command {
 				}
 				a.persona = strings.TrimSpace(string(b))
 			}
+			a.quietOnWake = !wakeReply
 			id, err := a.create(ctx, o.store)
 			if err != nil {
 				return err
@@ -658,12 +663,13 @@ func newAgentCmd() *cobra.Command {
 	f.StringVar(&a.name, "name", "", "name of the character")
 	f.StringVar(&a.persona, "persona", "", "who the character is, for the model")
 	f.StringVar(&personaFile, "persona-file", "", "file with the persona")
-	f.StringVar(&a.greeting, "greeting", "", "what it says when a connection stays quiet")
+	f.StringVar(&a.greeting, "greeting", "", greetingUsage)
+	f.BoolVar(&wakeReply, "wake-reply", true, wakeReplyUsage)
 	f.StringVar(&a.language, "language", "", "language of the conversation (default: the device's)")
 	f.StringVar(&a.voice, "voice", "", "id of its voice")
 	f.StringVar(&a.llm, "llm", "", "id of a model credential (default: the tenant's)")
 	mustSet(create, "name")
-	return group("agent", "Manage characters", create)
+	return group("agent", "Manage characters", create, newAgentSetCmd())
 }
 
 func newVoiceCmd() *cobra.Command {

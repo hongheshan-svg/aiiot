@@ -68,6 +68,9 @@ type Fields struct {
 	// Voice is the voice id, uuid.Nil for the tenant's default voice.
 	Voice         *uuid.UUID
 	MemoryEnabled *bool
+	// WakeReply: whether a wake word is answered. Only templates take it; a new
+	// character answers.
+	WakeReply *bool
 }
 
 // Get returns a character that the user may see: a template or their own.

@@ -54,6 +54,8 @@ CREATE INDEX `alarm_rule_id` ON `alarms` (`rule_id`);
 CREATE INDEX `alarm_device_id` ON `alarms` (`device_id`);
 -- Create index "alarm_tenant_id_active_id" to table: "alarms"
 CREATE INDEX `alarm_tenant_id_active_id` ON `alarms` (`tenant_id`, `active`, `id`);
+-- Create index "alarm_active_device" to table: "alarms"
+CREATE INDEX `alarm_active_device` ON `alarms` (`tenant_id`, `device_id`) WHERE active;
 -- Create "alarm_rules" table
 CREATE TABLE `alarm_rules` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `property` text NOT NULL, `comparison` text NOT NULL, `threshold` real NOT NULL, `clear_threshold` real NOT NULL, `severity` text NOT NULL DEFAULT ('warning'), `enabled` bool NOT NULL DEFAULT (true), `tenant_id` uuid NOT NULL, `product_id` uuid NOT NULL, `device_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `alarm_rules_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `alarm_rules_products_product` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE CASCADE, CONSTRAINT `alarm_rules_devices_device` FOREIGN KEY (`tenant_id`, `device_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE CASCADE);
 -- Create index "alarmrule_tenant_id_id" to table: "alarm_rules"
@@ -104,6 +106,12 @@ CREATE INDEX `chatsession_tenant_id_device_id_id` ON `chat_sessions` (`tenant_id
 CREATE INDEX `chatsession_agent_id` ON `chat_sessions` (`agent_id`);
 -- Create index "chatsession_user_id" to table: "chat_sessions"
 CREATE INDEX `chatsession_user_id` ON `chat_sessions` (`user_id`);
+-- Create "custom_categories" table
+CREATE TABLE `custom_categories` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `key` text NOT NULL, `names` json NOT NULL, `icon` text NOT NULL DEFAULT (''), `color` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `custom_categories_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
+-- Create index "customcategory_tenant_id_id" to table: "custom_categories"
+CREATE UNIQUE INDEX `customcategory_tenant_id_id` ON `custom_categories` (`tenant_id`, `id`);
+-- Create index "customcategory_tenant_id_key" to table: "custom_categories"
+CREATE UNIQUE INDEX `customcategory_tenant_id_key` ON `custom_categories` (`tenant_id`, `key`);
 -- Create "devices" table
 CREATE TABLE `devices` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `device_key` text NOT NULL, `client_id` text NOT NULL DEFAULT (''), `serial_number` text NOT NULL DEFAULT (''), `name` text NOT NULL DEFAULT (''), `status` text NOT NULL DEFAULT ('inactive'), `online` bool NOT NULL DEFAULT (false), `connection_id` text NULL, `link_encrypted` bool NOT NULL DEFAULT (false), `last_seen_at` datetime NULL, `firmware_version` text NOT NULL DEFAULT (''), `board_type` text NOT NULL DEFAULT (''), `ip` text NOT NULL DEFAULT (''), `activated_at` datetime NULL, `address` text NOT NULL DEFAULT (''), `protocol_config` json NOT NULL, `language` text NOT NULL DEFAULT (''), `credential_epoch` integer NOT NULL DEFAULT (0), `metadata` json NOT NULL, `tenant_id` uuid NOT NULL, `group_id` uuid NULL, `parent_id` uuid NULL, `product_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `devices_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `devices_device_groups_group` FOREIGN KEY (`tenant_id`, `group_id`) REFERENCES `device_groups` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_devices_children` FOREIGN KEY (`tenant_id`, `parent_id`) REFERENCES `devices` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_products_devices` FOREIGN KEY (`tenant_id`, `product_id`) REFERENCES `products` (`tenant_id`, `id`) ON DELETE NO ACTION, CONSTRAINT `devices_not_own_parent` CHECK (parent_id IS NULL OR parent_id <> id), CONSTRAINT `devices_parent_address` CHECK ((parent_id IS NULL) = (address = '')));
 -- Create index "device_tenant_id_id" to table: "devices"

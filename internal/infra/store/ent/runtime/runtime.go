@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/customcategory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
@@ -542,6 +543,45 @@ func init() {
 	chatsessionDescID := chatsessionMixinFields0[0].Descriptor()
 	// chatsession.DefaultID holds the default value on creation for the id field.
 	chatsession.DefaultID = chatsessionDescID.Default.(func() uuid.UUID)
+	customcategoryMixin := schema.CustomCategory{}.Mixin()
+	customcategoryMixinHooks1 := customcategoryMixin[1].Hooks()
+	customcategory.Hooks[0] = customcategoryMixinHooks1[0]
+	customcategoryMixinInters1 := customcategoryMixin[1].Interceptors()
+	customcategory.Interceptors[0] = customcategoryMixinInters1[0]
+	customcategoryMixinFields0 := customcategoryMixin[0].Fields()
+	_ = customcategoryMixinFields0
+	customcategoryFields := schema.CustomCategory{}.Fields()
+	_ = customcategoryFields
+	// customcategoryDescCreatedAt is the schema descriptor for created_at field.
+	customcategoryDescCreatedAt := customcategoryMixinFields0[1].Descriptor()
+	// customcategory.DefaultCreatedAt holds the default value on creation for the created_at field.
+	customcategory.DefaultCreatedAt = customcategoryDescCreatedAt.Default.(func() time.Time)
+	// customcategoryDescUpdatedAt is the schema descriptor for updated_at field.
+	customcategoryDescUpdatedAt := customcategoryMixinFields0[2].Descriptor()
+	// customcategory.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	customcategory.DefaultUpdatedAt = customcategoryDescUpdatedAt.Default.(func() time.Time)
+	// customcategory.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	customcategory.UpdateDefaultUpdatedAt = customcategoryDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// customcategoryDescKey is the schema descriptor for key field.
+	customcategoryDescKey := customcategoryFields[0].Descriptor()
+	// customcategory.KeyValidator is a validator for the "key" field. It is called by the builders before save.
+	customcategory.KeyValidator = customcategoryDescKey.Validators[0].(func(string) error)
+	// customcategoryDescIcon is the schema descriptor for icon field.
+	customcategoryDescIcon := customcategoryFields[2].Descriptor()
+	// customcategory.DefaultIcon holds the default value on creation for the icon field.
+	customcategory.DefaultIcon = customcategoryDescIcon.Default.(string)
+	// customcategory.IconValidator is a validator for the "icon" field. It is called by the builders before save.
+	customcategory.IconValidator = customcategoryDescIcon.Validators[0].(func(string) error)
+	// customcategoryDescColor is the schema descriptor for color field.
+	customcategoryDescColor := customcategoryFields[3].Descriptor()
+	// customcategory.DefaultColor holds the default value on creation for the color field.
+	customcategory.DefaultColor = customcategoryDescColor.Default.(string)
+	// customcategory.ColorValidator is a validator for the "color" field. It is called by the builders before save.
+	customcategory.ColorValidator = customcategoryDescColor.Validators[0].(func(string) error)
+	// customcategoryDescID is the schema descriptor for id field.
+	customcategoryDescID := customcategoryMixinFields0[0].Descriptor()
+	// customcategory.DefaultID holds the default value on creation for the id field.
+	customcategory.DefaultID = customcategoryDescID.Default.(func() uuid.UUID)
 	deviceMixin := schema.Device{}.Mixin()
 	deviceMixinHooks1 := deviceMixin[1].Hooks()
 	deviceHooks := schema.Device{}.Hooks()

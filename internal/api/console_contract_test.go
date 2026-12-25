@@ -40,6 +40,11 @@ var adminResources = func() []adminOperation {
 		all("GET", "/agent-templates", ""), run("POST", "/agent-templates", `{}`), all("GET", "/agent-templates/"+id, ""),
 		run("PATCH", "/agent-templates/"+id, `{}`), run("DELETE", "/agent-templates/"+id, ""),
 		all("GET", "/voices", ""), all("GET", "/usage", ""),
+		all("GET", "/categories", ""), run("POST", "/categories", `{}`), run("PATCH", "/categories/"+id, `{}`),
+		run("DELETE", "/categories/"+id, ""), all("GET", "/group-tree", ""),
+		run("POST", "/devices/import", `{}`),
+		// An empty object is a request to these, so none is sent here.
+		own("POST", "/devices/"+id+"/reset", ""), own("POST", "/devices/"+id+"/delete", ""),
 	}
 }()
 
@@ -71,7 +76,7 @@ func provokeAdmin(t *testing.T, inAcme admin) {
 	nowhere := uuid.NewString()
 	for _, path := range []string{"/audit-logs?limit=0", "/app-users?limit=0", "/app-users/" + nowhere + "/devices?limit=0",
 		"/conversations", "/brands?limit=0", "/provider-credentials?limit=0", "/agent-templates?limit=0",
-		"/voices?language=_", "/usage?from=yesterday"} {
+		"/voices?language=_", "/usage?from=yesterday", "/categories?limit=0", "/group-tree?limit=0"} {
 		r := inAcme.do("GET", path, nil)
 		if r.Status != 404 && r.Status != 403 {
 			expect(t, r, 422, "request.validation_failed")
@@ -87,6 +92,10 @@ func provokeAdmin(t *testing.T, inAcme admin) {
 		"characters":    func(t *testing.T) { characterScenario(t, storetest.New(t)) },
 		"usage":         func(t *testing.T) { usageScenario(t, storetest.New(t)) },
 		"erasure":       func(t *testing.T) { erasureScenario(t, storetest.New(t)) },
+		"categories":    func(t *testing.T) { categoryScenario(t, storetest.New(t)) },
+		"group tree":    func(t *testing.T) { groupTreeScenario(t, storetest.New(t)) },
+		"reset, delete": func(t *testing.T) { lifecycleScenario(t, storetest.New(t)) },
+		"import":        func(t *testing.T) { importScenario(t, storetest.New(t)) },
 		"repeated":      adminRepeatedScenario,
 	} {
 		t.Run(name, scenario)
@@ -101,6 +110,7 @@ func adminRepeatedScenario(t *testing.T) {
 	}{
 		{"/provider-credentials", body{"kind": "llm", "provider": "fake", "name": "A"}, body{"kind": "llm", "provider": "fake", "name": "B"}},
 		{"/agent-templates", body{"name": "A", "persona_prompt": "kind"}, body{"name": "B", "persona_prompt": "kind"}},
+		{"/categories", body{"key": "pump", "names": body{"en": "Pump"}}, body{"key": "fan", "names": body{"en": "Fan"}}},
 	} {
 		release := w.e.KV.Hold()
 		done := make(chan apitest.Response)

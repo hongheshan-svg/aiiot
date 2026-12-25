@@ -9,6 +9,7 @@ import (
 	"maps"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
@@ -130,14 +131,38 @@ func record(ctx context.Context, c *ent.Client, device core.DeviceRef, values []
 			reported[id], changed = v, true
 		}
 	}
-	if !changed {
+	failed, forgot := outlived(shadow.Failed, latest, accepted)
+	if !changed && !forgot {
 		return accepted, nil
 	}
 	n, err := c.DeviceShadow.Update().
 		Where(deviceshadow.ID(shadow.ID), deviceshadow.Version(shadow.Version)).
-		SetReported(reported).SetVersion(shadow.Version + 1).Save(ctx)
+		SetReported(reported).SetFailed(failed).SetVersion(shadow.Version + 1).Save(ctx)
 	if err == nil && n == 0 {
 		err = errConflict
 	}
 	return accepted, err
+}
+
+// outlived returns the failed changes without those that a report has ended for
+// good: of a property that is reported with a time after the failure, or with
+// another value than at the failure, whatever the time the device gives it.
+// Were the entry left, it would show again once the value came back to what it
+// was then.
+func outlived(failed map[string]schema.FailedChange, latest map[string]json.RawMessage,
+	accepted []Current) (map[string]schema.FailedChange, bool) {
+	out := map[string]schema.FailedChange{}
+	maps.Copy(out, failed)
+	forgot := false
+	for _, v := range accepted {
+		f, ok := out[v.property]
+		if !ok {
+			continue
+		}
+		if v.at.After(f.At) || f.Was == nil || !device.SameValue(latest[v.property], f.Was) {
+			delete(out, v.property)
+			forgot = true
+		}
+	}
+	return out, forgot
 }
