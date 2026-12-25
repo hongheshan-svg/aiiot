@@ -171,6 +171,9 @@ type Blob struct {
 type TSDB struct {
 	// Driver "store" keeps the samples in the relational database.
 	Driver string `yaml:"driver"`
+	// Retention is how long samples are kept; the worker role removes older
+	// ones. 0 keeps them for ever.
+	Retention time.Duration `yaml:"retention"`
 }
 
 // BlobLocalCfg configures the local directory blob driver.
@@ -547,6 +550,9 @@ func (c *Config) Validate() error {
 	oneOf("kv.driver", c.KV.Driver, KVMemory, KVRedis)
 	oneOf("blob.driver", c.Blob.Driver, BlobLocal, BlobS3)
 	oneOf("tsdb.driver", c.TSDB.Driver, TSDBStore)
+	if r := c.TSDB.Retention; r != 0 && r < time.Hour { // a bare number would be nanoseconds
+		fail("tsdb.retention: %s is too short; use at least 1h, with a unit, or 0 to keep samples for ever", r)
+	}
 
 	if c.Store.Driver == StorePostgres && c.Store.DSN == "" {
 		fail("store.dsn: required by the postgres driver")

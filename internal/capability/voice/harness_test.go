@@ -95,7 +95,10 @@ func (s *fakeSession) SetProperties(context.Context, core.PropertySet) (core.Ser
 }
 
 func (s *fakeSession) Sub(string) (core.DeviceRef, bool) { return core.DeviceRef{}, false }
-func (s *fakeSession) Report(core.Message) error         { return core.ErrUnsupported }
+func (s *fakeSession) SubDevice(string) (core.DeviceRef, *core.Product, bool) {
+	return core.DeviceRef{}, nil, false
+}
+func (s *fakeSession) Report(core.Message) error { return core.ErrUnsupported }
 
 func (s *fakeSession) Close(r core.CloseReason) {
 	s.mu.Lock()

@@ -474,6 +474,18 @@ func newProductCmd() *cobra.Command {
 				if model != nil {
 					u.SetThingModel(model)
 				}
+				if protocolJSON != nil || model != nil {
+					config, thing := current.ProtocolConfig, current.ThingModel
+					if protocolJSON != nil {
+						config = protocolJSON
+					}
+					if model != nil {
+						thing = model
+					}
+					if err := so.checkModel(current, config, thing); err != nil {
+						return err
+					}
+				}
 				if set.Flags().Changed("require-proof") {
 					u.SetRequireProof(requireProof)
 				}

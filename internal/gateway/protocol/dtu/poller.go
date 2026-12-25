@@ -322,8 +322,8 @@ func (p *poller) load(ctx context.Context) {
 			list[d.Address] = old
 			continue
 		}
-		unit, err := strconv.ParseUint(d.Address, 10, 8)
-		if err != nil || unit < minUnit || unit > maxUnit || strconv.FormatUint(unit, 10) != d.Address {
+		unit, err := parseUnit(d.Address)
+		if err != nil {
 			p.warn(d.ID.String(), "the address of a meter is not a Modbus unit from 1 to 247", nil)
 			continue
 		}
@@ -332,7 +332,7 @@ func (p *poller) load(ctx context.Context) {
 			p.warn(d.ID.String(), "the point table of a meter is unusable", err)
 			continue
 		}
-		m := &meter{id: d.ID, address: d.Address, unit: uint8(unit), raw: pr.ProtocolConfig, table: t}
+		m := &meter{id: d.ID, address: d.Address, unit: unit, raw: pr.ProtocolConfig, table: t}
 		now := time.Now()
 		for i := range t.groups {
 			m.jobs = append(m.jobs, &job{group: &t.groups[i], due: now})

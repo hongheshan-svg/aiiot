@@ -103,7 +103,7 @@ func newWorld(t *testing.T, s *store.Store, o settings) *world {
 	w := &world{t: t, store: s, ctx: storetest.Tenant(t, s), bus: b, master: master, metrics: prometheus.NewRegistry(),
 		client: downlink.NewClient(b, downlink.WithStore(s))}
 	w.gateway = w.product("gw", fastLink, "probe")
-	w.meters = w.product("meter", meterTable)
+	w.meters = w.product("meter", meterTable, "probe")
 
 	cfg := &config.Config{DTU: o.dtu}
 	cfg.Gateway.IdleTimeout = o.idle

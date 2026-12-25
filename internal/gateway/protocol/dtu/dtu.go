@@ -56,6 +56,8 @@ var (
 	_ protocol.Adapter             = (*adapter)(nil)
 	_ protocol.Runner              = (*adapter)(nil)
 	_ protocol.ConfigValidator     = (*adapter)(nil)
+	_ protocol.ModelValidator      = (*adapter)(nil)
+	_ protocol.AddressValidator    = (*adapter)(nil)
 	_ protocol.ConnectionDescriber = (*adapter)(nil)
 )
 

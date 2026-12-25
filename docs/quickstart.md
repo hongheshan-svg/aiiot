@@ -152,7 +152,7 @@ bin/aiiotd product set meter --protocol-config-file registers.json
 
 ### 设备数据与阈值告警
 
-产品的能力清单里有 `telemetry` 时（下挂设备看它网关的产品），设备上报的属性会被记录。属性要先在产品的物模型里声明（格式见 `docs/domain-model.md`）；品类没有给出的，用 `--model-file` 提供，`-` 表示标准输入：
+设备自己的产品能力清单里有 `telemetry` 时（下挂设备看下挂设备的产品，不看网关的），它上报的属性会被记录。属性要先在产品的物模型里声明（格式见 `docs/domain-model.md`）；品类没有给出的，用 `--model-file` 提供，`-` 表示标准输入：
 
 ```sh
 bin/aiiotd product create --name 电表 --key meter --category generic --protocol <协议名> --provisioning preregistered --capability telemetry --model-file model.json
@@ -179,33 +179,114 @@ bin/aiiotd device serial-key --product <产品标识> --serial <序列号>
 
 打开开关之前已经激活的设备不受影响。
 
-## 接入工业网关（DTU）与仪表
+## 一个工业网关从零到告警
 
-透传 DTU 的接入协议、点表写法和轮询行为见 [protocol-dtu.md](protocol-dtu.md)。监听默认关闭，用配置项 `dtu.listen` 打开；连接没有加密。
+用模拟器扮演一台透传 DTU 和它后面的两块电表：建产品、登记设备、设阈值、看到告警，再下发一条写指令。接入协议、点表写法和轮询行为见 [protocol-dtu.md](protocol-dtu.md)。DTU 监听默认关闭，用配置项 `dtu.listen` 打开；连接没有加密，不要直接放在公网上。
+
+前提：`make build sim`。下面要用三个终端，都在仓库根目录；每个终端都先设同一个数据目录。默认端口是 8080（HTTP）、9090（运维）、9500（DTU），被占用时用 `AIIOT_HTTP__LISTEN`、`AIIOT_OPS__LISTEN`、`AIIOT_DTU__LISTEN` 改（模拟器的 `-addr` 跟着改）。
+
+### 1. 终端一：建产品和设备，启动服务
 
 ```sh
+export AIIOT_DATA_DIR=./data/plant
 export AIIOT_DTU__LISTEN=:9500
-bin/aiiotd tenant create --name 工厂 --slug plant                  # 已经 setup 过则跳过
+bin/aiiotd tenant create --name 工厂 --slug plant
+```
+
+电表的物模型（它有哪些属性）和点表（每个属性在哪个寄存器）：
+
+```sh
+cat > "$AIIOT_DATA_DIR/meter-model.json" <<'EOF'
+{"properties":[
+  {"id":"voltage","name":"电压","type":"float","unit":"V","access":"r"},
+  {"id":"current","name":"电流","type":"float","unit":"A","access":"r"},
+  {"id":"energy","name":"电量","type":"int","unit":"Wh","access":"r"},
+  {"id":"power","name":"功率","type":"float","unit":"W","access":"r"},
+  {"id":"temperature","name":"温度","type":"float","unit":"℃","access":"r"},
+  {"id":"setpoint","name":"设定值","type":"float","min":0,"max":100,"access":"rw"},
+  {"id":"relay","name":"继电器","type":"bool","access":"rw"}
+]}
+EOF
+cat > "$AIIOT_DATA_DIR/meter-points.json" <<'EOF'
+{"points":[
+  {"id":"voltage","function":3,"address":0,"type":"uint16","scale":0.1},
+  {"id":"current","function":3,"address":1,"type":"uint16","scale":0.01},
+  {"id":"energy","function":3,"address":2,"type":"uint32"},
+  {"id":"power","function":3,"address":4,"type":"float32"},
+  {"id":"temperature","function":4,"address":0,"type":"int16","scale":0.1},
+  {"id":"setpoint","function":3,"address":10,"type":"uint16","scale":0.1,"access":"rw","min":0,"max":100},
+  {"id":"relay","function":1,"address":0,"type":"bool","access":"rw"}
+],
+"poll_groups":[
+  {"name":"fast","interval":"2s","points":["voltage","current","power","relay"]},
+  {"name":"slow","interval":"30s","points":["energy","temperature","setpoint"]}
+]}
+EOF
+```
+
+产品、设备、告警规则（电压高于 245 V 告警，回落到 240 V 以下解除），然后启动服务：
+
+```sh
 bin/aiiotd product create --name 网关 --key gw --category industrial_gateway
-bin/aiiotd product create --name 电表 --key meter --category modbus_meter
-bin/aiiotd product set meter --protocol-config-file meter.json    # 点表
-bin/aiiotd device add --product gw --key SN-GW-1                  # 设备号就是序列号
+bin/aiiotd product create --name 电表 --key meter --category modbus_meter --model-file "$AIIOT_DATA_DIR/meter-model.json"
+bin/aiiotd product set meter --protocol-config-file "$AIIOT_DATA_DIR/meter-points.json"
+bin/aiiotd device add --product gw --key SN-GW-1
 bin/aiiotd device add --product meter --key M1 --parent SN-GW-1 --address 1
 bin/aiiotd device add --product meter --key M2 --parent SN-GW-1 --address 2
+bin/aiiotd alarm-rule create --product meter --property voltage --op '>' --threshold 245 --clear 240 --severity critical
 bin/aiiotd serve
 ```
 
-另一个终端用模拟器扮演 DTU 和两台仪表（点表用文档里的示例即可）：
+DTU 的设备号（`--key SN-GW-1`）就是它的序列号。
+
+### 2. 终端二：模拟 DTU 和两块电表
+
+模拟电表的电压在 220–240 V 之间变化。`-hold 1:0=2500` 让 1 号表的 0 号寄存器固定为 2500，即 250.0 V，从而触发告警。
 
 ```sh
-make sim
+export AIIOT_DATA_DIR=./data/plant
 export AIIOT_SIM_HMAC_KEY=$(bin/aiiotd device serial-key --product gw --serial SN-GW-1)
-bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2
-# 写寄存器：指令先入库，网关在线时最迟一个 gateway.command_check_interval 后下发
+bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2 -hold 1:0=2500
+```
+
+### 3. 终端三：看数据和告警，下发写指令
+
+```sh
+export AIIOT_DATA_DIR=./data/plant
+bin/aiiotd device list
+bin/aiiotd device data M1
+bin/aiiotd device data M2 --property voltage --limit 5
+bin/aiiotd alarm list --active
 bin/aiiotd device write M1 --set setpoint=23.5 --set relay=true
 ```
 
-保存读数的数据能力还没有接上，目前只能从指标（`aiiot_dtu_*`）和设备在线状态看到轮询在进行。
+依次看到：网关和两块表为 `active`、`online`；M1 的最新值里 `voltage` 是 250；M2 最近的电压样本；M1 的一条 `critical` 告警。
+
+写指令先入库，网关在线时最迟一个 `gateway.command_check_interval`（默认 15 秒）后下发。稍等再看，`setpoint` 变为 23.5，`relay` 变为 `true`：
+
+```sh
+bin/aiiotd device data M1
+```
+
+确认告警（`<告警 id>` 换成 `alarm list` 输出的第一列）：
+
+```sh
+bin/aiiotd alarm ack <告警 id> --by 值班员
+```
+
+让电压恢复：在终端二按 Ctrl-C，不带 `-hold` 重新启动模拟器：
+
+```sh
+bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2
+```
+
+几秒后回到终端三，告警状态变为 `cleared`：
+
+```sh
+bin/aiiotd alarm list
+```
+
+只想保留一段时间的历史数据时，给服务设 `AIIOT_TSDB__RETENTION`（如 `2160h`）。
 
 ## 演示版：不用任何厂商账号
 

@@ -146,3 +146,34 @@ func TestSubOf(t *testing.T) {
 	require.Empty(t, SubOf(PropertyReport{}))
 	require.Empty(t, SubOf(Attachment{ID: "3"}))
 }
+
+func TestParseThingModelStrict(t *testing.T) {
+	for _, ok := range []string{``, `{}`, `{"properties":null}`,
+		`{"properties":[{"id":"m","type":"enum","access":"rw","options":[{"value":"a","name":"A"}]},
+			{"id":"v","type":"float","access":"r","min":0,"max":1,"step":0.5,"unit":"V","name":"Voltage"}],
+		  "events":[{"id":"e","params":{"anything":1}}],"services":[{"id":"s","input_schema":{"type":"object"}}]}`} {
+		_, err := ParseThingModelStrict(json.RawMessage(ok))
+		require.NoError(t, err, ok)
+	}
+	property := func(extra string) string {
+		return `{"properties":[{"id":"volts","type":"float","access":"r",` + extra + `}]}`
+	}
+	for bad, want := range map[string][]string{
+		property(`"mn":1`):                       {`properties[0] (id volts)`, `unknown field "mn"`},
+		property(`"options":[{"vale":"a"}]`):     {`(id volts)`, `unknown field "vale"`},
+		property(`"min":"low"`):                  {`(id volts)`},
+		`{"propertys":[]}`:                       {`unknown field "propertys"`},
+		`{"events":[{"id":"e","parms":{}}]}`:     {`events[0] (id e)`, `unknown field "parms"`},
+		`{"services":[{"id":"s","schema":{}}]}`:  {`services[0] (id s)`, `unknown field "schema"`},
+		`{"properties":[{"id":"v","type":"x"}]}`: {`"v" has unknown type`},
+		`{"properties":[]} {}`:                   {`more than one`},
+	} {
+		_, err := ParseThingModelStrict(json.RawMessage(bad))
+		for _, w := range want {
+			require.ErrorContains(t, err, w, bad)
+		}
+	}
+	// What is stored stays readable.
+	_, err := ParseThingModel(json.RawMessage(property(`"mn":1`)))
+	require.NoError(t, err)
+}

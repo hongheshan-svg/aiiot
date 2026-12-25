@@ -9,14 +9,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
-	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
@@ -35,9 +32,6 @@ type Options struct {
 	MaxBuffered int
 	// StoreTimeout bounds the writing of one batch, and what Close waits for.
 	StoreTimeout time.Duration
-	// ModelMaxAge is how old the thing model of a device behind the connected
-	// one may get.
-	ModelMaxAge time.Duration
 	// RuleMaxAge is how old the alarm rules of a session may get.
 	RuleMaxAge time.Duration
 }
@@ -50,7 +44,6 @@ func (o Options) withDefaults() Options {
 	}
 	def(&o.FlushInterval, 500*time.Millisecond)
 	def(&o.StoreTimeout, 5*time.Second)
-	def(&o.ModelMaxAge, time.Minute)
 	def(&o.RuleMaxAge, 30*time.Second)
 	if o.BatchSize <= 0 {
 		o.BatchSize = 500
@@ -83,9 +76,6 @@ type Capability struct {
 	tsdb    tsdb.Store
 	opts    Options
 	metrics metrics
-
-	mu     sync.Mutex
-	models map[uuid.UUID]cachedModel // by product
 }
 
 var _ capability.Capability = (*Capability)(nil)
@@ -99,8 +89,7 @@ func New(d Deps) (*Capability, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telemetry: metrics: %w", err)
 	}
-	return &Capability{store: d.Store, tsdb: d.TSDB, opts: d.Options.withDefaults(), metrics: m,
-		models: map[uuid.UUID]cachedModel{}}, nil
+	return &Capability{store: d.Store, tsdb: d.TSDB, opts: d.Options.withDefaults(), metrics: m}, nil
 }
 
 // Name implements capability.Capability.
@@ -112,33 +101,6 @@ func (c *Capability) Attach(ctx context.Context, s capability.Session) (capabili
 	return &handler{c: c, s: s, base: context.WithoutCancel(ctx),
 		wake: make(chan struct{}, 1), full: make(chan struct{}, 1), stop: make(chan struct{}),
 		rules: telemetry.NewRuleCache(c.store, c.opts.RuleMaxAge)}, nil
-}
-
-type cachedModel struct {
-	model  core.ThingModel
-	loaded time.Time
-}
-
-// model returns the thing model of a product, at most ModelMaxAge old. When it
-// cannot be read again, an older one is better than none.
-func (c *Capability) model(ctx context.Context, product uuid.UUID) (core.ThingModel, error) {
-	c.mu.Lock()
-	old, ok := c.models[product]
-	c.mu.Unlock()
-	if ok && time.Since(old.loaded) < c.opts.ModelMaxAge {
-		return old.model, nil
-	}
-	m, err := telemetry.Model(ctx, c.store, product)
-	if err != nil {
-		if ok {
-			return old.model, nil
-		}
-		return core.ThingModel{}, err
-	}
-	c.mu.Lock()
-	c.models[product] = cachedModel{m, time.Now()}
-	c.mu.Unlock()
-	return m, nil
 }
 
 // The changes of alarms; metric labels.

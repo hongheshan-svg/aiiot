@@ -12,9 +12,11 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/modbus"
 )
 
@@ -350,6 +352,69 @@ func (a *adapter) ValidateDeviceConfig(product, device json.RawMessage) error {
 	}
 	_, err = linkOf(t, c.Link)
 	return err
+}
+
+// ValidateProductModel implements protocol.ModelValidator: every point is a
+// property of the thing model, of a type that can hold what the point reads, and
+// a writable point's property is writable.
+func (a *adapter) ValidateProductModel(config json.RawMessage, model core.ThingModel) error {
+	t, err := parseProduct(config)
+	if err != nil {
+		return err
+	}
+	for i, p := range t.points {
+		property, ok := model.Property(p.id)
+		if !ok {
+			return fmt.Errorf("points[%d] %q: the thing model has no property %q", i, p.id, p.id)
+		}
+		if !slices.Contains(p.propertyTypes(), property.Type) {
+			return fmt.Errorf("points[%d] %q: it reads a value for a property of type %s, not %s",
+				i, p.id, typeNames(p.propertyTypes()), property.Type)
+		}
+		if p.writable && property.Access != core.AccessReadWrite {
+			return fmt.Errorf(`points[%d] %q: the point is writable, so the property needs access "rw"`, i, p.id)
+		}
+	}
+	return nil
+}
+
+// propertyTypes are the types of property that can hold the value of a point. A
+// whole number also serves as an int or as the value of an enum, such as a mode
+// register.
+func (p *point) propertyTypes() []core.PropertyType {
+	whole := func(v float64) bool { return v == math.Trunc(v) }
+	switch {
+	case p.format.Type == modbus.Bool:
+		return []core.PropertyType{core.TypeBool}
+	case p.format.Type == modbus.Float32 || p.format.Type == modbus.Float64 ||
+		!whole(p.format.Scale) || !whole(p.format.Offset):
+		return []core.PropertyType{core.TypeFloat}
+	}
+	return []core.PropertyType{core.TypeFloat, core.TypeInt, core.TypeEnum}
+}
+
+func typeNames(types []core.PropertyType) string {
+	names := make([]string, len(types))
+	for i, t := range types {
+		names[i] = string(t)
+	}
+	return strings.Join(names, " or ")
+}
+
+// ValidateAddress implements protocol.AddressValidator: the address of a meter
+// is its Modbus unit.
+func (a *adapter) ValidateAddress(address string) error {
+	_, err := parseUnit(address)
+	return err
+}
+
+// parseUnit reads the address of a meter.
+func parseUnit(address string) (uint8, error) {
+	unit, err := strconv.ParseUint(address, 10, 8)
+	if err != nil || unit < minUnit || unit > maxUnit || strconv.FormatUint(unit, 10) != address {
+		return 0, fmt.Errorf("%q is not a Modbus unit from %d to %d", address, minUnit, maxUnit)
+	}
+	return uint8(unit), nil
 }
 
 // linkOf is the settings of a gateway: the defaults, its product's and its own.

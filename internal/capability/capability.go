@@ -1,8 +1,15 @@
 // Package capability is the contract for what the platform does with a
 // connected device: hold a conversation, record telemetry, use its tools. A
-// product lists the capabilities its devices get, and each is attached to every
-// session. A capability lives in a subpackage, registers itself, and is
-// imported in cmd/aiiotd/plugins.go.
+// product lists the capabilities its devices get. A capability lives in a
+// subpackage, registers itself, and is imported in cmd/aiiotd/plugins.go.
+//
+// A device's own product decides what it gets, also behind a gateway, where the
+// session of the gateway speaks for it. The capabilities of the connected
+// device's product are attached when its session starts and see its messages
+// and calls, those without a Sub. A message or call with a Sub goes only to the
+// capabilities that the product of that device behind the gateway lists, in its
+// order; one that the gateway's product does not list is attached to the
+// session when the first such device is seen.
 package capability
 
 import (
@@ -25,15 +32,23 @@ type Capability interface {
 	// ends the moment the session does, with a *transport.ClosedError as its
 	// cause: run all work for the device under it. Attach is part of the
 	// handshake, so connect to slow services later. An error ends the session.
+	//
+	// For a capability that only devices behind the connected one have, Attach is
+	// called later, at most once per session, between two calls of Handle. An
+	// error then does not end the session: it is logged, and Attach is tried
+	// again when the list of those devices is next read. Device and Product of
+	// the session are still those of the connected device.
 	Attach(ctx context.Context, s Session) (Handler, error)
 }
 
 // Handler is a capability at work in one session.
 type Handler interface {
-	// Handle receives every message from the device, media frames included, in
-	// the order of arrival. Ignore the types that are not of interest, the media
-	// tracks it does not work with, and, unless it serves devices behind a
-	// gateway, messages with a Sub (see core.Message). It must
+	// Handle receives, in the order of arrival, every message from the connected
+	// device, media frames included, if its product lists the capability, and
+	// those about the devices behind it whose products do, with their Sub.
+	// Ignore the types that are not of interest, the media tracks it does not
+	// work with, and, unless it serves devices behind a gateway, messages with a
+	// Sub (see core.Message). It must
 	// return quickly and hand longer work to a goroutine: while it runs, nothing
 	// else from the device is seen, not even core.MediaAbort. It is not called
 	// after Close.
@@ -59,7 +74,8 @@ type ServiceHandler interface {
 
 // SubServiceHandler is a ServiceHandler that also carries out services of the
 // devices behind the connected one. Only such a handler is offered calls with a
-// Sub; for all others they go straight to the device.
+// Sub, and only those for a device whose product lists its capability; for all
+// others they go straight to the device.
 type SubServiceHandler interface {
 	ServiceHandler
 	// ServesSubDevices reports whether the handler wants calls with a Sub. It is
@@ -107,9 +123,12 @@ type Session interface {
 	// Sub is not one never reach a handler. The answer comes from memory, except
 	// that now and then it is read from the database; it may be a minute old.
 	Sub(address string) (core.DeviceRef, bool)
+	// SubDevice is Sub together with the product of that device, from the same
+	// reading of the list. The product is shared: treat it as read-only.
+	SubDevice(address string) (core.DeviceRef, *core.Product, bool)
 	// Report hands the session a fact that the capability has found out in place
 	// of the device: a core.Presence with a Sub, saying whether a device behind
-	// this one answers. All handlers then see it as if the device had sent it. It
+	// this one answers. Handlers then see it as if the device had sent it. It
 	// does not block. The error is core.ErrUnsupported for any other message,
 	// ErrBusy, or matches transport.ErrClosed when the session ends.
 	Report(m core.Message) error

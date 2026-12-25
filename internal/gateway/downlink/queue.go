@@ -45,6 +45,22 @@ func (c *Client) Queue(ctx context.Context, device uuid.UUID, cmd Command) (uuid
 	if c.store == nil {
 		return uuid.Nil, errors.New("downlink: a client without a store cannot queue")
 	}
+	id, err := Enqueue(ctx, c.store, device, cmd)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	// The session, if there is one, looks into the database itself, which keeps
+	// the order and leaves a single way of delivery. If it cannot be told, the
+	// command waits for the next connection.
+	_, _ = c.do(ctx, device, OpPending, nil, defaultSendTimeout)
+	return id, nil
+}
+
+// Enqueue is Queue for a process without a message bus, such as an operator
+// command: it only stores the command. Nobody is told, so the node that holds
+// the device finds it by itself (gateway.command_check_interval) or at the next
+// connection.
+func Enqueue(ctx context.Context, s *store.Store, device uuid.UUID, cmd Command) (uuid.UUID, error) {
 	if cmd.TTL <= 0 {
 		return uuid.Nil, errors.New("downlink: a queued command needs a time to live")
 	}
@@ -52,7 +68,7 @@ func (c *Client) Queue(ctx context.Context, device uuid.UUID, cmd Command) (uuid
 		return uuid.Nil, errors.New("downlink: queue a command for the device itself, not for its gateway with a Sub")
 	}
 	id := store.NewID()
-	create := c.store.Client(ctx).PendingCommand.Create().SetID(id).SetDeviceID(device).
+	create := s.Client(ctx).PendingCommand.Create().SetID(id).SetDeviceID(device).
 		SetExpiresAt(time.Now().Add(cmd.TTL)).SetCreatedBy(cmd.CreatedBy)
 	switch m := cmd.Message.(type) {
 	case core.ServiceCall:
@@ -78,10 +94,6 @@ func (c *Client) Queue(ctx context.Context, device uuid.UUID, cmd Command) (uuid
 	if err := create.Exec(ctx); err != nil {
 		return uuid.Nil, fmt.Errorf("downlink: queue: %w", err)
 	}
-	// The session, if there is one, looks into the database itself, which keeps
-	// the order and leaves a single way of delivery. If it cannot be told, the
-	// command waits for the next connection.
-	_, _ = c.do(ctx, device, OpPending, nil, defaultSendTimeout)
 	return id, nil
 }
 

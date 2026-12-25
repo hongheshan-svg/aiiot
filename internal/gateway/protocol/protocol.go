@@ -79,6 +79,22 @@ type ConfigValidator interface {
 	ValidateDeviceConfig(product, device json.RawMessage) error
 }
 
+// ModelValidator is implemented by an adapter whose protocol_config refers to
+// the thing model, as a point table does. It is asked whenever either of the two
+// of a product is stored, with the pair as it is going to be, after
+// ValidateProductConfig if the configuration is the new one.
+type ModelValidator interface {
+	ValidateProductModel(config json.RawMessage, model core.ThingModel) error
+}
+
+// AddressValidator is implemented by an adapter whose gateways address the
+// devices behind them in a fixed form. It is asked, of the adapter that serves
+// the gateway, before an operator puts a device at an address; the error is
+// shown to the operator. Without it any address is accepted.
+type AddressValidator interface {
+	ValidateAddress(address string) error
+}
+
 // KeyNormalizer is implemented by an adapter whose devices identify themselves
 // in a fixed form.
 type KeyNormalizer interface {

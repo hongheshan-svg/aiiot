@@ -170,6 +170,15 @@ func newDeviceAddCmd() *cobra.Command {
 					return fmt.Errorf("--parent: %w", err)
 				}
 				in.ParentID = &gateway.ID
+				if in.Address != "" { // otherwise Register refuses
+					p, err := c.Product.Get(ctx, gateway.ProductID)
+					if err != nil {
+						return fmt.Errorf("find the gateway's product: %w", err)
+					}
+					if err := o.checkAddress(p, in.Address); err != nil {
+						return err
+					}
+				}
 			}
 			// Registering needs no key-value store.
 			d, err := device.New(o.store, nil, device.Options{}).Register(ctx, in)

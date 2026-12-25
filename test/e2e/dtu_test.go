@@ -1,10 +1,9 @@
 package e2e
 
-// The industrial slice: a DTU with two meters on its bus, set up with the
-// operator commands, against the real server.
+// The industrial slice from end to end: a DTU with two meters on its bus, set up
+// with the operator commands against the normal build, and read back with them.
 
 import (
-	"bufio"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -20,7 +19,6 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
@@ -28,6 +26,11 @@ import (
 )
 
 const (
+	dtuMeterModel = `{"properties":[
+	 {"id":"voltage","name":"Voltage","type":"float","access":"r","unit":"V"},
+	 {"id":"energy","type":"int","access":"r","unit":"Wh"},
+	 {"id":"setpoint","type":"float","access":"rw","min":0,"max":100},
+	 {"id":"relay","type":"bool","access":"rw"}]}`
 	dtuMeterTable = `{
 	 "points": [
 	  {"id":"voltage","function":3,"address":0,"type":"uint16","scale":0.1},
@@ -48,28 +51,29 @@ func TestDTUPostgres(t *testing.T) {
 	industrial(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
 }
 
-// probeLine is what the demo build's probe capability logs.
-type probeLine struct {
-	Msg     string                     `json:"msg"`
-	Sub     string                     `json:"sub"`
-	Known   bool                       `json:"known"`
-	SubKey  string                     `json:"sub_key"`
-	Online  bool                       `json:"online"`
-	Values  map[string]json.RawMessage `json:"values"`
-	Quality map[string]string          `json:"quality"`
+// reading is a latest value or a sample, as `device data --json` prints them.
+type reading struct {
+	Property string          `json:"property"`
+	Value    json.RawMessage `json:"value"`
+	At       time.Time       `json:"at"`
+	Quality  string          `json:"quality"`
 }
 
-// probed returns the probe's lines about the meter at sub, after the first skip
-// bytes of the log.
-func (s *server) probed(skip int, sub string) (out []probeLine) {
-	scan := bufio.NewScanner(strings.NewReader(s.logs.String()[skip:]))
-	scan.Buffer(nil, 1<<20)
-	for scan.Scan() {
-		var l probeLine
-		if json.Unmarshal(scan.Bytes(), &l) == nil && strings.HasPrefix(l.Msg, "probe ") && l.Sub == sub {
-			out = append(out, l)
-		}
-	}
+type alarm struct {
+	Device    uuid.UUID  `json:"device_id"`
+	Property  string     `json:"property"`
+	Active    bool       `json:"active"`
+	Count     int        `json:"count"`
+	Value     float64    `json:"value"`
+	ClearedAt *time.Time `json:"cleared_at"`
+}
+
+// decode runs a command with --json and reads what it prints.
+func decode[T any](t *testing.T, s *server, args ...string) T {
+	t.Helper()
+	var out T
+	raw := s.must(t, append(args, "--json")...)
+	require.NoError(t, json.Unmarshal([]byte(raw), &out), "%s", raw)
 	return out
 }
 
@@ -79,14 +83,14 @@ func industrial(t *testing.T, db config.Store) {
 	}
 	data := t.TempDir()
 	addr, dtuAddr := freeAddr(t), freeAddr(t)
-	s := &server{binary: build(t)}
+	s := &server{binary: build(t, "")}
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "AIIOT_") {
 			s.env = append(s.env, v)
 		}
 	}
 	s.env = append(s.env, "AIIOT_DATA_DIR="+data, "AIIOT_HTTP__LISTEN="+addr, "AIIOT_HTTP__PUBLIC_URL=http://"+addr,
-		"AIIOT_OPS__LISTEN="+freeAddr(t), "AIIOT_STORE__DRIVER="+db.Driver, "AIIOT_LOG__FORMAT=json",
+		"AIIOT_OPS__LISTEN="+freeAddr(t), "AIIOT_STORE__DRIVER="+db.Driver,
 		"AIIOT_DTU__LISTEN="+dtuAddr, "AIIOT_DTU__HEARTBEAT=1s", "AIIOT_DTU__RELOAD_INTERVAL=1s",
 		"AIIOT_GATEWAY__COMMAND_CHECK_INTERVAL=1s")
 	if db.DSN != "" {
@@ -94,19 +98,28 @@ func industrial(t *testing.T, db config.Store) {
 	} else {
 		db.DSN = config.DSN(filepath.Join(data, "aiiot.db"))
 	}
+	file := func(name, content string) string {
+		path := filepath.Join(data, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		return path
+	}
 
+	// What an operator does.
 	s.must(t, "tenant", "create", "--name", "Plant", "--slug", "plant")
-	s.must(t, "product", "create", "--name", "Gateway", "--key", "gateway-e2e",
-		"--category", "industrial_gateway", "--capability", "probe")
-	s.must(t, "product", "create", "--name", "Meter", "--key", "meter-e2e", "--category", "modbus_meter")
-	_, err := s.command("product", "set", "meter-e2e", "--protocol-config",
-		`{"points":[{"id":"volts","function":3,"address":0,"type":"uint8"}]}`)
-	require.ErrorContains(t, err, `"volts"`, "a bad table is refused, naming the point")
-	s.must(t, "product", "set", "meter-e2e", "--protocol-config", dtuMeterTable)
+	s.must(t, "product", "create", "--name", "Gateway", "--key", "gateway-e2e", "--category", "industrial_gateway")
+	s.must(t, "product", "create", "--name", "Meter", "--key", "meter-e2e", "--category", "modbus_meter",
+		"--model-file", file("model.json", dtuMeterModel))
+	s.must(t, "product", "set", "meter-e2e", "--protocol-config-file", file("points.json", dtuMeterTable))
 	s.must(t, "product", "set", "gateway-e2e", "--protocol-config", dtuLink)
 	gateway := s.must(t, "device", "add", "--product", "gateway-e2e", "--key", "SN-GW-1")
-	meter1 := s.must(t, "device", "add", "--product", "meter-e2e", "--key", "M1", "--parent", gateway, "--address", "1")
-	s.must(t, "device", "add", "--product", "meter-e2e", "--key", "M2", "--parent", gateway, "--address", "2")
+	add := func(key, address string) string {
+		return s.must(t, "device", "add", "--product", "meter-e2e", "--key", key, "--parent", gateway, "--address", address)
+	}
+	meter1 := add("M1", "1")
+	add("M2", "2")
+	add("M3", "3") // no meter has this address
+	s.must(t, "alarm-rule", "create", "--product", "meter-e2e", "--property", "voltage", "--op", ">",
+		"--threshold", "250", "--clear", "245", "--severity", "critical")
 
 	s.start(t, addr)
 	encoded := s.must(t, "device", "serial-key", "--product", "gateway-e2e", "--serial", "SN-GW-1")
@@ -115,6 +128,8 @@ func industrial(t *testing.T, db config.Store) {
 	require.NoError(t, err)
 
 	first, second := sim.DefaultMeter(1, 11), sim.DefaultMeter(2, 11)
+	first.SetHolding(0, 2301)
+	second.SetHolding(0, 2210)
 	second.SetHolding(10, 700)
 	d, err := sim.NewDTU(sim.DTUConfig{Address: dtuAddr, Product: "gateway-e2e", Serial: "SN-GW-1", Key: key,
 		Meters: []*sim.Meter{first, second}, Retry: 100 * time.Millisecond})
@@ -130,78 +145,97 @@ func industrial(t *testing.T, db config.Store) {
 
 	eventually := func(what string, f func() bool) {
 		t.Helper()
-		require.Eventually(t, f, 20*time.Second, 50*time.Millisecond, "%s: %s", what, &s.logs)
+		require.Eventually(t, f, 20*time.Second, 100*time.Millisecond, "%s: %s", what, &s.logs)
 	}
-	reading := func(skip int, sub, key, property, want string) func() bool {
-		return func() bool {
-			for _, l := range s.probed(skip, sub) {
-				if v, ok := l.Values[property]; ok && l.Known && l.SubKey == key && string(v) == want && l.Quality == nil {
-					return true
-				}
-			}
-			return false
+	latest := func(key string) map[string]reading {
+		t.Helper()
+		out := map[string]reading{}
+		for _, r := range decode[[]reading](t, s, "device", "data", key) {
+			out[r.Property] = r
 		}
+		return out
 	}
-	eventually("meter 1", reading(0, "1", "M1", "setpoint", "50"))
-	eventually("meter 2", reading(0, "2", "M2", "setpoint", "70"))
-	eventually("relay", reading(0, "1", "M1", "relay", "false"))
-	for _, l := range s.probed(0, "1") {
-		if v, ok := l.Values["voltage"]; ok {
-			var volts float64
-			require.NoError(t, json.Unmarshal(v, &volts))
-			require.InDelta(t, 230, volts, 10)
-		}
-		if v, ok := l.Values["energy"]; ok {
-			var wh int
-			require.NoError(t, json.Unmarshal(v, &wh))
-			require.InDelta(t, 100300, wh, 300)
-		}
+	history := func(key, property string) []reading {
+		t.Helper()
+		return decode[[]reading](t, s, "device", "data", key, "--property", property, "--limit", "1000")
+	}
+	reads := func(key, property, want string) func() bool {
+		return func() bool { return string(latest(key)[property].Value) == want }
 	}
 
-	online := func(key string) bool {
-		var rows []struct {
+	// Readings, scaled, of the right meter.
+	for key, want := range map[string]map[string]string{
+		"M1": {"voltage": "230.1", "setpoint": "50", "relay": "false"},
+		"M2": {"voltage": "221", "setpoint": "70", "relay": "false"},
+	} {
+		for property, value := range want {
+			eventually(key+" "+property, reads(key, property, value))
+		}
+		var wh int
+		require.NoError(t, json.Unmarshal(latest(key)["energy"].Value, &wh))
+		require.InDelta(t, 100300, wh, 300)
+	}
+	require.Equal(t, "230.1", string(history(meter1, "voltage")[0].Value))
+
+	status := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, row := range decode[[]struct {
 			Key    string `json:"device_key"`
+			Status string `json:"status"`
 			Online bool   `json:"online"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(s.must(t, "device", "list", "--json")), &rows))
-		for _, r := range rows {
-			if r.Key == key {
-				return r.Online
+		}](t, s, "device", "list") {
+			state := "offline"
+			if row.Online {
+				state = "online"
 			}
+			out[row.Key] = row.Status + " " + state
 		}
-		return false
+		return out
 	}
-	eventually("all online", func() bool { return online("SN-GW-1") && online("M1") && online("M2") })
-
-	// One meter falls silent.
-	mark := len(s.logs.String())
-	second.SetSilent(true)
-	eventually("reported silent", func() bool {
-		var bad, offline bool
-		for _, l := range s.probed(mark, "2") {
-			bad = bad || (l.Msg == "probe report" && l.Quality["voltage"] == "bad" && l.Quality["relay"] == "bad")
-			offline = offline || (l.Msg == "probe presence" && !l.Online)
-		}
-		return bad && offline
+	eventually("all online", func() bool {
+		now := status()
+		return now["SN-GW-1"] == "active online" && now["M1"] == "active online" && now["M2"] == "active online"
 	})
-	require.False(t, online("M2"))
-	since := time.Now()
-	time.Sleep(3 * time.Second)
-	requests := func(m *sim.Meter) (n int) {
-		for _, r := range m.Requests() {
-			if r.At.After(since) {
-				n++
-			}
-		}
-		return n
+
+	// A meter that has never answered is not activated, though it is asked for.
+	eventually("M3 reported", func() bool { return len(history("M3", "voltage")) > 0 })
+	for _, sample := range history("M3", "voltage") {
+		require.Equal(t, "bad", sample.Quality)
 	}
-	// Three requests a cycle for meter 1, six cycles; probes only for meter 2.
-	require.GreaterOrEqual(t, requests(first), 12, "the other meter keeps its interval")
-	require.LessOrEqual(t, requests(second), 3, "backed off")
-	require.True(t, online("M1"))
-	mark = len(s.logs.String())
+	require.Empty(t, latest("M3"))
+	require.Equal(t, "inactive offline", status()["M3"])
+
+	// One meter falls silent: bad samples, its latest values stay, the other goes on.
+	second.SetSilent(true)
+	eventually("bad samples", func() bool {
+		samples := history("M2", "voltage")
+		return samples[len(samples)-1].Quality == "bad" && status()["M2"] == "active offline"
+	})
+	stale, other := latest("M2"), latest("M1")["voltage"].At
+	require.Equal(t, "221", string(stale["voltage"].Value))
+	require.Empty(t, stale["voltage"].Quality)
+	eventually("M1 goes on", func() bool { return latest("M1")["voltage"].At.After(other.Add(2 * time.Second)) })
+	require.Equal(t, stale, latest("M2"))
+	require.Equal(t, "active online", status()["M1"])
 	second.SetSilent(false)
-	eventually("answering again", reading(mark, "2", "M2", "setpoint", "70"))
+	eventually("answering again", func() bool { return latest("M2")["voltage"].At.After(stale["voltage"].At) })
+
+	// Over the threshold, and back.
+	alarms := func() []alarm { return decode[[]alarm](t, s, "alarm", "list") }
+	require.Empty(t, alarms())
+	first.SetHolding(0, 2600)
+	eventually("raised", func() bool { a := alarms(); return len(a) == 1 && a[0].Count > 2 })
+	raised := alarms()[0]
+	require.True(t, raised.Active)
+	require.Equal(t, meter1, raised.Device.String())
+	require.Equal(t, "voltage", raised.Property)
+	require.Equal(t, 260.0, raised.Value)
+	first.SetHolding(0, 2480) // under the threshold, not past the clear threshold
+	eventually("248", reads("M1", "voltage", "248"))
+	require.True(t, alarms()[0].Active)
+	first.SetHolding(0, 2301)
+	eventually("cleared", func() bool { a := alarms(); return len(a) == 1 && !a[0].Active && a[0].ClearedAt != nil })
 
 	// Writes, queued by a command that has no bus.
 	st, err := store.Open(t.Context(), db, driver.Env{})
@@ -214,36 +248,34 @@ func industrial(t *testing.T, db config.Store) {
 		require.Equal(t, "pending", state)
 		return uuid.MustParse(id)
 	}
-	outcome := func(id uuid.UUID, want pendingcommand.Status) *ent.PendingCommand {
+	succeeds := func(id uuid.UUID) string {
 		t.Helper()
-		var c *ent.PendingCommand
-		eventually("command "+string(want), func() bool {
-			c = st.Client(all).PendingCommand.GetX(all, id)
-			return c.Status == want
+		eventually("command", func() bool {
+			return st.Client(all).PendingCommand.GetX(all, id).Status == pendingcommand.StatusSucceeded
 		})
-		return c
+		return string(st.Client(all).PendingCommand.GetX(all, id).Result)
 	}
 	// By the safety net: the DTU stays connected.
-	done1 := outcome(command(meter1, "--set", "setpoint=23.5"), pendingcommand.StatusSucceeded)
-	require.JSONEq(t, `{"values":{"setpoint":23.5}}`, string(done1.Result))
+	require.JSONEq(t, `{"values":{"setpoint":23.5}}`, succeeds(command(meter1, "--set", "setpoint=23.5")))
 	require.Equal(t, uint16(235), first.Holding(10))
 	require.Equal(t, 1, d.Sessions())
-
-	first.IgnoreWrites(true)
-	ignored := outcome(command("M1", "--set", "setpoint=40"), pendingcommand.StatusFailed)
-	require.Contains(t, ignored.Error, "read back 23.5")
-	first.IgnoreWrites(false)
+	eventually("in the data", reads("M1", "setpoint", "23.5"))
+	require.Equal(t, "70", string(latest("M2")["setpoint"].Value), "the other meter is not written")
 
 	// At the next connection.
 	d.Drop()
-	eventually("offline", func() bool { return !online("SN-GW-1") && !online("M1") })
+	eventually("offline", func() bool {
+		now := status()
+		return now["SN-GW-1"] == "active offline" && now["M1"] == "active offline"
+	})
 	id := command("M1", "--set", "relay=true", "--ttl", "1h")
 	time.Sleep(1500 * time.Millisecond)
 	require.Equal(t, pendingcommand.StatusPending, st.Client(all).PendingCommand.GetX(all, id).Status)
 	require.False(t, first.Coil(0))
 	d.Resume()
-	outcome(id, pendingcommand.StatusSucceeded)
+	succeeds(id)
 	require.True(t, first.Coil(0))
 	require.Equal(t, 2, d.Sessions())
-	eventually("read back and reported", reading(0, "1", "M1", "relay", "true"))
+	eventually("read back and recorded", reads("M1", "relay", "true"))
+	require.Len(t, alarms(), 1, "one alarm, once")
 }

@@ -3,58 +3,100 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"sync"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // sweepInterval is how often queued commands are swept. Every worker node does
 // it: the sweep is made of conditional updates.
 const sweepInterval = time.Minute
 
+// retentionInterval is how often old samples are removed. Every worker node does
+// it: removing what another has removed does nothing.
+const retentionInterval = time.Hour
+
 type role struct {
 	log      *slog.Logger
 	store    *store.Store // nil in tests that need no database
 	interval time.Duration
 
+	samples   tsdb.Store    // nil without a time series store
+	retention time.Duration // 0 keeps samples for ever
+	every     time.Duration // between two removals
+	removed   prometheus.Counter
+
 	stop context.CancelFunc
-	done chan struct{}
+	jobs sync.WaitGroup
 }
 
 // New builds the worker role.
 func New(h app.Host) (app.Component, error) {
-	return &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval}, nil
+	r := &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval, samples: h.Infra.TSDB,
+		every: retentionInterval,
+		removed: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "aiiot", Subsystem: "telemetry",
+			Name: "samples_expired_total", Help: "Samples removed because they were older than the retention."}),
+	}
+	if h.Infra.Config != nil {
+		r.retention = h.Infra.Config.TSDB.Retention
+	}
+	if h.Metrics != nil {
+		if err := h.Metrics.Register(r.removed); err != nil {
+			return nil, fmt.Errorf("worker: metrics: %w", err)
+		}
+	}
+	return r, nil
 }
 
 func (r *role) Name() string { return config.RoleWorker }
 
 func (r *role) Start(context.Context) error {
 	r.log.Info("role enabled", "role", r.Name())
-	if r.store == nil {
-		return nil
-	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r.stop, r.done = cancel, make(chan struct{})
-	go r.run(ctx)
+	r.stop = cancel
+	if r.store != nil {
+		r.jobs.Go(func() { repeat(ctx, r.interval, r.sweep) })
+	}
+	if r.samples != nil && r.retention > 0 {
+		// On its own: the first removal after the retention is set may take long.
+		r.jobs.Go(func() { repeat(ctx, r.every, r.expire) })
+	}
 	return nil
 }
 
-func (r *role) run(ctx context.Context) {
-	defer close(r.done)
-	t := time.NewTicker(r.interval)
+// repeat runs a job now and then every interval, until ctx ends.
+func repeat(ctx context.Context, interval time.Duration, job func(context.Context)) {
+	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		r.sweep(ctx)
+		job(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// expire removes the samples that are older than the retention.
+func (r *role) expire(ctx context.Context) {
+	n, err := r.samples.DeleteBefore(tenancy.Bypass(ctx, tenancy.Background), time.Now().Add(-r.retention))
+	r.removed.Add(float64(n))
+	if n > 0 {
+		r.log.Info("removed old samples", "count", n)
+	}
+	if err != nil && ctx.Err() == nil {
+		r.log.Warn("could not remove old samples", "error", err)
 	}
 }
 
@@ -75,8 +117,13 @@ func (r *role) Stop(ctx context.Context) error {
 		return nil
 	}
 	r.stop()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.jobs.Wait()
+	}()
 	select {
-	case <-r.done:
+	case <-done:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()

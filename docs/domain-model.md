@@ -36,9 +36,9 @@
 ### Product 产品
 `id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
 
-**品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。默认值只在创建时抄进产品，之后两者无关。
+**品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
 
-**协议配置** `protocol_config` 是协议适配器在物模型之外需要的内容（如点表、从站地址），产品和设备各一份，默认 `{}`。必须是 JSON 对象，至多 256 KiB，只能整体替换；平台不解释它，由适配器解释和校验：适配器实现了 `protocol.ConfigValidator` 时，运维命令在保存前让它检查。设备连上时，两份配置随会话交给适配器，之后的修改到下次连接才生效。
+**协议配置** `protocol_config` 是协议适配器在物模型之外需要的内容（如点表、从站地址），产品和设备各一份，默认 `{}`。必须是 JSON 对象，至多 256 KiB，只能整体替换；平台不解释它，由适配器解释和校验：适配器实现了 `protocol.ConfigValidator` 时，运维命令在保存前让它检查。配置引用物模型的适配器（如 `dtu` 的点表）另实现 `protocol.ModelValidator`：保存协议配置或物模型时（`product set --protocol-config…`、`--model-file`，两者同时给出时按新的一对），两者必须对得上，否则拒绝。设备连上时，两份配置随会话交给适配器，之后的修改到下次连接才生效。
 
 `thing_model` 的结构：
 ```json
@@ -49,7 +49,7 @@
                   "input_schema": {"type": "object", "properties": {"volume": {"type": "integer"}}}}]
 }
 ```
-`type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
+`type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。运维手写的模型（`--model-file`）按严格方式解析：不认识的字段（如拼错的 `min`）和类型不对的值会被拒绝，错误指明属性和字段（`core.ParseThingModelStrict`）。读库里已存的模型则忽略不认识的字段，旧节点因此能接受新模型。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
 
 ### Device 设备
 `id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`group_id`（所属分组，可空）、`parent_id`（上级网关设备，可空）、`address`（在网关上的地址，如 Modbus 从站号；默认空串）、`protocol_config`（见上文“协议配置”）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
@@ -72,13 +72,15 @@
 - 两者同时有或同时没有；地址在同一网关下唯一，至多 128 字节，不含控制字符和首尾空白。
 - 只有一层：上级自己不能有上级；已经带下挂设备的设备不能再指定上级；设备不能是自己的上级。
 - 上级必须是同一租户的设备。还有下挂设备的网关不能删。
+- 网关产品的适配器实现了 `protocol.AddressValidator` 时，运维命令在挂接设备前检查地址的格式（`dtu` 要求 `1`–`247` 的十进制数）；没有实现则任何地址都接受。
 - 注册表提供：列出网关的下挂设备（按地址排序）、按（网关，地址）找到设备、挂上或摘下。挂上、移动或摘下都会清掉它的在线状态。
 
 下挂设备自己没有连接，由网关的会话代表它：
 
+- **能力看设备自己的产品**：不带 `sub` 的消息和调用，只交给连接设备的产品列出的能力；带 `sub` 的，只交给该下挂设备的产品列出的能力（按它的顺序），由能力处理的服务调用（`SubServiceHandler`）同样如此。只有下挂设备的产品才列出的能力，在第一次遇到这样的设备时挂到网关的会话上，每个会话一次；挂接失败只记日志和指标（`aiiot_gateway_capability_attach_failures_total`），不结束网关会话，下次重读下挂清单后再试。能力通过会话的 `SubDevice` 拿到下挂设备及其产品（与清单一起缓存，改产品最迟约 1 分钟生效）。
 - 它自己来连接时一律拒绝（403），不管出示什么凭据；已经连着的设备被挂到网关下后，下一次刷新在线状态时断开。
 - **上行**：带 `sub`（地址）的消息由会话解析成设备。地址上没有登记设备，或设备、产品已停用，消息丢弃并计数（指标 `aiiot_gateway_sub_device_messages_dropped_total`）。会话缓存网关的整份下挂清单，最长 1 分钟；遇到不认识的地址最多每 10 秒重读一次，所以新登记的设备最迟约 10 秒后可用。
-- **激活**：状态为 `registered` 的下挂设备，在网关第一次替它上报时激活；只报告“没有应答”不算。
+- **激活**：状态为 `registered` 的下挂设备，要有证据表明它确实在：一次带有至少一个质量不是 `bad` 的值的属性上报，或一条在线（`online` 为真）的 `presence`。全是 `bad` 的上报（适配器用它表示“这个地址没有应答”）、离线的 `presence`、事件和应答都不激活。
 - **在线**：`online` 对下挂设备表示“网关说它有应答”，只由带 `sub` 的 `presence` 消息改变，上报数据本身不改变它。`connection_id` 记网关的连接标识，因此旧连接的断开不会冲掉新连接写下的状态。网关在线期间刷新它的 `last_seen_at`；网关断开时，下挂设备一次性置为离线。
 - **下行**：调用方始终用下挂设备自己的 id，由下行客户端换成（网关，地址）。换算有缓存，网关会话在发送前向注册表核对该地址上仍是这台设备，不是就让客户端重新查找，不会错发给别的设备。
 
@@ -133,15 +135,16 @@
 - 设备在线时立即投递，否则等它（或它的网关）下次连上。同一条连接上按创建先后一条一条地投递，每条最多等 30 秒；投递在单独的协程里进行，不耽误设备自己的消息。
 - **每条指令最多发送一次。** 会话先用条件更新把 `pending` 改成 `delivered` 抢到它，再发送；只有当前连接能抢。抢到之后、收到应答之前断线或节点退出，指令记为 `failed` 并写明原因，**不会重发**：写操作重复执行不安全，设备是否已经执行由发起方判断。
 - 应答成功为 `succeeded`，设备报错、超时、协议不支持为 `failed`。
-- 过期的指令不会下发：投递时遇到就标为 `expired`，另有清理函数（`downlink.SweepCommands`）供后台任务调用，它同时把节点崩溃后停在 `delivered` 的指令记为 `failed`。后台任务尚未实现。
+- 过期的指令不会下发：投递时遇到就标为 `expired`，另有清理函数（`downlink.SweepCommands`），worker 角色每分钟调用一次，它同时把节点崩溃后停在 `delivered` 的指令记为 `failed`。
 - 物模型是否允许写某个属性，由创建指令的一方检查。
+- 没有消息总线的进程（如运维命令 `device write`）用 `downlink.Enqueue` 只把指令存库；持有设备的节点最迟一个 `gateway.command_check_interval` 后发现它，或在下次连接时投递。
 
 ### UsageRecord 用量
 按租户、设备、自然日（租户 `timezone` 的自然日）聚合：`day`、`device_id`、`asr_seconds`、`tts_chars`、`llm_input_tokens`、`llm_output_tokens`。
 
 ### 采集能力（`telemetry`）的数据
 
-产品的 `capabilities` 里有 `telemetry` 时，设备上报的属性被记录下来。下挂设备的数据经网关的会话处理，所以看的是**网关产品**的能力清单；属性定义和告警规则则按下挂设备自己的产品。能力只认统一消息，与协议和品类无关。
+设备**自己的产品**的 `capabilities` 里有 `telemetry` 时，它上报的属性被记录下来：直接连接的设备看它的产品，下挂设备看下挂设备的产品（与网关产品无关），属性定义和告警规则也按这个产品。能力只认统一消息，与协议和品类无关。
 
 **记录规则**
 
@@ -158,7 +161,7 @@
 - `TelemetrySeries` 序列：整数 `id`、`device_id`、`property`，（租户、设备、属性）唯一。第一次写入时创建。
 - `TelemetrySample` 样本：整数 `id`、`series_id`、`at_ms`（Unix 毫秒，UTC）、`value`（数值，布尔为 0/1，可空）、`text`（字符串和枚举，可空）、`quality`（空串为好）。为了窄，不重复设备和属性，没有 `created_at`、`updated_at`。（序列，时间）唯一：同一样本重发只保留**先到**的那个。
 - 时序库按设计独立于关系库（以后的驱动是外部数据库），所以**没有指向设备的外键，删设备不会连带删除时序数据**。删除设备时必须调用接口的 `DeleteDevice`（分小批删除）；设备删除功能还没有，目前无人调用。
-- 过期数据用接口的 `DeleteBefore` 按序列分批删除（空了的序列行保留），目前还没有后台任务调用它，保留期限未定。
+- **保留期限**：配置项 `tsdb.retention`（如 `2160h`；至少 `1h`；默认 `0` 表示永久保留）。设了之后，worker 角色启动时和此后每小时用接口的 `DeleteBefore` 按序列分批删除更早的样本（空了的序列行保留），删除条数见指标 `aiiot_telemetry_samples_expired_total`，有删除时记一条日志。只删时序样本，最新值和告警不受影响。按租户设置期限尚未实现。
 
 **最新值**：值放在 `DeviceShadow.reported`（它本来就是“属性当前值”的唯一出处，不在键值存储里另存一份；单机模式的键值存储在进程内存里，重启即失，运维命令也读不到）。影子里没有时间和质量，这两项记在能力自己的 `TelemetryState`：`device_id`（唯一）、`properties`（属性 → `{at_ms, quality}`）、`version`（并发写用它做比较交换）。两者在同一事务里更新。补传、`bad`、以及比该属性现有时间更早的值不改变最新值。
 

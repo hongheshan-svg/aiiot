@@ -117,3 +117,16 @@ func TestExitCodes(t *testing.T) {
 	require.Equal(t, exitFailed, code)
 	require.Contains(t, stderr, "expected stt")
 }
+
+func TestDTUHoldFlag(t *testing.T) {
+	var f holdFlags
+	require.NoError(t, f.Set("2:0=2500"))
+	require.NoError(t, f.Set("1:10=65535"))
+	require.Equal(t, holdFlags{{2, 0, 2500}, {1, 10, 65535}}, f)
+	for _, bad := range []string{"", "1:0", "0=1", "1:0=65536", "300:0=1", "1:x=1"} {
+		require.ErrorContains(t, f.Set(bad), "unit:address=value", "%q", bad)
+	}
+	code, _, stderr := exec(t, "dtu", "-product", "p", "-serial", "s", "-hmac-key", "00", "-meters", "1", "-hold", "3:0=1")
+	require.Equal(t, exitUsage, code)
+	require.Contains(t, stderr, "there is no meter 3")
+}
