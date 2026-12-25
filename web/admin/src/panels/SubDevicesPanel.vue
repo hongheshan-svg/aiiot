@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Device, Product, PropertyReport } from '@/api/types'
 import AsyncState from '@/components/AsyncState.vue'
-import CategoryIcon from '@/components/CategoryIcon.vue'
+import LineBadge from '@/components/LineBadge.vue'
 import OnlineMark from '@/components/OnlineMark.vue'
 import { useFormat } from '@/lib/format'
 import { useAsync } from '@/lib/useAsync'
+import { devicePath } from '@/lib/paths'
 import { formatValue } from '@/lib/values'
 import type { PanelProps } from './props'
 
@@ -15,6 +16,8 @@ const props = defineProps<PanelProps>()
 const { t, locale } = useI18n()
 const fmt = useFormat()
 const router = useRouter()
+const route = useRoute()
+const path = (id: string) => devicePath(String(route.params.line), id)
 
 const { data, loading, error, reload } = useAsync(async () => {
   const [page, products] = await Promise.all([api.devices.list({ parent_id: props.device.id, limit: 100 }), api.products.list()])
@@ -34,7 +37,7 @@ function readings(row: Row) {
     return { id: p.id, name: p.name, quality: report?.quality, text: formatValue(report, p, locale.value, [t('common.on'), t('common.off')]) }
   })
 }
-const open = (row: { device: Device }) => router.push(`/devices/${row.device.id}`)
+const open = (row: { device: Device }) => router.push(path(row.device.id))
 </script>
 
 <template>
@@ -48,9 +51,9 @@ const open = (row: { device: Device }) => router.push(`/devices/${row.device.id}
         <el-table-column :label="t('device.name')" min-width="220">
           <template #default="{ row }">
             <div class="name">
-              <CategoryIcon :category="row.product.category" />
+              <LineBadge icon="gauge" tone="green" />
               <div>
-                <router-link :to="`/devices/${row.device.id}`" @click.stop>{{ row.device.name }}</router-link>
+                <router-link :to="path(row.device.id)" @click.stop>{{ row.device.name }}</router-link>
                 <div class="tiny muted">{{ row.product.name }}</div>
               </div>
             </div>

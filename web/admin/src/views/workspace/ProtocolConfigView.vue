@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { productPath } from '@/lib/paths'
 import type { Point, Product, ProtocolConfig } from '@/api/types'
 
 const props = defineProps<{ product: Product; config: ProtocolConfig; products: Product[] }>()
 const { t } = useI18n()
+const route = useRoute()
+const path = (id: string) => ({ path: productPath(String(route.params.line), id), query: { tab: 'protocol' } })
 
 const tables = computed(() => props.products.filter((p) => p.protocol_config?.kind === 'point_table'))
 const hex = (n: number) => `0x${n.toString(16).toUpperCase().padStart(4, '0')}`
@@ -36,7 +40,7 @@ const scaling = (p: Point) => `×${p.scale}${p.offset ? ` ${p.offset > 0 ? '+' :
         <p class="muted">{{ t('protocol.tablesNote') }}</p>
         <ul>
           <li v-for="p in tables" :key="p.id">
-            <router-link :to="{ path: `/products/${p.id}`, query: { tab: 'protocol' } }">{{ p.name }}</router-link>
+            <router-link :to="path(p.id)">{{ p.name }}</router-link>
           </li>
         </ul>
       </section>

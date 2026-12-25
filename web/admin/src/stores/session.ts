@@ -4,6 +4,8 @@ import { api } from '@/api'
 import { requestContext } from '@/api/context'
 import type { AdminUser, Tenant, TenantContext } from '@/api/types'
 import { brandColors } from '@/theme/useTheme'
+import { linePath } from '@/lib/paths'
+import { resolveLines } from '@/workspaces/registry'
 
 const STORAGE_KEY = 'aiiot.admin.session'
 
@@ -14,6 +16,11 @@ export const useSession = defineStore('session', () => {
   const tenantId = ref('')
 
   const isPlatform = computed(() => user.value?.role === 'platform_admin')
+
+  /** The product lines the tenant in effect has. */
+  const lines = computed(() => resolveLines(context.value?.categories ?? []))
+  /** A tenant with one product line lands in it. */
+  const home = computed(() => (lines.value.length === 1 ? linePath(lines.value[0]!.id) : '/platform/overview'))
 
   function save(): void {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ user: user.value, tenantId: tenantId.value }))
@@ -71,5 +78,5 @@ export const useSession = defineStore('session', () => {
     sessionStorage.removeItem(STORAGE_KEY)
   }
 
-  return { user, tenants, context, tenantId, isPlatform, login, logout, restore, switchTenant, refresh }
+  return { user, tenants, context, tenantId, isPlatform, lines, home, login, logout, restore, switchTenant, refresh }
 })

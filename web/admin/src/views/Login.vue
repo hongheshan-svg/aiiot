@@ -36,7 +36,7 @@ async function submit() {
   try {
     await session.login(model.username, model.password)
     const next = route.query.next
-    await router.push(typeof next === 'string' ? next : '/overview')
+    await router.push(typeof next === 'string' ? next : session.home)
   } catch (e) {
     failure.value = e
   } finally {

@@ -40,7 +40,7 @@ describe('message catalogues', () => {
     expect(missing).toEqual([])
   })
 
-  test('name every menu entry and placeholder page', () => {
+  test('name every platform menu entry and placeholder page', () => {
     for (const item of navigation.flatMap((g) => g.items)) {
       expect(zh).toHaveProperty([`nav.${item.id}`])
       if (!item.built) expect(zh).toHaveProperty([`placeholder.${item.id}`])
@@ -50,7 +50,8 @@ describe('message catalogues', () => {
   test('are the only place with user-facing Chinese', () => {
     // The white-label placeholder brand and the languages' own names are data.
     const allowed = /name="小伴"|label: '简体中文'/g
-    const offenders = files.filter((file) => /[一-鿿]/.test(readFileSync(file, 'utf8').replace(allowed, '')))
+    // A product line's messages.ts is a catalogue too.
+    const offenders = files.filter((file) => !file.endsWith('messages.ts')).filter((file) => /[一-鿿]/.test(readFileSync(file, 'utf8').replace(allowed, '')))
     expect(offenders).toEqual([])
   })
 })

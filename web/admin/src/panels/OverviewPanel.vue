@@ -2,31 +2,28 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
-import AsyncState from '@/components/AsyncState.vue'
-import QualityTag from '@/components/QualityTag.vue'
 import { useFormat } from '@/lib/format'
 import { useAsync } from '@/lib/useAsync'
-import { formatValue } from '@/lib/values'
-import { categoryKey } from '@/registry/categories'
+import { useCurrentLine, useLineWords } from '@/lib/lines'
+import { devicePath, productPath } from '@/lib/paths'
 import type { PanelProps } from './props'
 
 const props = defineProps<PanelProps>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const fmt = useFormat()
 
-const { data, loading, error, reload } = useAsync(async () => {
-  const [reports, groups, agents] = await Promise.all([
-    api.devices.properties(props.device.id),
+const words = useLineWords()
+const line = useCurrentLine()
+const { data } = useAsync(async () => {
+  const [groups, agents] = await Promise.all([
     api.devices.groups(),
     props.product.capabilities.includes('voice') ? api.agents.list() : Promise.resolve([]),
   ])
-  return { reports, groups, agents }
+  return { groups, agents }
 })
 
 const group = computed(() => data.value?.groups.find((g) => g.id === props.device.group_id)?.name)
 const agent = computed(() => data.value?.agents.find((a) => a.id === (props.device.agent_id ?? props.product.default_agent_id))?.name)
-const report = (id: string) => data.value?.reports.find((r) => r.property_id === id)
-const bool = computed<[string, string]>(() => [t('common.on'), t('common.off')])
 const voice = computed(() => props.product.capabilities.includes('voice'))
 </script>
 
@@ -36,16 +33,16 @@ const voice = computed(() => props.product.capabilities.includes('voice'))
       <div class="card-head"><h2>{{ t('overviewPanel.identity') }}</h2></div>
       <dl class="facts">
         <dt>{{ t('device.product') }}</dt>
-        <dd><router-link :to="`/products/${product.id}`">{{ product.name }}</router-link></dd>
+        <dd><router-link :to="productPath(line?.id ?? '', product.id)">{{ product.name }}</router-link></dd>
         <dt>{{ t('product.category') }}</dt>
-        <dd>{{ t(`category.${categoryKey(product.category)}`) }}</dd>
+        <dd>{{ line ? words.category(line, product.category) : product.category }}</dd>
         <dt>{{ t('device.serial') }}</dt>
         <dd class="mono">{{ device.serial_number || '—' }}</dd>
         <dt>{{ t('device.deviceKey') }}</dt>
         <dd class="mono">{{ device.device_key }}</dd>
         <template v-if="parent">
           <dt>{{ t('device.gateway') }}</dt>
-          <dd><router-link :to="`/devices/${parent.id}`">{{ parent.name }}</router-link></dd>
+          <dd><router-link :to="devicePath(line?.id ?? '', parent.id)">{{ parent.name }}</router-link></dd>
           <dt>{{ t('device.busAddress') }}</dt>
           <dd class="num">{{ device.address }}</dd>
         </template>
@@ -88,39 +85,4 @@ const voice = computed(() => props.product.capabilities.includes('voice'))
       </dl>
     </section>
   </div>
-
-  <section v-if="product.thing_model.properties.length" class="card latest">
-    <div class="card-head"><h2>{{ t('overviewPanel.latest') }}</h2></div>
-    <AsyncState :loading="loading" :error="error" :empty="!data?.reports.length" :empty-text="t('data.never')" @retry="reload">
-      <div class="values">
-        <div v-for="p in product.thing_model.properties.slice(0, 6)" :key="p.id" class="value">
-          <span class="small muted">{{ p.name }}</span>
-          <strong class="num">{{ formatValue(report(p.id), p, locale, bool) }}</strong>
-          <QualityTag v-if="report(p.id) && report(p.id)!.quality !== 'good'" :quality="report(p.id)!.quality" />
-        </div>
-      </div>
-    </AsyncState>
-  </section>
 </template>
-
-<style scoped>
-.latest {
-  margin-top: var(--s-l);
-}
-.values {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--s-l);
-}
-.value {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-strong {
-  font-size: 22px;
-  line-height: 28px;
-  color: var(--c-ink);
-}
-</style>

@@ -2,24 +2,53 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useCurrentLine } from '@/lib/lines'
 import { visibleNavigation } from '@/lib/nav'
+import { linePath } from '@/lib/paths'
+import { menuFor } from '@/workspaces/registry'
 import { useSession } from '@/stores/session'
 import AppIcon from './AppIcon.vue'
 import BrandMark from './BrandMark.vue'
 import HeaderTools from './HeaderTools.vue'
+import LineSwitcher from './LineSwitcher.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
 
-const groups = computed(() =>
-  session.context && session.user ? visibleNavigation(session.context, session.user) : [],
-)
+const line = useCurrentLine()
+
+interface Entry {
+  id: string
+  icon: string
+  to: string
+  label: string
+  active: boolean
+}
+
+// Inside a line the menu is the line's; outside, the platform's.
+const groups = computed<{ id: string; title: string; items: Entry[] }[]>(() => {
+  const current = line.value
+  if (current) {
+    const page = String(route.meta.page ?? route.params.page)
+    const items = menuFor(current).map((e) => ({
+      id: e.id, icon: e.icon, to: linePath(current.id, e.id), label: t(`ws.${current.module.id}.menu.${e.id}`), active: e.id === page,
+    }))
+    return [{ id: current.id, title: '', items }]
+  }
+  if (!session.user) return []
+  const here = String(route.meta.nav ?? route.params.page)
+  return visibleNavigation(session.user).map((g) => ({
+    id: g.id,
+    title: g.id === 'home' ? '' : t(`nav.group.${g.id}`),
+    items: g.items.map((i) => ({ id: i.id, icon: i.icon, to: `/platform/${i.id}`, label: t(`nav.${i.id}`), active: i.id === here })),
+  }))
+})
 
 async function switchTenant(id: string) {
   await session.switchTenant(id)
-  await router.push('/overview')
+  await router.push(session.home)
 }
 
 function account(command: string) {
@@ -32,26 +61,27 @@ function account(command: string) {
 <template>
   <div v-if="session.context && session.user" class="shell">
     <aside class="side">
-      <router-link to="/overview" class="brand">
+      <router-link :to="session.home" class="brand">
         <BrandMark :size="36" :name="session.context.brand.name" :url="session.context.brand.logo_url" />
         <span class="brand-text">
           <strong class="ellipsis" :title="session.context.brand.name">{{ session.context.brand.name }}</strong>
           <span class="tiny muted ellipsis">{{ t('app.console') }}</span>
         </span>
       </router-link>
+      <LineSwitcher />
       <nav :aria-label="t('app.mainMenu')">
         <template v-for="group in groups" :key="group.id">
-          <p v-if="group.id !== 'home'" class="group">{{ t(`nav.group.${group.id}`) }}</p>
+          <p v-if="group.title" class="group">{{ group.title }}</p>
           <router-link
             v-for="item in group.items"
             :key="item.id"
-            :to="`/${item.id}`"
+            :to="item.to"
             class="item"
-            :class="{ active: route.meta.nav === item.id }"
-            :title="t(`nav.${item.id}`)"
+            :class="{ active: item.active }"
+            :title="item.label"
           >
             <AppIcon :name="item.icon" />
-            <span class="label ellipsis">{{ t(`nav.${item.id}`) }}</span>
+            <span class="label ellipsis">{{ item.label }}</span>
           </router-link>
         </template>
       </nav>
@@ -129,6 +159,10 @@ function account(command: string) {
 }
 .brand strong {
   font-size: 16px;
+}
+nav {
+  margin-top: var(--s-m);
+  width: 100%;
 }
 .group {
   margin: var(--s-ml) var(--s-m) var(--s-xxs);
@@ -235,6 +269,7 @@ function account(command: string) {
   .item {
     justify-content: center;
     width: 44px;
+    margin: 0 auto;
     padding: 0;
   }
   .top,

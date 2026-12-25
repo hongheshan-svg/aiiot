@@ -2,6 +2,14 @@
 import type {
   Agent,
   AgentInput,
+  Alarm,
+  Catalog,
+  DeviceSummary,
+  LineMetrics,
+  NewProduct,
+  Presentation,
+  SiteNode,
+  TreeQuery,
   ChatMessage,
   ChatSession,
   Device,
@@ -14,7 +22,6 @@ import type {
   LearningItem,
   LlmProfile,
   NewDevice,
-  Overview,
   Page,
   PendingCommand,
   Product,
@@ -38,15 +45,27 @@ export interface TenantService {
   context(): Promise<TenantContext>
 }
 
-export interface OverviewService {
-  get(): Promise<Overview>
+export interface LineService {
+  metrics(categories: string[]): Promise<LineMetrics>
+}
+
+export interface AlarmService {
+  /** Active alarms, newest first; all categories when none are named. */
+  list(categories?: string[]): Promise<Alarm[]>
+  acknowledge(id: Id): Promise<void>
+}
+
+export interface CatalogService {
+  get(): Promise<Catalog>
 }
 
 export interface DeviceService {
   list(query: DeviceQuery): Promise<Page<Device>>
   get(id: Id): Promise<Device>
   groups(): Promise<DeviceGroup[]>
-  update(id: Id, patch: Partial<Pick<Device, 'name' | 'group_id' | 'status'>>): Promise<Device>
+  update(id: Id, patch: Partial<Pick<Device, 'name' | 'group_id' | 'status' | 'agent_id'>>): Promise<Device>
+  summaries(ids: Id[]): Promise<Record<Id, DeviceSummary>>
+  tree(query: TreeQuery): Promise<SiteNode[]>
   remove(ids: Id[]): Promise<void>
   setStatus(ids: Id[], status: 'active' | 'disabled'): Promise<void>
   move(ids: Id[], groupId: Id | null): Promise<void>
@@ -70,7 +89,9 @@ export interface DeviceService {
 export interface ProductService {
   list(): Promise<Product[]>
   get(id: Id): Promise<Product>
+  create(input: NewProduct): Promise<Product>
   updateThingModel(id: Id, model: ThingModel): Promise<Product>
+  updatePresentation(id: Id, presentation: Presentation): Promise<Product>
   update(id: Id, patch: Partial<Pick<Product, 'require_proof' | 'default_agent_id'>>): Promise<Product>
 }
 
@@ -86,7 +107,9 @@ export interface AgentService {
 export interface Services {
   auth: AuthService
   tenants: TenantService
-  overview: OverviewService
+  lines: LineService
+  alarms: AlarmService
+  catalog: CatalogService
   devices: DeviceService
   products: ProductService
   agents: AgentService
