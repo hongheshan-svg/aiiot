@@ -10,8 +10,10 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/capability"
@@ -26,6 +28,11 @@ import (
 type role struct {
 	log     *slog.Logger
 	runtime *session.Runtime // nil without adapters
+	runners []protocol.Runner
+
+	checkEvery time.Duration // for waiting commands
+	stopCheck  context.CancelFunc
+	checked    chan struct{} // closed when the check has ended
 }
 
 // New builds the gateway role with all registered adapters and capabilities,
@@ -55,7 +62,7 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
 	protos, err := adapters.Build(func(name string) protocol.Env {
-		return protocol.Env{Infra: h.Infra, Tokens: tokens, Log: r.log.With("adapter", name)}
+		return protocol.Env{Infra: h.Infra, Tokens: tokens, Log: r.log.With("adapter", name), Metrics: h.Metrics}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
@@ -82,22 +89,65 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 			}),
 		})
 		r.log.Info("protocol adapter mounted", "adapter", a.Name())
+		if runner, ok := a.(protocol.Runner); ok {
+			r.runners = append(r.runners, runner)
+		}
 	}
+	r.checkEvery = c.CommandCheckInterval
 	return r, nil
 }
 
 func (r *role) Name() string { return config.RoleGateway }
 
-func (r *role) Start(context.Context) error {
+// Start opens the listeners of the adapters that have their own, and begins to
+// look for commands whose announcement was lost.
+func (r *role) Start(ctx context.Context) error {
 	r.log.Info("role enabled", "role", r.Name())
+	for i, runner := range r.runners {
+		if err := runner.Start(ctx); err != nil {
+			for _, started := range r.runners[:i] {
+				err = errors.Join(err, started.Stop(ctx))
+			}
+			return fmt.Errorf("gateway: %w", err)
+		}
+	}
+	if r.runtime != nil && r.checkEvery > 0 {
+		check, cancel := context.WithCancel(context.Background())
+		r.stopCheck, r.checked = cancel, make(chan struct{})
+		go r.checkCommands(check)
+	}
 	return nil
 }
 
-// Stop closes all device sessions. The HTTP server has stopped by then, so no
-// new ones arrive.
+func (r *role) checkCommands(ctx context.Context) {
+	defer close(r.checked)
+	t := time.NewTicker(r.checkEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if err := r.runtime.DeliverWaiting(ctx); err != nil && ctx.Err() == nil {
+			r.log.Warn("could not look for waiting commands", "error", err)
+		}
+	}
+}
+
+// Stop accepts no more connections and closes all device sessions. The HTTP
+// server has stopped by then, so no new ones arrive.
 func (r *role) Stop(ctx context.Context) error {
 	if r.runtime == nil {
 		return nil
 	}
-	return r.runtime.Drain(ctx)
+	var errs []error
+	if r.stopCheck != nil {
+		r.stopCheck()
+		<-r.checked
+	}
+	for _, runner := range r.runners {
+		errs = append(errs, runner.Stop(ctx))
+	}
+	return errors.Join(append(errs, r.runtime.Drain(ctx))...)
 }

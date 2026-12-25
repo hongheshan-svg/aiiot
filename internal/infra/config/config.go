@@ -68,6 +68,7 @@ type Config struct {
 	Voice    Voice    `yaml:"voice"`
 	Security Security `yaml:"security"`
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
+	DTU      DTU      `yaml:"dtu"`
 	Log      Log      `yaml:"log"`
 }
 
@@ -217,6 +218,9 @@ type Gateway struct {
 	// PresenceInterval is how often last_seen_at of a connected device is
 	// written.
 	PresenceInterval time.Duration `yaml:"presence_interval"`
+	// CommandCheckInterval is how often a node looks for stored commands of its
+	// connected devices that nothing has announced.
+	CommandCheckInterval time.Duration `yaml:"command_check_interval"`
 }
 
 func (g Gateway) validate(fail func(format string, a ...any)) {
@@ -226,7 +230,7 @@ func (g Gateway) validate(fail func(format string, a ...any)) {
 	}{
 		{"handshake_timeout", g.HandshakeTimeout}, {"idle_timeout", g.IdleTimeout},
 		{"ping_interval", g.PingInterval}, {"write_timeout", g.WriteTimeout},
-		{"presence_interval", g.PresenceInterval},
+		{"presence_interval", g.PresenceInterval}, {"command_check_interval", g.CommandCheckInterval},
 	} {
 		if d.v < time.Second { // a bare number would be nanoseconds
 			fail("gateway.%s: %s is too short; use at least 1s, with a unit", d.key, d.v)
@@ -242,6 +246,67 @@ func (g Gateway) validate(fail func(format string, a ...any)) {
 		if n.v < n.min {
 			fail("gateway.%s: %d is less than %d", n.key, n.v, n.min)
 		}
+	}
+}
+
+// DTU configures the protocol adapter for transparent DTUs, which has a TCP
+// listener of its own.
+type DTU struct {
+	// Listen is the address the DTUs connect to; empty turns the listener off.
+	Listen string `yaml:"listen"`
+	// PublicAddress is the host:port to set in the DTUs; empty derives it from
+	// http.public_url and the port of Listen.
+	PublicAddress string `yaml:"public_address"`
+	// HelloTimeout is the time allowed for the whole opening.
+	HelloTimeout time.Duration `yaml:"hello_timeout"`
+	// ClockWindow is how far the clock of a DTU may be off.
+	ClockWindow time.Duration `yaml:"clock_window"`
+	// Heartbeat is how often a DTU sends its keep-alive. One that sends nothing
+	// for three times as long is disconnected.
+	Heartbeat time.Duration `yaml:"heartbeat"`
+	// ReloadInterval is how soon a change to the meters behind a connected
+	// gateway is picked up.
+	ReloadInterval time.Duration `yaml:"reload_interval"`
+	// ConnectionsPerSource limits the connections from one address. Many DTUs
+	// can share one behind the address translation of a mobile network.
+	ConnectionsPerSource int `yaml:"connections_per_source"`
+	// MaxOpening limits the connections that have not yet proven who they are.
+	MaxOpening int `yaml:"max_opening"`
+}
+
+func (d DTU) validate(g Gateway, fail func(format string, a ...any)) {
+	if d.Listen != "" {
+		if _, _, err := net.SplitHostPort(d.Listen); err != nil {
+			fail("dtu.listen: %q is not host:port (empty turns the listener off)", d.Listen)
+		}
+	}
+	if d.PublicAddress != "" {
+		if host, port, err := net.SplitHostPort(d.PublicAddress); err != nil || host == "" || port == "" {
+			fail("dtu.public_address: %q is not host:port", d.PublicAddress)
+		}
+	}
+	for _, v := range []struct {
+		key    string
+		v, min time.Duration
+	}{
+		{"hello_timeout", d.HelloTimeout, time.Second}, {"clock_window", d.ClockWindow, 10 * time.Second},
+		{"heartbeat", d.Heartbeat, time.Second}, {"reload_interval", d.ReloadInterval, time.Second},
+	} {
+		if v.v < v.min { // a bare number would be nanoseconds
+			fail("dtu.%s: %s is too short; use at least %s, with a unit", v.key, v.v, v.min)
+		}
+	}
+	if d.Listen != "" && d.Heartbeat > g.IdleTimeout/2 {
+		fail("dtu.heartbeat: %s must be at most half of gateway.idle_timeout %s", d.Heartbeat, g.IdleTimeout)
+	}
+	if d.Heartbeat%time.Second != 0 {
+		fail("dtu.heartbeat: %s is not a whole number of seconds", d.Heartbeat)
+	}
+	if d.ConnectionsPerSource < 1 {
+		fail("dtu.connections_per_source: %d is less than 1", d.ConnectionsPerSource)
+	}
+	if d.MaxOpening < 1 {
+		fail("dtu.max_opening: %d is less than 1", d.MaxOpening)
 	}
 }
 
@@ -547,6 +612,11 @@ func (c *Config) Validate() error {
 	c.Gateway.validate(fail)
 	c.Voice.validate(fail)
 	c.Xiaozhi.validate(fail)
+	c.DTU.validate(c.Gateway, fail)
+	if c.DTU.Listen != "" && (sameListener(c.HTTP.Listen, c.DTU.Listen) ||
+		(c.Ops.Listen != "" && sameListener(c.Ops.Listen, c.DTU.Listen))) {
+		fail("dtu.listen: %q collides with http.listen or ops.listen; use another port", c.DTU.Listen)
+	}
 
 	if c.Distributed() {
 		where := "in cluster mode"

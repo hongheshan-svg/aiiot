@@ -176,12 +176,14 @@ func TestActivationTimeout(t *testing.T) {
 		d := newTestDevice(t, Config{OTAURL: m.otaURL(), Timeouts: to})
 		_, err := d.Boot(t.Context())
 		require.ErrorIs(t, err, ErrActivationTimeout)
+		m.mu.Lock() // the handler of a last request may still be writing
 		if challenge == "" {
 			require.Empty(t, m.actBodies, "no activate request without a challenge")
 		} else {
 			require.NotEmpty(t, m.actBodies)
 			require.Greater(t, len(m.otaBodies), 1, "OTA is queried again after ten attempts")
 		}
+		m.mu.Unlock()
 	}
 }
 

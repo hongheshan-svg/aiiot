@@ -139,7 +139,7 @@ bin/aiiotd product create --name 电表 --key meter --category generic --protoco
 bin/aiiotd group create --name 一号厂区 --kind site        # 打印分组 id；--parent 建子分组
 bin/aiiotd group list
 bin/aiiotd device add --product meter --key gw-01 --serial <序列号> --group <分组 id>
-bin/aiiotd device add --product meter --key m-01 --parent gw-01 --address 1 --protocol-config '{"slave":1}'
+bin/aiiotd device add --product meter --key m-01 --parent gw-01 --address 1
 bin/aiiotd device set <设备 id 或设备号> --name 总表 --group <分组 id>    # --group "" 移出分组
 bin/aiiotd product set meter --protocol-config-file registers.json
 ```
@@ -178,6 +178,34 @@ bin/aiiotd device serial-key --product <产品标识> --serial <序列号>
 `serial-key` 打印 32 字节密钥的十六进制，供工厂工具烧进芯片（ESP32 的 eFuse HMAC key 0，序列号写入 eFuse 用户数据区；烧录不可撤销）。**它是秘密**，只输出到标准输出，不要写进日志或工单。模拟器用 `--serial-number` 加环境变量 `AIIOT_SIM_HMAC_KEY` 扮演这样的设备。
 
 打开开关之前已经激活的设备不受影响。
+
+## 接入工业网关（DTU）与仪表
+
+透传 DTU 的接入协议、点表写法和轮询行为见 [protocol-dtu.md](protocol-dtu.md)。监听默认关闭，用配置项 `dtu.listen` 打开；连接没有加密。
+
+```sh
+export AIIOT_DTU__LISTEN=:9500
+bin/aiiotd tenant create --name 工厂 --slug plant                  # 已经 setup 过则跳过
+bin/aiiotd product create --name 网关 --key gw --category industrial_gateway
+bin/aiiotd product create --name 电表 --key meter --category modbus_meter
+bin/aiiotd product set meter --protocol-config-file meter.json    # 点表
+bin/aiiotd device add --product gw --key SN-GW-1                  # 设备号就是序列号
+bin/aiiotd device add --product meter --key M1 --parent SN-GW-1 --address 1
+bin/aiiotd device add --product meter --key M2 --parent SN-GW-1 --address 2
+bin/aiiotd serve
+```
+
+另一个终端用模拟器扮演 DTU 和两台仪表（点表用文档里的示例即可）：
+
+```sh
+make sim
+export AIIOT_SIM_HMAC_KEY=$(bin/aiiotd device serial-key --product gw --serial SN-GW-1)
+bin/aiiot-sim dtu -addr 127.0.0.1:9500 -product gw -serial SN-GW-1 -meters 1,2
+# 写寄存器：指令先入库，网关在线时最迟一个 gateway.command_check_interval 后下发
+bin/aiiotd device write M1 --set setpoint=23.5 --set relay=true
+```
+
+保存读数的数据能力还没有接上，目前只能从指标（`aiiot_dtu_*`）和设备在线状态看到轮询在进行。
 
 ## 演示版：不用任何厂商账号
 

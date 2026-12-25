@@ -11,6 +11,8 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/openaicompat"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/doubao"
 	_ "github.com/hongheshan-svg/aiiot/internal/category/aitoy"
+	_ "github.com/hongheshan-svg/aiiot/internal/category/industrial"
+	_ "github.com/hongheshan-svg/aiiot/internal/gateway/protocol/dtu"
 	_ "github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/blob/localblob"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/blob/s3blob"
