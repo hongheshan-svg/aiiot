@@ -16,6 +16,11 @@ export const router = createRouter({
   scrollBehavior: (to, from) => (to.path === from.path ? false : { top: 0 }),
   routes: [
     { path: '/login', component: () => import('@/views/Login.vue') },
+    // Screens fill the window; a shared one needs no account and leads nowhere.
+    { path: '/screens/:line/:id/edit', component: () => import('@/scada/pages/EditorPage.vue'), meta: { full: true } },
+    { path: '/screens/:line/:id/run', component: () => import('@/scada/pages/RunPage.vue'), meta: { full: true } },
+    { path: '/shared/:token', component: () => import('@/scada/pages/SharedPage.vue'), meta: { full: true, public: true } },
+    { path: '/scada-probe', component: () => import('@/scada/pages/ProbePage.vue'), meta: { full: true, public: true } },
     {
       path: '/',
       component: () => import('@/components/Shell.vue'),
@@ -37,6 +42,7 @@ export const router = createRouter({
 
 router.beforeEach((to) => {
   const session = useSession()
+  if (to.meta.public) return true
   if (to.path === '/login') return session.user ? session.home : true
   if (!session.user || !session.context) return { path: '/login', query: { next: to.fullPath } }
   if (to.meta.home) return session.home

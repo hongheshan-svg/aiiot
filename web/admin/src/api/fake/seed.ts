@@ -110,6 +110,27 @@ const models: Record<string, ThingModel> = {
     events: [],
     services: [],
   },
+  pump: {
+    properties: [
+      { id: 'running', name: tx('运行', 'Running'), type: 'bool', access: rw },
+      { id: 'fault', name: tx('故障', 'Fault'), type: 'bool', access: r },
+      { id: 'frequency', name: tx('运行频率', 'Frequency'), type: 'float', access: rw, min: 20, max: 50, unit: 'Hz' },
+      { id: 'current_a', name: tx('电流', 'Current'), type: 'float', access: r, unit: 'A', min: 0, max: 60 },
+      { id: 'pressure', name: tx('出口压力', 'Outlet pressure'), type: 'float', access: r, unit: 'MPa', min: 0, max: 1 },
+    ],
+    events: [],
+    services: [],
+  },
+  level: {
+    properties: [{ id: 'level', name: tx('液位', 'Level'), type: 'float', access: r, unit: 'm', min: 0, max: 5 }],
+    events: [],
+    services: [],
+  },
+  valve: {
+    properties: [{ id: 'opened', name: tx('开到位', 'Open'), type: 'bool', access: rw }],
+    events: [],
+    services: [],
+  },
   learning: {
     properties: [
       { id: 'volume', name: tx('音量', 'Volume'), type: 'int', access: rw, min: 0, max: 100, unit: '%' },
@@ -142,6 +163,9 @@ const hints: Record<string, Presentation> = {
     relay: { key: true, widget: 'switch' },
   },
   sensor: { temperature: { key: true, list: true, widget: 'number' }, humidity: { key: true, list: true, widget: 'number' } },
+  pump: { running: { key: true, list: true, widget: 'switch' }, frequency: { key: true, widget: 'number' } },
+  level: { level: { key: true, list: true, widget: 'gauge' } },
+  valve: { opened: { key: true, list: true, widget: 'switch' } },
   learning: { battery: { key: true, list: true, widget: 'gauge' } },
   plug: {
     power_on: { key: true, list: true, widget: 'switch' },
@@ -154,7 +178,7 @@ const hints: Record<string, Presentation> = {
 const base: Record<string, number | boolean> = {
   volume: 60, brightness: 70, battery: 82, rsrp: -86, sinr: 12.4, cpu_temp: 46.2, sim_traffic: 318.5,
   report_interval: 60, voltage_a: 229.6, current_a: 18.42, active_power: 11.7, energy_total: 48213.6,
-  relay: true, ct_ratio: 40, temperature: 24.6, humidity: 58, power_on: true, power: 640, voltage: 228.4, energy_today: 2.35,
+  relay: true, ct_ratio: 40, running: true, fault: false, frequency: 38, pressure: 0.42, level: 3.1, opened: true, temperature: 24.6, humidity: 58, power_on: true, power: 640, voltage: 228.4, energy_today: 2.35,
 }
 
 type ProductSpec = Pick<Product, 'id' | 'key' | 'name' | 'category' | 'protocol' | 'capabilities' | 'provisioning'> &
@@ -234,6 +258,9 @@ function industrialProducts(prefix: string): Product[] {
     product({ id: `${prefix}gw`, key: `${prefix}edge-g4`, name: tx('边缘网关 G4', 'Edge gateway G4'), category: 'industrial_gateway', protocol: 'mqtt-thing', capabilities: ['telemetry', 'gateway', 'ota'], provisioning: 'pre_registered', require_proof: true, model: 'gateway', protocol_config: linkConfig }),
     product({ id: `${prefix}meter`, key: `${prefix}meter-m3`, name: tx('三相多功能电表 M3', 'Three-phase meter M3'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'meter', protocol_config: meterPoints }),
     product({ id: `${prefix}sensor`, key: `${prefix}sensor-t2`, name: tx('温湿度变送器 T2', 'Temperature and humidity sensor T2'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'sensor', protocol_config: sensorPoints }),
+    product({ id: `${prefix}pump`, key: `${prefix}pump-p1`, name: tx('水泵变频控制器 P1', 'Pump drive P1'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'pump' }),
+    product({ id: `${prefix}level`, key: `${prefix}level-l1`, name: tx('液位变送器 L1', 'Level transmitter L1'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'level' }),
+    product({ id: `${prefix}valve`, key: `${prefix}valve-v1`, name: tx('电动阀 V1', 'Motorised valve V1'), category: 'field_meter', protocol: 'dtu', capabilities: ['telemetry'], provisioning: 'pre_registered', model: 'valve' }),
   ]
 }
 
@@ -306,6 +333,40 @@ function site(data: TenantData, prefix: string, n: number, name: string, groupId
       }),
     )
   }
+}
+
+/**
+ * Identical sites for the screens: switch rooms and pumping stations. Added
+ * after the others, so that the seeded alarms stay on the same devices.
+ */
+function screenSites(data: TenantData, prefix: string): void {
+  type Part = [product: string, zh: string, en: string]
+  const room: Part[] = [
+    ['meter', '进线柜电表', 'incoming meter'],
+    ['meter', '出线 1 电表', 'feeder 1 meter'],
+    ['meter', '出线 2 电表', 'feeder 2 meter'],
+    ['meter', '出线 3 电表', 'feeder 3 meter'],
+    ['sensor', '室内温湿度', 'room climate'],
+  ]
+  const station: Part[] = [
+    ['pump', '1 号水泵', 'pump 1'],
+    ['pump', '2 号水泵', 'pump 2'],
+    ['level', '清水池液位', 'tank level'],
+    ['valve', '进水阀', 'inlet valve'],
+    ['meter', '总电表', 'station meter'],
+    ['sensor', '泵房温湿度', 'pump house climate'],
+  ]
+  const add = (id: string, zh: string, en: string, groupId: Id, parts: Part[], silent: number) => {
+    data.devices.push(device({ id, product_id: `${prefix}gw`, name: tx(`${zh}网关`, `${en} gateway`), serial_number: id.toUpperCase(), device_key: id, group_id: groupId, online: true, last_seen_at: ago(0.2), firmware_version: '1.4.0', board_type: 'g4-4g', ip: '198.51.100.90' }))
+    parts.forEach(([product, czh, cen], i) => {
+      const answering = i + 1 !== silent
+      data.devices.push(device({ id: `${id}-${i + 1}`, product_id: `${prefix}${product}`, name: tx(`${zh}${czh}`, `${en} ${cen}`), serial_number: `${id.toUpperCase()}-${i + 1}`, device_key: `${id}/${i + 1}`, parent_id: id, address: String(i + 1), group_id: groupId, online: answering, answering, last_seen_at: ago(answering ? 0.2 : 47) }))
+    })
+  }
+  const rooms: Id[] = ['grp-b1', 'grp-b2', 'grp-cool']
+  rooms.forEach((g, i) => add(`${prefix}room-${i + 1}`, `${i + 1} 号配电室`, `Switch room ${i + 1}`, g, room, i === 1 ? 4 : 0))
+  const stations = [['东区', 'East'], ['西区', 'West'], ['南区', 'South']] as const
+  stations.forEach(([zh, en], i) => add(`${prefix}station-${i + 1}`, `${zh}加压泵站`, `${en} booster station`, 'grp-south', station, i === 2 ? 2 : 0))
 }
 
 function industrialCategories(): TenantData['categories'] {
@@ -427,6 +488,7 @@ function mainTenant(): TenantData {
     data.devices.push(device({ id: `plug-${n}`, product_id: 'plug', name: tx(`${zh}插座 ${n}`, `${en} plug ${n}`), device_key: `p2-${String(n).padStart(5, '0')}`, serial_number: `P2${String(n).padStart(8, '0')}`, online, last_seen_at: online ? ago(rand()) : ago(60 * 5 + n), firmware_version: '1.1.0', board_type: 'plug-wifi', ip: `198.51.100.${100 + n}` }))
   }
 
+  screenSites(data, '')
   data.voices = [
     { id: 'v-1', name: tx('温暖姐姐', 'Warm big sister'), gender: 'female', language: 'zh-CN' },
     { id: 'v-2', name: tx('活泼童声', 'Lively child'), gender: 'child', language: 'zh-CN' },
@@ -514,6 +576,7 @@ function industrialTenant(): TenantData {
   data.categories = industrialCategories()
   data.groups = industrialGroups()
   for (let n = 1; n <= 6; n++) site(data, 'i-', n, tx(`水厂网关 ${n}`, `Waterworks gateway ${n}`), n % 2 ? 'grp-b1' : 'grp-south', n !== 4, 3)
+  screenSites(data, 'i-')
   return finish(data)
 }
 

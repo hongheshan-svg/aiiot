@@ -235,6 +235,7 @@ const en: Messages = {
   },
   language: { 'zh-CN': 'Chinese (China)', 'en-US': 'English (US)' },
   errors: {
+    scada: { permission_denied: 'You do not have that permission', share_expired: 'This share link has expired', share_not_found: 'This share link does not exist or was revoked', share_needs_version: 'Only a published version can be shared', bad_origin: 'Write an origin as https://host' },
     unknown: 'Something went wrong. Try again shortly.',
     auth: { invalid_credentials: 'Wrong account or password', unauthorized: 'Your session ended. Sign in again.' },
     server: { unavailable: 'The server cannot be reached', not_implemented: 'The admin API is not implemented yet' },

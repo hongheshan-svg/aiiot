@@ -231,6 +231,7 @@ const zh = {
   },
   language: { 'zh-CN': '中文（中国大陆）', 'en-US': '英语（美国）' },
   errors: {
+    scada: { permission_denied: '没有这个权限', share_expired: '分享链接已过期', share_not_found: '分享链接不存在或已撤销', share_needs_version: '只能分享已发布的版本', bad_origin: '网站来源要写成 https://域名 的形式' },
     unknown: '出了点问题，请稍后再试',
     auth: { invalid_credentials: '账号或密码不对', unauthorized: '登录已失效，请重新登录' },
     server: { unavailable: '服务暂时连不上', not_implemented: '管理接口还没有实现' },

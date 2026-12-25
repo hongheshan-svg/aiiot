@@ -65,6 +65,10 @@ pnpm preview    # 本地预览产物
 
 没有模块的品类用 `src/workspaces/generic/`，页面由物模型和展示设置生成（推导规则在 `src/derive/model.ts`）。品类键只允许出现在模块目录和假数据里，`tests/workspaces.test.ts` 会检查。
 
+## 组态画面
+
+代码在 `src/scada/`，设计见 [`docs/scada-design.md`](../../docs/scada-design.md)。编辑画布用 AntV X6，只在编辑器页面里加载；运行器是自己的 SVG 渲染器。假数据在 `src/api/fake/scada.ts` 与 `scadaSeed.ts`。
+
 ## 能力面板
 
 设备详情只有一页，页签由 `src/registry/panels.ts` 里的注册表决定。每个面板声明一个条件（`trait`）：产品的某项能力，或由产品和设备推出来的特征（`control`：物模型有可写属性或服务；`connected`：不是下挂设备；`*`：所有设备）。

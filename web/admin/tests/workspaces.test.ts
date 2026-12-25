@@ -76,7 +76,7 @@ describe('a category nobody registered', () => {
   })
 
   test('gets a complete console', () => {
-    expect(menuFor(line!).map((e) => e.id)).toEqual(['dashboard', 'devices', 'products', 'firmware'])
+    expect(menuFor(line!).map((e) => e.id)).toEqual(['dashboard', 'devices', 'screens', 'products', 'firmware'])
     expect(line!.module.dashboard).toBeTypeOf('function')
     expect(line!.module.header('unheard_of')).toBeTypeOf('function')
     const list = line!.module.list
