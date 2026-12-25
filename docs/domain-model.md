@@ -149,6 +149,21 @@
 | ProviderCredential | `languages` | 这份配置是哪些语言的默认；为空表示不限语言 |
 | UsageRecord | `day` | 改为租户时区的自然日 |
 
+## 声音复刻与声纹要补的实体
+
+方案见 `docs/plan-phase1.md` 的“语音管线”。下列内容随 M2 落表并写进接口契约，届时移到上面各实体里。
+
+| 实体 | 字段 | 说明 |
+|---|---|---|
+| Voice | `kind`、`owner_user_id`、`status`、`sample_key`、`consented_at` | `preset` 或 `cloned`；复刻音色的归属用户；`training` / `ready` / `failed`；录音样本；确认授权的时间 |
+| FamilyMember（新） | `owner_user_id`、`name`、`role`、`avatar_url` | 家庭成员档案，不是账号；`role` 为 `adult` 或 `child` |
+| Voiceprint（新） | `member_id`、`model`、`vector`、`sample_count`、`consented_at` | 成员的声纹向量和产生它的模型；换模型要重新登记 |
+| Device | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
+| ChatMessage | `speaker_member_id` | 认出的说话人，可空 |
+| Brand | `voice_clone_limit`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；两项功能的开关 |
+
+计划中的 App 接口：`GET/POST /members`、`PATCH/DELETE /members/{id}`、`PUT/DELETE /members/{id}/voiceprint`（上传录音登记、删除）、`POST /voices/clone`（上传录音，返回训练中的音色）、`GET/DELETE /voices/{id}`、`POST /voices/{id}/preview`。
+
 ## App 接口清单（`/api/app/v1`）
 
 接口的唯一依据是 `api/openapi/app-v1.yaml`（请求、响应、错误码都在里面）；下表只是索引，两者不一致时以契约文件为准，并回来改这里。
@@ -228,7 +243,7 @@
 | 邮箱验证与找回密码 | M4 与短信一样做成可插拔的发信接口：注册和重置都凭发到邮箱的验证码。在此之前邮箱注册不校验邮箱归属，只用于联调 |
 | App 触发固件升级 | M3 做完升级任务后补 `POST /devices/{id}/firmware/upgrade`；在此之前固件页只展示 |
 | 可写属性落到设备 | M2 的物模型映射：属性声明对应的设备工具（如音量 ↔ 设备的音量工具），`PUT /properties` 由此变成一次工具调用 |
-| 家庭成员共享设备 | 不在首期；`member` 角色保留在模型里，暂无创建入口 |
+| 多个账号共享一台设备 | 不在首期；绑定的 `member` 角色保留在模型里，暂无创建入口。注意它和声纹用的“家庭成员档案”是两回事 |
 | 监护人同意记录 | 已决定不做：绑定后即可对话，不保存同意记录 |
 
 ## 与小智协议的对应
