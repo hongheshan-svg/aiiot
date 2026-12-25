@@ -89,7 +89,11 @@ const (
 	CodeTimeout     Code = "timeout"
 	CodeBusy        Code = "busy"
 	CodeUnsupported Code = "unsupported"
-	CodeFailed      Code = "failed"
+	// CodeLinkNotEncrypted: a write or call sent with OpSend was refused, see
+	// core.ErrLinkNotEncrypted. Nothing reached the device. OpCall says so in
+	// its reply instead.
+	CodeLinkNotEncrypted Code = core.CodeLinkNotEncrypted
+	CodeFailed           Code = "failed"
 )
 
 // Request is the bus message to the session. It is internal to this package and
@@ -155,7 +159,8 @@ func NewClient(b bus.Bus, opts ...Option) *Client {
 // only what has a Sub. Without a deadline in ctx, it gives up after 5 seconds.
 //
 // The error matches ErrOffline, ErrTimeout, ErrBusy, ErrFailed,
-// core.ErrUnsupported or, when the caller gave up, context.Canceled.
+// core.ErrUnsupported, core.ErrLinkNotEncrypted (for a core.PropertySet or
+// core.ServiceCall) or, when the caller gave up, context.Canceled.
 func (c *Client) Send(ctx context.Context, device uuid.UUID, m core.Message) error {
 	_, err := c.do(ctx, device, OpSend, m, defaultSendTimeout)
 	return err
@@ -163,7 +168,8 @@ func (c *Client) Send(ctx context.Context, device uuid.UUID, m core.Message) err
 
 // Call runs a service on a device and waits for the reply. A failure that the
 // device reports is in ServiceReply.Error, not in the error, which has the same
-// values as for Send. Without a deadline in ctx, it gives up after 10 seconds.
+// values as for Send; a refusal because of an unencrypted link is in the
+// ServiceReply.Error too, as core.CodeLinkNotEncrypted. Without a deadline in ctx, it gives up after 10 seconds.
 // The ID of call is ignored.
 func (c *Client) Call(ctx context.Context, device uuid.UUID, call core.ServiceCall) (core.ServiceReply, error) {
 	return c.ask(ctx, device, call)
@@ -349,6 +355,8 @@ func (c *Client) request(ctx context.Context, subject string, data []byte) (Resp
 		return Response{}, ErrBusy
 	case CodeUnsupported:
 		return Response{}, core.ErrUnsupported
+	case CodeLinkNotEncrypted:
+		return Response{}, core.ErrLinkNotEncrypted
 	}
 	return Response{}, ErrFailed
 }

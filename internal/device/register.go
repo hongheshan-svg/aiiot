@@ -95,10 +95,14 @@ func checkPlace(parentID *uuid.UUID, address string) error {
 }
 
 // Register enters a device of a preregistered product. It is inactive until
-// Activate.
+// Activate. The key takes the form of the product's protocol, which also checks
+// the device's configuration, so Options.Plugins is needed.
 func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device, err error) {
 	if err := in.check(); err != nil {
 		return nil, err
+	}
+	if r.opts.Plugins == nil {
+		return nil, ErrNoPlugins
 	}
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		p, err := c.Product.Query().Where(product.ID(in.ProductID)).Only(ctx)
@@ -110,6 +114,11 @@ func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device
 		}
 		if p.Provisioning != category.ProvisioningPreregistered {
 			return ErrNotPreregistered
+		}
+		// A copy: the transaction may run again.
+		in := in
+		if err := r.adapted(p, &in); err != nil {
+			return err
 		}
 		if in.GroupID != nil {
 			ok, err := c.DeviceGroup.Query().Where(devicegroup.ID(*in.GroupID)).Exist(ctx)
@@ -129,6 +138,9 @@ func (r *Registry) Register(ctx context.Context, in Registration) (d *ent.Device
 		}
 		if in.ParentID != nil {
 			if err := r.claim(ctx, c, *in.ParentID, in.Address); err != nil {
+				return err
+			}
+			if err := r.behindGateway(ctx, c, *in.ParentID, p, in.Address); err != nil {
 				return err
 			}
 		}
@@ -176,7 +188,8 @@ func (r *Registry) claim(ctx context.Context, c *ent.Client, parent uuid.UUID, a
 
 // SetParent puts a device behind a gateway at address, moves it, or with a nil
 // parent and an empty address takes it out again. A device that changes its place
-// goes offline: nobody has reached it there yet.
+// goes offline: nobody has reached it there yet. A new place behind a gateway is
+// checked as by Register, which needs Options.Plugins.
 func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, address string) error {
 	if err := checkPlace(parentID, address); err != nil {
 		return err
@@ -184,8 +197,11 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 	if parentID != nil && *parentID == id {
 		return fmt.Errorf("%w: a device cannot sit behind itself", ErrInvalid)
 	}
+	if parentID != nil && r.opts.Plugins == nil {
+		return ErrNoPlugins
+	}
 	err := r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-		current, err := c.Device.Query().Where(entdevice.ID(id)).Only(ctx)
+		current, err := c.Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
 		if ent.IsNotFound(err) {
 			return ErrUnknownDevice
 		}
@@ -195,7 +211,7 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 		if parentID == nil {
 			u := c.Device.UpdateOne(current).ClearParentID().SetAddress("")
 			if current.ParentID != nil {
-				u.SetOnline(false).ClearConnectionID()
+				u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
 			}
 			return u.Exec(ctx)
 		}
@@ -204,7 +220,10 @@ func (r *Registry) SetParent(ctx context.Context, id uuid.UUID, parentID *uuid.U
 			if err := r.claim(ctx, c, *parentID, address); err != nil {
 				return err
 			}
-			u.SetOnline(false).ClearConnectionID()
+			if err := r.behindGateway(ctx, c, *parentID, current.Edges.Product, address); err != nil {
+				return err
+			}
+			u.SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
 		}
 		// Written before its children are counted: whoever gives it one writes
 		// this row too, and so waits.
@@ -298,7 +317,7 @@ func (r *Registry) Activate(ctx context.Context, id uuid.UUID, clientID string) 
 // the others. A duplicate from a race still matches store.IsDuplicate.
 func wrap(what string, err error) error {
 	for _, own := range []error{ErrUnknownDevice, ErrNotPreregistered, ErrExists, ErrNoProduct, ErrNoGroup,
-		ErrNoParent, ErrNestedParent, ErrHasChildren, ErrAddressTaken} {
+		ErrNoParent, ErrNestedParent, ErrHasChildren, ErrAddressTaken, ErrProtocolMismatch, ErrNotBehindGateway, ErrInvalid} {
 		if errors.Is(err, own) {
 			return err
 		}

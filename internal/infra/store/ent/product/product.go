@@ -48,6 +48,8 @@ const (
 	FieldStatus = "status"
 	// FieldRequireProof holds the string denoting the require_proof field in the database.
 	FieldRequireProof = "require_proof"
+	// FieldAllowPlaintextControl holds the string denoting the allow_plaintext_control field in the database.
+	FieldAllowPlaintextControl = "allow_plaintext_control"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevices holds the string denoting the devices edge name in mutations.
@@ -97,6 +99,7 @@ var Columns = []string{
 	FieldIsDefault,
 	FieldStatus,
 	FieldRequireProof,
+	FieldAllowPlaintextControl,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -147,6 +150,8 @@ var (
 	DefaultIsDefault bool
 	// DefaultRequireProof holds the default value on creation for the "require_proof" field.
 	DefaultRequireProof bool
+	// DefaultAllowPlaintextControl holds the default value on creation for the "allow_plaintext_control" field.
+	DefaultAllowPlaintextControl bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -238,6 +243,11 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByRequireProof orders the results by the require_proof field.
 func ByRequireProof(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRequireProof, opts...).ToFunc()
+}
+
+// ByAllowPlaintextControl orders the results by the allow_plaintext_control field.
+func ByAllowPlaintextControl(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAllowPlaintextControl, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

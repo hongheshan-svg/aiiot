@@ -71,6 +71,10 @@ type Product struct {
 	// ProtocolConfig is a JSON object that only the product's adapter
 	// interprets, such as a register map.
 	ProtocolConfig json.RawMessage
+	// AllowPlaintextControl opts the product in to control over connections
+	// that are not encrypted. The session runtime does not rely on this
+	// snapshot: it reads the current value when it has to refuse.
+	AllowPlaintextControl bool
 }
 
 // Has reports whether the product has the named capability.

@@ -157,6 +157,20 @@ func (_u *DeviceUpdate) ClearConnectionID() *DeviceUpdate {
 	return _u
 }
 
+// SetLinkEncrypted sets the "link_encrypted" field.
+func (_u *DeviceUpdate) SetLinkEncrypted(v bool) *DeviceUpdate {
+	_u.mutation.SetLinkEncrypted(v)
+	return _u
+}
+
+// SetNillableLinkEncrypted sets the "link_encrypted" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableLinkEncrypted(v *bool) *DeviceUpdate {
+	if v != nil {
+		_u.SetLinkEncrypted(*v)
+	}
+	return _u
+}
+
 // SetLastSeenAt sets the "last_seen_at" field.
 func (_u *DeviceUpdate) SetLastSeenAt(v time.Time) *DeviceUpdate {
 	_u.mutation.SetLastSeenAt(v)
@@ -501,6 +515,9 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.ConnectionIDCleared() {
 		_spec.ClearField(device.FieldConnectionID, field.TypeString)
 	}
+	if value, ok := _u.mutation.LinkEncrypted(); ok {
+		_spec.SetField(device.FieldLinkEncrypted, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.LastSeenAt(); ok {
 		_spec.SetField(device.FieldLastSeenAt, field.TypeTime, value)
 	}
@@ -773,6 +790,20 @@ func (_u *DeviceUpdateOne) SetNillableConnectionID(v *string) *DeviceUpdateOne {
 // ClearConnectionID clears the value of the "connection_id" field.
 func (_u *DeviceUpdateOne) ClearConnectionID() *DeviceUpdateOne {
 	_u.mutation.ClearConnectionID()
+	return _u
+}
+
+// SetLinkEncrypted sets the "link_encrypted" field.
+func (_u *DeviceUpdateOne) SetLinkEncrypted(v bool) *DeviceUpdateOne {
+	_u.mutation.SetLinkEncrypted(v)
+	return _u
+}
+
+// SetNillableLinkEncrypted sets the "link_encrypted" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableLinkEncrypted(v *bool) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetLinkEncrypted(*v)
+	}
 	return _u
 }
 
@@ -1149,6 +1180,9 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	}
 	if _u.mutation.ConnectionIDCleared() {
 		_spec.ClearField(device.FieldConnectionID, field.TypeString)
+	}
+	if value, ok := _u.mutation.LinkEncrypted(); ok {
+		_spec.SetField(device.FieldLinkEncrypted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.LastSeenAt(); ok {
 		_spec.SetField(device.FieldLastSeenAt, field.TypeTime, value)

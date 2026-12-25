@@ -13,6 +13,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/memory"
@@ -26,7 +27,7 @@ func TestRosterIsReadRarely(t *testing.T) {
 		ctx := storetest.Tenant(t, s)
 		p := s.Client(ctx).Product.Create().SetKey("p-" + uuid.NewString()).SetName("P").SetCategory("generic").
 			SetProtocol("x").SetProvisioning(category.ProvisioningPreregistered).SaveX(ctx)
-		reg := device.New(s, nil, device.Options{})
+		reg := device.New(s, nil, devicetest.Options())
 		add := func(key string, parent *uuid.UUID, address string) uuid.UUID {
 			d, err := reg.Register(ctx, device.Registration{ProductID: p.ID, Key: key, ParentID: parent, Address: address})
 			require.NoError(t, err)
@@ -35,7 +36,7 @@ func TestRosterIsReadRarely(t *testing.T) {
 		gw := add("gw", nil, "")
 		first := add("m1", &gw, "1")
 		clock := time.Now()
-		c := newChildren(s, reg, gw, "conn")
+		c := newChildren(s, reg, gw, "conn", false)
 		c.now = func() time.Time { return clock }
 		find := func(address string) string {
 			_, why, err := c.find(ctx, address, true)

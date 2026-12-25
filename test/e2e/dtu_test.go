@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hongheshan-svg/aiiot/internal/gateway/gatewaytest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -82,7 +83,9 @@ func industrial(t *testing.T, db config.Store) {
 		t.Skip("builds and runs the server")
 	}
 	data := t.TempDir()
-	addr, dtuAddr := freeAddr(t), freeAddr(t)
+	addr, dtuAddr, tlsAddr := freeAddr(t), freeAddr(t), freeAddr(t)
+	certFile, keyFile, err := gatewaytest.Certificate(t.TempDir())
+	require.NoError(t, err)
 	s := &server{binary: build(t, "")}
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "AIIOT_") {
@@ -92,6 +95,7 @@ func industrial(t *testing.T, db config.Store) {
 	s.env = append(s.env, "AIIOT_DATA_DIR="+data, "AIIOT_HTTP__LISTEN="+addr, "AIIOT_HTTP__PUBLIC_URL=http://"+addr,
 		"AIIOT_OPS__LISTEN="+freeAddr(t), "AIIOT_STORE__DRIVER="+db.Driver,
 		"AIIOT_DTU__LISTEN="+dtuAddr, "AIIOT_DTU__HEARTBEAT=1s", "AIIOT_DTU__RELOAD_INTERVAL=1s",
+		"AIIOT_DTU__TLS__LISTEN="+tlsAddr, "AIIOT_DTU__TLS__CERT_FILE="+certFile, "AIIOT_DTU__TLS__KEY_FILE="+keyFile,
 		"AIIOT_GATEWAY__COMMAND_CHECK_INTERVAL=1s")
 	if db.DSN != "" {
 		s.env = append(s.env, "AIIOT_STORE__DSN="+db.DSN.Reveal())
@@ -131,17 +135,23 @@ func industrial(t *testing.T, db config.Store) {
 	first.SetHolding(0, 2301)
 	second.SetHolding(0, 2210)
 	second.SetHolding(10, 700)
-	d, err := sim.NewDTU(sim.DTUConfig{Address: dtuAddr, Product: "gateway-e2e", Serial: "SN-GW-1", Key: key,
-		Meters: []*sim.Meter{first, second}, Retry: 100 * time.Millisecond})
-	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- d.Run(ctx) }()
-	// Before the server is stopped, so that its cleanup finds no connection.
-	t.Cleanup(func() {
-		cancel()
-		require.NoError(t, <-done)
-	})
+	plain := sim.DTUConfig{Address: dtuAddr, Product: "gateway-e2e", Serial: "SN-GW-1", Key: key,
+		Meters: []*sim.Meter{first, second}, Retry: 100 * time.Millisecond}
+	run := func(c sim.DTUConfig) *sim.DTU {
+		t.Helper()
+		d, err := sim.NewDTU(c)
+		require.NoError(t, err)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- d.Run(ctx) }()
+		// Before the server is stopped, so that its cleanup finds no connection.
+		t.Cleanup(func() {
+			cancel()
+			require.NoError(t, <-done)
+		})
+		return d
+	}
+	d := run(plain)
 
 	eventually := func(what string, f func() bool) {
 		t.Helper()
@@ -237,6 +247,20 @@ func industrial(t *testing.T, db config.Store) {
 	first.SetHolding(0, 2301)
 	eventually("cleared", func() bool { a := alarms(); return len(a) == 1 && !a[0].Active && a[0].ClearedAt != nil })
 
+	links := func() map[string]*bool {
+		t.Helper()
+		out := map[string]*bool{}
+		for _, row := range decode[[]struct {
+			Key       string `json:"device_key"`
+			Encrypted *bool  `json:"link_encrypted"`
+		}](t, s, "device", "list") {
+			out[row.Key] = row.Encrypted
+		}
+		return out
+	}
+	require.False(t, *links()["SN-GW-1"])
+	require.False(t, *links()["M1"], "a meter has its gateway's link")
+
 	// Writes, queued by a command that has no bus.
 	st, err := store.Open(t.Context(), db, driver.Env{})
 	require.NoError(t, err)
@@ -255,10 +279,36 @@ func industrial(t *testing.T, db config.Store) {
 		})
 		return string(st.Client(all).PendingCommand.GetX(all, id).Result)
 	}
+	failsUnencrypted := func(id uuid.UUID) {
+		t.Helper()
+		eventually("refused", func() bool {
+			return st.Client(all).PendingCommand.GetX(all, id).Status == pendingcommand.StatusFailed
+		})
+		got := st.Client(all).PendingCommand.GetX(all, id)
+		require.True(t, strings.HasPrefix(got.Error, "link_not_encrypted: "), got.Error)
+		require.Nil(t, got.DeliveredAt)
+	}
+
+	// Over a plain link a write is refused, at once by the command while the
+	// gateway is online, and by the server for a command that waited.
+	_, err = s.command("device", "write", "M1", "--set", "setpoint=23.5")
+	require.ErrorContains(t, err, "link_not_encrypted")
+	require.ErrorContains(t, err, "--allow-plaintext-control")
+	d.Drop()
+	eventually("offline", func() bool { return status()["SN-GW-1"] == "active offline" })
+	require.Nil(t, links()["SN-GW-1"])
+	refused := command(meter1, "--set", "setpoint=23.5")
+	d.Resume()
+	failsUnencrypted(refused)
+	eventually("online again", func() bool { return status()["M1"] == "active online" })
+	require.Equal(t, uint16(500), first.Holding(10), "nothing reached the meter")
+
+	// The product opts in, and the connected gateway is written to.
+	s.must(t, "product", "set", "gateway-e2e", "--allow-plaintext-control")
 	// By the safety net: the DTU stays connected.
 	require.JSONEq(t, `{"values":{"setpoint":23.5}}`, succeeds(command(meter1, "--set", "setpoint=23.5")))
 	require.Equal(t, uint16(235), first.Holding(10))
-	require.Equal(t, 1, d.Sessions())
+	require.Equal(t, 2, d.Sessions())
 	eventually("in the data", reads("M1", "setpoint", "23.5"))
 	require.Equal(t, "70", string(latest("M2")["setpoint"].Value), "the other meter is not written")
 
@@ -275,7 +325,25 @@ func industrial(t *testing.T, db config.Store) {
 	d.Resume()
 	succeeds(id)
 	require.True(t, first.Coil(0))
-	require.Equal(t, 2, d.Sessions())
+	require.Equal(t, 3, d.Sessions())
 	eventually("read back and recorded", reads("M1", "relay", "true"))
 	require.Len(t, alarms(), 1, "one alarm, once")
+
+	// Over TLS the write succeeds, with read-back, without the opt-in.
+	s.must(t, "product", "set", "gateway-e2e", "--allow-plaintext-control=false")
+	d.Drop()
+	eventually("offline", func() bool { return status()["SN-GW-1"] == "active offline" })
+	secure := plain
+	secure.Address = tlsAddr
+	secure.TLS, err = sim.TLSConfig(certFile)
+	require.NoError(t, err)
+	over := run(secure)
+	eventually("online over TLS", func() bool {
+		now := links()
+		return now["SN-GW-1"] != nil && *now["SN-GW-1"] && now["M1"] != nil && *now["M1"]
+	})
+	require.JSONEq(t, `{"values":{"setpoint":42}}`, succeeds(command(meter1, "--set", "setpoint=42")))
+	require.Equal(t, uint16(420), first.Holding(10))
+	require.Equal(t, 1, over.Sessions())
+	eventually("in the data", reads("M1", "setpoint", "42"))
 }

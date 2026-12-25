@@ -63,6 +63,7 @@ type children struct {
 	store      *store.Store
 	gateway    uuid.UUID
 	connection string
+	encrypted  bool // whether the connection, which is the children's link, is
 	now        func() time.Time
 	log        *slog.Logger
 
@@ -85,8 +86,8 @@ type reachability struct {
 	written bool
 }
 
-func newChildren(s *store.Store, registry *device.Registry, gateway uuid.UUID, connection string) *children {
-	return &children{store: s, registry: registry, gateway: gateway, connection: connection, now: time.Now,
+func newChildren(s *store.Store, registry *device.Registry, gateway uuid.UUID, connection string, encrypted bool) *children {
+	return &children{store: s, registry: registry, gateway: gateway, connection: connection, encrypted: encrypted, now: time.Now,
 		log:      slog.New(slog.DiscardHandler),
 		reported: map[string]reachability{}}
 }
@@ -208,11 +209,11 @@ func (c *children) reach(ctx context.Context, address string, id uuid.UUID, onli
 		Where(entdevice.ID(id), entdevice.ParentID(c.gateway), entdevice.Address(address))
 	if online {
 		c.touched = true
-		u.Where(c.current()).SetOnline(true).SetConnectionID(c.connection).SetLastSeenAt(time.Now())
+		u.Where(c.current()).SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now())
 	} else {
 		// A newer connection of the gateway may know better.
 		u.Where(entdevice.Or(entdevice.ConnectionID(c.connection), entdevice.ConnectionIDIsNil())).
-			SetOnline(false).ClearConnectionID()
+			SetOnline(false).ClearConnectionID().SetLinkEncrypted(false)
 	}
 	n, err := u.Save(ctx)
 	r.written = err == nil && (n > 0 || !online)
@@ -268,13 +269,13 @@ func (c *children) renew(ctx context.Context) error {
 	}
 	err = c.store.Client(ctx).Device.Update().
 		Where(entdevice.ParentID(c.gateway), entdevice.ConnectionID(c.connection), entdevice.IDNotIn(ids...)).
-		SetOnline(false).ClearConnectionID().Exec(ctx)
+		SetOnline(false).ClearConnectionID().SetLinkEncrypted(false).Exec(ctx)
 	if err != nil {
 		return err
 	}
 	n, err = c.store.Client(ctx).Device.Update().
 		Where(entdevice.ParentID(c.gateway), entdevice.IDIn(ids...), c.current()).
-		SetOnline(true).SetConnectionID(c.connection).SetLastSeenAt(time.Now()).Save(ctx)
+		SetOnline(true).SetConnectionID(c.connection).SetLinkEncrypted(c.encrypted).SetLastSeenAt(time.Now()).Save(ctx)
 	if err != nil {
 		return err
 	}
@@ -294,7 +295,7 @@ func (c *children) release(ctx context.Context) error {
 	}
 	return c.store.Client(ctx).Device.Update().
 		Where(entdevice.ParentID(c.gateway), entdevice.ConnectionID(c.connection)).
-		SetOnline(false).ClearConnectionID().Exec(ctx)
+		SetOnline(false).ClearConnectionID().SetLinkEncrypted(false).Exec(ctx)
 }
 
 // lookUp finds the usable device at address.

@@ -106,6 +106,11 @@ func ConnectionID(v string) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldConnectionID, v))
 }
 
+// LinkEncrypted applies equality check predicate on the "link_encrypted" field. It's identical to LinkEncryptedEQ.
+func LinkEncrypted(v bool) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldLinkEncrypted, v))
+}
+
 // LastSeenAt applies equality check predicate on the "last_seen_at" field. It's identical to LastSeenAtEQ.
 func LastSeenAt(v time.Time) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldLastSeenAt, v))
@@ -639,6 +644,16 @@ func ConnectionIDEqualFold(v string) predicate.Device {
 // ConnectionIDContainsFold applies the ContainsFold predicate on the "connection_id" field.
 func ConnectionIDContainsFold(v string) predicate.Device {
 	return predicate.Device(sql.FieldContainsFold(FieldConnectionID, v))
+}
+
+// LinkEncryptedEQ applies the EQ predicate on the "link_encrypted" field.
+func LinkEncryptedEQ(v bool) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldLinkEncrypted, v))
+}
+
+// LinkEncryptedNEQ applies the NEQ predicate on the "link_encrypted" field.
+func LinkEncryptedNEQ(v bool) predicate.Device {
+	return predicate.Device(sql.FieldNEQ(FieldLinkEncrypted, v))
 }
 
 // LastSeenAtEQ applies the EQ predicate on the "last_seen_at" field.

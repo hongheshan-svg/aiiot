@@ -7,6 +7,19 @@ import (
 	"time"
 )
 
+// ErrLinkNotEncrypted is returned when control is refused (a property write, a
+// service call, or any message not known to be harmless) because the device's
+// connection is not encrypted and its product does not allow control over such
+// a link. Nothing reaches the device, and trying again does not help. A caller
+// that waits for a ServiceReply gets the refusal there instead, as
+// CodeLinkNotEncrypted.
+var ErrLinkNotEncrypted = errors.New("core: control is refused because the connection of the device is not encrypted")
+
+// CodeLinkNotEncrypted is the code of the ServiceError with which the platform
+// refuses a ServiceCall or PropertySet for a device whose connection is not
+// encrypted; see ErrLinkNotEncrypted.
+const CodeLinkNotEncrypted = "link_not_encrypted"
+
 // ErrUnsupported is returned by a session for a message that its protocol, or
 // this device, has no way to express.
 var ErrUnsupported = errors.New("core: message not supported by the device protocol")
@@ -113,7 +126,8 @@ type ServiceReply struct {
 	Error *ServiceError `json:"error,omitempty"`
 }
 
-// ServiceError is a failure reported by the device itself.
+// ServiceError is a failure reported by the device itself, or the platform's
+// refusal to ask it, such as CodeLinkNotEncrypted.
 type ServiceError struct {
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`

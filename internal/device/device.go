@@ -29,7 +29,9 @@
 // it untouched.
 //
 // A device may sit behind a gateway, another device, under an address that is
-// unique on that gateway. There is one level only.
+// unique on that gateway. There is one level only. Its product uses the
+// gateway's protocol and has only capabilities that serve such devices, and the
+// address has the form that the protocol asks for.
 package device
 
 import (
@@ -99,6 +101,9 @@ type Options struct {
 	ConfirmFailures int
 	// Now replaces time.Now in tests.
 	Now func() time.Time
+	// Plugins checks what an operator enters. Register, and SetParent with a
+	// parent, fail with ErrNoPlugins without it.
+	Plugins Plugins
 }
 
 // Registry is safe for concurrent use.

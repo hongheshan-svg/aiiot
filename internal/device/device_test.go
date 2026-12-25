@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
@@ -56,6 +57,9 @@ func newWorld(t *testing.T, s *store.Store, o device.Options) *world {
 		SetCategory("ai_toy").SetProtocol("xiaozhi").SaveX(ctx)
 	c := &clock{}
 	o.Now = c.now
+	if o.Plugins == nil {
+		o.Plugins = devicetest.Permissive{} // most tests do not care
+	}
 	return &world{s: s, ctx: ctx, product: p.ID, clock: c, r: device.New(s, infratest.NewKV(), o)}
 }
 

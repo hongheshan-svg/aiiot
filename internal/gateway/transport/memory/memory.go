@@ -18,6 +18,8 @@ type Link struct {
 	gone     chan struct{} // the platform closed
 	peerOnce sync.Once
 	reason   core.CloseReason // set before gone is closed
+	// Secure makes the link count as encrypted. Set it before the link is used.
+	Secure bool
 }
 
 // Peer is the device's end.
@@ -35,6 +37,9 @@ func New(media *core.MediaParams) (*Link, *Peer) {
 
 // Kind implements transport.Link.
 func (l *Link) Kind() transport.Kind { return transport.KindMemory }
+
+// Encrypted implements transport.Link.
+func (l *Link) Encrypted() bool { return l.Secure }
 
 // Media implements transport.Link.
 func (l *Link) Media() (core.MediaParams, bool) {

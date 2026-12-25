@@ -12096,6 +12096,7 @@ type DeviceMutation struct {
 	status                *device.Status
 	online                *bool
 	connection_id         *string
+	link_encrypted        *bool
 	last_seen_at          *time.Time
 	firmware_version      *string
 	board_type            *string
@@ -12641,6 +12642,42 @@ func (m *DeviceMutation) ConnectionIDCleared() bool {
 func (m *DeviceMutation) ResetConnectionID() {
 	m.connection_id = nil
 	delete(m.clearedFields, device.FieldConnectionID)
+}
+
+// SetLinkEncrypted sets the "link_encrypted" field.
+func (m *DeviceMutation) SetLinkEncrypted(b bool) {
+	m.link_encrypted = &b
+}
+
+// LinkEncrypted returns the value of the "link_encrypted" field in the mutation.
+func (m *DeviceMutation) LinkEncrypted() (r bool, exists bool) {
+	v := m.link_encrypted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLinkEncrypted returns the old "link_encrypted" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldLinkEncrypted(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLinkEncrypted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLinkEncrypted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLinkEncrypted: %w", err)
+	}
+	return oldValue.LinkEncrypted, nil
+}
+
+// ResetLinkEncrypted resets all changes to the "link_encrypted" field.
+func (m *DeviceMutation) ResetLinkEncrypted() {
+	m.link_encrypted = nil
 }
 
 // SetLastSeenAt sets the "last_seen_at" field.
@@ -13451,7 +13488,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 23)
+	fields := make([]string, 0, 24)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -13484,6 +13521,9 @@ func (m *DeviceMutation) Fields() []string {
 	}
 	if m.connection_id != nil {
 		fields = append(fields, device.FieldConnectionID)
+	}
+	if m.link_encrypted != nil {
+		fields = append(fields, device.FieldLinkEncrypted)
 	}
 	if m.last_seen_at != nil {
 		fields = append(fields, device.FieldLastSeenAt)
@@ -13551,6 +13591,8 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.Online()
 	case device.FieldConnectionID:
 		return m.ConnectionID()
+	case device.FieldLinkEncrypted:
+		return m.LinkEncrypted()
 	case device.FieldLastSeenAt:
 		return m.LastSeenAt()
 	case device.FieldFirmwareVersion:
@@ -13606,6 +13648,8 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldOnline(ctx)
 	case device.FieldConnectionID:
 		return m.OldConnectionID(ctx)
+	case device.FieldLinkEncrypted:
+		return m.OldLinkEncrypted(ctx)
 	case device.FieldLastSeenAt:
 		return m.OldLastSeenAt(ctx)
 	case device.FieldFirmwareVersion:
@@ -13715,6 +13759,13 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetConnectionID(v)
+		return nil
+	case device.FieldLinkEncrypted:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLinkEncrypted(v)
 		return nil
 	case device.FieldLastSeenAt:
 		v, ok := value.(time.Time)
@@ -13929,6 +13980,9 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldConnectionID:
 		m.ResetConnectionID()
+		return nil
+	case device.FieldLinkEncrypted:
+		m.ResetLinkEncrypted()
 		return nil
 	case device.FieldLastSeenAt:
 		m.ResetLastSeenAt()
@@ -23283,39 +23337,40 @@ func (m *PendingCommandMutation) ResetEdge(name string) error {
 // ProductMutation represents an operation that mutates the Product nodes in the graph.
 type ProductMutation struct {
 	config
-	op                    Op
-	typ                   string
-	id                    *uuid.UUID
-	created_at            *time.Time
-	updated_at            *time.Time
-	key                   *string
-	name                  *string
-	category              *string
-	protocol              *string
-	capabilities          *[]string
-	appendcapabilities    []string
-	thing_model           *jsontext.Value
-	appendthing_model     jsontext.Value
-	board_types           *[]string
-	appendboard_types     []string
-	provisioning          *string
-	protocol_config       *jsontext.Value
-	appendprotocol_config jsontext.Value
-	is_default            *bool
-	status                *product.Status
-	require_proof         *bool
-	clearedFields         map[string]struct{}
-	tenant                *uuid.UUID
-	clearedtenant         bool
-	devices               map[uuid.UUID]struct{}
-	removeddevices        map[uuid.UUID]struct{}
-	cleareddevices        bool
-	firmwares             map[uuid.UUID]struct{}
-	removedfirmwares      map[uuid.UUID]struct{}
-	clearedfirmwares      bool
-	done                  bool
-	oldValue              func(context.Context) (*Product, error)
-	predicates            []predicate.Product
+	op                      Op
+	typ                     string
+	id                      *uuid.UUID
+	created_at              *time.Time
+	updated_at              *time.Time
+	key                     *string
+	name                    *string
+	category                *string
+	protocol                *string
+	capabilities            *[]string
+	appendcapabilities      []string
+	thing_model             *jsontext.Value
+	appendthing_model       jsontext.Value
+	board_types             *[]string
+	appendboard_types       []string
+	provisioning            *string
+	protocol_config         *jsontext.Value
+	appendprotocol_config   jsontext.Value
+	is_default              *bool
+	status                  *product.Status
+	require_proof           *bool
+	allow_plaintext_control *bool
+	clearedFields           map[string]struct{}
+	tenant                  *uuid.UUID
+	clearedtenant           bool
+	devices                 map[uuid.UUID]struct{}
+	removeddevices          map[uuid.UUID]struct{}
+	cleareddevices          bool
+	firmwares               map[uuid.UUID]struct{}
+	removedfirmwares        map[uuid.UUID]struct{}
+	clearedfirmwares        bool
+	done                    bool
+	oldValue                func(context.Context) (*Product, error)
+	predicates              []predicate.Product
 }
 
 var _ ent.Mutation = (*ProductMutation)(nil)
@@ -24022,6 +24077,42 @@ func (m *ProductMutation) ResetRequireProof() {
 	m.require_proof = nil
 }
 
+// SetAllowPlaintextControl sets the "allow_plaintext_control" field.
+func (m *ProductMutation) SetAllowPlaintextControl(b bool) {
+	m.allow_plaintext_control = &b
+}
+
+// AllowPlaintextControl returns the value of the "allow_plaintext_control" field in the mutation.
+func (m *ProductMutation) AllowPlaintextControl() (r bool, exists bool) {
+	v := m.allow_plaintext_control
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAllowPlaintextControl returns the old "allow_plaintext_control" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldAllowPlaintextControl(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAllowPlaintextControl is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAllowPlaintextControl requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAllowPlaintextControl: %w", err)
+	}
+	return oldValue.AllowPlaintextControl, nil
+}
+
+// ResetAllowPlaintextControl resets all changes to the "allow_plaintext_control" field.
+func (m *ProductMutation) ResetAllowPlaintextControl() {
+	m.allow_plaintext_control = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProductMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -24191,7 +24282,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -24237,6 +24328,9 @@ func (m *ProductMutation) Fields() []string {
 	if m.require_proof != nil {
 		fields = append(fields, product.FieldRequireProof)
 	}
+	if m.allow_plaintext_control != nil {
+		fields = append(fields, product.FieldAllowPlaintextControl)
+	}
 	return fields
 }
 
@@ -24275,6 +24369,8 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case product.FieldRequireProof:
 		return m.RequireProof()
+	case product.FieldAllowPlaintextControl:
+		return m.AllowPlaintextControl()
 	}
 	return nil, false
 }
@@ -24314,6 +24410,8 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldStatus(ctx)
 	case product.FieldRequireProof:
 		return m.OldRequireProof(ctx)
+	case product.FieldAllowPlaintextControl:
+		return m.OldAllowPlaintextControl(ctx)
 	}
 	return nil, fmt.Errorf("unknown Product field %s", name)
 }
@@ -24428,6 +24526,13 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRequireProof(v)
 		return nil
+	case product.FieldAllowPlaintextControl:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAllowPlaintextControl(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
 }
@@ -24521,6 +24626,9 @@ func (m *ProductMutation) ResetField(name string) error {
 		return nil
 	case product.FieldRequireProof:
 		m.ResetRequireProof()
+		return nil
+	case product.FieldAllowPlaintextControl:
+		m.ResetAllowPlaintextControl()
 		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)

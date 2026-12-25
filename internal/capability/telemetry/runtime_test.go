@@ -69,7 +69,7 @@ func inRuntime(t *testing.T, boxRecords, meterRecords bool) {
 	require.NoError(t, err)
 	log := slog.New(slog.DiscardHandler)
 	seen := make(chan struct{}, 2)
-	watcher := &gatewaytest.Capability{Called: "seen",
+	watcher := &gatewaytest.Capability{Called: "seen", SubDevices: true,
 		OnHandle: func(context.Context, capability.Session, core.Message) { seen <- struct{}{} }}
 	runtime, err := session.New(session.Deps{Store: s, Bus: b, Metrics: prometheus.NewRegistry(), Log: log,
 		Capabilities: []capability.Capability{record, watcher},

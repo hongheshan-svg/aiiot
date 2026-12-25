@@ -270,6 +270,7 @@ func coreProduct(p *ent.Product, model core.ThingModel) *core.Product {
 	return &core.Product{
 		ID: p.ID, TenantID: p.TenantID, Key: p.Key, Name: p.Name, Category: string(p.Category),
 		Protocol: p.Protocol, Capabilities: p.Capabilities, Model: model, ProtocolConfig: p.ProtocolConfig,
+		AllowPlaintextControl: p.AllowPlaintextControl,
 	}
 }
 

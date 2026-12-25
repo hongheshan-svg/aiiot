@@ -99,6 +99,9 @@ func (c *Conn) ID() string { return c.id }
 // Kind returns the transport.
 func (c *Conn) Kind() Kind { return c.link.Kind() }
 
+// Encrypted reports whether the connection is encrypted; see Link.Encrypted.
+func (c *Conn) Encrypted() bool { return c.link.Encrypted() }
+
 // Handshake returns what the device presented when connecting.
 func (c *Conn) Handshake() Handshake { return c.handshake }
 

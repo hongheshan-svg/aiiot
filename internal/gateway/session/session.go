@@ -81,6 +81,8 @@ type session struct {
 
 	language string // set before capabilities are attached
 
+	refusalLogged atomic.Bool // control over the unencrypted link has been refused
+
 	ready chan struct{} // closed once own is complete
 	// own are the handlers of the capabilities of the connected device's
 	// product, in its order. handlers are those and the ones attached later for
@@ -94,7 +96,10 @@ type session struct {
 	// failed is the reading of the list of devices behind the gateway at which
 	// attaching a capability last failed. Used with dispatch held.
 	failed map[string]int
-	late   chan lateAttach // for pump, from calls
+	// unfit names the capabilities that a device behind the gateway lists and
+	// that do not serve such devices, once logged. Used with dispatch held.
+	unfit map[string]bool
+	late  chan lateAttach // for pump, from calls
 
 	dispatch sync.Mutex // held while handlers see a message
 	detached bool       // no more messages for handlers
@@ -121,15 +126,15 @@ func newSession(t *ticket, l transport.Link) *session {
 	id := store.NewID().String()
 	s := &session{
 		r: t.r, adapter: t.adapter, peer: t.peer, started: time.Now(),
-		presence: presence{t.r.store, t.peer.Device.DeviceID, id},
+		presence: presence{store: t.r.store, device: t.peer.Device.DeviceID, connection: id, encrypted: l.Encrypted()},
 		log: t.r.log.With("adapter", t.adapter.Name(), "transport", string(l.Kind()),
 			"device", t.peer.Device, "connection", id),
 		inbox: make(chan *bus.Msg, inboxSize), calls: make(chan struct{}, maxCalls),
 		pending: map[string]chan core.ServiceReply{}, ready: make(chan struct{}),
 		up: make(chan core.Message), handled: make(chan struct{}), beside: make(chan arrival, inboxSize),
-		attached: map[string]capability.Handler{}, failed: map[string]int{}, late: make(chan lateAttach),
+		attached: map[string]capability.Handler{}, failed: map[string]int{}, unfit: map[string]bool{}, late: make(chan lateAttach),
 		pumped: make(chan struct{}), queued: make(chan struct{}, 1), nudge: make(chan struct{}, 1),
-		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id),
+		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id, l.Encrypted()),
 	}
 	s.children.log = s.log
 	s.ctx, s.cancel = context.WithCancelCause(tenancy.WithTenant(context.Background(), t.peer.Device.TenantID))
@@ -160,8 +165,12 @@ func (s *session) protocol() protocol.Session {
 
 func (s *session) Media() (core.MediaParams, bool) { return s.protocol().Media() }
 
+// Send implements capability.Session and serves downlink.OpSend.
 func (s *session) Send(m core.Message) error {
 	if err := context.Cause(s.ctx); err != nil {
+		return err
+	}
+	if err := s.permit(s.ctx, m); err != nil {
 		return err
 	}
 	return s.protocol().Send(m)
@@ -232,6 +241,15 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 		}
 		return r
 	}
+	// Before the handlers, which may carry out a call on the device themselves.
+	if err := s.permit(ctx, m); errors.Is(err, core.ErrLinkNotEncrypted) {
+		return complete(core.ServiceReply{Error: &core.ServiceError{
+			Code:    core.CodeLinkNotEncrypted,
+			Message: "the connection of the device is not encrypted, and its product does not allow control over such a link",
+		}}), nil
+	} else if err != nil {
+		return core.ServiceReply{}, err
+	}
 	if call, ok := m.(core.ServiceCall); ok {
 		handlers := s.own
 		if call.Sub != "" {
@@ -239,7 +257,7 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 		}
 		for _, h := range handlers {
 			sh, ok := h.(capability.ServiceHandler)
-			if !ok || (call.Sub != "" && !servesSubDevices(sh)) {
+			if !ok {
 				continue
 			}
 			if reply, handled, err := sh.CallService(ctx, call); handled || err != nil {
@@ -260,7 +278,10 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 		delete(s.pending, request)
 		s.mu.Unlock()
 	}()
-	if err := s.Send(m); err != nil {
+	if err := context.Cause(s.ctx); err != nil {
+		return core.ServiceReply{}, err
+	}
+	if err := s.protocol().Send(m); err != nil {
 		return core.ServiceReply{}, err
 	}
 	select {
@@ -269,11 +290,6 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 	case <-ctx.Done():
 		return core.ServiceReply{}, context.Cause(ctx)
 	}
-}
-
-func servesSubDevices(h capability.ServiceHandler) bool {
-	sub, ok := h.(capability.SubServiceHandler)
-	return ok && sub.ServesSubDevices()
 }
 
 // resolve hands a reply to the ask that waits for it.
@@ -405,10 +421,18 @@ func (s *session) attach(name string) (capability.Handler, error) {
 }
 
 // attachFor attaches what a device behind the gateway needs and the session does
-// not have yet. A capability that fails is left out until the list of devices,
+// not have yet, of the capabilities that serve such devices. A capability that fails is left out until the list of devices,
 // read list times so far, is read again. dispatch is held.
 func (s *session) attachFor(p *core.Product, list int) {
 	for _, name := range p.Capabilities {
+		if c, here := s.r.caps[name]; here && !capability.ServesSubDevices(c) {
+			if !s.unfit[name] {
+				s.unfit[name] = true
+				s.log.Warn("capability does not serve devices behind a gateway and is left out for them",
+					"capability", name, "product", p.ID.String())
+			}
+			continue
+		}
 		if _, done := s.attached[name]; done || s.failed[name] == list || s.ctx.Err() != nil {
 			continue
 		}
@@ -421,14 +445,19 @@ func (s *session) attachFor(p *core.Product, list int) {
 	}
 }
 
-// handlersOf returns the handlers of the capabilities that p lists, in its
+// handlersOf returns the handlers for a device of product p behind the gateway:
+// those of the capabilities that p lists and that serve such a device, in its
 // order, and whether one of this node's has yet to be attached.
 func (s *session) handlersOf(p *core.Product) (out []capability.Handler, missing bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, name := range p.Capabilities {
+		c, here := s.r.caps[name]
+		if here && !capability.ServesSubDevices(c) {
+			continue // it may be attached for the connected device
+		}
 		h, done := s.attached[name]
-		if _, here := s.r.caps[name]; here && !done {
+		if here && !done {
 			missing = true
 		}
 		if h != nil {
@@ -799,6 +828,8 @@ func (s *session) code(err error) downlink.Code {
 		return ""
 	case errors.Is(err, core.ErrUnsupported):
 		return downlink.CodeUnsupported
+	case errors.Is(err, core.ErrLinkNotEncrypted):
+		return downlink.CodeLinkNotEncrypted
 	case errors.Is(err, transport.ErrClosed):
 		return downlink.CodeLost
 	case errors.Is(err, context.DeadlineExceeded):

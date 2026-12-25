@@ -12,6 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 )
 
 // propertyValues reads "property=value" pairs. A value that is JSON is taken as
@@ -36,6 +37,35 @@ func propertyValues(pairs []string) (map[string]json.RawMessage, error) {
 		out[name] = json.RawMessage(value)
 	}
 	return out, nil
+}
+
+// checkLink tells the operator at once what the runtime would answer: a write
+// is refused over a connection that is not encrypted, unless the product of the
+// connected device allows it. A device that is away is only warned about: how it
+// will connect is not known.
+func (o *operator) checkLink(ctx context.Context, c *ent.Client, d *ent.Device) error {
+	if d.ParentID != nil {
+		var err error
+		if d, err = c.Device.Get(ctx, *d.ParentID); err != nil {
+			return fmt.Errorf("find the gateway: %w", err)
+		}
+	}
+	p, err := c.Product.Get(ctx, d.ProductID)
+	if err != nil {
+		return fmt.Errorf("find the product of the connected device: %w", err)
+	}
+	if p.AllowPlaintextControl || d.Online && d.LinkEncrypted {
+		return nil
+	}
+	remedy := "Connect it with TLS, or, if a private network or a VPN protects the link, " +
+		"run `aiiotd product set " + p.Key + " --allow-plaintext-control`."
+	if d.Online {
+		return fmt.Errorf("the connection of this device is not encrypted, so writing to it is refused (%s). %s",
+			core.CodeLinkNotEncrypted, remedy)
+	}
+	_, err = fmt.Fprintf(o.errs, "note: the device is offline. If it connects without encryption, the write fails (%s). %s\n",
+		core.CodeLinkNotEncrypted, remedy)
+	return err
 }
 
 func newDeviceWriteCmd() *cobra.Command {
@@ -72,6 +102,9 @@ func newDeviceWriteCmd() *cobra.Command {
 				if len(model.Properties) > 0 && (!ok || property.Access != core.AccessReadWrite) {
 					return fmt.Errorf("--set: the thing model has no writable property %q", name)
 				}
+			}
+			if err := o.checkLink(ctx, c, d); err != nil {
+				return err
 			}
 			id, err := downlink.Enqueue(ctx, o.store, d.ID, downlink.Command{
 				Message: core.PropertySet{Values: values}, TTL: ttl, CreatedBy: "operator",

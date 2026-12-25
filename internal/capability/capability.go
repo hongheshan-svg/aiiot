@@ -4,7 +4,8 @@
 // subpackage, registers itself, and is imported in cmd/aiiotd/plugins.go.
 //
 // A device's own product decides what it gets, also behind a gateway, where the
-// session of the gateway speaks for it. The capabilities of the connected
+// session of the gateway speaks for it. There only capabilities that declare
+// with SubDeviceCapability that they can serve such a device take part. The capabilities of the connected
 // device's product are attached when its session starts and see its messages
 // and calls, those without a Sub. A message or call with a Sub goes only to the
 // capabilities that the product of that device behind the gateway lists, in its
@@ -41,14 +42,30 @@ type Capability interface {
 	Attach(ctx context.Context, s Session) (Handler, error)
 }
 
+// SubDeviceCapability is a Capability that can serve devices behind a gateway:
+// its handler looks at the Sub of messages and calls and keeps the devices
+// apart. A capability that does not implement it is never attached for such a
+// device and sees nothing about it, and a device whose product lists it cannot
+// be put behind a gateway.
+type SubDeviceCapability interface {
+	Capability
+	// ServesSubDevices always returns the same answer.
+	ServesSubDevices() bool
+}
+
+// ServesSubDevices reports whether c can serve devices behind a gateway.
+func ServesSubDevices(c Capability) bool {
+	s, ok := c.(SubDeviceCapability)
+	return ok && s.ServesSubDevices()
+}
+
 // Handler is a capability at work in one session.
 type Handler interface {
 	// Handle receives, in the order of arrival, every message from the connected
-	// device, media frames included, if its product lists the capability, and
-	// those about the devices behind it whose products do, with their Sub.
-	// Ignore the types that are not of interest, the media tracks it does not
-	// work with, and, unless it serves devices behind a gateway, messages with a
-	// Sub (see core.Message). It must
+	// device, media frames included, if its product lists the capability, and,
+	// if the capability is a SubDeviceCapability, those about the devices behind
+	// it whose products list it, with their Sub. Ignore the types that are not
+	// of interest and the media tracks it does not work with. It must
 	// return quickly and hand longer work to a goroutine: while it runs, nothing
 	// else from the device is seen, not even core.MediaAbort. It is not called
 	// after Close.
@@ -66,21 +83,12 @@ type Handler interface {
 type ServiceHandler interface {
 	// CallService may block until ctx ends and can run several times at once. A
 	// failure reported by the device belongs in ServiceReply.Error. A handler
-	// never sees a call with a Sub, which is for a device behind the connected
-	// one, unless it is a SubServiceHandler. The runtime fills in the ID of the
-	// reply, and its Sub if empty.
+	// of a SubDeviceCapability is also offered the calls with a Sub, for the
+	// devices behind the connected one whose products list the capability; no
+	// other handler sees such a call. The runtime fills in the ID of the reply,
+	// and its Sub if empty. A call that the runtime refuses, such as over an
+	// unencrypted link, is offered to nobody.
 	CallService(ctx context.Context, call core.ServiceCall) (reply core.ServiceReply, handled bool, err error)
-}
-
-// SubServiceHandler is a ServiceHandler that also carries out services of the
-// devices behind the connected one. Only such a handler is offered calls with a
-// Sub, and only those for a device whose product lists its capability; for all
-// others they go straight to the device.
-type SubServiceHandler interface {
-	ServiceHandler
-	// ServesSubDevices reports whether the handler wants calls with a Sub. It is
-	// asked for each of them.
-	ServesSubDevices() bool
 }
 
 // ErrBusy is returned by Session.Report when too many reports wait.
@@ -101,7 +109,11 @@ type Session interface {
 	// arrives; read them then, since some protocols negotiate them late. It is
 	// false while there is no media lane.
 	Media() (core.MediaParams, bool)
-	// Send queues a message or media frame for the device and never blocks.
+	// Send queues a message or media frame for the device and never blocks. Over
+	// a link that is not encrypted, whatever may control the device, such as a
+	// core.ServiceCall or an MCP tool call, returns core.ErrLinkNotEncrypted
+	// unless the product allows it; checking that may read the database. What a
+	// conversation needs is never checked.
 	// There is no pacing: send each frame when it is due, because frames that
 	// pile up behind a slow network are dropped, oldest first. The payload of a
 	// frame must not be reused. The error is core.ErrUnsupported if the protocol

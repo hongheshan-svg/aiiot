@@ -163,6 +163,20 @@ func (_c *ProductCreate) SetNillableRequireProof(v *bool) *ProductCreate {
 	return _c
 }
 
+// SetAllowPlaintextControl sets the "allow_plaintext_control" field.
+func (_c *ProductCreate) SetAllowPlaintextControl(v bool) *ProductCreate {
+	_c.mutation.SetAllowPlaintextControl(v)
+	return _c
+}
+
+// SetNillableAllowPlaintextControl sets the "allow_plaintext_control" field if the given value is not nil.
+func (_c *ProductCreate) SetNillableAllowPlaintextControl(v *bool) *ProductCreate {
+	if v != nil {
+		_c.SetAllowPlaintextControl(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ProductCreate) SetID(v uuid.UUID) *ProductCreate {
 	_c.mutation.SetID(v)
@@ -295,6 +309,10 @@ func (_c *ProductCreate) defaults() error {
 		v := product.DefaultRequireProof
 		_c.mutation.SetRequireProof(v)
 	}
+	if _, ok := _c.mutation.AllowPlaintextControl(); !ok {
+		v := product.DefaultAllowPlaintextControl
+		_c.mutation.SetAllowPlaintextControl(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if product.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized product.DefaultID (forgotten import ent/runtime?)")
@@ -381,6 +399,9 @@ func (_c *ProductCreate) check() error {
 	}
 	if _, ok := _c.mutation.RequireProof(); !ok {
 		return &ValidationError{Name: "require_proof", err: errors.New(`ent: missing required field "Product.require_proof"`)}
+	}
+	if _, ok := _c.mutation.AllowPlaintextControl(); !ok {
+		return &ValidationError{Name: "allow_plaintext_control", err: errors.New(`ent: missing required field "Product.allow_plaintext_control"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Product.tenant"`)}
@@ -475,6 +496,10 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RequireProof(); ok {
 		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
 		_node.RequireProof = value
+	}
+	if value, ok := _c.mutation.AllowPlaintextControl(); ok {
+		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
+		_node.AllowPlaintextControl = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

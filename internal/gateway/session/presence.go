@@ -18,12 +18,13 @@ type presence struct {
 	store      *store.Store
 	device     uuid.UUID
 	connection string
+	encrypted  bool // whether the connection is
 }
 
 // claim makes this connection the current one.
 func (p presence) claim(ctx context.Context) error {
 	return p.store.Client(ctx).Device.UpdateOneID(p.device).
-		SetOnline(true).SetConnectionID(p.connection).SetLastSeenAt(time.Now()).Exec(ctx)
+		SetOnline(true).SetConnectionID(p.connection).SetLinkEncrypted(p.encrypted).SetLastSeenAt(time.Now()).Exec(ctx)
 }
 
 // renew refreshes last_seen_at and reports whether this connection is still the
@@ -33,7 +34,8 @@ func (p presence) claim(ctx context.Context) error {
 func (p presence) renew(ctx context.Context) (current bool, err error) {
 	c := p.store.Client(ctx).Device
 	refresh := func() *ent.DeviceUpdate {
-		return c.Update().Where(device.ID(p.device), device.ParentIDIsNil()).SetOnline(true).SetLastSeenAt(time.Now())
+		return c.Update().Where(device.ID(p.device), device.ParentIDIsNil()).
+			SetOnline(true).SetLinkEncrypted(p.encrypted).SetLastSeenAt(time.Now())
 	}
 	n, err := refresh().Where(device.ConnectionID(p.connection)).Save(ctx)
 	if err != nil || n > 0 {
@@ -47,5 +49,5 @@ func (p presence) renew(ctx context.Context) (current bool, err error) {
 func (p presence) release(ctx context.Context) error {
 	return p.store.Client(ctx).Device.Update().
 		Where(device.ID(p.device), device.ConnectionID(p.connection)).
-		SetOnline(false).ClearConnectionID().SetLastSeenAt(time.Now()).Exec(ctx)
+		SetOnline(false).ClearConnectionID().SetLinkEncrypted(false).SetLastSeenAt(time.Now()).Exec(ctx)
 }

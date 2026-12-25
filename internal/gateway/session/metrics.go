@@ -16,7 +16,8 @@ type metrics struct {
 	dropped     *prometheus.CounterVec
 	subDropped  *prometheus.CounterVec
 
-	attachFailed *prometheus.CounterVec
+	attachFailed   *prometheus.CounterVec
+	controlRefused *prometheus.CounterVec
 }
 
 func newMetrics(r prometheus.Registerer) (*metrics, error) {
@@ -36,8 +37,10 @@ func newMetrics(r prometheus.Registerer) (*metrics, error) {
 			"Messages dropped because no usable device is registered at their address behind the gateway.", "adapter", "reason"),
 		attachFailed: counter("capability_attach_failures_total",
 			"Capabilities that could not be attached for a device behind a gateway.", "capability"),
+		controlRefused: counter("control_refused_total",
+			"Property writes and service calls refused because the link is not encrypted.", "adapter", "transport"),
 	}
-	for _, c := range []prometheus.Collector{m.connections, m.closed, m.rejected, m.frames, m.dropped, m.subDropped, m.attachFailed} {
+	for _, c := range []prometheus.Collector{m.connections, m.closed, m.rejected, m.frames, m.dropped, m.subDropped, m.attachFailed, m.controlRefused} {
 		if err := r.Register(c); err != nil {
 			return nil, err
 		}

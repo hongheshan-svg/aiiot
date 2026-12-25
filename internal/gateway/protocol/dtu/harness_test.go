@@ -22,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/gatewaytest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
@@ -68,6 +69,7 @@ type world struct {
 	meters  *ent.Product
 	master  []byte
 	address string
+	secure  string // the address of the TLS listener, if there is one
 	metrics *prometheus.Registry
 	runtime *session.Runtime
 	client  *downlink.Client
@@ -102,7 +104,8 @@ func newWorld(t *testing.T, s *store.Store, o settings) *world {
 	require.NoError(t, err)
 	w := &world{t: t, store: s, ctx: storetest.Tenant(t, s), bus: b, master: master, metrics: prometheus.NewRegistry(),
 		client: downlink.NewClient(b, downlink.WithStore(s))}
-	w.gateway = w.product("gw", fastLink, "probe")
+	// The listener of these tests is plain, and they write over it.
+	w.gateway = w.product("gw", fastLink, "probe").Update().SetAllowPlaintextControl(true).SaveX(w.ctx)
 	w.meters = w.product("meter", meterTable, "probe")
 
 	cfg := &config.Config{DTU: o.dtu}
@@ -114,7 +117,7 @@ func newWorld(t *testing.T, s *store.Store, o settings) *world {
 	}
 	adapter, err := dtu.New(protocol.Env{Infra: &infra.Infra{Config: cfg, Store: s, KV: keys, Log: log}, Log: log, Metrics: w.metrics})
 	require.NoError(t, err)
-	probe := &gatewaytest.Capability{Called: "probe", OnHandle: func(_ context.Context, _ capability.Session, m core.Message) {
+	probe := &gatewaytest.Capability{Called: "probe", SubDevices: true, OnHandle: func(_ context.Context, _ capability.Session, m core.Message) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.received, w.at = append(w.received, m), append(w.at, time.Now())
@@ -128,6 +131,9 @@ func newWorld(t *testing.T, s *store.Store, o settings) *world {
 	runner := adapter.(protocol.Runner)
 	require.NoError(t, runner.Start(t.Context()))
 	w.address = dtu.Address(adapter)
+	if o.dtu.TLS.Listen != "" {
+		w.secure = dtu.TLSAddress(adapter)
+	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), wait)
 		defer cancel()
@@ -153,7 +159,7 @@ func (w *world) register(p *ent.Product, key string, parent *ent.Device, address
 	if parent != nil {
 		in.ParentID, in.Address = &parent.ID, address
 	}
-	d, err := device.New(w.store, nil, device.Options{}).Register(w.ctx, in)
+	d, err := device.New(w.store, nil, devicetest.Options()).Register(w.ctx, in)
 	require.NoError(w.t, err)
 	return w.get(d.ID)
 }
@@ -169,8 +175,14 @@ func (w *world) key(p *ent.Product, serial string) []byte {
 // dtu runs a simulated DTU until the test ends.
 func (w *world) dtu(serial string, meters ...*sim.Meter) *sim.DTU {
 	w.t.Helper()
-	d, err := sim.NewDTU(sim.DTUConfig{Address: w.address, Product: w.gateway.Key, Serial: serial,
+	return w.run(sim.DTUConfig{Address: w.address, Product: w.gateway.Key, Serial: serial,
 		Key: w.key(w.gateway, serial), Meters: meters, Retry: 100 * time.Millisecond})
+}
+
+// run runs a simulated DTU until the test ends.
+func (w *world) run(c sim.DTUConfig) *sim.DTU {
+	w.t.Helper()
+	d, err := sim.NewDTU(c)
 	require.NoError(w.t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

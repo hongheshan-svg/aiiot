@@ -26,6 +26,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/gatewaytest"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
@@ -108,7 +109,7 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	srv.cfg = cfg
 	srv.product = srv.addProduct(srv.ctx, "xiaozhi")
 	kvs := infratest.NewKV()
-	srv.devices = device.New(s, kvs, device.Options{})
+	srv.devices = device.New(s, kvs, devicetest.Options())
 	log := slog.New(slog.NewTextHandler(srv.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	b, err := bus.Open(t.Context(), config.Bus{Driver: config.BusEmbedded}, bus.Env{NodeID: "test", DataDir: t.TempDir()})
 	require.NoError(t, err)
@@ -163,7 +164,9 @@ func (s *server) secret(v string) {
 
 func (s *server) addProduct(ctx context.Context, proto string) *ent.Product {
 	return s.store.Client(ctx).Product.Create().SetKey("p-" + uuid.NewString()).SetName("Toy").
-		SetCategory("ai_toy").SetProtocol(proto).SetCapabilities([]string{"stub"}).SaveX(ctx)
+		SetCategory("ai_toy").SetProtocol(proto).SetCapabilities([]string{"stub"}).
+		// The tests connect without TLS and control their devices.
+		SetAllowPlaintextControl(true).SaveX(ctx)
 }
 
 func (s *server) otaURL() string { return s.url + "/d/" + s.product.Key + "/xiaozhi/ota/" }

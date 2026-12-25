@@ -182,6 +182,20 @@ func (_u *ProductUpdate) SetNillableRequireProof(v *bool) *ProductUpdate {
 	return _u
 }
 
+// SetAllowPlaintextControl sets the "allow_plaintext_control" field.
+func (_u *ProductUpdate) SetAllowPlaintextControl(v bool) *ProductUpdate {
+	_u.mutation.SetAllowPlaintextControl(v)
+	return _u
+}
+
+// SetNillableAllowPlaintextControl sets the "allow_plaintext_control" field if the given value is not nil.
+func (_u *ProductUpdate) SetNillableAllowPlaintextControl(v *bool) *ProductUpdate {
+	if v != nil {
+		_u.SetAllowPlaintextControl(*v)
+	}
+	return _u
+}
+
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdate) Mutation() *ProductMutation {
 	return _u.mutation
@@ -329,6 +343,9 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.RequireProof(); ok {
 		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AllowPlaintextControl(); ok {
+		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -498,6 +515,20 @@ func (_u *ProductUpdateOne) SetRequireProof(v bool) *ProductUpdateOne {
 func (_u *ProductUpdateOne) SetNillableRequireProof(v *bool) *ProductUpdateOne {
 	if v != nil {
 		_u.SetRequireProof(*v)
+	}
+	return _u
+}
+
+// SetAllowPlaintextControl sets the "allow_plaintext_control" field.
+func (_u *ProductUpdateOne) SetAllowPlaintextControl(v bool) *ProductUpdateOne {
+	_u.mutation.SetAllowPlaintextControl(v)
+	return _u
+}
+
+// SetNillableAllowPlaintextControl sets the "allow_plaintext_control" field if the given value is not nil.
+func (_u *ProductUpdateOne) SetNillableAllowPlaintextControl(v *bool) *ProductUpdateOne {
+	if v != nil {
+		_u.SetAllowPlaintextControl(*v)
 	}
 	return _u
 }
@@ -679,6 +710,9 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 	}
 	if value, ok := _u.mutation.RequireProof(); ok {
 		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AllowPlaintextControl(); ok {
+		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
 	}
 	_node = &Product{config: _u.config}
 	_spec.Assign = _node.assignValues
