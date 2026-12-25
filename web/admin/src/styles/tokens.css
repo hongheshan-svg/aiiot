@@ -1,0 +1,107 @@
+/*
+ * The app's design tokens (app/lib/core/theme/tokens.dart) as CSS variables.
+ * Change a value there first, then here. The brand-dependent ones below are
+ * defaults; src/theme/brand.ts overwrites them with the tenant's colours.
+ */
+:root {
+  --c-primary: #2563eb;
+  --c-on-primary: #ffffff;
+  --c-primary-text: #2563eb;
+  --c-primary-tint: #e6eeff;
+  --c-accent: #6d4ae0;
+
+  --c-page: #f3f4f7;
+  --c-surface: #ffffff;
+  --c-ink: #1c1f26;
+  --c-regular: #414b5a;
+  --c-secondary: #5f6878; /* a step darker than the app's #7B8494: small table text */
+  --c-muted: #8a93a3;
+  --c-faint: #c2c8d2;
+  --c-danger: #d32f2f;
+  --c-on-danger: #ffffff;
+  --c-success: #15804a;
+  --c-warning: #9a5b00;
+  --c-warning-tint: #fff4df;
+  --c-alert-tint: #ffecea;
+  --c-alert-text: #c9291f;
+  --c-success-tint: #e3f5ec;
+  --c-hairline: rgba(28, 31, 38, 0.12);
+  --c-round-off: #f0f2f6;
+  --c-side: #fbfbfd;
+  --c-mask: rgba(28, 31, 38, 0.32);
+
+  --tone-blue: linear-gradient(160deg, #5b9bff, #2563eb);
+  --tone-orange: linear-gradient(160deg, #ffb257, #ff8a1f);
+  --tone-yellow: linear-gradient(160deg, #ffd75e, #ffb800);
+  --tone-purple: linear-gradient(160deg, #9d86ff, #6d4ae0);
+  --tone-green: linear-gradient(160deg, #4cd38c, #1fa463);
+  --tone-red: linear-gradient(160deg, #ff7b73, #e5352b);
+  --tone-gray: linear-gradient(160deg, #c9ced8, #c9ced8);
+  --logo-gradient: linear-gradient(135deg, #2563eb, #5b8dff);
+  --halo-left: #e9e0ff;
+  --halo-right: #d3e2ff;
+
+  /* Chart series, checked for colour-vision safety on the surface colour. */
+  --chart-1: #2563eb;
+  --chart-2: #d9730d;
+  --chart-3: #12916b;
+  --chart-4: #8b5cf6;
+
+  --r-card: 22px;
+  --r-dialog: 24px;
+  --r-banner: 14px;
+  --r-toast: 16px;
+  --r-button: 26px;
+  --r-checkbox: 6px;
+
+  --s-xxs: 4px;
+  --s-xs: 8px;
+  --s-s: 10px;
+  --s-m: 12px;
+  --s-ml: 14px;
+  --s-l: 16px;
+  --s-xl: 20px;
+  --s-xxl: 24px;
+
+  --shadow-card: 0 1px 2px rgba(28, 31, 38, 0.03), 0 8px 24px rgba(28, 31, 38, 0.05);
+  --shadow-round: 0 2px 10px rgba(28, 31, 38, 0.08);
+
+  --font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Noto Sans CJK SC', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+html.dark {
+  --c-primary-tint: #1d2d52;
+  --c-primary-text: #6c9bf5;
+  --c-accent: #9a80e9;
+  --c-page: #101217;
+  --c-surface: #1a1d24;
+  --c-ink: #f2f3f5;
+  --c-regular: #c5cad3;
+  --c-secondary: #9aa2b1;
+  --c-muted: #868e9d;
+  --c-faint: #525968;
+  --c-danger: #f0655c;
+  --c-on-danger: #1c1f26;
+  --c-success: #4cd38c;
+  --c-warning: #ffc266;
+  --c-warning-tint: #33270f;
+  --c-alert-tint: #3a1f1d;
+  --c-alert-text: #ff8a80;
+  --c-success-tint: #14321f;
+  --c-hairline: rgba(255, 255, 255, 0.12);
+  --c-round-off: #262a33;
+  --c-side: #15171d;
+  --c-mask: rgba(0, 0, 0, 0.56);
+  --tone-gray: linear-gradient(160deg, #4a515e, #4a515e);
+  --halo-left: rgba(109, 74, 224, 0.2);
+  --halo-right: rgba(37, 99, 235, 0.2);
+  --chart-1: #4a8af4;
+  --chart-2: #cf7a1f;
+  --chart-3: #1f9e73;
+  --chart-4: #9478e8;
+  --shadow-card: none;
+  color-scheme: dark;
+}
