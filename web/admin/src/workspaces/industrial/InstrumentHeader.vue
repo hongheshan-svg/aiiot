@@ -50,7 +50,7 @@ async function flip() {
           <AppIcon name="power" :size="22" />
           {{ closed === true ? t('ws.industrial.instrument.closed') : closed === false ? t('ws.industrial.instrument.open') : '—' }}
         </strong>
-        <el-button type="danger" plain :disabled="preview || device.status === 'disabled' || !session.can('device.control')" @click="flip">
+        <el-button v-if="session.can('device.control')" type="danger" plain :disabled="preview || device.status === 'disabled'" @click="flip">
           {{ t(closed ? 'ws.industrial.instrument.trip' : 'ws.industrial.instrument.close') }}
         </el-button>
       </section>

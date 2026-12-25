@@ -1,3 +1,5 @@
+import type { Schemas } from './http/contract'
+
 // The console's own shapes. What the admin API sends is generated from its
 // contract into `http/contract.ts` and mapped onto these in `http/map.ts`. They
 // also cover what only the fake backend offers so far; JSON names are
@@ -225,6 +227,8 @@ export interface DeviceGroup {
   kind?: string
   child_count?: number
   device_count: number
+  /** In the group and all within it. */
+  subtree_device_count?: number
 }
 
 export type DeviceStatus = 'inactive' | 'active' | 'disabled'
@@ -255,6 +259,10 @@ export interface Device {
   /** Masked phone of the owner, for devices bound by an app user. */
   owner_label: string
   child_count: number
+  /** How many of the devices behind it are online. */
+  children_online?: number
+  /** Of one device read on its own: an app user is bound to it. */
+  bound?: boolean
   /** Of one device read on its own: its services and when it last listed its tools. */
   services?: DeviceService[]
   tools_discovered_at?: string | null
@@ -276,8 +284,12 @@ export interface DeviceQuery {
   bound?: boolean
   low_battery?: boolean
   firmware?: string
-  alarm?: 'any' | 'critical' | 'none'
+  alarm?: 'any' | 'info' | 'warning' | 'critical' | 'unacknowledged' | 'none'
   silent?: boolean
+  /** Behind a gateway that is online: whether it is there on the bus. */
+  answering?: boolean
+  include_subgroups?: boolean
+  ungrouped?: boolean
   sort?: DeviceSort
   limit: number
   cursor?: string
@@ -309,7 +321,8 @@ export interface DeviceSummary {
   recent_items?: LearningItem[]
 }
 
-export type SiteState = 'ok' | 'warning' | 'critical'
+/** `never`: no gateway has connected yet; `offline`: some are not online. */
+export type SiteState = 'ok' | 'warning' | 'critical' | 'offline' | 'never'
 
 export interface SiteReason {
   code: 'gateway_offline' | 'instrument_silent' | 'alarm'
@@ -322,6 +335,9 @@ export interface SiteNode {
   name: string
   state: SiteState
   reasons: SiteReason[]
+  /** Of its gateways, filtered or not. */
+  total: number
+  offline: number
   gateways: { device: Device; instruments: Device[] }[]
 }
 
@@ -358,11 +374,15 @@ export interface LineMetrics {
 export type Transport = 'websocket' | 'mqtt' | 'tcp' | 'https'
 export type Media = 'audio' | 'video' | 'image'
 
+export type ProtocolTraits = Omit<Schemas['Protocol'], 'key' | 'name'>
+
 /** Gap: what the installed protocol adapters can do. */
 export interface ProtocolAdapter {
   id: string
   /** The server's display name, when it has one. */
   name?: string
+  /** What the server says about the adapter, for whoever creates a product. */
+  traits?: ProtocolTraits
   /** Everything below is in the fake catalogue only; the API says less. */
   details?: {
     transports: Transport[]
@@ -546,6 +566,8 @@ export interface Agent {
   voice_id: Id
   llm_profile_id: Id
   memory_enabled: boolean
+  /** Whether a wake word is answered; yes when left out. */
+  wake_reply?: boolean
   is_template: boolean
   /** Gap: names of the products that use it by default. */
   default_for: string[]
@@ -565,9 +587,32 @@ export interface NewDevice {
   group_id: Id | null
 }
 
-export interface ImportResult {
-  created: number
-  errors: { line: number; code: ImportError; serial: string }[]
+/** How a reset or deletion of a device went: what it took away. */
+export type DeviceRemoval = Schemas['DeviceRemoval']
+
+/** A table of devices to register: the server reads the CSV. */
+export interface ImportRequest {
+  product_key: string
+  csv: string
+  /** Check and report, register nothing. */
+  dry_run: boolean
 }
 
-export type ImportError = 'device.serial_required' | 'device.serial_taken' | 'device.serial_invalid'
+export type ImportReport = Schemas['DeviceImportReport']
+
+/** The code with which an app user binds a registered device. Shown once, kept nowhere. */
+export type ClaimCode = Schemas['ClaimCode']
+
+/** A tenant's own category of hardware. */
+export type OwnCategory = Schemas['CategoryOwn']
+
+export interface CategoryInput {
+  key: string
+  names: Record<string, string>
+  icon: string
+  color: string
+}
+
+/** How the app shows a product. Absent members are left to the server. */
+export type Display = Schemas['ProductDisplaySettings']
+export type DisplaySection = Schemas['DisplaySectionSettings']

@@ -27,7 +27,7 @@ const { loading, error, reload, items, number, hasNext } = list
 const voices = useAsync(() => api.admin.voices())
 const voiceName = (id: string | null) => (id ? (voices.data.value?.find((v) => v.id === id)?.name ?? id) : t('adm.agent.defaultVoice'))
 
-const blank = (): Required<TemplateInput> => ({ name: '', persona_prompt: '', avatar_url: '', description: '', greeting: '', language: '', memory_enabled: true, voice_id: '' })
+const blank = (): Required<TemplateInput> => ({ name: '', persona_prompt: '', avatar_url: '', description: '', greeting: '', language: '', memory_enabled: true, voice_id: '', wake_reply: true })
 const form = reactive(blank())
 const editing = ref('')
 const open = ref(false)
@@ -36,7 +36,7 @@ const problem = ref('')
 
 function edit(a: AgentTemplate | null) {
   Object.assign(form, blank())
-  if (a) for (const key of Object.keys(form) as (keyof TemplateInput)[]) Object.assign(form, { [key]: a[key] ?? '' })
+  if (a) for (const key of Object.keys(form) as (keyof TemplateInput)[]) Object.assign(form, { [key]: a[key] ?? blank()[key] })
   editing.value = a?.id ?? ''
   errors.value = {}
   problem.value = ''
@@ -146,6 +146,10 @@ async function remove(a: AgentTemplate) {
       </el-form-item>
       <el-form-item :label="t('adm.agent.avatar')" :error="errors.avatar_url"><el-input v-model="form.avatar_url" /></el-form-item>
       <el-form-item><el-checkbox v-model="form.memory_enabled">{{ t('adm.agent.memory') }}</el-checkbox></el-form-item>
+      <el-form-item :error="errors.wake_reply">
+        <el-checkbox v-model="form.wake_reply">{{ t('adm.agent.wakeReply') }}</el-checkbox>
+        <p class="small muted hint">{{ t('adm.agent.wakeReplyHint') }}</p>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="open = false">{{ t('common.cancel') }}</el-button>
@@ -155,6 +159,11 @@ async function remove(a: AgentTemplate) {
 </template>
 
 <style scoped>
+.hint {
+  width: 100%;
+  margin: 0;
+  line-height: 1.5;
+}
 .clamp {
   display: -webkit-box;
   overflow: hidden;

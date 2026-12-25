@@ -37,7 +37,7 @@ const age = computed(() => values.value.find((r) => r.report)?.report?.device_ti
     </DeviceName>
   </template>
   <template v-else-if="column === 'link'">
-    <SiteState v-if="row.site" :state="row.site.state" />
+    <SiteState v-if="row.site" :state="row.site.state" :offline="row.site.offline" :total="row.site.total" />
     <OnlineMark v-else :device="row.device!" />
   </template>
   <SignalBars v-else-if="column === 'signal' && isGateway" :value="row.summary?.values.rsrp?.value" />

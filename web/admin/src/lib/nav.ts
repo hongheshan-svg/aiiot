@@ -19,6 +19,7 @@ export const navigation: NavGroup[] = [
     items: [
       { id: 'onboarding', icon: 'plus' },
       { id: 'catalog', icon: 'grid' },
+      { id: 'categories', icon: 'bulb', permission: 'product.read' },
       { id: 'search', icon: 'search' },
     ],
   },

@@ -7,6 +7,7 @@ const platformPages: Record<string, () => Promise<unknown>> = {
   overview: () => import('@/views/platform/Overview.vue'),
   onboarding: () => import('@/views/platform/Onboarding.vue'),
   catalog: () => import('@/views/platform/Catalog.vue'),
+  categories: () => import('@/views/admin/Categories.vue'),
   search: () => import('@/views/platform/Search.vue'),
   'app-users': () => import('@/views/admin/AppUsers.vue'),
   conversations: () => import('@/views/admin/Conversations.vue'),

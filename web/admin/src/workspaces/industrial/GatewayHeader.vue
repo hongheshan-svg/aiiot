@@ -24,10 +24,11 @@ const number = (id: string) => {
   return typeof v === 'number' ? fmt.number(v) : '—'
 }
 
-function state(row: ListRow): { key: 'ok' | 'silent' | 'offline' | 'alarm'; icon: string } {
+function state(row: ListRow): { key: 'ok' | 'silent' | 'offline' | 'alarm' | 'unknown'; icon: string } {
   if (!props.device.online) return { key: 'offline', icon: 'wifi' }
   if (row.device?.answering === false) return { key: 'silent', icon: 'alert' }
   if (row.summary?.active_alarms) return { key: 'alarm', icon: 'bell' }
+  if (row.device?.answering !== true) return { key: 'unknown', icon: 'info' }
   return { key: 'ok', icon: 'shield' }
 }
 const live = (row: ListRow) => readings(row.product!, row.summary, locale.value, [t('common.on'), t('common.off')], 2)
@@ -202,9 +203,11 @@ li::before {
 .alarm .flag {
   color: var(--c-warning);
 }
+.node.unknown,
 .node.offline {
   border-style: dashed;
 }
+.unknown .flag,
 .offline .flag {
   color: var(--c-secondary);
 }

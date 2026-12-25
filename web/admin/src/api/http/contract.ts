@@ -5,7 +5,7 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
@@ -24,10 +24,10 @@ export type Schemas = {
   TenantList: { items: Array<Schemas['Tenant']>; next_cursor: string }
   NewTenant: { name: string; slug: string; brand_name?: string; app_key?: string; timezone?: string; locale?: string }
   TenantUpdate: { status: 'active' | 'suspended' }
-  Context: { account: Schemas['Account']; permissions: Array<string>; tenant?: Schemas['TenantContext'] | null; categories: Array<Schemas['Category']>; provisioning_modes: Array<string> }
+  Context: { may_set_vendor_address?: boolean; account: Schemas['Account']; permissions: Array<string>; tenant?: Schemas['TenantContext'] | null; categories: Array<Schemas['Category']>; provisioning_modes: Array<string> }
   TenantContext: { id: Schemas['Id']; name: string; slug: string; status: 'active' | 'suspended'; timezone: string; default_locale: string; created_at: string; brands: Array<Schemas['Brand']> }
   Brand: { id: Schemas['Id']; name: string; app_key: string }
-  Category: { name: string; protocol?: string | null; capabilities: Array<string>; provisioning: string }
+  Category: { custom?: boolean; icon?: string; color?: string; display_name?: string; name: string; protocol?: string | null; capabilities: Array<string>; provisioning: string }
   ThingModel: { properties: Array<Schemas['Property']>; events: Array<Schemas['Event']>; services: Array<Schemas['Service']> }
   Property: { id: string; name?: string; type: 'bool' | 'int' | 'float' | 'string' | 'enum' | 'json'; access: 'r' | 'rw'; min?: number; max?: number; step?: number; unit?: string; options?: Array<Schemas['Option']>; read?: Schemas['PropertyRead']; write?: Schemas['PropertyWriteMapping'] }
   PropertyRead: { service: string; path?: string }
@@ -38,11 +38,18 @@ export type Schemas = {
   DeviceService: { id: string; name?: string; source?: string; description?: string; input_schema?: Record<string, unknown>; hidden?: boolean; user_only?: boolean; origin: 'declared' | 'discovered' | 'both' }
   Failure: { code: string; at: string }
   ThingModelInput: Record<string, unknown>
+  DisplayText: Record<string, string>
+  ProductDisplaySettings: { module?: string; icon?: string; accent_color?: string; words?: { thing?: Schemas['DisplayText']; bind?: Schemas['DisplayText']; unbind?: Schemas['DisplayText'] }; card?: Array<string>; sections?: Array<Schemas['DisplaySectionSettings']>; properties?: Record<string, { confirm?: boolean; name?: Schemas['DisplayText']; options?: Record<string, Schemas['DisplayText']> }>; services?: Record<string, { widget?: 'button' | 'form'; confirm?: boolean; name?: Schemas['DisplayText']; description?: Record<string, string>; arguments?: Record<string, Schemas['DisplayText']> }> }
+  DisplaySectionSettings: { title: Schemas['DisplayText']; properties?: Array<string>; services?: Array<string>; trend?: boolean }
+  ClaimCodeRequest: { expires_in_seconds?: number }
+  ClaimCodeBatch: { device_ids: Array<string>; expires_in_seconds?: number }
+  ClaimCode: { device_id: string; device_key: string; code: string; expires_at: string | null }
+  ClaimCodeList: { items: Array<Schemas['ClaimCode']> }
   PropertyHint: { list?: boolean; key?: boolean; widget?: '' | 'number' | 'gauge' | 'switch' | 'state' }
   Presentation: Record<string, Schemas['PropertyHint']>
   Catalog: { categories: Array<Schemas['Kind']>; protocols: Array<Schemas['Protocol']>; capabilities: Array<Schemas['CapabilityEntry']>; provisioning_modes: Array<string> }
-  Kind: { key: string; name?: string; protocol: string | null; capabilities: Array<string>; provisioning: string; thing_model: Schemas['ThingModel'] }
-  Protocol: { key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean }
+  Kind: { key: string; name?: string; protocol: string | null; capabilities: Array<string>; provisioning: string; thing_model: Schemas['ThingModel']; custom?: boolean; icon?: string; color?: string; id?: Schemas['Id']; names?: Record<string, string> }
+  Protocol: { key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
   CapabilityEntry: { key: string; name?: string }
   ConnectionInfo: { name: string; value: string }
   Product: { id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
@@ -51,13 +58,13 @@ export type Schemas = {
   AddedDefaults: { capabilities: Array<string>; properties: Array<string>; reads: Array<string>; writes: Array<string>; services: Array<string> }
   NewProduct: { name: string; category: string; key?: string; protocol?: string; capabilities?: Array<string>; provisioning?: string; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation']; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean }
   ProductUpdate: { name?: string; status?: 'active' | 'disabled'; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation'] }
-  Device: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string }
-  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown>; services?: Array<Schemas['DeviceService']>; tools_discovered_at?: string | null }
+  Device: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; children_online?: number }
+  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown>; services?: Array<Schemas['DeviceService']>; tools_discovered_at?: string | null; children_online?: number; bound?: boolean }
   DeviceRef: { id: Schemas['Id']; name: string; device_key: string; online: boolean }
   DeviceList: { items: Array<Schemas['Device']>; next_cursor: string; total: number }
   NewDevice: { product_id: Schemas['Id']; device_key: string; serial_number?: string; name?: string; group_id?: Schemas['Id']; parent_id?: Schemas['Id']; address?: string; protocol_config?: Record<string, unknown> }
   DeviceUpdate: { name?: string; status?: 'active' | 'disabled'; group_id?: string; protocol_config?: Record<string, unknown> }
-  DeviceMove: { parent_id: string; address: string }
+  DeviceMove: { parent_id: string; address: string; confirm?: string }
   Value: { property: string; value: unknown; at: string; quality: string }
   LatestValues: { items: Array<Schemas['Value']>; failed?: Record<string, Schemas['Failure']> }
   Point: { at: string; value: unknown; quality: string }
@@ -85,7 +92,7 @@ export type Schemas = {
   AlarmCounts: { info: number; warning: number; critical: number }
   CategoryFigures: { category: string; devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts'] }
   ProductFigures: { product_id: Schemas['Id']; name: string; category: string; devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts'] }
-  Overview: { devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts']; categories: Array<Schemas['CategoryFigures']>; products: Array<Schemas['ProductFigures']> }
+  Overview: { devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts']; categories: Array<Schemas['CategoryFigures']>; products: Array<Schemas['ProductFigures']>; products_total?: number }
   AuditEntry: { id: Schemas['Id']; created_at: string; actor_type: 'admin' | 'user' | 'system'; actor_id: string; actor_name: string; action: string; target_type: string; target_id: string; outcome: 'success' | 'failure'; ip: string; detail: Record<string, unknown> }
   AuditList: { items: Array<Schemas['AuditEntry']>; next_cursor: string }
   AppUser: { id: Schemas['Id']; nickname: string; phone: string | null; email: string | null; status: 'active' | 'disabled'; locale: string; country: string; device_count: number; disabled_at: string | null; last_login_at: string | null; created_at: string }
@@ -97,7 +104,7 @@ export type Schemas = {
   AppUserDeviceList: { items: Array<Schemas['AppUserDevice']>; next_cursor: string }
   Conversation: { id: Schemas['Id']; device_id: Schemas['Id']; device_name: string; device_key: string; user_id: Schemas['Id'] | null; agent_id: Schemas['Id'] | null; agent_name: string; started_at: string; ended_at: string | null; turn_count: number }
   ConversationList: { items: Array<Schemas['Conversation']>; next_cursor: string }
-  Transcript: { id: Schemas['Id']; role: 'user' | 'assistant' | 'tool'; text: string; emotion: string; tool_name: string; created_at: string }
+  Transcript: { id: Schemas['Id']; role: 'user' | 'assistant' | 'tool'; text: string; emotion: string; tool_name: string; created_at: string; truncated?: boolean }
   TranscriptList: { items: Array<Schemas['Transcript']>; next_cursor: string }
   BrandText: { name?: string; activation_message?: string; terms_url?: string; privacy_url?: string; support_url?: string }
   Region: { code: string; name: string; api_base_url: string }
@@ -108,15 +115,27 @@ export type Schemas = {
   CredentialList: { items: Array<Schemas['Credential']>; next_cursor: string }
   NewCredential: { kind: 'asr' | 'llm' | 'tts'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
   CredentialUpdate: { name?: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
-  AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string }
+  AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string; wake_reply?: boolean }
   AgentTemplateList: { items: Array<Schemas['AgentTemplate']>; next_cursor: string }
-  NewAgentTemplate: { name: string; avatar_url?: string; description?: string; persona_prompt: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string }
-  AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string }
+  NewAgentTemplate: { name: string; avatar_url?: string; description?: string; persona_prompt: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; wake_reply?: boolean }
+  AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; wake_reply?: boolean }
   PresetVoice: { id: Schemas['Id']; name: string; gender: 'female' | 'male' | 'child' | 'neutral'; language: string; sample_url: string; tags: Array<string> }
   PresetVoiceList: { items: Array<Schemas['PresetVoice']>; next_cursor: string }
   UsageAmount: { kind: string; quantity: number }
   UsageDay: { day: string; usage: Array<Schemas['UsageAmount']> }
   Usage: { from: string; to: string; timezone: string; days: Array<Schemas['UsageDay']>; totals: Array<Schemas['UsageAmount']> }
+  CategoryOwn: { id: Schemas['Id']; key: string; names: Record<string, string>; icon: string; color: string; created_at: string; updated_at: string }
+  CategoryOwnList: { items: Array<Schemas['CategoryOwn']>; next_cursor: string }
+  NewCategory: { key: string; names: Record<string, string>; icon?: string; color?: string }
+  CategoryOwnUpdate: { names?: Record<string, string>; icon?: string; color?: string }
+  DeviceConfirmation: { confirm?: string }
+  DeviceRemoval: { bindings: number; conversations: number; messages: number; recordings: number; commands: number }
+  DeviceImportRow: { product_key?: string; device_key?: string; serial_number?: string; name?: string; group_id?: string; gateway_key?: string; gateway_product_key?: string; address?: string; protocol_config?: Record<string, unknown> }
+  DeviceImport: { product_key?: string; dry_run?: boolean; devices?: Array<Schemas['DeviceImportRow']>; csv?: string }
+  DeviceImportError: { row: number; field?: string; code: string; detail?: string }
+  DeviceImportReport: { dry_run: boolean; total: number; valid: number; imported: number; errors: Array<Schemas['DeviceImportError']> }
+  GroupNode: { id: Schemas['Id']; parent_id: Schemas['Id'] | null; name: string; kind: string; device_count: number; subtree_device_count: number; subtree_online_count: number; subtree_alarmed_count: number }
+  GroupTree: { items: Array<Schemas['GroupNode']>; next_cursor: string; total: number; ungrouped_device_count: number }
 }
 
 export type Operations = {
@@ -195,6 +214,26 @@ export type Operations = {
     body: never
     response: Schemas['Catalog']
   }
+  'GET /categories': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['CategoryOwnList']
+  }
+  'POST /categories': {
+    query: never
+    body: Schemas['NewCategory']
+    response: Schemas['CategoryOwn']
+  }
+  'PATCH /categories/{category_id}': {
+    query: never
+    body: Schemas['CategoryOwnUpdate']
+    response: Schemas['CategoryOwn']
+  }
+  'DELETE /categories/{category_id}': {
+    query: never
+    body: never
+    response: void
+  }
   'GET /products': {
     query: { limit?: number; cursor?: string; category?: string; status?: 'active' | 'disabled'; q?: string }
     body: never
@@ -221,7 +260,7 @@ export type Operations = {
     response: Schemas['AppliedDefaults']
   }
   'GET /devices': {
-    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; category?: string; status?: 'inactive' | 'active' | 'disabled'; online?: boolean; parent_id?: Schemas['Id']; behind_gateway?: boolean; group_id?: Schemas['Id']; q?: string; sort?: 'created' | 'name' | 'address' | 'last_seen'; order?: 'asc' | 'desc' }
+    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; category?: string; status?: 'inactive' | 'active' | 'disabled'; online?: boolean; parent_id?: Schemas['Id']; behind_gateway?: boolean; group_id?: Schemas['Id']; q?: string; sort?: 'created' | 'name' | 'address' | 'last_seen'; order?: 'asc' | 'desc'; alarm?: 'any' | 'info' | 'warning' | 'critical' | 'unacknowledged' | 'none'; answering?: boolean; include_subgroups?: boolean; ungrouped?: boolean }
     body: never
     response: Schemas['DeviceList']
   }
@@ -229,6 +268,11 @@ export type Operations = {
     query: never
     body: Schemas['NewDevice']
     response: Schemas['DeviceDetail']
+  }
+  'POST /devices/import': {
+    query: never
+    body: Schemas['DeviceImport']
+    response: Schemas['DeviceImportReport']
   }
   'GET /devices/{device_id}': {
     query: never
@@ -239,6 +283,16 @@ export type Operations = {
     query: never
     body: Schemas['DeviceUpdate']
     response: Schemas['DeviceDetail']
+  }
+  'POST /devices/{device_id}/reset': {
+    query: never
+    body: Schemas['DeviceConfirmation']
+    response: Schemas['DeviceRemoval']
+  }
+  'POST /devices/{device_id}/delete': {
+    query: never
+    body: Schemas['DeviceConfirmation']
+    response: Schemas['DeviceRemoval']
   }
   'PUT /devices/{device_id}/parent': {
     query: never
@@ -281,7 +335,7 @@ export type Operations = {
     response: void
   }
   'GET /alarms': {
-    query: { limit?: number; cursor?: string; active?: boolean; acknowledged?: boolean; severity?: 'info' | 'warning' | 'critical'; device_id?: Schemas['Id']; product_id?: Schemas['Id'] }
+    query: { limit?: number; cursor?: string; active?: boolean; acknowledged?: boolean; severity?: 'info' | 'warning' | 'critical'; device_id?: Schemas['Id']; product_id?: Schemas['Id']; category?: string }
     body: never
     response: Schemas['AlarmList']
   }
@@ -291,7 +345,7 @@ export type Operations = {
     response: Schemas['Alarm']
   }
   'GET /alarm-rules': {
-    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; device_id?: Schemas['Id'] }
+    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; device_id?: Schemas['Id']; category?: string }
     body: never
     response: Schemas['AlarmRuleList']
   }
@@ -310,6 +364,31 @@ export type Operations = {
     body: never
     response: void
   }
+  'GET /products/{product_id}/display': {
+    query: never
+    body: never
+    response: Schemas['ProductDisplaySettings']
+  }
+  'PUT /products/{product_id}/display': {
+    query: never
+    body: Schemas['ProductDisplaySettings']
+    response: Schemas['ProductDisplaySettings']
+  }
+  'POST /devices/{device_id}/claim-code': {
+    query: never
+    body: Schemas['ClaimCodeRequest']
+    response: Schemas['ClaimCode']
+  }
+  'DELETE /devices/{device_id}/claim-code': {
+    query: never
+    body: never
+    response: void
+  }
+  'POST /claim-codes': {
+    query: never
+    body: Schemas['ClaimCodeBatch']
+    response: Schemas['ClaimCodeList']
+  }
   'GET /groups': {
     query: { limit?: number; cursor?: string; parent_id?: Schemas['Id'] }
     body: never
@@ -319,6 +398,11 @@ export type Operations = {
     query: never
     body: Schemas['NewGroup']
     response: Schemas['GroupDetail']
+  }
+  'GET /group-tree': {
+    query: { category?: string; limit?: number; cursor?: string }
+    body: never
+    response: Schemas['GroupTree']
   }
   'GET /groups/{group_id}': {
     query: never
@@ -494,17 +578,25 @@ export const errorCodes = [
   'account.role_not_allowed',
   'account.self_change_not_allowed',
   'account.last_platform_admin',
+  'category.not_found',
+  'category.key_taken',
+  'category.in_use',
+  'category.limit_reached',
   'product.not_found',
   'product.key_taken',
   'product.not_preregistered',
   'device.not_found',
   'device.already_exists',
+  'device.bound',
+  'device.has_devices_behind',
   'device.disabled',
   'device.nested_parent',
   'device.has_children',
   'device.address_taken',
   'device.protocol_mismatch',
   'device.not_behind_gateway',
+  'device.already_bound',
+  'device.behind_gateway',
   'device.service_not_found',
   'group.not_found',
   'group.not_empty',

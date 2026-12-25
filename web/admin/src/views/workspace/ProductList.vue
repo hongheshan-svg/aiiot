@@ -57,7 +57,7 @@ const devices = (product: string) => ({ path: linePath(props.line.id, 'devices')
           </template>
         </el-table-column>
         <el-table-column :label="t('product.provisioning')" min-width="130">
-          <template #default="{ row }">{{ t(`provisioning.${row.provisioning}`) }}</template>
+          <template #default="{ row }">{{ row.provisioning ? t(`provisioning.${row.provisioning}`) : '' }}</template>
         </el-table-column>
         <el-table-column :label="t('product.devices')" width="100" align="right">
           <template #default="{ row }">

@@ -60,9 +60,15 @@ export function buildSites({ devices, groups, alarms, text, noSite }: SiteSource
       const shown = filtering && !matches(device) ? instruments.filter(matches) : instruments
       return { device, instruments: shown, keep: !filtering || matches(device) || shown.length > 0 }
     })
-    const state: SiteNode['state'] = critical ? 'critical' : reasons.length ? 'warning' : 'ok'
+    const offline = here.filter((d) => !d.online).length
+    const wrong = critical ? 'critical' : reasons.length ? 'warning' : undefined
+    const state: SiteNode['state'] = here.every((d) => !d.online && !d.last_seen_at)
+      ? (wrong ?? 'never')
+      : offline
+        ? 'offline'
+        : (wrong ?? 'ok')
     const kept = rows.filter((r) => r.keep).map(({ device, instruments }) => ({ device, instruments }))
     if (!kept.length) return []
-    return [{ id: siteId || 'none', name: siteId ? nameOf(siteId) : noSite, state, reasons, gateways: kept }]
+    return [{ id: siteId || 'none', name: siteId ? nameOf(siteId) : noSite, state, reasons, total: here.length, offline, gateways: kept }]
   })
 }
