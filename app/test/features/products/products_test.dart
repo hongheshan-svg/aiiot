@@ -1,4 +1,5 @@
 import 'package:aiiot_app/app/modules.dart';
+import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/config/app_config.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_products.dart';
@@ -11,6 +12,7 @@ import 'package:aiiot_app/core/widgets/controls.dart';
 import 'package:aiiot_app/features/devices/presentation/bind_device_page.dart';
 import 'package:aiiot_app/features/devices/presentation/code_scanner.dart';
 import 'package:aiiot_app/features/devices/presentation/trend_chart.dart';
+import 'package:aiiot_app/features/devices/presentation/trends_page.dart';
 import 'package:aiiot_app/modules/generic/generic_module.dart';
 import 'package:aiiot_app/modules/toy/toy_card.dart';
 import 'package:flutter/services.dart';
@@ -263,6 +265,32 @@ void main() {
       expect(find.textContaining('没有数据'), findsOneWidget);
       await tap(tester, find.text('7 天'));
       expect(find.byType(TrendChart), findsOneWidget);
+    });
+  });
+
+  group('a history shorter than asked', () {
+    final asked = DateTime.utc(2026);
+    RangeNote note(Duration later, {bool truncated = false, bool? summary}) =>
+        rangeNote((
+          history: History(
+            property: 'current',
+            from: asked.add(later),
+            to: asked.add(const Duration(days: 30)),
+            widthSeconds: 0,
+            points: const [],
+            buckets: const [],
+            truncated: truncated,
+          ),
+          askedFrom: asked,
+        ), summary: summary ?? false);
+
+    test('says which rule shortened it', () {
+      const later = Duration(days: 1);
+      expect(note(Duration.zero), RangeNote.none);
+      expect(note(later), RangeNote.since);
+      expect(note(Duration.zero, truncated: true), RangeNote.newest);
+      // A later start of a cut summary is not a matter of access.
+      expect(note(later, truncated: true, summary: true), RangeNote.summarised);
     });
   });
 

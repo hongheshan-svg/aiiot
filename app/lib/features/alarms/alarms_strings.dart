@@ -18,6 +18,10 @@ abstract class AlarmsStrings {
   String get past;
   String get noActive;
   String get noPast;
+
+  /// An alarm raised before the user had access is not listed, even while its
+  /// condition lasts.
+  String get sinceAccess;
   String severity(String code);
 
   /// [value] and [threshold] come with their unit; [comparison] is the rule's,
@@ -49,6 +53,8 @@ class _AlarmsStringsZh extends AlarmsStrings {
   String get noActive => '没有进行中的告警';
   @override
   String get noPast => '没有历史告警';
+  @override
+  String get sinceAccess => '只列出你能访问设备之后发生的告警';
   @override
   String severity(String code) => switch (code) {
     'critical' => '严重',
@@ -95,6 +101,9 @@ class _AlarmsStringsEn extends AlarmsStrings {
   String get noActive => 'No active alarms';
   @override
   String get noPast => 'No past alarms';
+  @override
+  String get sinceAccess =>
+      'Only alarms raised since you got access are listed';
   @override
   String severity(String code) => switch (code) {
     'critical' => 'Critical',

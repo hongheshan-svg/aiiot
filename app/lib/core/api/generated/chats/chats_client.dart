@@ -27,8 +27,8 @@ class ChatsClient {
 
   /// List a device's conversations
   ///
-  /// Newest first. Only conversations that took place under the device's current owner are
-  /// returned.
+  /// Newest first. Only conversations that took place under the device's current owner, since
+  /// the caller's access began, are returned.
   Future<models.ChatSessionPage> listDeviceSessions({
     Map<String, Object?> extra = const {
       "openapi.servers": [

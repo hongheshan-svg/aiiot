@@ -344,9 +344,12 @@ class DevicesClient {
   /// Without `width`, the newest `limit` samples of the range in the order of time, in
   /// `points`; with `width`, one bucket for every interval of that many seconds that has
   /// samples, in `buckets`. The range is at most 366 days and spans fewer than 2000 buckets.
-  /// Only what was recorded since the caller's access began is given: `from` in the answer is
-  /// moved up to then. For a device behind a gateway that is the later of the binding of the
-  /// gateway and the device's arrival behind it. `json` properties have no history.
+  /// Only what the server received since the caller's access began is given, by the server's
+  /// clock: a sample's own time, the device's, may be earlier. Access begins at the latest of
+  /// the caller's binding, the start of the owner's holding and, for a device behind a gateway,
+  /// its arrival behind it, unless the caller had access to it before that move and ever since.
+  /// The device's name and pending settings are the current ones and may date from before.
+  /// `json` properties have no history.
   Future<models.History> getDeviceHistory({
     Map<String, Object?> extra = const {
       "openapi.servers": [

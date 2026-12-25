@@ -80,13 +80,24 @@ class _AlarmsPageState extends ConsumerState<AlarmsPage> {
                     bottom: AppSpacing.xxl,
                   ),
                   children: [
-                    if (value.items.isEmpty)
+                    if (value.items.isEmpty) ...[
                       MessageView(
                         icon: AppIcons.shield,
                         message: _shown == _Shown.active
                             ? strings.noActive
                             : strings.noPast,
                       ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.note,
+                        ),
+                        child: Text(
+                          strings.sinceAccess,
+                          style: context.text.small,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                     for (final alarm in value.items)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.m),

@@ -51,6 +51,30 @@ final historyProvider = FutureProvider.autoDispose
       return (history: history, askedFrom: from);
     });
 
+/// Why a history starts later than asked, or holds less than the range.
+enum RangeNote {
+  none,
+
+  /// Nothing from before the user had access is given.
+  since,
+
+  /// The summary covers only the newest samples, from `history.from` on.
+  summarised,
+
+  /// Only the newest points are given.
+  newest,
+}
+
+RangeNote rangeNote(ShownHistory shown, {required bool summary}) {
+  final (:history, :askedFrom) = shown;
+  if (history.truncated) {
+    return summary ? RangeNote.summarised : RangeNote.newest;
+  }
+  return history.from.difference(askedFrom) > const Duration(minutes: 1)
+      ? RangeNote.since
+      : RangeNote.none;
+}
+
 /// The properties of [device] that have a trend: the numbers and switches of the
 /// sections that offer one.
 List<ThingProperty> trendProperties(DeviceDetail device) {
@@ -182,9 +206,14 @@ class _TrendsPageState extends ConsumerState<TrendsPage> {
         ? (value >= 0.5 ? words.switchOn : words.switchOff)
         : formatAmount(context, property, (value * 100).round() / 100);
     final notes = [
-      if (history.from.difference(shown.askedFrom) > const Duration(minutes: 1))
-        strings.trendSince(formats.dateTime(history.from)),
-      if (history.truncated) strings.trendTruncated(history.points.length),
+      ?switch (rangeNote(shown, summary: _range.width != null)) {
+        RangeNote.none => null,
+        RangeNote.since => strings.trendSince(formats.dateTime(history.from)),
+        RangeNote.summarised => strings.trendSummarised(
+          formats.dateTime(history.from),
+        ),
+        RangeNote.newest => strings.trendTruncated(history.points.length),
+      },
       if (history.buckets.fold(0, (sum, b) => sum + b.bad) +
               history.points.where((p) => p.quality == 'bad').length
           case final bad when bad > 0)

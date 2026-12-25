@@ -27,8 +27,9 @@ class AlarmsClient {
   /// Alarms of one device
   ///
   /// Newest first. For a gateway these are its own alarms and those of the devices behind it,
-  /// as `active_alarms` of the gateway counts them. Past alarms are those that cleared since
-  /// the caller's access began.
+  /// as `active_alarms` of the gateway counts them. Only alarms that the server raised since the
+  /// caller's access began (see the history of a property) are given: an earlier one is not,
+  /// even while its condition lasts. `first_at` is by the device's clock.
   Future<models.AlarmPage> listDeviceAlarms({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -94,8 +95,9 @@ class AlarmsClient {
 
   /// Alarms of all my devices
   ///
-  /// Those of the devices on my home list and behind my gateways, newest first. Past alarms
-  /// are those that cleared since the caller's access began.
+  /// Those of the devices on my home list and behind my gateways, newest first. Only alarms
+  /// raised since the caller's access began are given: an earlier one is not, even while its
+  /// condition lasts.
   Future<models.AlarmPage> listAlarms({
     Map<String, Object?> extra = const {
       "openapi.servers": [

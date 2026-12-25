@@ -58,6 +58,7 @@ abstract class DevicesStrings {
   String get trendNone;
   String trendTruncated(int count);
   String trendSince(String when);
+  String trendSummarised(String when);
   String trendBad(int count);
   String get trendGaps;
   String get latest;
@@ -168,6 +169,8 @@ class _DevicesStringsZh extends DevicesStrings {
   String trendTruncated(int count) => '数据太多，只显示最新的 ${_number(count)} 个点';
   @override
   String trendSince(String when) => '$when起的记录（此前的看不到）';
+  @override
+  String trendSummarised(String when) => '数据太多，只汇总了$when起的记录';
   @override
   String trendBad(int count) => '${_number(count)} 次读取失败';
   @override
@@ -293,6 +296,9 @@ class _DevicesStringsEn extends DevicesStrings {
   @override
   String trendSince(String when) =>
       'Records since $when; earlier ones are not visible to you';
+  @override
+  String trendSummarised(String when) =>
+      'Too much data: only records since $when are summarised';
   @override
   String trendBad(int count) => '${_number(count)} failed readings';
   @override

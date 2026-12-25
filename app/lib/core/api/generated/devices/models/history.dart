@@ -50,7 +50,7 @@ class const History({
   @JsonKey(required: true, disallowNullValue: true)
   required final List<HistoryBucket> buckets,
 
-  /// The range holds older points than these.
+  /// The range holds older samples than the points or buckets given here. A summary covers at most the newest 100000 samples of the range; `from` then says where it starts.
   @JsonKey(required: true, disallowNullValue: true)
   required final bool truncated,
 
