@@ -25,7 +25,8 @@ func (Agent) Fields() []ent.Field {
 		field.Text("description").Default(""),
 		field.Text("persona_prompt").Default(""),
 		field.Text("greeting").Default(""),
-		field.String("language").Default("zh-CN"),
+		field.String("language").Default("").Validate(optional(locale)).
+			Comment("Language of the conversation; empty follows the device, then the tenant."),
 		field.UUID("voice_id", uuid.UUID{}).Optional().Nillable(),
 		field.UUID("llm_profile_id", uuid.UUID{}).Optional().Nillable().
 			Comment("A ProviderCredential of kind llm; null means the tenant's default."),

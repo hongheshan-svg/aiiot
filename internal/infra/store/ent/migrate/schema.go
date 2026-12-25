@@ -186,7 +186,7 @@ var (
 		{Name: "description", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "persona_prompt", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "greeting", Type: field.TypeString, Size: 2147483647, Default: ""},
-		{Name: "language", Type: field.TypeString, Default: "zh-CN"},
+		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "memory_enabled", Type: field.TypeBool, Default: true},
 		{Name: "is_template", Type: field.TypeBool, Default: false},
 		{Name: "tenant_id", Type: field.TypeUUID},
@@ -862,6 +862,7 @@ var (
 		{Name: "board_types", Type: field.TypeJSON},
 		{Name: "is_default", Type: field.TypeBool, Default: false},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
+		{Name: "require_proof", Type: field.TypeBool, Default: false},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "default_agent_id", Type: field.TypeUUID, Nullable: true},
 	}
@@ -873,13 +874,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[12]},
+				Columns:    []*schema.Column{ProductsColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "products_agents_default_agent",
-				Columns:    []*schema.Column{ProductsColumns[13]},
+				Columns:    []*schema.Column{ProductsColumns[14]},
 				RefColumns: []*schema.Column{AgentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -888,17 +889,17 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[12], ProductsColumns[0]},
+				Columns: []*schema.Column{ProductsColumns[13], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_default_agent_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductsColumns[13]},
+				Columns: []*schema.Column{ProductsColumns[14]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[12]},
+				Columns: []*schema.Column{ProductsColumns[13]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},

@@ -13,7 +13,7 @@ LDFLAGS := -X $(MODULE)/internal/version.Version=$(VERSION) \
 # Only our own Go trees: docs/reference and web may hold third-party sources.
 GOFMT_DIRS := $(wildcard cmd internal test)
 
-.PHONY: check fmt-check vet staticcheck test build run \
+.PHONY: check fmt-check vet staticcheck test e2e build build-demo run \
         generate migration migration-baseline static-linux build-macos-static sim
 
 check: fmt-check vet staticcheck test
@@ -24,15 +24,28 @@ fmt-check:
 
 vet:
 	go vet ./...
+	go vet -tags demo ./cmd/...
 
 staticcheck:
 	go tool staticcheck ./...
+	go tool staticcheck -tags demo ./cmd/...
 
 test:
 	go test ./...
 
 build:
 	CGO_ENABLED=1 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/aiiotd ./cmd/aiiotd
+
+# A server with fake vendors: conversations work without any vendor account.
+# Never deploy it.
+build-demo:
+	CGO_ENABLED=1 go build -tags demo -trimpath -ldflags '$(LDFLAGS)' -o bin/aiiotd-demo ./cmd/aiiotd
+
+# End-to-end test: builds the demo server, sets it up with its operator commands
+# and drives it with the simulator. Also part of `make test`. Set
+# AIIOT_TEST_POSTGRES_DSN to run it on PostgreSQL too.
+e2e:
+	go test -count=1 -v ./test/e2e
 
 run: build
 	bin/aiiotd serve --config deploy/standalone/aiiot.yaml

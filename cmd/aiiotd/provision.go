@@ -1,0 +1,561 @@
+package main
+
+// Commands that create what a conversation needs: tenant, product, character,
+// voice and vendor credentials.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/spf13/cobra"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
+	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entagent "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
+	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	entvoice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+)
+
+type tenantSpec struct {
+	name, slug, brand, appKey, timezone, locale string
+}
+
+func (t *tenantSpec) flags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.StringVar(&t.brand, "brand", "", "brand name (default: the tenant's name)")
+	f.StringVar(&t.appKey, "app-key", "", "key of the brand's app, unique across tenants (default: the slug)")
+	f.StringVar(&t.timezone, "timezone", "", "IANA time zone of the tenant (default Asia/Shanghai)")
+	f.StringVar(&t.locale, "locale", "", "default language of the tenant and brand (default zh-CN)")
+}
+
+// create makes the tenant and its brand in one transaction.
+func (t tenantSpec) create(ctx context.Context, s *store.Store) (tenantID, brandID uuid.UUID, err error) {
+	all := tenancy.Bypass(ctx, tenancy.Background)
+	tenantID, brandID = store.NewID(), store.NewID()
+	if t.brand == "" {
+		t.brand = t.name
+	}
+	if t.appKey == "" {
+		t.appKey = t.slug
+	}
+	err = s.WithTx(all, func(ctx context.Context, c *ent.Client) error {
+		create := c.Tenant.Create().SetID(tenantID).SetName(t.name).SetSlug(t.slug)
+		brand := c.Brand.Create().SetID(brandID).SetTenantID(tenantID).SetName(t.brand).SetAppKey(t.appKey)
+		if t.timezone != "" {
+			create.SetTimezone(t.timezone)
+		}
+		if t.locale != "" {
+			create.SetDefaultLocale(t.locale)
+			brand.SetDefaultLocale(t.locale).SetSupportedLocales([]string{t.locale})
+		}
+		if err := create.Exec(ctx); err != nil {
+			return err
+		}
+		return brand.Exec(ctx)
+	})
+	return tenantID, brandID, friendly("create the tenant", err)
+}
+
+type productSpec struct {
+	name, key, protocol, category, agent string
+	capabilities                         []string
+	isDefault, requireProof              bool
+}
+
+// newProductKey returns a random key that is safe in a URL.
+func newProductKey() string { return "p" + strings.ToLower(rand.Text()[:11]) }
+
+func (p productSpec) create(ctx context.Context, s *store.Store) (*ent.Product, error) {
+	if !slices.Contains(protocol.Registered().Names(), p.protocol) {
+		return nil, fmt.Errorf("unknown protocol %q (known: %s)", p.protocol, strings.Join(protocol.Registered().Names(), ", "))
+	}
+	for _, c := range p.capabilities {
+		if !slices.Contains(capability.Registered().Names(), c) {
+			return nil, fmt.Errorf("unknown capability %q (known: %s)", c, strings.Join(capability.Registered().Names(), ", "))
+		}
+	}
+	if p.key == "" {
+		p.key = newProductKey()
+	} else if len(p.key) > 128 || strings.Trim(p.key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != "" {
+		return nil, errors.New("--key: use at most 128 letters, digits, '-' and '_'")
+	}
+	agent, err := parseID("agent", p.agent)
+	if err != nil {
+		return nil, err
+	}
+	var out *ent.Product
+	err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		if agent != nil {
+			if err := offered(ctx, c, *agent); err != nil {
+				return err
+			}
+		}
+		if p.isDefault {
+			if err := c.Product.Update().Where(entproduct.IsDefault(true)).SetIsDefault(false).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		out, err = c.Product.Create().SetKey(p.key).SetName(p.name).SetCategory(entproduct.Category(p.category)).
+			SetProtocol(p.protocol).SetCapabilities(p.capabilities).SetNillableDefaultAgentID(agent).
+			SetIsDefault(p.isDefault).SetRequireProof(p.requireProof).Save(ctx)
+		return err
+	})
+	return out, friendly("create the product", err)
+}
+
+// offered checks that a product may default to the agent: a private one of an
+// app user would be shown to everybody.
+func offered(ctx context.Context, c *ent.Client, id uuid.UUID) error {
+	ok, err := c.Agent.Query().Where(entagent.ID(id), entagent.IsTemplate(true)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("there is no character %s of this tenant's own", id)
+	}
+	return nil
+}
+
+type agentSpec struct {
+	name, persona, greeting, language, voice, llm string
+}
+
+func (a agentSpec) create(ctx context.Context, s *store.Store) (uuid.UUID, error) {
+	voiceID, err := parseID("voice", a.voice)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	llmID, err := parseID("llm", a.llm)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if llmID != nil {
+		ok, err := s.Client(ctx).ProviderCredential.Query().
+			Where(providercredential.ID(*llmID), providercredential.KindEQ(providercredential.KindLlm)).Exist(ctx)
+		if err != nil {
+			return uuid.Nil, friendly("create the character", err)
+		}
+		if !ok {
+			return uuid.Nil, fmt.Errorf("--llm: there is no model credential %s", llmID)
+		}
+	}
+	id := store.NewID()
+	err = s.Client(ctx).Agent.Create().SetID(id).SetIsTemplate(true).SetName(a.name).SetPersonaPrompt(a.persona).
+		SetGreeting(a.greeting).SetLanguage(a.language).SetNillableVoiceID(voiceID).SetNillableLlmProfileID(llmID).Exec(ctx)
+	return id, friendly("create the character", err)
+}
+
+type voiceSpec struct {
+	provider, voiceID, name, language, gender string
+}
+
+func (v voiceSpec) create(ctx context.Context, s *store.Store) (uuid.UUID, error) {
+	id := store.NewID()
+	create := s.Client(ctx).Voice.Create().SetID(id).SetProvider(v.provider).SetProviderVoiceID(v.voiceID).SetName(v.name)
+	if v.language != "" {
+		if core.ParseLanguage(v.language) != v.language {
+			return uuid.Nil, fmt.Errorf("--language: %q is not a canonical language tag such as zh-CN", v.language)
+		}
+		create.SetLanguage(v.language)
+	}
+	if v.gender != "" {
+		create.SetGender(entvoice.Gender(v.gender))
+	}
+	return id, friendly("create the voice", create.Exec(ctx))
+}
+
+type credentialSpec struct {
+	kind, provider, name string
+	languages            []string
+	isDefault            bool
+	settings             map[string]any // nil keeps what is stored
+	secret               string         // empty keeps what is stored
+}
+
+// checkCredential opens the provider, which validates settings and secret
+// without calling the vendor.
+func checkCredential(ctx context.Context, kind, name string, settings map[string]any, secret string) error {
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	cfg := provider.Config{Settings: raw, Secret: secret}
+	switch kind {
+	case "asr":
+		_, err = asr.Open(ctx, name, cfg, driver.Env{})
+	case "llm":
+		_, err = llm.Open(ctx, name, cfg, driver.Env{})
+	case "tts":
+		_, err = tts.Open(ctx, name, cfg, driver.Env{})
+	default:
+		return fmt.Errorf("--kind must be asr, llm or tts, not %q", kind)
+	}
+	return err
+}
+
+// set creates the credential of that kind and name, or updates it.
+func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.Sealer) (uuid.UUID, error) {
+	for _, l := range p.languages {
+		if core.ParseLanguage(l) != l {
+			return uuid.Nil, fmt.Errorf("--language: %q is not a canonical language tag such as zh-CN", l)
+		}
+	}
+	tenantID, ok := tenancy.Tenant(ctx)
+	if !ok {
+		return uuid.Nil, errors.New("no tenant")
+	}
+	kind := providercredential.Kind(p.kind)
+	old, err := s.Client(ctx).ProviderCredential.Query().
+		Where(providercredential.KindEQ(kind), providercredential.Name(p.name)).Only(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return uuid.Nil, friendly("set the credential", err)
+	}
+	id, settings, secret := store.NewID(), p.settings, p.secret
+	if old != nil {
+		id = old.ID
+		if settings == nil {
+			settings = old.Config
+		}
+		// A secret belongs to the vendor it was given for.
+		if secret == "" && p.provider == old.Provider {
+			if secret, err = credential.Open(sealer, tenantID, id, old.Secret); err != nil {
+				return uuid.Nil, err
+			}
+		}
+	}
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	if err := checkCredential(ctx, p.kind, p.provider, settings, secret); err != nil {
+		return uuid.Nil, err
+	}
+	sealed, err := credential.Seal(sealer, tenantID, id, secret)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		if p.isDefault {
+			err := c.ProviderCredential.Update().
+				Where(providercredential.KindEQ(kind), providercredential.IsDefault(true), providercredential.IDNEQ(id)).
+				SetIsDefault(false).Exec(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		if old == nil {
+			create := c.ProviderCredential.Create().SetID(id).SetKind(kind).SetProvider(p.provider).SetName(p.name).
+				SetConfig(settings).SetIsDefault(p.isDefault).SetLanguages(append([]string{}, p.languages...))
+			if sealed != nil {
+				create.SetSecret(sealed)
+			}
+			return create.Exec(ctx)
+		}
+		u := c.ProviderCredential.UpdateOneID(id).SetProvider(p.provider).SetConfig(settings).
+			SetIsDefault(p.isDefault).SetEnabled(true)
+		if p.languages != nil {
+			u.SetLanguages(p.languages)
+		}
+		if sealed != nil {
+			u.SetSecret(sealed)
+		} else {
+			u.ClearSecret()
+		}
+		return u.Exec(ctx)
+	})
+	return id, friendly("set the credential", err)
+}
+
+// demoVendors are what the demo build sets up so that a conversation works
+// without any account. Nil in other builds.
+type demoVendors struct {
+	voiceProvider, voiceID string
+	credentials            []credentialSpec
+}
+
+var demo *demoVendors
+
+// defaultDoubaoVoice is a voice of synthesis model 2.0 named in the vendor's
+// documents.
+const defaultDoubaoVoice = "zh_female_vv_uranus_bigtts"
+
+func newTenantCmd() *cobra.Command {
+	o := &operator{}
+	var t tenantSpec
+	create := o.command("create", "Create a tenant with its brand; prints the tenant id", cobra.NoArgs, true,
+		func(ctx context.Context, _ []string) error {
+			id, brand, err := t.create(ctx, o.store)
+			if err != nil {
+				return err
+			}
+			return o.print(id.String(), map[string]any{"tenant_id": id, "brand_id": brand, "slug": t.slug})
+		})
+	create.Flags().StringVar(&t.name, "name", "", "name of the tenant")
+	create.Flags().StringVar(&t.slug, "slug", "", "short lower-case name, unique")
+	t.flags(create)
+	mustSet(create, "name", "slug")
+	return group("tenant", "Manage tenants", create)
+}
+
+func mustSet(cmd *cobra.Command, flags ...string) {
+	for _, f := range flags {
+		if err := cmd.MarkFlagRequired(f); err != nil {
+			panic(err) // a flag that does not exist
+		}
+	}
+}
+
+func group(use, short string, commands ...*cobra.Command) *cobra.Command {
+	cmd := &cobra.Command{Use: use, Short: short}
+	cmd.AddCommand(commands...)
+	return cmd
+}
+
+func newProductCmd() *cobra.Command {
+	o := &operator{}
+	p := productSpec{}
+	create := o.tenantCommand("create", "Create a product; prints its product key", cobra.NoArgs,
+		func(ctx context.Context, _ []string) error {
+			product, err := p.create(ctx, o.store)
+			if err != nil {
+				return err
+			}
+			return o.print(product.Key, o.productJSON(product))
+		})
+	f := create.Flags()
+	f.StringVar(&p.name, "name", "", "name of the product")
+	f.StringVar(&p.key, "key", "", "product key, part of the check-in address (default: random)")
+	f.StringVar(&p.protocol, "protocol", xiaozhi.Name, "protocol adapter")
+	f.StringVar(&p.category, "category", "ai_toy", "ai_toy or generic")
+	f.StringSliceVar(&p.capabilities, "capability", []string{voice.Name}, "capabilities of its devices")
+	f.StringVar(&p.agent, "agent", "", "id of the default character")
+	f.BoolVar(&p.isDefault, "default", false, "take devices that call the tenant's domain without a product key")
+	f.BoolVar(&p.requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	mustSet(create, "name")
+
+	so := &operator{}
+	var agent string
+	var isDefault, requireProof bool
+	var set *cobra.Command
+	set = so.tenantCommand("set <product-key>", "Change a product's default character or switches", cobra.ExactArgs(1),
+		func(ctx context.Context, args []string) error {
+			agentID, err := parseID("agent", agent)
+			if err != nil {
+				return err
+			}
+			var out *ent.Product
+			err = so.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+				current, err := c.Product.Query().Where(entproduct.Key(args[0])).Only(ctx)
+				if ent.IsNotFound(err) {
+					return fmt.Errorf("there is no product %q", args[0])
+				}
+				if err != nil {
+					return err
+				}
+				u := current.Update()
+				if agentID != nil {
+					if err := offered(ctx, c, *agentID); err != nil {
+						return err
+					}
+					u.SetDefaultAgentID(*agentID)
+				}
+				if set.Flags().Changed("require-proof") {
+					u.SetRequireProof(requireProof)
+				}
+				if set.Flags().Changed("default") {
+					if isDefault {
+						err := c.Product.Update().Where(entproduct.IsDefault(true), entproduct.IDNEQ(current.ID)).
+							SetIsDefault(false).Exec(ctx)
+						if err != nil {
+							return err
+						}
+					}
+					u.SetIsDefault(isDefault)
+				}
+				out, err = u.Save(ctx)
+				return err
+			})
+			if err != nil {
+				return friendly("change the product", err)
+			}
+			return so.print(out.Key, so.productJSON(out))
+		})
+	set.Flags().StringVar(&agent, "agent", "", "id of the default character")
+	set.Flags().BoolVar(&isDefault, "default", false, "take devices that call the tenant's domain without a product key")
+	set.Flags().BoolVar(&requireProof, "require-proof", false, "activate only devices that prove to hold the key of their serial number")
+	return group("product", "Manage products", create, set)
+}
+
+func (o *operator) checkInURL(productKey string) string {
+	return strings.TrimRight(o.cfg.HTTP.PublicURL, "/") + "/d/" + productKey + xiaozhi.OTAPath
+}
+
+func (o *operator) productJSON(p *ent.Product) map[string]any {
+	return map[string]any{
+		"product_id": p.ID, "product_key": p.Key, "require_proof": p.RequireProof,
+		"default_agent_id": p.DefaultAgentID, "check_in_url": o.checkInURL(p.Key),
+	}
+}
+
+func newAgentCmd() *cobra.Command {
+	o := &operator{}
+	var a agentSpec
+	var personaFile string
+	create := o.tenantCommand("create", "Create a character; prints its id", cobra.NoArgs,
+		func(ctx context.Context, _ []string) error {
+			if personaFile != "" {
+				if a.persona != "" {
+					return errors.New("give --persona or --persona-file, not both")
+				}
+				b, err := os.ReadFile(personaFile)
+				if err != nil {
+					return err
+				}
+				a.persona = strings.TrimSpace(string(b))
+			}
+			id, err := a.create(ctx, o.store)
+			if err != nil {
+				return err
+			}
+			return o.print(id.String(), map[string]any{"agent_id": id})
+		})
+	f := create.Flags()
+	f.StringVar(&a.name, "name", "", "name of the character")
+	f.StringVar(&a.persona, "persona", "", "who the character is, for the model")
+	f.StringVar(&personaFile, "persona-file", "", "file with the persona")
+	f.StringVar(&a.greeting, "greeting", "", "what it says when a connection stays quiet")
+	f.StringVar(&a.language, "language", "", "language of the conversation (default: the device's)")
+	f.StringVar(&a.voice, "voice", "", "id of its voice")
+	f.StringVar(&a.llm, "llm", "", "id of a model credential (default: the tenant's)")
+	mustSet(create, "name")
+	return group("agent", "Manage characters", create)
+}
+
+func newVoiceCmd() *cobra.Command {
+	o := &operator{}
+	var v voiceSpec
+	create := o.tenantCommand("create", "Create a voice; prints its id", cobra.NoArgs,
+		func(ctx context.Context, _ []string) error {
+			id, err := v.create(ctx, o.store)
+			if err != nil {
+				return err
+			}
+			return o.print(id.String(), map[string]any{"voice_id": id})
+		})
+	f := create.Flags()
+	f.StringVar(&v.name, "name", "", "name of the voice")
+	f.StringVar(&v.provider, "provider", "", "speech synthesis provider, such as doubao")
+	f.StringVar(&v.voiceID, "voice-id", "", "the provider's id of the voice")
+	f.StringVar(&v.language, "language", "", "language it speaks (default zh-CN)")
+	f.StringVar(&v.gender, "gender", "", "female, male, child or neutral")
+	mustSet(create, "name", "provider", "voice-id")
+	return group("voice", "Manage voices", create)
+}
+
+// maxSecret bounds what is read from standard input.
+const maxSecret = 16 << 10
+
+func newCredentialCmd() *cobra.Command {
+	o := &operator{}
+	var p credentialSpec
+	var settings, settingsFile, secretEnv string
+	var secretStdin bool
+	var set *cobra.Command
+	set = o.tenantCommand("set", "Create or update a vendor credential; prints its id", cobra.NoArgs,
+		func(ctx context.Context, _ []string) error {
+			var err error
+			if p.settings, err = readSettings(settings, settingsFile); err != nil {
+				return err
+			}
+			switch {
+			case secretEnv != "" && secretStdin:
+				return errors.New("give --secret-env or --secret-stdin, not both")
+			case secretEnv != "":
+				if p.secret = strings.TrimSpace(os.Getenv(secretEnv)); p.secret == "" {
+					return fmt.Errorf("--secret-env: the variable %s is empty", secretEnv)
+				}
+			case secretStdin:
+				b, err := io.ReadAll(io.LimitReader(set.InOrStdin(), maxSecret))
+				if err != nil {
+					return fmt.Errorf("read the secret: %w", err)
+				}
+				if p.secret = strings.TrimSpace(string(b)); p.secret == "" {
+					return errors.New("--secret-stdin: standard input is empty")
+				}
+			}
+			if !set.Flags().Changed("language") {
+				p.languages = nil
+			}
+			sealer, err := o.sealer()
+			if err != nil {
+				return err
+			}
+			id, err := p.set(ctx, o.store, sealer)
+			if err != nil {
+				return err
+			}
+			return o.print(id.String(), map[string]any{"credential_id": id, "kind": p.kind, "provider": p.provider, "name": p.name})
+		})
+	f := set.Flags()
+	f.StringVar(&p.kind, "kind", "", "asr, llm or tts")
+	f.StringVar(&p.provider, "provider", "", "doubao, anthropic, openai_compat, ...")
+	f.StringVar(&p.name, "name", "", "name of this credential; setting the same kind and name again replaces it")
+	f.StringSliceVar(&p.languages, "language", nil, "languages it is chosen for (default: any)")
+	f.BoolVar(&p.isDefault, "default", false, "make it the tenant's default of its kind")
+	f.StringVar(&settings, "settings", "", "non-secret settings of the provider, a JSON object")
+	f.StringVar(&settingsFile, "settings-file", "", "file with the settings")
+	f.StringVar(&secretEnv, "secret-env", "", "read the secret from this environment variable")
+	f.BoolVar(&secretStdin, "secret-stdin", false, "read the secret from standard input")
+	mustSet(set, "kind", "provider", "name")
+	return group("credential", "Manage vendor credentials", set)
+}
+
+// readSettings returns nil when no settings are given.
+func readSettings(inline, file string) (map[string]any, error) {
+	raw := []byte(inline)
+	if file != "" {
+		if inline != "" {
+			return nil, errors.New("give --settings or --settings-file, not both")
+		}
+		var err error
+		if raw, err = os.ReadFile(file); err != nil {
+			return nil, err
+		}
+	} else if inline == "" {
+		return nil, nil
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil, errors.New("the settings must be a JSON object")
+	}
+	return m, nil
+}
+
+func (o *operator) sealer() (*crypto.Sealer, error) {
+	master, err := o.cfg.Security.MasterKeyBytes()
+	if err != nil {
+		return nil, err
+	}
+	return crypto.NewSealer(master)
+}

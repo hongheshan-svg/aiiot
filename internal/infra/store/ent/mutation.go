@@ -16187,6 +16187,7 @@ type ProductMutation struct {
 	appendboard_types    []string
 	is_default           *bool
 	status               *product.Status
+	require_proof        *bool
 	clearedFields        map[string]struct{}
 	tenant               *uuid.UUID
 	clearedtenant        bool
@@ -16833,6 +16834,42 @@ func (m *ProductMutation) ResetStatus() {
 	m.status = nil
 }
 
+// SetRequireProof sets the "require_proof" field.
+func (m *ProductMutation) SetRequireProof(b bool) {
+	m.require_proof = &b
+}
+
+// RequireProof returns the value of the "require_proof" field in the mutation.
+func (m *ProductMutation) RequireProof() (r bool, exists bool) {
+	v := m.require_proof
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequireProof returns the old "require_proof" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldRequireProof(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequireProof is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequireProof requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequireProof: %w", err)
+	}
+	return oldValue.RequireProof, nil
+}
+
+// ResetRequireProof resets all changes to the "require_proof" field.
+func (m *ProductMutation) ResetRequireProof() {
+	m.require_proof = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProductMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -17029,7 +17066,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 14)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -17069,6 +17106,9 @@ func (m *ProductMutation) Fields() []string {
 	if m.status != nil {
 		fields = append(fields, product.FieldStatus)
 	}
+	if m.require_proof != nil {
+		fields = append(fields, product.FieldRequireProof)
+	}
 	return fields
 }
 
@@ -17103,6 +17143,8 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.IsDefault()
 	case product.FieldStatus:
 		return m.Status()
+	case product.FieldRequireProof:
+		return m.RequireProof()
 	}
 	return nil, false
 }
@@ -17138,6 +17180,8 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldIsDefault(ctx)
 	case product.FieldStatus:
 		return m.OldStatus(ctx)
+	case product.FieldRequireProof:
+		return m.OldRequireProof(ctx)
 	}
 	return nil, fmt.Errorf("unknown Product field %s", name)
 }
@@ -17238,6 +17282,13 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetStatus(v)
 		return nil
+	case product.FieldRequireProof:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequireProof(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
 }
@@ -17334,6 +17385,9 @@ func (m *ProductMutation) ResetField(name string) error {
 		return nil
 	case product.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case product.FieldRequireProof:
+		m.ResetRequireProof()
 		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)

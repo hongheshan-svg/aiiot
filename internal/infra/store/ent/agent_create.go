@@ -376,6 +376,11 @@ func (_c *AgentCreate) check() error {
 	if _, ok := _c.mutation.Language(); !ok {
 		return &ValidationError{Name: "language", err: errors.New(`ent: missing required field "Agent.language"`)}
 	}
+	if v, ok := _c.mutation.Language(); ok {
+		if err := agent.LanguageValidator(v); err != nil {
+			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Agent.language": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.MemoryEnabled(); !ok {
 		return &ValidationError{Name: "memory_enabled", err: errors.New(`ent: missing required field "Agent.memory_enabled"`)}
 	}

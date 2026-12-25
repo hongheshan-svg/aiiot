@@ -15,6 +15,11 @@
 //     changes nothing and gets no code; only proof of possession of the serial
 //     key (Reclaim) replaces the client id.
 //   - An active device never becomes inactive here.
+//   - A product can require proof of possession. Its inactive devices get a code
+//     only once the recorded client id has proven to hold the key of a serial
+//     number (Prove), and only then can they be confirmed. A check-in without
+//     that proof cannot take the device away from a client that has given it.
+//     Devices activated before the requirement was turned on stay active.
 package device
 
 import (
@@ -37,6 +42,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
@@ -54,6 +61,9 @@ var (
 	ErrAlreadyBound = errors.New("device: already activated")
 	// ErrTooManyAttempts: the user has tried too many wrong codes.
 	ErrTooManyAttempts = errors.New("device: too many wrong activation codes")
+	// ErrProofRequired: the product requires proof of possession, which the
+	// device of the code has not given.
+	ErrProofRequired = errors.New("device: the product requires proof of possession")
 )
 
 // Defaults of Options.
@@ -133,6 +143,9 @@ const (
 	StateForeign State = "foreign"
 	// StateDisabled: the device has been disabled.
 	StateDisabled State = "disabled"
+	// StateUnproven: inactive, and its product requires a proof of possession
+	// that this client has not given yet. It has no code.
+	StateUnproven State = "unproven"
 )
 
 // Activation is an activation code with the challenge that goes with it. Both
@@ -161,6 +174,10 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 		return Status{}, errors.New("device: a report needs a device key and a client id of bounded length")
 	}
 	rep = rep.bounded()
+	requireProof, err := r.requiresProof(ctx, productID)
+	if err != nil {
+		return Status{}, err
+	}
 	counted := false
 	var last error
 	// A concurrent check-in, confirmation or code collision ends an attempt.
@@ -189,7 +206,12 @@ func (r *Registry) CheckIn(ctx context.Context, productID uuid.UUID, rep Report)
 		case d.Status == entdevice.StatusActive && d.ClientID != rep.ClientID:
 			return Status{Device: d, State: StateForeign}, nil
 		}
-		st, err := r.record(ctx, d, rep)
+		unproven := requireProof && d.Status == entdevice.StatusInactive &&
+			(d.ClientID != rep.ClientID || d.SerialNumber == "")
+		if unproven && d.SerialNumber != "" {
+			return Status{Device: d, State: StateUnproven}, nil // another client has proven itself
+		}
+		st, err := r.record(ctx, d, rep, unproven)
 		if err == nil {
 			return st, nil
 		}
@@ -205,8 +227,9 @@ var errChanged = errors.New("device: changed concurrently")
 
 // record writes the report of an active or inactive device d in one
 // transaction. The device row is always written first, here and in Confirm, so
-// that the two cannot deadlock.
-func (r *Registry) record(ctx context.Context, d *ent.Device, rep Report) (st Status, err error) {
+// that the two cannot deadlock. An unproven device gets no code and loses one it
+// had from before its product required proof.
+func (r *Registry) record(ctx context.Context, d *ent.Device, rep Report, unproven bool) (st Status, err error) {
 	now := r.now()
 	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		u := c.Device.Update().Where(entdevice.ID(d.ID), entdevice.StatusEQ(d.Status), entdevice.ClientID(d.ClientID)).
@@ -238,6 +261,10 @@ func (r *Registry) record(ctx context.Context, d *ent.Device, rep Report) (st St
 		if d.Status == entdevice.StatusActive {
 			st.State = StateActive
 			return nil
+		}
+		if unproven {
+			st.State = StateUnproven
+			return withdrawUnused(ctx, c, d.ID)
 		}
 		st.State = StatePending
 		if !changedClient {
@@ -307,6 +334,16 @@ func (r *Registry) Lookup(ctx context.Context, productID uuid.UUID, key, clientI
 		st.State = StateActive
 	default:
 		st.State = StatePending
+		if d.SerialNumber == "" {
+			requireProof, err := r.requiresProof(ctx, productID)
+			if err != nil {
+				return Status{}, err
+			}
+			if requireProof {
+				st.State = StateUnproven
+				return st, nil
+			}
+		}
 	}
 	row, err := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.DeviceID(d.ID)).
 		Order(ent.Desc(activationcode.FieldCreatedAt, activationcode.FieldID)).First(ctx)
@@ -374,8 +411,19 @@ func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) 
 		if !row.ExpiresAt.After(now) {
 			return ErrCodeExpired
 		}
+		waiting, err := c.Device.Query().Where(entdevice.ID(row.DeviceID)).WithProduct().Only(ctx)
+		if err != nil {
+			return err
+		}
+		where := []predicate.Device{entdevice.ID(row.DeviceID), entdevice.StatusEQ(entdevice.StatusInactive)}
+		if waiting.Edges.Product.RequireProof {
+			if waiting.Status == entdevice.StatusInactive && waiting.SerialNumber == "" {
+				return ErrProofRequired
+			}
+			where = append(where, entdevice.SerialNumberNEQ(""))
+		}
 		// Device before code: the lock order of record.
-		n, err := c.Device.Update().Where(entdevice.ID(row.DeviceID), entdevice.StatusEQ(entdevice.StatusInactive)).
+		n, err := c.Device.Update().Where(where...).
 			SetStatus(entdevice.StatusActive).SetActivatedAt(now).Save(ctx)
 		if err != nil {
 			return err
@@ -414,7 +462,8 @@ func (r *Registry) confirm(ctx context.Context, code string, userID *uuid.UUID) 
 	switch {
 	case err == nil:
 		return d, nil
-	case errors.Is(err, ErrCodeNotFound), errors.Is(err, ErrCodeExpired), errors.Is(err, ErrAlreadyBound):
+	case errors.Is(err, ErrCodeNotFound), errors.Is(err, ErrCodeExpired), errors.Is(err, ErrAlreadyBound),
+		errors.Is(err, ErrProofRequired):
 		return nil, err
 	}
 	return nil, fmt.Errorf("device: confirm: %w", err)
@@ -432,6 +481,46 @@ func (r *Registry) SetSerial(ctx context.Context, id uuid.UUID, clientID, serial
 		return fmt.Errorf("device: set serial number: %w", err)
 	}
 	return nil
+}
+
+// Prove records that clientID holds the key of serial, after the caller has
+// verified it, for an inactive device of a product that requires proof. The
+// device becomes that client's: a code issued to another one is withdrawn, and
+// the next check-in gets one.
+func (r *Registry) Prove(ctx context.Context, id uuid.UUID, clientID, serial string) error {
+	if clientID == "" || !ValidSerial(serial) {
+		return ErrUnknownDevice
+	}
+	err := r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		// Device before code: the lock order of record.
+		n, err := c.Device.Update().Where(entdevice.ID(id), entdevice.StatusEQ(entdevice.StatusInactive)).
+			SetClientID(clientID).SetSerialNumber(serial).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrUnknownDevice
+		}
+		return withdrawUnused(ctx, c, id)
+	})
+	if err != nil && !errors.Is(err, ErrUnknownDevice) {
+		return fmt.Errorf("device: prove: %w", err)
+	}
+	return err
+}
+
+func withdrawUnused(ctx context.Context, c *ent.Client, id uuid.UUID) error {
+	_, err := c.ActivationCode.Delete().Where(activationcode.DeviceID(id), activationcode.UsedAtIsNil()).Exec(ctx)
+	return err
+}
+
+func (r *Registry) requiresProof(ctx context.Context, productID uuid.UUID) (bool, error) {
+	on, err := r.store.Client(ctx).Product.Query().
+		Where(product.ID(productID), product.RequireProof(true)).Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("device: read product: %w", err)
+	}
+	return on, nil
 }
 
 // Withdraw deletes the unused code with that challenge, for a device whose

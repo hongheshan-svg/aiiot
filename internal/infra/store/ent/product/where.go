@@ -96,6 +96,11 @@ func IsDefault(v bool) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldIsDefault, v))
 }
 
+// RequireProof applies equality check predicate on the "require_proof" field. It's identical to RequireProofEQ.
+func RequireProof(v bool) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldRequireProof, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Product {
 	return predicate.Product(sql.FieldEQ(FieldCreatedAt, v))
@@ -469,6 +474,16 @@ func StatusIn(vs ...Status) predicate.Product {
 // StatusNotIn applies the NotIn predicate on the "status" field.
 func StatusNotIn(vs ...Status) predicate.Product {
 	return predicate.Product(sql.FieldNotIn(FieldStatus, vs...))
+}
+
+// RequireProofEQ applies the EQ predicate on the "require_proof" field.
+func RequireProofEQ(v bool) predicate.Product {
+	return predicate.Product(sql.FieldEQ(FieldRequireProof, v))
+}
+
+// RequireProofNEQ applies the NEQ predicate on the "require_proof" field.
+func RequireProofNEQ(v bool) predicate.Product {
+	return predicate.Product(sql.FieldNEQ(FieldRequireProof, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

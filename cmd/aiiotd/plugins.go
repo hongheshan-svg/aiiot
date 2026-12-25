@@ -1,7 +1,15 @@
 package main
 
-// Drivers register themselves. This is the only place that imports them.
+// Drivers, protocol adapters, capabilities and vendor adapters register
+// themselves. Apart from plugins_demo.go, this is the only place that imports
+// them.
 import (
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/doubao"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/anthropic"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/openaicompat"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/doubao"
+	_ "github.com/hongheshan-svg/aiiot/internal/gateway/protocol/xiaozhi"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/blob/localblob"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/blob/s3blob"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/bus/natsbus"

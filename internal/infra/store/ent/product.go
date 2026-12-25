@@ -48,6 +48,8 @@ type Product struct {
 	IsDefault bool `json:"is_default,omitempty"`
 	// Status holds the value of the "status" field.
 	Status product.Status `json:"status,omitempty"`
+	// Activate a device only after it has proven to hold the key of its serial number.
+	RequireProof bool `json:"require_proof,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ProductQuery when eager-loading is set.
 	Edges        ProductEdges `json:"edges"`
@@ -118,7 +120,7 @@ func (*Product) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case product.FieldCapabilities, product.FieldThingModel, product.FieldBoardTypes:
 			values[i] = new([]byte)
-		case product.FieldIsDefault:
+		case product.FieldIsDefault, product.FieldRequireProof:
 			values[i] = new(sql.NullBool)
 		case product.FieldKey, product.FieldName, product.FieldCategory, product.FieldProtocol, product.FieldStatus:
 			values[i] = new(sql.NullString)
@@ -232,6 +234,12 @@ func (_m *Product) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = product.Status(value.String)
 			}
+		case product.FieldRequireProof:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field require_proof", values[i])
+			} else if value.Valid {
+				_m.RequireProof = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -328,6 +336,9 @@ func (_m *Product) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("require_proof=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RequireProof))
 	builder.WriteByte(')')
 	return builder.String()
 }

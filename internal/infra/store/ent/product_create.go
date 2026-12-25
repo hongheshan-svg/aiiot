@@ -144,6 +144,20 @@ func (_c *ProductCreate) SetNillableStatus(v *product.Status) *ProductCreate {
 	return _c
 }
 
+// SetRequireProof sets the "require_proof" field.
+func (_c *ProductCreate) SetRequireProof(v bool) *ProductCreate {
+	_c.mutation.SetRequireProof(v)
+	return _c
+}
+
+// SetNillableRequireProof sets the "require_proof" field if the given value is not nil.
+func (_c *ProductCreate) SetNillableRequireProof(v *bool) *ProductCreate {
+	if v != nil {
+		_c.SetRequireProof(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ProductCreate) SetID(v uuid.UUID) *ProductCreate {
 	_c.mutation.SetID(v)
@@ -269,6 +283,10 @@ func (_c *ProductCreate) defaults() error {
 		v := product.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.RequireProof(); !ok {
+		v := product.DefaultRequireProof
+		_c.mutation.SetRequireProof(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if product.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized product.DefaultID (forgotten import ent/runtime?)")
@@ -341,6 +359,9 @@ func (_c *ProductCreate) check() error {
 		if err := product.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Product.status": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.RequireProof(); !ok {
+		return &ValidationError{Name: "require_proof", err: errors.New(`ent: missing required field "Product.require_proof"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Product.tenant"`)}
@@ -423,6 +444,10 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(product.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.RequireProof(); ok {
+		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
+		_node.RequireProof = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

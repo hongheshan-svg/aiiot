@@ -44,6 +44,8 @@ const (
 	FieldIsDefault = "is_default"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldRequireProof holds the string denoting the require_proof field in the database.
+	FieldRequireProof = "require_proof"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDefaultAgent holds the string denoting the default_agent edge name in mutations.
@@ -100,6 +102,7 @@ var Columns = []string{
 	FieldDefaultAgentID,
 	FieldIsDefault,
 	FieldStatus,
+	FieldRequireProof,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -140,6 +143,8 @@ var (
 	DefaultBoardTypes []string
 	// DefaultIsDefault holds the default value on creation for the "is_default" field.
 	DefaultIsDefault bool
+	// DefaultRequireProof holds the default value on creation for the "require_proof" field.
+	DefaultRequireProof bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -249,6 +254,11 @@ func ByIsDefault(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByRequireProof orders the results by the require_proof field.
+func ByRequireProof(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRequireProof, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

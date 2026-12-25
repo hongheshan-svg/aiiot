@@ -32,6 +32,8 @@ func (Product) Fields() []ent.Field {
 		field.Bool("is_default").Default(false).
 			Comment("Receives devices that call in on a tenant's domain without a product key."),
 		field.Enum("status").Values("active", "disabled").Default("active"),
+		field.Bool("require_proof").Default(false).
+			Comment("Activate a device only after it has proven to hold the key of its serial number."),
 	}
 }
 

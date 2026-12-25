@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,8 +67,11 @@ func TestRunNode(t *testing.T) {
 		return l.Addr().String()
 	}
 	addr, ops := freeAddr(), freeAddr()
-	cfg, err := config.Load("", config.WithEnviron([]string{"AIIOT_HTTP__LISTEN=" + addr, "AIIOT_OPS__LISTEN=" + ops}))
+	cfg, err := config.Load("", config.WithEnviron([]string{
+		"AIIOT_HTTP__LISTEN=" + addr, "AIIOT_OPS__LISTEN=" + ops, "AIIOT_DATA_DIR=" + t.TempDir(),
+	}))
 	require.NoError(t, err)
+	require.NoError(t, cfg.Prepare()) // the adapter and the device tokens need the secrets
 	inf := &infra.Infra{
 		Config: cfg,
 		Log:    slog.New(slog.DiscardHandler),
@@ -91,4 +96,15 @@ func TestRunNode(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 	require.NoError(t, inf.Close())
+}
+
+// The production binary must not contain a fake vendor, whose answers would
+// look real.
+func TestNoFakesInProduction(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	require.NoError(t, err)
+	for dep := range strings.FieldsSeq(string(out)) {
+		ours := strings.HasPrefix(dep, "github.com/hongheshan-svg/aiiot/")
+		require.False(t, ours && (strings.HasSuffix(dep, "/fake") || strings.HasSuffix(dep, "test")), "%s is linked in", dep)
+	}
 }

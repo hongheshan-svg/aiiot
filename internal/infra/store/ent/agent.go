@@ -40,7 +40,7 @@ type Agent struct {
 	PersonaPrompt string `json:"persona_prompt,omitempty"`
 	// Greeting holds the value of the "greeting" field.
 	Greeting string `json:"greeting,omitempty"`
-	// Language holds the value of the "language" field.
+	// Language of the conversation; empty follows the device, then the tenant.
 	Language string `json:"language,omitempty"`
 	// VoiceID holds the value of the "voice_id" field.
 	VoiceID *uuid.UUID `json:"voice_id,omitempty"`

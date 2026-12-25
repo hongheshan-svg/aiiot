@@ -17,6 +17,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 )
 
 const (
@@ -128,8 +129,15 @@ func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 	return true
 }
 
-func reproofKey(id uuid.UUID, clientID string) string {
-	return "xiaozhi:reproof:" + id.String() + ":" + clientID
+// challengeKey holds the challenge of a proof that has no activation code to go
+// with it.
+func challengeKey(id uuid.UUID, clientID string) string {
+	return "xiaozhi:challenge:" + id.String() + ":" + clientID
+}
+
+func (a *adapter) challenge(ctx context.Context, id uuid.UUID, clientID string) (string, error) {
+	challenge := uuid.NewString()
+	return challenge, a.kv.Set(ctx, challengeKey(id, clientID), []byte(challenge), a.cfg.ActivationCodeTTL)
 }
 
 func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
@@ -184,8 +192,9 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	res := otaResponse{
 		ServerTime: serverTime{Timestamp: now.UnixMilli(), TimezoneOffset: offset(c.target.timezone, now)},
-		Firmware:   firmware{Version: st.Device.FirmwareVersion},
-		WebSocket:  socketSettings{URL: url, Version: a.cfg.ProtocolVersion},
+		// What the caller runs, never what is recorded: it may not be the device.
+		Firmware:  firmware{Version: version},
+		WebSocket: socketSettings{URL: url, Version: a.cfg.ProtocolVersion},
 	}
 	switch st.State {
 	case device.StateActive:
@@ -210,14 +219,27 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 		// challenge. Without a code there is nothing to bind.
 		if r.Header.Get("Activation-Version") == "2" && st.Device.SerialNumber != "" &&
 			r.Header.Get("Serial-Number") == st.Device.SerialNumber {
-			challenge := uuid.NewString()
-			if err := a.kv.Set(c.ctx, reproofKey(st.Device.ID, c.clientID), []byte(challenge), a.cfg.ActivationCodeTTL); err != nil {
+			challenge, err := a.challenge(c.ctx, st.Device.ID, c.clientID)
+			if err != nil {
 				a.fail(w, "could not store a challenge", err)
 				return
 			}
 			res.Activation = &activationBody{Challenge: challenge}
 		}
 		a.log.Info("check-in with another client id", "device", st.Device.ID.String())
+	case device.StateUnproven:
+		// No code and no token before the proof. A device that cannot give one
+		// gets no challenge either.
+		if r.Header.Get("Activation-Version") == "2" && device.ValidSerial(r.Header.Get("Serial-Number")) {
+			challenge, err := a.challenge(c.ctx, st.Device.ID, c.clientID)
+			if err != nil {
+				a.fail(w, "could not store a challenge", err)
+				return
+			}
+			res.Activation = &activationBody{Challenge: challenge}
+		} else {
+			a.log.Info("check-in without a serial number for a product that requires proof", "device", st.Device.ID.String())
+		}
 	case device.StateDisabled:
 	}
 	reply(w, http.StatusOK, res)
@@ -244,6 +266,9 @@ type proof struct {
 func failureKey(source string) string { return "xiaozhi:activation-failures:" + source }
 
 // activate answers 200 once the device is activated and 202 while it waits.
+// For a product that requires proof it also answers 200 to the first proof of
+// an inactive device: the firmware then checks in again at once, which is where
+// it gets its code.
 // Refusals count against the source, which bounds guessing.
 func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 	c, ok := a.admit(w, r)
@@ -296,6 +321,10 @@ func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error
 	if st.State == device.StateDisabled {
 		return http.StatusForbidden, nil
 	}
+	if c.target.product.RequireProof && st.Device.Status == entdevice.StatusInactive &&
+		(st.State == device.StateUnproven || st.State == device.StateForeign) {
+		return a.prove(c, st, serialHeader, p)
+	}
 	current := http.StatusAccepted
 	if st.State == device.StateActive {
 		current = http.StatusOK
@@ -308,22 +337,17 @@ func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error
 		return current, nil
 	}
 
-	if p.Algorithm != "hmac-sha256" || !device.ValidSerial(p.SerialNumber) ||
-		(serialHeader != "" && serialHeader != p.SerialNumber) {
-		return http.StatusBadRequest, nil
+	valid, status, err := a.verify(c, serialHeader, p)
+	if status != 0 || err != nil {
+		return status, err
 	}
-	key, err := device.SerialKey(a.masterKey, c.target.product.Key, p.SerialNumber)
-	if err != nil {
-		return 0, err
-	}
-	valid := device.VerifyProof(key, p.Challenge, p.HMAC)
 
 	if st.State == device.StateForeign {
 		if !valid || p.SerialNumber != st.Device.SerialNumber {
 			return http.StatusForbidden, nil
 		}
 		// The challenge is good once.
-		ok, err := a.kv.CompareAndDelete(c.ctx, reproofKey(st.Device.ID, c.clientID), []byte(p.Challenge))
+		ok, err := a.kv.CompareAndDelete(c.ctx, challengeKey(st.Device.ID, c.clientID), []byte(p.Challenge))
 		if err != nil || !ok {
 			return http.StatusForbidden, err
 		}
@@ -351,4 +375,42 @@ func (a *adapter) activation(c caller, serialHeader string, p proof) (int, error
 		return current, nil
 	}
 	return http.StatusConflict, nil // the code has been replaced meanwhile
+}
+
+// verify checks the proof of a request. A status other than 0 refuses a request
+// that is not a proof at all.
+func (a *adapter) verify(c caller, serialHeader string, p proof) (valid bool, status int, err error) {
+	if p.Algorithm != "hmac-sha256" || !device.ValidSerial(p.SerialNumber) ||
+		(serialHeader != "" && serialHeader != p.SerialNumber) {
+		return false, http.StatusBadRequest, nil
+	}
+	key, err := device.SerialKey(a.masterKey, c.target.product.Key, p.SerialNumber)
+	if err != nil {
+		return false, 0, err
+	}
+	return device.VerifyProof(key, p.Challenge, p.HMAC), 0, nil
+}
+
+// prove takes the proof that an inactive device owes before it gets a code.
+func (a *adapter) prove(c caller, st device.Status, serialHeader string, p proof) (int, error) {
+	if p.HMAC == "" {
+		return http.StatusForbidden, nil
+	}
+	valid, status, err := a.verify(c, serialHeader, p)
+	if status != 0 || err != nil {
+		return status, err
+	}
+	if !valid {
+		a.log.Warn("wrong activation proof", "device", st.Device.ID.String())
+		return http.StatusForbidden, nil
+	}
+	// The challenge is good once.
+	ok, err := a.kv.CompareAndDelete(c.ctx, challengeKey(st.Device.ID, c.clientID), []byte(p.Challenge))
+	if err != nil || !ok {
+		return http.StatusForbidden, err
+	}
+	if err := a.devices.Prove(c.ctx, st.Device.ID, c.clientID, p.SerialNumber); err != nil {
+		return 0, fmt.Errorf("prove: %w", err)
+	}
+	return http.StatusOK, nil
 }

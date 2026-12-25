@@ -47,6 +47,13 @@ func (r *Registry[E, T]) Len() int {
 	return len(r.m)
 }
 
+// Names returns the names of the registered plugins, sorted.
+func (r *Registry[E, T]) Names() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.m))
+}
+
 // Build builds every plugin, in the order of their names.
 func (r *Registry[E, T]) Build(env func(name string) E) ([]T, error) {
 	r.mu.Lock()

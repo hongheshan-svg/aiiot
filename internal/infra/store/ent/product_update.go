@@ -164,6 +164,20 @@ func (_u *ProductUpdate) SetNillableStatus(v *product.Status) *ProductUpdate {
 	return _u
 }
 
+// SetRequireProof sets the "require_proof" field.
+func (_u *ProductUpdate) SetRequireProof(v bool) *ProductUpdate {
+	_u.mutation.SetRequireProof(v)
+	return _u
+}
+
+// SetNillableRequireProof sets the "require_proof" field if the given value is not nil.
+func (_u *ProductUpdate) SetNillableRequireProof(v *bool) *ProductUpdate {
+	if v != nil {
+		_u.SetRequireProof(*v)
+	}
+	return _u
+}
+
 // SetDefaultAgent sets the "default_agent" edge to the Agent entity.
 func (_u *ProductUpdate) SetDefaultAgent(v *Agent) *ProductUpdate {
 	return _u.SetDefaultAgentID(v.ID)
@@ -303,6 +317,9 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(product.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.RequireProof(); ok {
+		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
 	}
 	if _u.mutation.DefaultAgentCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -485,6 +502,20 @@ func (_u *ProductUpdateOne) SetNillableStatus(v *product.Status) *ProductUpdateO
 	return _u
 }
 
+// SetRequireProof sets the "require_proof" field.
+func (_u *ProductUpdateOne) SetRequireProof(v bool) *ProductUpdateOne {
+	_u.mutation.SetRequireProof(v)
+	return _u
+}
+
+// SetNillableRequireProof sets the "require_proof" field if the given value is not nil.
+func (_u *ProductUpdateOne) SetNillableRequireProof(v *bool) *ProductUpdateOne {
+	if v != nil {
+		_u.SetRequireProof(*v)
+	}
+	return _u
+}
+
 // SetDefaultAgent sets the "default_agent" edge to the Agent entity.
 func (_u *ProductUpdateOne) SetDefaultAgent(v *Agent) *ProductUpdateOne {
 	return _u.SetDefaultAgentID(v.ID)
@@ -654,6 +685,9 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(product.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.RequireProof(); ok {
+		_spec.SetField(product.FieldRequireProof, field.TypeBool, value)
 	}
 	if _u.mutation.DefaultAgentCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -180,6 +180,8 @@ func init() {
 	agentDescLanguage := agentFields[6].Descriptor()
 	// agent.DefaultLanguage holds the default value on creation for the language field.
 	agent.DefaultLanguage = agentDescLanguage.Default.(string)
+	// agent.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	agent.LanguageValidator = agentDescLanguage.Validators[0].(func(string) error)
 	// agentDescMemoryEnabled is the schema descriptor for memory_enabled field.
 	agentDescMemoryEnabled := agentFields[9].Descriptor()
 	// agent.DefaultMemoryEnabled holds the default value on creation for the memory_enabled field.
@@ -756,6 +758,10 @@ func init() {
 	productDescIsDefault := productFields[8].Descriptor()
 	// product.DefaultIsDefault holds the default value on creation for the is_default field.
 	product.DefaultIsDefault = productDescIsDefault.Default.(bool)
+	// productDescRequireProof is the schema descriptor for require_proof field.
+	productDescRequireProof := productFields[10].Descriptor()
+	// product.DefaultRequireProof holds the default value on creation for the require_proof field.
+	product.DefaultRequireProof = productDescRequireProof.Default.(bool)
 	// productDescID is the schema descriptor for id field.
 	productDescID := productMixinFields0[0].Descriptor()
 	// product.DefaultID holds the default value on creation for the id field.

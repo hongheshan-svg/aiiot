@@ -28,7 +28,8 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true, // main prints them
 	}
-	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd())
+	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd(), newSetupCmd(), newTenantCmd(), newProductCmd(),
+		newAgentCmd(), newVoiceCmd(), newCredentialCmd(), newDeviceCmd())
 	return root
 }
 
@@ -67,6 +68,9 @@ func serve(ctx context.Context, cfg *config.Config) (err error) {
 	defer func() { err = errors.Join(err, inf.Close()) }()
 	slog.SetDefault(inf.Log)
 	inf.Log.Info("starting aiiotd", "version", version.Version, "commit", version.Commit, "config", cfg)
+	if demo != nil {
+		inf.Log.Warn("demo build: it has fake vendors and must not be used in production")
+	}
 	return runNode(ctx, inf)
 }
 
@@ -106,7 +110,11 @@ func newVersionCmd() *cobra.Command {
 		Short: "Print version information",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "aiiotd %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
+			build := ""
+			if demo != nil {
+				build = " demo build"
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "aiiotd %s (commit %s, built %s)%s\n", version.Version, version.Commit, version.Date, build)
 		},
 	}
 }

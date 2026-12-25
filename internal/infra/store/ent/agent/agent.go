@@ -139,6 +139,8 @@ var (
 	DefaultGreeting string
 	// DefaultLanguage holds the default value on creation for the "language" field.
 	DefaultLanguage string
+	// LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	LanguageValidator func(string) error
 	// DefaultMemoryEnabled holds the default value on creation for the "memory_enabled" field.
 	DefaultMemoryEnabled bool
 	// DefaultIsTemplate holds the default value on creation for the "is_template" field.

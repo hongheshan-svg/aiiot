@@ -1,0 +1,162 @@
+# 快速开始：在一台机器上让玩具开口说话
+
+单机模式只需要一个二进制，数据放在一个目录里（SQLite、内嵌消息总线、本地文件）。没有厂商账号时，先看最后一节“演示版”。
+
+## 1. 构建
+
+前提：Go 1.27、C 工具链、libopus（macOS：`brew install opus pkg-config`）。
+
+```sh
+make build    # bin/aiiotd
+make sim      # bin/aiiot-sim，设备模拟器
+```
+
+## 2. 约定
+
+- 运维命令（`setup`、`credential`、`device` 等）直接读写数据库，服务运行时也能执行。
+- **运维命令和服务必须用同一份配置**：同一个 `--config`，或同样的 `AIIOT_*` 环境变量。默认数据目录是当前目录下的 `./data`，所以请在同一个目录里执行。数据库不存在时，除 `setup` 和 `tenant create` 外的命令会直接报错。
+- 首次运行会在数据目录生成 `secrets.json`（主密钥和签名密钥）。**务必备份**：丢了主密钥，库里的厂商密钥无法解开，按序列号派生的设备密钥也会改变。
+- 每个命令都支持 `--json`。结果输出到标准输出，提示和告警输出到标准错误。
+
+## 3. 初始化
+
+真机要能访问服务，所以先把下发给设备的地址设成本机在局域网里的地址（用模拟器且在同一台机器上可以跳过）：
+
+```sh
+export AIIOT_HTTP__PUBLIC_URL=http://<本机局域网地址>:8080
+bin/aiiotd setup --locale zh-CN
+```
+
+`setup` 一步建好租户、品牌、产品（协议 `xiaozhi`，能力 `voice`）、默认角色和音色，打印这款产品的签到地址：
+
+```text
+<public_url>/d/<产品标识>/xiaozhi/ota/
+```
+
+默认音色是豆包合成 2.0 的 `zh_female_vv_uranus_bigtts`，可用 `--voice-provider`、`--voice-id` 换掉。角色没有指定语言时跟随设备上报的语言。
+
+## 4. 配置厂商
+
+语音识别、大模型、语音合成各要一份凭据。密钥只从环境变量（`--secret-env 变量名`）或标准输入（`--secret-stdin`）读取，不要写在命令行里；入库前用主密钥加密，任何命令都不会回显。非敏感设置用 `--settings '<JSON>'` 或 `--settings-file <文件>`。
+
+同一“种类 + 名称”再执行一次 `credential set` 是更新：不给设置或密钥时保留原值（换了 `--provider` 则原密钥作废）。`--default` 表示作为本租户该种类的默认配置；`--language zh-CN` 可限定它用于哪些语言。
+
+### 4.1 豆包语音识别与合成
+
+两者都在火山引擎开通。密钥和设置取决于用的是哪种控制台：
+
+| 控制台 | 密钥 | 设置 |
+| --- | --- | --- |
+| 新版 | API Key | 不需要 `app_id` |
+| 旧版（按应用） | 应用的 Access Token | `{"app_id":"<应用 ID>"}` |
+
+```sh
+read -rs DOUBAO_KEY && export DOUBAO_KEY   # 输入密钥，不回显、不进命令历史
+bin/aiiotd credential set --kind asr --provider doubao --name doubao-asr --default --secret-env DOUBAO_KEY
+bin/aiiotd credential set --kind tts --provider doubao --name doubao-tts --default --secret-env DOUBAO_KEY
+```
+
+常用的可选设置（完整说明见 `internal/capability/voice/asr/doubao`、`tts/doubao` 的包注释和 `Config`）：
+
+- `resource_id`：模型与计费项。识别默认 `volc.seedasr.sauc.duration`，合成默认 `seed-tts-2.0`；要和账号开通的一致，音色也要属于同一代模型。
+- 识别：`end_window_ms`（多长静音算一句说完，默认 800）。
+
+### 4.2 大模型（二选一）
+
+**Anthropic**：密钥是 API Key。设置都可省略：`model`（默认 `claude-opus-5-6`）、`effort`（默认 `low`）、`max_tokens`、`base_url`。默认模型要求账号开启 30 天数据保留（符合零保留条件的账号除外），且服务器能访问其 API。
+
+```sh
+read -rs MODEL_KEY && export MODEL_KEY
+bin/aiiotd credential set --kind llm --provider anthropic --name claude --default --secret-env MODEL_KEY
+```
+
+**OpenAI 兼容接口**（豆包方舟、通义、DeepSeek 等）：`base_url`（接口根地址，程序在后面拼 `/chat/completions`）和 `model` 必填；密钥是该厂商的 API Key，自建服务不需要密钥时可以不给。
+
+```sh
+bin/aiiotd credential set --kind llm --provider openai_compat --name ark --default \
+  --settings '{"base_url":"https://<厂商接口地址>/v1","model":"<模型或接入点 ID>"}' \
+  --secret-env MODEL_KEY
+```
+
+其他可选项（`max_tokens_field`、`extra_body`、`omit_stream_options` 等）见 `internal/capability/voice/llm/openaicompat` 的 `Config`。
+
+`credential set` 只检查设置是否完整，不会调用厂商；密钥填错要到第一次对话时才会在服务日志里报出来。
+
+## 5. 启动
+
+```sh
+bin/aiiotd serve
+```
+
+监听 `:8080`（设备用）和 `127.0.0.1:9090`（运维指标）。改配置用 `--config`，示例见 `deploy/standalone/aiiot.yaml`。
+
+## 6. 接入设备并激活
+
+**真机**：把固件的 OTA 地址设为 `setup` 打印的签到地址（编译时的 `CONFIG_OTA_URL`，或设备里保存的 OTA 地址设置），配网后开机。
+
+**模拟器**：
+
+```sh
+bin/aiiot-sim --ota-url '<签到地址>' --lang zh-CN --wav sample.wav --out reply.wav --expect stt,llm,tts,audio
+```
+
+`--wav` 是一段 16 位 PCM 的录音（真实的语音识别需要真的话音；不给则发一秒提示音，只适合演示版）。回复音频写到 `reply.wav`。
+
+设备第一次签到会得到 6 位激活码（真机播报并显示，模拟器打印在标准错误）。在另一个终端里确认：
+
+```sh
+bin/aiiotd device confirm <激活码>
+bin/aiiotd device list    # id、产品、设备号、状态、在线、最近一次签到、固件版本、序列号
+```
+
+这样激活的设备没有主人；App 绑定接口完成后，用户在 App 里输入激活码即可。激活码默认 10 分钟有效。
+
+## 7. 对话
+
+真机唤醒后直接说话；说话中可以随时打断。模拟器用 `--mode manual|auto|realtime` 选聆听模式，`--turns` 定轮数，`--abort-after 1s` 模拟打断。
+
+## 8. 常见的其他操作
+
+```sh
+# 另建角色和音色，设为产品的默认角色
+bin/aiiotd voice create --name 温柔女声 --provider doubao --voice-id <厂商音色 ID> --language zh-CN
+bin/aiiotd agent create --name 小星 --persona-file persona.txt --voice <音色 id>
+bin/aiiotd product set <产品标识> --agent <角色 id>
+
+# 多个品牌时
+bin/aiiotd tenant create --name <名称> --slug <短名>
+bin/aiiotd product create --tenant <短名> --name <产品名>
+```
+
+### 要求设备出示密钥证明（默认关闭）
+
+设备号（MAC）不是秘密。量产时给每台玩具烧录序列号和密钥，并在产品上打开开关后，没有通过证明的设备拿不到激活码和令牌：
+
+```sh
+bin/aiiotd product set <产品标识> --require-proof      # 关闭：--require-proof=false
+bin/aiiotd device serial-key --product <产品标识> --serial <序列号>
+```
+
+`serial-key` 打印 32 字节密钥的十六进制，供工厂工具烧进芯片（ESP32 的 eFuse HMAC key 0，序列号写入 eFuse 用户数据区；烧录不可撤销）。**它是秘密**，只输出到标准输出，不要写进日志或工单。模拟器用 `--serial-number` 加环境变量 `AIIOT_SIM_HMAC_KEY` 扮演这样的设备。
+
+打开开关之前已经激活的设备不受影响。
+
+## 演示版：不用任何厂商账号
+
+演示版内置假厂商：识别听到任何声音都返回固定的一句话，大模型返回固定回复，合成的是提示音。用来验证设备接入和整条链路，**不要部署到生产环境**。请用单独的数据目录，以免假配置混进正式数据。
+
+```sh
+make build-demo sim
+export AIIOT_DATA_DIR=./data/demo
+bin/aiiotd-demo setup          # 同时建好假的三份凭据
+bin/aiiotd-demo serve
+```
+
+另一个终端（同样先设 `AIIOT_DATA_DIR`）：
+
+```sh
+bin/aiiot-sim --ota-url '<签到地址>' --out reply.wav --expect stt,llm,tts,audio
+bin/aiiotd-demo device confirm <激活码>
+```
+
+端到端测试 `make e2e` 用的就是演示版。
