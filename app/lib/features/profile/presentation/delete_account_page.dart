@@ -16,6 +16,8 @@ import '../../../core/widgets/controls.dart';
 import '../../../core/widgets/inputs.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/overlays.dart';
+import '../../members/data/members_repository_provider.dart';
+import '../../voices/data/voices_repository_provider.dart';
 import '../data/profile_repository_provider.dart';
 import '../domain/account.dart';
 import '../profile_strings.dart';
@@ -107,6 +109,10 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
   Widget build(BuildContext context) {
     final strings = ProfileStrings.of(context);
     final user = ref.watch(currentUserProvider);
+    // Said only when there is something of the kind.
+    final voiceData =
+        (ref.watch(clonedVoicesProvider).value?.isNotEmpty ?? false) ||
+        (ref.watch(membersProvider).value?.isNotEmpty ?? false);
     final matches = user != null && isAccountName(user, _account.text);
     final ready = matches && _understood && !_uncertain;
     return PopScope(
@@ -138,7 +144,10 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
                       children: [
                         Text(strings.noticeTitle, style: context.text.row),
                         const SizedBox(height: AppSpacing.m),
-                        NumberedList(strings.consequences, tone: IconTone.red),
+                        NumberedList([
+                          ...strings.consequences,
+                          if (voiceData) strings.voiceDataConsequence,
+                        ], tone: IconTone.red),
                       ],
                     ),
                   ),

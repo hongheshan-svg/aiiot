@@ -15,6 +15,15 @@ abstract class ProfileStrings {
 
   String get title;
   String get accountInfo;
+  String get myVoices;
+  String get familyMembers;
+
+  /// [count] is formatted already.
+  String voiceCount(String count);
+  String memberCount(String count);
+
+  /// Added to what deleting the account removes.
+  String get voiceDataConsequence;
   String get settings;
   String get settingsValue;
   String get about;
@@ -145,6 +154,16 @@ class _ProfileStringsZh extends ProfileStrings {
   String get privacy => '隐私政策';
   @override
   String get licenses => '开源许可';
+  @override
+  String get myVoices => '我的声音';
+  @override
+  String get familyMembers => '家庭成员';
+  @override
+  String voiceCount(String count) => '$count 个';
+  @override
+  String memberCount(String count) => '$count 人';
+  @override
+  String get voiceDataConsequence => '你录制的声音、家庭成员资料和声纹会一起删除';
 }
 
 class _ProfileStringsEn extends ProfileStrings {
@@ -242,4 +261,16 @@ class _ProfileStringsEn extends ProfileStrings {
   String get privacy => 'Privacy Policy';
   @override
   String get licenses => 'Open source licenses';
+  @override
+  String get myVoices => 'My voices';
+  @override
+  String get familyMembers => 'Family members';
+  @override
+  String voiceCount(String count) => count;
+  @override
+  String memberCount(String count) => count;
+  @override
+  String get voiceDataConsequence =>
+      'The voices you recorded, your family members and their voiceprints are '
+      'deleted too';
 }

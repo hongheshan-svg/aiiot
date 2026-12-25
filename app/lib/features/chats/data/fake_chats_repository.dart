@@ -21,6 +21,14 @@ class FakeChatsRepository implements ChatsRepository {
       });
 
   @override
+  Future<ChatSession> session(String sessionId) => _client.call(
+    (backend, account) => account.sessions.firstWhere(
+      (session) => session.id == sessionId,
+      orElse: () => throw _notFound,
+    ),
+  );
+
+  @override
   Future<PageResult<ChatMessage>> messages(
     String sessionId, {
     String? cursor,

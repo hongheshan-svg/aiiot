@@ -9,6 +9,7 @@ import '../../../core/api/api.dart';
 import '../../../core/audio/clip_player.dart';
 import '../../../core/avatar/avatar_picker.dart';
 import '../../../core/avatar/avatar_strings.dart';
+import '../../../core/brand/brand_config.dart';
 import '../../../core/brand/brand_controller.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/i18n/core_strings.dart';
@@ -218,11 +219,28 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
     final chosen = await context.push<String>(
       AgentLocations.voices(language: _language, voiceId: _voiceId),
     );
-    if (chosen != null && mounted) {
+    if (!mounted) return;
+    if (chosen != null) {
       setState(() {
         _voiceId = chosen;
         _error = null;
       });
+    }
+    // "My voices" opens from there, and one in use may have been deleted: the
+    // server then gives this character the default voice.
+    ref.invalidate(voicesProvider);
+    try {
+      final voices = await ref.read(voicesProvider(null).future);
+      if (!mounted || _voiceId.isEmpty) return;
+      if (!voices.any((voice) => voice.id == _voiceId)) {
+        setState(() {
+          final saved = _clean.length > 5 && _clean[5] == _voiceId;
+          _voiceId = '';
+          if (saved) _clean = [..._clean]..[5] = '';
+        });
+      }
+    } on ApiException catch (error) {
+      debugPrint('Could not reload the voices: $error');
     }
   }
 
@@ -395,7 +413,10 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
   Widget _form(BuildContext context) {
     final strings = AgentsStrings.of(context);
     final voices = ref.watch(voicesProvider(null));
-    final voice = voices.value?.where((v) => v.id == _voiceId).firstOrNull;
+    final cloning = ref.watch(brandProvider).has(BrandFeature.voiceClone);
+    final voice = voices.value
+        ?.where((v) => v.id == _voiceId && usableVoice(v, cloning: cloning))
+        .firstOrNull;
     final gone = _voiceId.isNotEmpty && voices.hasValue && voice == null;
     final picked = _newAvatar;
     // Not a lazy list: every field stays alive while scrolled away.

@@ -11,7 +11,13 @@ enum BrandFeature {
   blufi('blufi'),
 
   /// Users may create characters and change their own.
-  customAgents('custom_agents');
+  customAgents('custom_agents'),
+
+  /// Users may clone voices.
+  voiceClone('voice_clone'),
+
+  /// Family members, their voiceprints and the voice lock of devices.
+  voiceprint('voiceprint');
 
   const BrandFeature(this.wireName);
 
@@ -26,6 +32,8 @@ class BrandConfig {
     required this.primaryColor,
     required this.themeMode,
     required this.features,
+    this.termsVersion = '1',
+    this.voiceCloneLimit = 0,
     this.secondaryColor,
     this.logoUrl,
     this.supportUrl,
@@ -46,6 +54,8 @@ class BrandConfig {
       for (final feature in BrandFeature.values)
         if (brand.features.contains(feature.wireName)) feature,
     },
+    termsVersion: brand.termsVersion,
+    voiceCloneLimit: brand.voiceCloneLimit,
     logoUrl: brand.logoUrl,
     supportUrl: brand.supportUrl,
     privacyUrl: brand.privacyUrl,
@@ -57,6 +67,12 @@ class BrandConfig {
   final Color? secondaryColor;
   final ThemeMode themeMode;
   final Set<BrandFeature> features;
+
+  /// The version of the terms and the privacy policy together.
+  final String termsVersion;
+
+  /// Cloned voices an account may have in `training` or `ready`.
+  final int voiceCloneLimit;
   final String? logoUrl;
   final String? supportUrl;
   final String? privacyUrl;

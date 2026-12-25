@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../api/generated/app_api.dart';
 import '../api/page_result.dart';
 import '../errors/api_exception.dart';
+import 'fake_recordings.dart';
+import 'fake_samples.dart';
 import 'fake_seed.dart';
 
 /// One toy and everything the server knows about it.
@@ -18,6 +21,9 @@ class FakeDevice {
   DeviceShadow shadow;
   List<ThingService> services;
   DeviceFirmware firmware;
+
+  /// When the app started an upgrade, which the fake then carries out.
+  DateTime? upgradeStarted;
 
   /// The list form of [detail].
   Device get summary => Device(
@@ -39,6 +45,15 @@ class FakeDevice {
   );
 }
 
+/// A cloned voice and, while it trains, how that will end.
+class FakeClonedVoice {
+  FakeClonedVoice(this.voice, {this.doneAt, this.failure});
+
+  Voice voice;
+  final DateTime? doneAt;
+  final VoiceFailureCode? failure;
+}
+
 /// One user and what belongs to them. Lists are in the order the API returns.
 class FakeAccount {
   FakeAccount({
@@ -48,7 +63,11 @@ class FakeAccount {
     List<Agent>? agents,
     List<ChatSession>? sessions,
     Map<String, List<ChatMessage>>? messages,
-  }) : devices = devices ?? [],
+    List<FakeClonedVoice>? clonedVoices,
+    List<Member>? members,
+  }) : clonedVoices = clonedVoices ?? [],
+       members = members ?? [],
+       devices = devices ?? [],
        agents = agents ?? [],
        sessions = sessions ?? [],
        messages = messages ?? {};
@@ -63,6 +82,12 @@ class FakeAccount {
 
   /// By session id.
   final Map<String, List<ChatMessage>> messages;
+
+  /// Newest first.
+  final List<FakeClonedVoice> clonedVoices;
+
+  /// Oldest first.
+  final List<Member> members;
 
   FakeDevice device(String id) => devices.firstWhere(
     (device) => device.detail.id == id,
@@ -112,6 +137,29 @@ class FakeBackend {
   /// off to get the server's refusal.
   bool customAgents = true;
 
+  // The brand's voice features; tests turn them off.
+  bool voiceClone = true;
+  bool voiceprint = true;
+  int voiceCloneLimit = 3;
+
+  /// How long a cloned voice trains.
+  Duration trainingTime = const Duration(seconds: 8);
+
+  /// How voices cloned from now on will fail; null lets them succeed.
+  VoiceFailureCode? trainingFailure;
+
+  /// Refuse every clone or enrolment with this, such as `audio.too_noisy`.
+  ApiException? cloneRefusal;
+  ApiException? enrolRefusal;
+
+  /// A voice name holding this word is refused as too noisy, and a member of
+  /// this name as another speaker: the failures, without a test.
+  static const noisyWord = '噪音';
+  static const mismatchName = '对不上';
+
+  /// Texts holding this word are refused by moderation.
+  static const rejectedWord = '违规';
+
   /// How many times a refresh token was exchanged. For tests.
   int refreshCount = 0;
 
@@ -148,6 +196,288 @@ class FakeBackend {
         (agent) => agent.id == id,
         orElse: () => throw ApiException.known(ErrorCode.agentNotFound, 404),
       );
+
+  // ---- voices ----
+
+  static const _sampleTone = 330;
+
+  /// Finishes the training whose time has come.
+  void _train(FakeAccount account) {
+    for (final cloned in account.clonedVoices) {
+      final done = cloned.doneAt;
+      if (cloned.voice.status != VoiceStatus.training ||
+          done == null ||
+          now().isBefore(done)) {
+        continue;
+      }
+      cloned.voice = cloned.failure == null
+          ? cloned.voice.copyWith(
+              status: VoiceStatus.ready,
+              sampleUrl: fakeSample(_sampleTone),
+            )
+          : cloned.voice.copyWith(
+              status: VoiceStatus.failed,
+              failureCode: cloned.failure,
+            );
+    }
+  }
+
+  List<Voice> clonedVoices(FakeAccount account) {
+    _train(account);
+    return [for (final cloned in account.clonedVoices) cloned.voice];
+  }
+
+  /// The user's voices first, then the preset ones.
+  List<Voice> allVoices(FakeAccount account) => [
+    ...clonedVoices(account),
+    ...voices,
+  ];
+
+  Voice voice(FakeAccount account, String id) => allVoices(account).firstWhere(
+    (voice) => voice.id == id,
+    orElse: () => throw ApiException.known(ErrorCode.voiceNotFound, 404),
+  );
+
+  Voice cloneVoice(
+    FakeAccount account, {
+    required Uint8List wav,
+    required String name,
+    required String language,
+    required bool consent,
+  }) {
+    if (!voiceClone) {
+      throw ApiException.known(ErrorCode.appFeatureDisabled, 403);
+    }
+    if (!consent || name.isEmpty || name.length > 16) {
+      throw ApiException.known(ErrorCode.requestValidationFailed, 422);
+    }
+    checkRecording(
+      wav,
+      min: const Duration(seconds: 10),
+      max: const Duration(seconds: 60),
+      maxBytes: 10000000,
+    );
+    if (cloneRefusal case final refusal?) throw refusal;
+    if (name.contains(noisyWord)) {
+      throw ApiException.known(ErrorCode.audioTooNoisy, 422);
+    }
+    final used = clonedVoices(account)
+        .where((voice) => voice.status != VoiceStatus.failed)
+        .length;
+    if (used >= voiceCloneLimit) {
+      throw ApiException.known(ErrorCode.voiceLimitReached, 409);
+    }
+    final created = Voice(
+      id: newId(),
+      name: name,
+      gender: VoiceGender.neutral,
+      language: language,
+      tags: const [],
+      kind: VoiceKind.cloned,
+      status: VoiceStatus.training,
+      consentedAt: now().toUtc(),
+    );
+    account.clonedVoices.insert(
+      0,
+      FakeClonedVoice(
+        created,
+        doneAt: now().add(trainingTime),
+        failure: trainingFailure,
+      ),
+    );
+    return created;
+  }
+
+  /// Also while the feature is off.
+  void deleteVoice(FakeAccount account, String id) {
+    if (voice(account, id).kind == VoiceKind.preset) {
+      throw ApiException.known(ErrorCode.voicePresetReadOnly, 403);
+    }
+    account.clonedVoices.removeWhere((cloned) => cloned.voice.id == id);
+    for (var i = 0; i < account.agents.length; i++) {
+      if (account.agents[i].voiceId == id) {
+        account.agents[i] = account.agents[i].copyWith(voiceId: null);
+      }
+    }
+  }
+
+  // ---- family members and voiceprints ----
+
+  Member member(FakeAccount account, String id) => account.members.firstWhere(
+    (member) => member.id == id,
+    orElse: () => throw ApiException.known(ErrorCode.memberNotFound, 404),
+  );
+
+  void _requireVoiceprint() {
+    if (!voiceprint) {
+      throw ApiException.known(ErrorCode.appFeatureDisabled, 403);
+    }
+  }
+
+  static String _memberName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 16) {
+      throw ApiException.known(ErrorCode.requestValidationFailed, 422);
+    }
+    if (trimmed.contains(rejectedWord)) {
+      throw ApiException.known(ErrorCode.memberContentRejected, 422);
+    }
+    return trimmed;
+  }
+
+  Member createMember(
+    FakeAccount account, {
+    required String name,
+    required MemberRole role,
+  }) {
+    _requireVoiceprint();
+    final accepted = _memberName(name);
+    if (account.members.length >= 10) {
+      throw ApiException.known(ErrorCode.memberLimitReached, 409);
+    }
+    final time = now().toUtc();
+    final created = Member(
+      id: newId(),
+      name: accepted,
+      role: role,
+      voiceprint: const Voiceprint(state: VoiceprintState.none),
+      createdAt: time,
+      updatedAt: time,
+    );
+    account.members.add(created);
+    return created;
+  }
+
+  Member _replace(FakeAccount account, Member changed) {
+    final updated = changed.copyWith(updatedAt: now().toUtc());
+    account.members[account.members.indexWhere(
+          (member) => member.id == changed.id,
+        )] =
+        updated;
+    return updated;
+  }
+
+  Member updateMember(
+    FakeAccount account,
+    String id, {
+    String? name,
+    MemberRole? role,
+  }) {
+    _requireVoiceprint();
+    final current = member(account, id);
+    final changedRole = role != null && role != current.role;
+    final updated = _replace(
+      account,
+      current.copyWith(
+        name: name == null ? current.name : _memberName(name),
+        role: role ?? current.role,
+        voiceprint: changedRole
+            ? const Voiceprint(state: VoiceprintState.none)
+            : current.voiceprint,
+      ),
+    );
+    releaseVoiceLocks(account);
+    return updated;
+  }
+
+  /// Also while the feature is off.
+  void deleteMember(FakeAccount account, String id) {
+    account.members.remove(member(account, id));
+    for (final messages in account.messages.values) {
+      for (var i = 0; i < messages.length; i++) {
+        if (messages[i].speakerMemberId == id) {
+          messages[i] = messages[i].copyWith(speakerMemberId: null);
+        }
+      }
+    }
+    releaseVoiceLocks(account);
+  }
+
+  Member enrolVoiceprint(
+    FakeAccount account,
+    String id, {
+    required List<Uint8List> recordings,
+    required bool consent,
+  }) {
+    _requireVoiceprint();
+    final current = member(account, id);
+    if (!consent || recordings.length != 3) {
+      throw ApiException.known(ErrorCode.requestValidationFailed, 422);
+    }
+    for (final wav in recordings) {
+      checkRecording(
+        wav,
+        min: const Duration(seconds: 2),
+        max: const Duration(seconds: 10),
+        maxBytes: 2000000,
+      );
+    }
+    if (enrolRefusal case final refusal?) throw refusal;
+    if (current.name == mismatchName) {
+      throw ApiException.known(ErrorCode.voiceprintSpeakerMismatch, 422);
+    }
+    return _replace(
+      account,
+      current.copyWith(
+        voiceprint: Voiceprint(
+          state: VoiceprintState.enrolled,
+          consentedAt: now().toUtc(),
+        ),
+      ),
+    );
+  }
+
+  /// Also while the feature is off, and when there is none.
+  void deleteVoiceprint(FakeAccount account, String id) {
+    _replace(
+      account,
+      member(
+        account,
+        id,
+      ).copyWith(voiceprint: const Voiceprint(state: VoiceprintState.none)),
+    );
+    releaseVoiceLocks(account);
+  }
+
+  bool hasVoiceprint(FakeAccount account) => account.members.any(
+    (member) => member.voiceprint.state == VoiceprintState.enrolled,
+  );
+
+  /// Without an enrolled voiceprint no toy of the owner stays locked.
+  void releaseVoiceLocks(FakeAccount account) {
+    if (hasVoiceprint(account)) return;
+    for (final device in account.devices) {
+      if (device.detail.bindingRole == BindingRole.owner) {
+        device.detail = device.detail.copyWith(voiceLock: VoiceLock.off);
+      }
+    }
+  }
+
+  // ---- firmware ----
+
+  /// Moves an upgrade the app started along: an online toy downloads, installs
+  /// and reports the new version; an offline one stays pending.
+  DeviceFirmware firmware(FakeDevice device) {
+    final started = device.upgradeStarted;
+    final release = device.firmware.available;
+    if (started == null || release == null || !device.detail.online) {
+      return device.firmware;
+    }
+    final elapsed = now().difference(started);
+    if (elapsed >= const Duration(seconds: 20)) {
+      device
+        ..upgradeStarted = null
+        ..detail = device.detail.copyWith(firmwareVersion: release.version)
+        ..firmware = DeviceFirmware(currentVersion: release.version);
+    } else if (elapsed >= const Duration(seconds: 6)) {
+      device.firmware = device.firmware.copyWith(
+        upgradeStatus: elapsed >= const Duration(seconds: 14)
+            ? FirmwareUpgradeStatus.succeeded
+            : FirmwareUpgradeStatus.downloading,
+      );
+    }
+    return device.firmware;
+  }
 
   // ---- sign-in and tokens ----
 

@@ -64,6 +64,11 @@ final messagesProvider = AsyncNotifierProvider.autoDispose
       MessagesController.new,
     );
 
+/// One conversation, for the head of its page.
+final sessionProvider = FutureProvider.autoDispose.family<ChatSession, String>(
+  (ref, id) => ref.watch(chatsRepositoryProvider).session(id),
+);
+
 /// Whether the user owns the toy, which deleting its conversations needs.
 final ownsDeviceProvider = FutureProvider.autoDispose.family<bool, String>(
   (ref, deviceId) async =>

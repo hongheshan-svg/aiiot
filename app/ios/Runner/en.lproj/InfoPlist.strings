@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Used to scan the activation code on a toy and to take a profile picture.";
+"NSPhotoLibraryUsageDescription" = "Used to choose a profile picture.";
+"NSMicrophoneUsageDescription" = "Used to record your voice and your family members' voices, only while reading aloud.";

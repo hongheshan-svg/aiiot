@@ -3,6 +3,10 @@
     <!-- Scanning activation codes. Entering them by hand works without a camera. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Voice cloning and voiceprint recordings. The app explains both before
+         the system asks; Android writes the wording of its own dialog. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <application
         android:label="@string/app_name"

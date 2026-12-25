@@ -119,6 +119,11 @@ class AgentTextCard extends StatelessWidget {
   );
 }
 
+/// Whether [voice] can be heard from a character now.
+bool usableVoice(Voice voice, {required bool cloning}) =>
+    voice.kind != VoiceKind.cloned ||
+    (cloning && voice.status == VoiceStatus.ready);
+
 /// Whether the brand lets the user create characters and change their own.
 final customAgentsProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(brandProvider).has(BrandFeature.customAgents),

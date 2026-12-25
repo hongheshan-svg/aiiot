@@ -29,6 +29,25 @@ const testBrand = BrandConfig(
   },
 );
 
+/// [testBrand] with the voice features switched on.
+BrandConfig voiceBrand({
+  bool clone = true,
+  bool voiceprint = true,
+  int limit = 3,
+}) => BrandConfig(
+  name: testBrand.name,
+  primaryColor: testBrand.primaryColor,
+  secondaryColor: testBrand.secondaryColor,
+  themeMode: testBrand.themeMode,
+  privacyUrl: 'https://www.example.com/privacy',
+  voiceCloneLimit: clone ? limit : 0,
+  features: {
+    ...testBrand.features,
+    if (clone) BrandFeature.voiceClone,
+    if (voiceprint) BrandFeature.voiceprint,
+  },
+);
+
 /// The app's providers over the fake backend, without latency and with a clock
 /// the test controls.
 class Harness {

@@ -126,6 +126,9 @@ Future<bool> showConfirmDialog(
   String? confirmLabel,
   String? cancelLabel,
   bool destructive = false,
+  // For a label too long for half the dialog: the buttons go on top of each
+  // other, the confirming one first.
+  bool stacked = false,
 }) async {
   final strings = CoreStrings.of(context);
   final confirmed = await showDialog<bool>(
@@ -156,26 +159,20 @@ Future<bool> showConfirmDialog(
                 ),
               ],
               const SizedBox(height: AppSpacing.xl),
-              Row(
-                spacing: AppSpacing.xs,
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: cancelLabel ?? strings.cancel,
-                      kind: AppButtonKind.quiet,
-                      onPressed: () => Navigator.of(context).pop(false),
-                    ),
-                  ),
-                  Expanded(
-                    child: AppButton(
-                      label: confirmLabel ?? strings.confirm,
-                      kind: destructive
-                          ? AppButtonKind.danger
-                          : AppButtonKind.primary,
-                      onPressed: () => Navigator.of(context).pop(true),
-                    ),
-                  ),
-                ],
+              _DialogButtons(
+                stacked: stacked,
+                cancel: AppButton(
+                  label: cancelLabel ?? strings.cancel,
+                  kind: AppButtonKind.quiet,
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+                confirm: AppButton(
+                  label: confirmLabel ?? strings.confirm,
+                  kind: destructive
+                      ? AppButtonKind.danger
+                      : AppButtonKind.primary,
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
               ),
             ],
           ),
@@ -184,6 +181,33 @@ Future<bool> showConfirmDialog(
     ),
   );
   return confirmed ?? false;
+}
+
+class _DialogButtons extends StatelessWidget {
+  const _DialogButtons({
+    required this.stacked,
+    required this.cancel,
+    required this.confirm,
+  });
+
+  final bool stacked;
+  final Widget cancel;
+  final Widget confirm;
+
+  @override
+  Widget build(BuildContext context) => stacked
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.xs,
+          children: [confirm, cancel],
+        )
+      : Row(
+          spacing: AppSpacing.xs,
+          children: [
+            Expanded(child: cancel),
+            Expanded(child: confirm),
+          ],
+        );
 }
 
 /// A panel from the bottom with a title, at most 80% of the screen high. Its

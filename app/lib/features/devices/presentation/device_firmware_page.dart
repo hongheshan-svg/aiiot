@@ -4,17 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/i18n/core_strings.dart';
 import '../../../core/i18n/formats.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/app_scaffold.dart';
+import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/message_view.dart';
+import '../../../core/widgets/overlays.dart';
 import '../devices_strings.dart';
 import 'device_controllers.dart';
 
-/// The version a toy runs and the one waiting for it. The app cannot start an
-/// update yet; when it can, the button goes into the page's bottom bar.
+/// The version a toy runs, the one waiting for it, and the button installing
+/// it.
 class DeviceFirmwarePage extends ConsumerStatefulWidget {
   const DeviceFirmwarePage(this.deviceId, {super.key});
 
@@ -32,6 +35,7 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   Timer? _timer;
   bool _foreground = true;
   bool _stale = false;
+  bool _upgrading = false;
 
   String get _id => widget.deviceId;
 
@@ -73,6 +77,30 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
     }
   }
 
+  Future<void> _upgrade() async {
+    final strings = DevicesStrings.of(context);
+    final uncertain = CoreStrings.of(context).resultUncertain;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: strings.upgradeTitle,
+      message: strings.upgradeMessage,
+      confirmLabel: strings.upgrade,
+    );
+    if (!confirmed || !mounted || _upgrading) return;
+    setState(() => _upgrading = true);
+    try {
+      await ref.read(firmwareProvider(_id).notifier).upgrade();
+    } on ApiException catch (error) {
+      if (mounted) {
+        error.outcomeUnknown
+            ? showMessage(context, uncertain)
+            : showError(context, error);
+        await _refresh(quiet: true);
+      }
+    }
+    if (mounted) setState(() => _upgrading = false);
+  }
+
   /// Polls only while an update is under way and the page is being looked at.
   void _poll(DeviceFirmware? firmware) {
     final busy =
@@ -95,7 +123,17 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   Widget build(BuildContext context) {
     final strings = DevicesStrings.of(context);
     final firmware = ref.watch(firmwareProvider(_id));
+    final device = ref.watch(deviceProvider(_id)).value;
     _poll(firmware.value);
+    final value = firmware.value;
+    final status = value?.upgradeStatus;
+    final release = value?.available;
+    // A forced update installs itself.
+    final offered =
+        release != null &&
+        !release.force &&
+        (status == null || status == FirmwareUpgradeStatus.failed) &&
+        device?.bindingRole == BindingRole.owner;
     return AppScaffold(
       header: SubPageBar(title: strings.firmwareTitle),
       body: switch (firmware) {
@@ -109,6 +147,28 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
         ),
         _ => const LoadingView(),
       },
+      bottom: !offered
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!device!.online) ...[
+                  Text(
+                    strings.upgradeOffline,
+                    style: context.text.small,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                AppButton(
+                  label: status == null
+                      ? strings.upgrade
+                      : CoreStrings.of(context).retry,
+                  busy: _upgrading,
+                  onPressed: () => unawaited(_upgrade()),
+                ),
+              ],
+            ),
     );
   }
 
@@ -117,6 +177,8 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
     final formats = AppFormats.of(context);
     final current = firmware.currentVersion ?? '';
     final release = firmware.available;
+    final member =
+        ref.watch(deviceProvider(_id)).value?.bindingRole == BindingRole.member;
     final notes = release?.releaseNotes ?? '';
     final (icon, tone, message) = switch ((release, firmware.upgradeStatus)) {
       (null, _) => (AppIcons.shield, IconTone.green, strings.firmwareLatest),
@@ -143,7 +205,11 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
       (final offered?, _) => (
         AppIcons.sparkle,
         IconTone.blue,
-        offered.force ? strings.firmwareForced : strings.firmwareAvailable,
+        offered.force
+            ? strings.firmwareForced
+            : member
+            ? strings.firmwareOwnerUpgrades
+            : strings.firmwareAvailable,
       ),
     };
     return AppRefresh(

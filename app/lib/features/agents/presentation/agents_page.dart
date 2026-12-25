@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/brand/brand_config.dart';
+import '../../../core/brand/brand_controller.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/paging/paged_notifier.dart';
@@ -142,6 +144,14 @@ class _AgentsPageState extends ConsumerState<AgentsPage> {
     final strings = AgentsStrings.of(context);
     final custom = ref.watch(customAgentsProvider);
     final current = device?.agent?.id;
+    final cloning = ref.watch(brandProvider).has(BrandFeature.voiceClone);
+    // The user's voices that the current character may be using.
+    final own = {
+      if (cloning && current != null)
+        for (final voice
+            in ref.watch(voicesProvider(null)).value ?? const <Voice>[])
+          if (voice.kind == VoiceKind.cloned) voice.id,
+    };
     final owner = device == null || device.bindingRole == BindingRole.owner;
 
     Widget row(Agent agent, int index, Widget? action) {
@@ -150,7 +160,14 @@ class _AgentsPageState extends ConsumerState<AgentsPage> {
         key: ValueKey(agent.id),
         leading: AgentLeading(agent, index),
         title: agent.name,
-        subtitle: agent.description.isEmpty ? null : agent.description,
+        subtitle: agent.id == current && own.contains(agent.voiceId)
+            ? [
+                if (agent.description.isNotEmpty) agent.description,
+                strings.myVoice,
+              ].join(' · ')
+            : agent.description.isEmpty
+            ? null
+            : agent.description,
         selected: device == null ? null : agent.id == current,
         trailingAction: !busy && action != null,
         trailing: busy

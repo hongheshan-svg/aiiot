@@ -4,7 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/api/api.dart';
 import '../../../core/audio/clip_player.dart';
+import '../../../core/brand/brand_config.dart';
+import '../../../core/brand/brand_controller.dart';
+import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -48,6 +52,22 @@ class _VoicePickerPageState extends ConsumerState<VoicePickerPage> {
     setState(() => _language = language);
   }
 
+  Future<void> _manageVoices() async {
+    unawaited(ref.read(clipPlayerProvider.notifier).stop());
+    await context.push<Object?>(AppPaths.voices);
+    if (!mounted) return;
+    ref.invalidate(voicesProvider);
+    // A voice deleted meanwhile is no longer ticked.
+    try {
+      final all = await ref.read(voicesProvider(null).future);
+      if (mounted && !all.any((voice) => voice.id == _selected)) {
+        setState(() => _selected = '');
+      }
+    } on ApiException catch (error) {
+      if (mounted) showError(context, error);
+    }
+  }
+
   Future<void> _chooseLanguage() async {
     final strings = AgentsStrings.of(context);
     final all = await ref.read(voicesProvider(null).future);
@@ -81,6 +101,7 @@ class _VoicePickerPageState extends ConsumerState<VoicePickerPage> {
     final language = _language!;
     final key = language.isEmpty ? null : language;
     final voices = ref.watch(voicesProvider(key));
+    final cloning = ref.watch(brandProvider).has(BrandFeature.voiceClone);
     return AppScaffold(
       header: SubPageBar(title: strings.chooseVoice),
       body: switch (voices) {
@@ -120,20 +141,51 @@ class _VoicePickerPageState extends ConsumerState<VoicePickerPage> {
                     selected: _selected.isEmpty,
                     onTap: () => _pick(''),
                   ),
+                  // The server lists the user's own voices first.
                   for (final voice in value)
+                    if (voice.kind != VoiceKind.cloned)
+                      ListRow(
+                        key: ValueKey(voice.id),
+                        icon: AppIcons.volume,
+                        title: voice.name,
+                        subtitle: voiceSummary(strings, voice),
+                        trailingAction: true,
+                        trailing: voiceSampleButton(context, voice),
+                        selected: voice.id == _selected,
+                        onTap: () => _pick(voice.id),
+                      )
+                    else if (cloning)
+                      ListRow(
+                        key: ValueKey(voice.id),
+                        icon: AppIcons.mic,
+                        tone: IconTone.green,
+                        title: voice.name,
+                        subtitle: voice.status == VoiceStatus.ready
+                            ? strings.myVoice
+                            : voice.status == VoiceStatus.training
+                            ? strings.voiceTraining
+                            : strings.voiceFailed,
+                        trailingAction: true,
+                        trailing: voice.status == VoiceStatus.ready
+                            ? voiceSampleButton(context, voice)
+                            : null,
+                        selected: voice.id == _selected,
+                        onTap: voice.status == VoiceStatus.ready
+                            ? () => _pick(voice.id)
+                            : null,
+                      ),
+                  if (cloning)
                     ListRow(
-                      key: ValueKey(voice.id),
-                      icon: AppIcons.volume,
-                      title: voice.name,
-                      subtitle: voiceSummary(strings, voice),
-                      trailingAction: true,
-                      trailing: voiceSampleButton(context, voice),
-                      selected: voice.id == _selected,
-                      onTap: () => _pick(voice.id),
+                      icon: AppIcons.mic,
+                      tone: IconTone.green,
+                      title: strings.manageVoices,
+                      onTap: () => unawaited(_manageVoices()),
                     ),
                 ],
               ),
-              if (value.isEmpty)
+              if (!value.any(
+                (voice) => cloning || voice.kind != VoiceKind.cloned,
+              ))
                 MessageView(
                   icon: AppIcons.volume,
                   message: strings.noVoices,

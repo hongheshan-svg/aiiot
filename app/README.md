@@ -38,6 +38,10 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 | 邮箱登录 | `demo@example.com` / `demo1234`，与上面是同一个账号 |
 | 可绑定的激活码 | `246810`、`135790` |
 | 演示错误的激活码 | `000000` 已过期，`111111` 已被绑定，其他视为不存在 |
+| 声音与家庭成员 | 演示账号有一个可用、一个制作失败的录制声音；三位成员分别是已录入、未录入、需要重录 |
+| 声音制作 | 上传约 8 秒后制作完成 |
+| 演示内容审核 | 声音或成员名称里带“违规”会被拒绝 |
+| 演示录音失败 | 声音名称或成员称呼里带“噪音”返回环境太吵；成员称呼里带“对不上”返回不是同一个人 |
 
 假后端的数据在内存里，重启 App 后恢复原样；登录状态会保留。
 
@@ -66,6 +70,7 @@ lib/
 │   ├── i18n/         语言清单、文案机制与公用文案、日期数字格式
 │   ├── paging/       游标分页的列表控制器基类
 │   ├── preferences/  用户选的语言和深色模式
+│   ├── recorder/     录音：麦克风、WAV、状态机、回放和共用控件
 │   ├── routing/      全部路径（AppPaths）与路由注册接口
 │   ├── session/      会话、安全存储、令牌刷新
 │   ├── storage/      键值存储
@@ -86,7 +91,7 @@ lib/
 - **会话**：`SessionStore` 是唯一的登录状态来源，路由跟随它跳转，功能代码不需要自己跳到登录页。
 - **品牌**：启动时先用上次缓存的品牌（没有则用 `assets/brand/default.json`），随后请求 `GET /brand` 更新。颜色和字体一律取自 `context.colors`、`context.text`（`core/theme/tokens.dart`），尺寸用同一文件里的常量，不写死。
 - **Material**：从 `package:material_ui/material_ui.dart` 导入；Flutter 自带的 `package:flutter/material.dart` 已弃用，两者的主题不互通。
-- **隐私同意**：同意当前版本条款之前，路由只显示同意页，除 `GET /brand` 外不发任何请求。契约里没有条款版本号，协议或隐私链接变化（或代码里的 `termsRevision` 加一）时重新确认。
+- **隐私同意**：同意当前版本条款之前，路由只显示同意页，除 `GET /brand` 外不发任何请求。版本以品牌的 `terms_version` 为准，它变化时重新确认。
 - **图标**：`core/widgets/app_icons.dart` 是唯一知道图标来自哪里的文件（`assets/icons/` 的 SVG，个别用 Material 图标）。页面写 `AppIcon(AppIcons.home)`。
 - **国际化**：语言清单只有 `core/i18n/locales.dart` 一处。日期、数字走 `core/i18n/formats.dart`。布局用 start / end，不用 left / right。按钮和标签不能定死宽度。
 
@@ -98,16 +103,25 @@ lib/
 | `buttons.dart` | `AppButton`（主、安静、危险实心、危险浅底、危险文字）、`TextLink`、`RoundIconButton`、`PressScale` |
 | `cards.dart` | `AppCard`、`GroupCard`、`ListRow`、`IconCircle`、`UserAvatar`、`NumberedList`、`NoticeCard` |
 | `inputs.dart` | `FormCard`、`FormInputRow`、`PasswordInputRow`、`LabeledField`、`FormErrorText`、`HalfWidthFormatter` |
-| `controls.dart` | `SegmentedControl`、`AppSwitch`、`AppSlider`、`AppCheckbox`、`RoundCheck` |
+| `controls.dart` | `SegmentedControl`、`AppSwitch`、`AppSlider`、`AppCheckbox`、`RoundCheck`、`CheckRow` |
 | `code_input.dart` | `CodeInput` |
-| `message_view.dart` | `LoadingView`、`MessageView`、`ErrorView`、`AppRefresh`、`LoadMoreFooter`、`RetryBanner` |
-| `overlays.dart` | `showMessage`、`showError`、`showMessageOn`、`showConfirmDialog`、`showAppSheet` |
+| `message_view.dart` | `LoadingView`、`MessageView`、`ErrorView`、`ResultView`、`AppRefresh`、`LoadMoreFooter`、`RetryBanner` |
+| `overlays.dart` | `showMessage`、`showError`、`showMessageOn`、`showConfirmDialog`（按钮文字长时传 `stacked`）、`showAppSheet` |
 | `legal_links.dart` | `LegalLinks`、`AgreementRow`、`AiNotice` |
 | 其他 | `AppIcon`、`BrandMark`、`LanguageSwitch`、`RefreshOnReturn`、`ContentWidth`、`DevBanner`、`openWebPage` |
 
+## 录音
+
+声音复刻和声纹录入共用 `core/recorder/`。用 `record` 包：它在维护，支持 Android、iOS 和 Web，并且能把 PCM 作为数据流交给 App，录音过程中不用写文件。上传格式是 WAV，16 kHz、单声道、16 位（40 秒约 1.3 MB）。
+
+- 录音只放在内存里，上传后或离开页面即丢弃。iOS 回放时系统播放器需要文件，会在 App 的临时目录写一份，用完删除。
+- 切到后台、来电、离开页面都会停止录音并丢弃这一段。
+- 页面混入 `RecorderHost`，界面用 `ReadingCard` 和 `RecordButtons`。
+- 测试用 `test/support/recorder.dart` 里的假麦克风，按需“说”指定时长。
+
 ## 如何新增一个功能
 
-以 `lib/features/devices/` 为例。六个功能的目录、路由、文案文件和 `domain`、`data` 都已经建好，做功能就是把 `presentation/` 里的占位页换成真页面。页面用上面的公用组件拼，不要另写样式。**只改自己的 `lib/features/<功能>/` 和 `test/features/<功能>/`**；如果发现必须改 `lib/app`、`lib/core`、`pubspec.yaml` 或别的功能，先提出来，不要直接改。
+以 `lib/features/devices/` 为例。页面用上面的公用组件拼，不要另写样式。**只改自己的 `lib/features/<功能>/` 和 `test/features/<功能>/`**；如果发现必须改 `lib/app`、`lib/core`、`pubspec.yaml` 或别的功能，先提出来，不要直接改。
 
 ### 1. 放文件
 
@@ -197,7 +211,8 @@ app.server.outage = const ApiException(ApiException.network);  // 模拟断网
 ## 平台说明
 
 - **Android**：`flutter build apk --debug`。发布包目前用调试签名，上架前要换。
-- **iOS**：需要先安装 CocoaPods。相机、相册的用途说明已写在 `ios/Runner/Info.plist`。
+- **iOS**：需要先安装 CocoaPods。相机、相册、麦克风的用途说明在 `ios/Runner/Info.plist`，中英文版本在 `ios/Runner/{zh-Hans,en}.lproj/InfoPlist.strings`。
+- **麦克风权限**：Android 的系统弹窗文字由系统决定，App 在弹窗前用自己的页面说明用途。
 
 ### 为一个品牌出包
 
@@ -217,5 +232,5 @@ app.server.outage = const ApiException(ApiException.network);  // 模拟断网
 
    桌面名称放 `android/app/src/acme/res/values/strings.xml` 的 `app_name`，图标放 `android/app/src/acme/res/mipmap-*`。加了 flavor 之后，默认品牌也要建一个，并且每次构建都要指定。
 2. iOS：在 Xcode 里复制出 `Debug-acme`、`Release-acme`、`Profile-acme` 三个配置和名为 `acme` 的 scheme，分别设置 `PRODUCT_BUNDLE_IDENTIFIER`；把 `Info.plist` 的 `CFBundleDisplayName` 改为引用一个自定义构建变量，再按配置赋值。
-3. 首次启动、还没联网时显示的是 `assets/brand/default.json`，出包前换成该品牌的内容。条款链接要与 `GET /brand` 下发的一致，否则首次启动后会要求再确认一次。
+3. 首次启动、还没联网时显示的是 `assets/brand/default.json`，出包前换成该品牌的内容。`terms_version` 要与 `GET /brand` 下发的一致，否则首次启动后会要求再确认一次。
 4. 构建：`flutter build apk --flavor acme --dart-define=AIIOT_BACKEND=http --dart-define=AIIOT_API_BASE_URL=https://… --dart-define=AIIOT_APP_KEY=…`

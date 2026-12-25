@@ -21,6 +21,7 @@ abstract class ChatsStrings {
   String get ongoing;
   String get messages;
   String get child;
+  String get speaker;
   String get toy;
   String get noText;
   String get sessionGone;
@@ -52,6 +53,8 @@ class _ChatsStringsZh extends ChatsStrings {
   String get messages => '对话详情';
   @override
   String get child => '孩子';
+  @override
+  String get speaker => '说话人';
   @override
   String get toy => '玩具 · AI 生成';
   @override
@@ -92,6 +95,8 @@ class _ChatsStringsEn extends ChatsStrings {
   String get messages => 'Conversation';
   @override
   String get child => 'Child';
+  @override
+  String get speaker => 'Speaker';
   @override
   String get toy => 'Toy · AI generated';
   @override

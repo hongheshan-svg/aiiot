@@ -5,13 +5,16 @@ import 'package:aiiot_app/core/i18n/core_strings.dart';
 import 'package:aiiot_app/core/i18n/formats.dart';
 import 'package:aiiot_app/core/i18n/locales.dart';
 import 'package:aiiot_app/core/i18n/strings.dart';
+import 'package:aiiot_app/core/recorder/recorder_strings.dart';
 import 'package:aiiot_app/features/agents/agents_strings.dart';
 import 'package:aiiot_app/features/auth/auth_strings.dart';
 import 'package:aiiot_app/features/auth/presentation/auth_widgets.dart';
 import 'package:aiiot_app/features/chats/chats_strings.dart';
 import 'package:aiiot_app/features/consent/consent_strings.dart';
 import 'package:aiiot_app/features/devices/devices_strings.dart';
+import 'package:aiiot_app/features/members/members_strings.dart';
 import 'package:aiiot_app/features/profile/profile_strings.dart';
+import 'package:aiiot_app/features/voices/voices_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -24,6 +27,9 @@ const _all = <Strings<Object>>[
   ConsentStrings.all,
   DevicesStrings.all,
   ProfileStrings.all,
+  RecorderStrings.all,
+  MembersStrings.all,
+  VoicesStrings.all,
 ];
 
 void main() {

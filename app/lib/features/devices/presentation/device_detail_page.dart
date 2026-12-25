@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/brand/brand_config.dart';
+import '../../../core/brand/brand_controller.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
@@ -231,6 +233,19 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                 onTap: () => context.go(AppPaths.deviceSessions(_id)),
               ),
               _CharacterRow(device),
+              if (ref.watch(brandProvider).has(BrandFeature.voiceprint))
+                ListRow(
+                  title: strings.voiceLock,
+                  icon: AppIcons.shield,
+                  tone: IconTone.red,
+                  value: switch (device.voiceLock) {
+                    VoiceLock.off => strings.lockOffName,
+                    VoiceLock.soft => strings.lockSoftName,
+                    VoiceLock.strict => strings.lockStrictName,
+                    _ => strings.unknownValue,
+                  },
+                  onTap: () => context.go(AppPaths.deviceVoiceLock(_id)),
+                ),
               _FirmwareRow(device),
               ListRow(
                 title: strings.servicesTitle,

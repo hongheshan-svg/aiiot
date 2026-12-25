@@ -13,6 +13,7 @@ abstract final class AppPaths {
   static String device(String id) => '/devices/$id';
   static String deviceServices(String id) => '/devices/$id/services';
   static String deviceFirmware(String id) => '/devices/$id/firmware';
+  static String deviceVoiceLock(String id) => '/devices/$id/voice-lock';
   static String deviceSessions(String id) => '/devices/$id/sessions';
   static String sessionMessages(String deviceId, String sessionId) =>
       '/devices/$deviceId/sessions/$sessionId';
@@ -34,6 +35,13 @@ abstract final class AppPaths {
   static const settings = '/profile/settings';
   static const legal = '/profile/legal';
   static const deleteAccount = '/profile/settings/delete-account';
+
+  // Reached from several tabs, so these are pushed and back returns.
+  static const voices = '/voices';
+  static const recordVoice = '/voices/record';
+  static const members = '/members';
+  static String member(String id) => '/members/$id';
+  static String enrolMember(String id) => '/members/$id/enrol';
 
   static const provisioning = '/provisioning';
 }

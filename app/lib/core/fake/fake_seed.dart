@@ -13,6 +13,13 @@ class FakeSeed {
   static const rabbitId = '0193f9a0-1c2d-7e8f-8a9b-000000000103';
   static const whaleId = '0193f9a0-1c2d-7e8f-8a9b-000000000104';
 
+  static const momVoiceId = '0193f9a0-0c00-7000-8000-000000000411';
+  static const dadVoiceId = '0193f9a0-0c00-7000-8000-000000000412';
+
+  static const childMemberId = '0193f9a0-0d00-7000-8000-000000000701';
+  static const adultMemberId = '0193f9a0-0d00-7000-8000-000000000702';
+  static const staleMemberId = '0193f9a0-0d00-7000-8000-000000000703';
+
   static const storyBearId = '0193f9a0-0a00-7000-8000-000000000201';
   static const explorerId = '0193f9a0-0a00-7000-8000-000000000301';
 
@@ -59,6 +66,67 @@ class FakeSeed {
     kind: VoiceKind.preset,
     status: VoiceStatus.ready,
   );
+
+  List<FakeClonedVoice> get _clonedVoices => [
+    FakeClonedVoice(
+      Voice(
+        id: momVoiceId,
+        name: '妈妈的声音',
+        gender: VoiceGender.neutral,
+        language: 'zh-CN',
+        sampleUrl: fakeSample(330),
+        tags: const [],
+        kind: VoiceKind.cloned,
+        status: VoiceStatus.ready,
+        consentedAt: _ago(days: 6),
+      ),
+    ),
+    FakeClonedVoice(
+      Voice(
+        id: dadVoiceId,
+        name: '爸爸的声音',
+        gender: VoiceGender.neutral,
+        language: 'zh-CN',
+        tags: const [],
+        kind: VoiceKind.cloned,
+        status: VoiceStatus.failed,
+        failureCode: VoiceFailureCode.audioUnusable,
+        consentedAt: _ago(days: 9),
+      ),
+    ),
+  ];
+
+  // ---- family members ----
+
+  Member _member(
+    String id,
+    String name,
+    MemberRole role,
+    VoiceprintState state,
+    int days,
+  ) => Member(
+    id: id,
+    name: name,
+    role: role,
+    voiceprint: Voiceprint(
+      state: state,
+      consentedAt: state == VoiceprintState.none ? null : _ago(days: days),
+    ),
+    createdAt: _ago(days: days + 1),
+    updatedAt: _ago(days: days),
+  );
+
+  List<Member> get _members => [
+    _member(childMemberId, '小满', MemberRole.child, VoiceprintState.enrolled, 5),
+    _member(adultMemberId, '妈妈', MemberRole.adult, VoiceprintState.none, 4),
+    _member(
+      staleMemberId,
+      '奶奶',
+      MemberRole.adult,
+      VoiceprintState.needsEnrolment,
+      2,
+    ),
+  ];
 
   // ---- agents ----
 
@@ -285,6 +353,8 @@ class FakeSeed {
       ),
       password: FakeBackend.demoPassword,
       agents: [_explorer],
+      clonedVoices: _clonedVoices,
+      members: _members,
       devices: [
         _device(
           id: bearId,
@@ -402,5 +472,10 @@ class FakeSeed {
           createdAt: startedAt.add(Duration(seconds: 20 * index)),
         ),
     ];
+    // The first conversation's first words were recognised.
+    if (number == 1) {
+      account.messages[sessionId]![0] = account.messages[sessionId]![0]
+          .copyWith(speakerMemberId: childMemberId, speakerName: '小满');
+    }
   }
 }

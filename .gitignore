@@ -15,3 +15,7 @@ coverage/
 coverage.*
 *.coverprofile
 *.cov
+
+# local tool state
+.claude/worktrees/
+.playwright-mcp/

@@ -92,38 +92,46 @@ void main() {
     expect(stub.requests.map((request) => request.path), ['/brand']);
   });
 
-  testWidgets('new terms ask again', (tester) async {
-    final app = Harness(
-      http: HttpStub(
-        (request) => request.path == '/brand'
-            ? jsonBody({
-                'name': '小伴',
-                'primary_color': '#3355AA',
-                'dark_mode': 'light',
-                'default_locale': 'zh-CN',
-                'supported_locales': ['zh-CN'],
-                'phone_calling_codes': ['+86'],
-                'regions': <Object?>[],
-                'terms_version': '1',
-                'voice_clone_limit': 0,
-                'terms_url': 'https://www.example.com/terms-2',
-                'features': ['sms_login'],
-              })
-            : problemBody(503, 'server.unavailable'),
-      ),
-    );
-    await app.pumpApp(tester);
-    expect(app.location, AppPaths.login);
+  for (final (version, asks) in [('2', true), ('1', false)]) {
+    testWidgets('terms version $version asks again: $asks', (tester) async {
+      final app = Harness(
+        http: HttpStub(
+          (request) => request.path == '/brand'
+              ? jsonBody({
+                  'name': '小伴',
+                  'primary_color': '#3355AA',
+                  'dark_mode': 'light',
+                  'default_locale': 'zh-CN',
+                  'supported_locales': ['zh-CN'],
+                  'phone_calling_codes': ['+86'],
+                  'regions': <Object?>[],
+                  'terms_version': version,
+                  'voice_clone_limit': 0,
+                  // A new address alone is not new terms.
+                  'terms_url': 'https://www.example.com/terms-2',
+                  'features': ['sms_login'],
+                })
+              : problemBody(503, 'server.unavailable'),
+        ),
+      );
+      await app.pumpApp(tester);
+      expect(app.location, AppPaths.login);
 
-    // Not awaited: the request only advances while frames are pumped.
-    unawaited(app.container.read(brandProvider.notifier).refresh());
-    await tester.pumpAndSettle();
-    expect(app.location, startsWith(AppPaths.consent));
-    expect(find.text('条款已更新，请重新确认'), findsOneWidget);
+      // Not awaited: the request only advances while frames are pumped.
+      unawaited(app.container.read(brandProvider.notifier).refresh());
+      await tester.pumpAndSettle();
+      if (!asks) {
+        expect(app.location, AppPaths.login);
+        return;
+      }
+      expect(app.location, startsWith(AppPaths.consent));
+      expect(find.text('条款已更新，请重新确认'), findsOneWidget);
 
-    await tap(tester, button('同意'));
-    expect(app.location, AppPaths.login);
-  });
+      await tap(tester, button('同意'));
+      expect(app.location, AppPaths.login);
+      expect(app.consent.accepted, version);
+    });
+  }
 
   testWidgets('signing out keeps the consent', (tester) async {
     final app = Harness();

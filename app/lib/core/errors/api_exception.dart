@@ -101,6 +101,14 @@ class ApiException implements Exception {
 
   bool matches(ErrorCode other) => other.toJson() == code;
 
+  /// Whether the server may have done what was asked in spite of this.
+  bool get outcomeUnknown =>
+      code == timeout ||
+      code == network ||
+      code == cancelled ||
+      code == invalidResponse ||
+      code == ErrorCode.serverInternal.toJson();
+
   /// Whether a token refresh failing this way means the session is over.
   bool get endsSession => status == 401 || status == 403;
 

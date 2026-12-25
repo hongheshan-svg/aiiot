@@ -29,13 +29,17 @@ class HttpDevicesRepository implements DevicesRepository {
       httpCall(() => _devices.getDevice(deviceId: id));
 
   @override
-  Future<DeviceDetail> update(String id, {String? name, String? agentId}) =>
-      httpCall(
-        () => _devices.updateDevice(
-          deviceId: id,
-          body: DeviceUpdate(name: name, agentId: agentId),
-        ),
-      );
+  Future<DeviceDetail> update(
+    String id, {
+    String? name,
+    String? agentId,
+    VoiceLock? voiceLock,
+  }) => httpCall(
+    () => _devices.updateDevice(
+      deviceId: id,
+      body: DeviceUpdate(name: name, agentId: agentId, voiceLock: voiceLock),
+    ),
+  );
 
   @override
   Future<void> unbind(String id) =>
@@ -81,4 +85,12 @@ class HttpDevicesRepository implements DevicesRepository {
   @override
   Future<DeviceFirmware> firmware(String id) =>
       httpCall(() => _devices.getDeviceFirmware(deviceId: id));
+
+  @override
+  Future<DeviceFirmware> upgradeFirmware(String id) {
+    final key = newIdempotencyKey();
+    return httpCall(
+      () => _devices.upgradeDeviceFirmware(deviceId: id, idempotencyKey: key),
+    );
+  }
 }

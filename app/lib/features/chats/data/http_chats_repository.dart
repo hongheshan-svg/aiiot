@@ -18,6 +18,10 @@ class HttpChatsRepository implements ChatsRepository {
       });
 
   @override
+  Future<ChatSession> session(String sessionId) =>
+      httpCall(() => _chats.getSession(sessionId: sessionId));
+
+  @override
   Future<PageResult<ChatMessage>> messages(
     String sessionId, {
     String? cursor,

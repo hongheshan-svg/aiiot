@@ -10,7 +10,12 @@ abstract interface class DevicesRepository {
   Future<DeviceDetail> get(String id);
 
   /// Changes only the given fields.
-  Future<DeviceDetail> update(String id, {String? name, String? agentId});
+  Future<DeviceDetail> update(
+    String id, {
+    String? name,
+    String? agentId,
+    VoiceLock? voiceLock,
+  });
 
   Future<void> unbind(String id);
 
@@ -30,4 +35,7 @@ abstract interface class DevicesRepository {
   );
 
   Future<DeviceFirmware> firmware(String id);
+
+  /// Upgrades to the release `firmware` offers. Owner only.
+  Future<DeviceFirmware> upgradeFirmware(String id);
 }

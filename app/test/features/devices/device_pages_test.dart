@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aiiot_app/core/api/api.dart';
+import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
@@ -27,9 +28,10 @@ void main() {
     WidgetTester tester,
     String at, {
     Locale locale = const Locale('zh', 'CN'),
+    BrandConfig brand = testBrand,
     void Function()? before,
   }) async {
-    app = Harness(locale: locale);
+    app = Harness(locale: locale, brand: brand);
     await app.signIn();
     before?.call();
     await app.pumpApp(tester, at: at);
@@ -55,6 +57,17 @@ void main() {
   AppSlider slider(WidgetTester tester, String title) => tester.widget(
     find.descendant(of: row(title), matching: find.byType(AppSlider)),
   );
+
+  void offer({FirmwareUpgradeStatus? status, bool force = false}) =>
+      toy(bear).firmware = DeviceFirmware(
+        currentVersion: '2.6.1',
+        available: FirmwareRelease(
+          version: '2.7.0',
+          size: 2621440,
+          force: force,
+        ),
+        upgradeStatus: status,
+      );
 
   void asMember() =>
       toy(bear).detail = toy(bear).detail
@@ -340,25 +353,14 @@ void main() {
   });
 
   group('firmware', () {
-    void offer({FirmwareUpgradeStatus? status, bool force = false}) =>
-        toy(bear).firmware = DeviceFirmware(
-          currentVersion: '2.6.1',
-          available: FirmwareRelease(
-            version: '2.7.0',
-            size: 2621440,
-            force: force,
-          ),
-          upgradeStatus: status,
-        );
-
-    testWidgets('shows both versions and no upgrade button', (tester) async {
+    testWidgets('shows both versions and the upgrade button', (tester) async {
       await open(tester, AppPaths.deviceFirmware(bear));
       expect(find.text('2.6.1'), findsOneWidget);
       expect(find.text('2.7.0'), findsOneWidget);
       expect(find.text('2.5 MB'), findsOneWidget);
-      expect(find.textContaining('下次启动时自动获取更新'), findsOneWidget);
+      expect(find.textContaining('点“升级”后'), findsOneWidget);
       expect(find.text('唤醒更灵敏，修复若干问题。'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
+      expect(button('升级'), findsOneWidget);
     });
 
     for (final (status, force, message) in [
@@ -424,6 +426,188 @@ void main() {
       app.server.outage = null;
       await tap(tester, button('重试'));
       expect(find.text('2.7.0'), findsOneWidget);
+    });
+  });
+
+  group('upgrade', () {
+    testWidgets('confirms, schedules and follows it to the end', (
+      tester,
+    ) async {
+      await open(tester, AppPaths.deviceFirmware(bear));
+      await tap(tester, button('升级'));
+      expect(find.text('升级玩具'), findsOneWidget);
+      expect(find.text('安装时请不要关机。'), findsOneWidget);
+      await tap(tester, find.widgetWithText(TextButton, '取消'));
+      expect(toy(bear).firmware.upgradeStatus, isNull);
+
+      await tap(tester, button('升级'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Dialog), matching: button('升级')),
+      );
+      expect(find.textContaining('已安排升级'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+
+      app.now = app.now.add(const Duration(seconds: 7));
+      await tester.pump(DeviceFirmwarePage.pollInterval);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('正在升级'), findsOneWidget);
+      app.now = app.now.add(const Duration(seconds: 15));
+      await tester.pump(DeviceFirmwarePage.pollInterval);
+      await tester.pumpAndSettle();
+      expect(find.text('已是最新版本'), findsOneWidget);
+      expect(find.text('2.7.0'), findsOneWidget);
+    });
+
+    testWidgets('a failed one can be retried', (tester) async {
+      await open(
+        tester,
+        AppPaths.deviceFirmware(bear),
+        before: () => offer(status: FirmwareUpgradeStatus.failed, force: false),
+      );
+      await tap(tester, button('重试'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Dialog), matching: button('升级')),
+      );
+      expect(find.textContaining('已安排升级'), findsOneWidget);
+      await app.goTo(tester, AppPaths.devices);
+    });
+
+    testWidgets('an offline toy installs later', (tester) async {
+      await open(
+        tester,
+        AppPaths.deviceFirmware(bear),
+        before: () =>
+            toy(bear).detail = toy(bear).detail.copyWith(online: false),
+      );
+      expect(find.text('玩具现在不在线，联网并启动后才会安装'), findsOneWidget);
+    });
+
+    testWidgets('only the owner has the button', (tester) async {
+      await open(tester, AppPaths.deviceFirmware(bear), before: asMember);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.textContaining('只有玩具的主人'), findsOneWidget);
+    });
+
+    for (final (code, message) in [
+      (ErrorCode.firmwareNothingToUpgrade, '现在没有可以升级的版本'),
+      (ErrorCode.firmwareUpgradeInProgress, '正在升级中，请稍等'),
+      (ErrorCode.deviceDisabled, '这台设备已被停用，请联系客服'),
+    ]) {
+      testWidgets('a refusal says why: ${code.toJson()}', (tester) async {
+        await open(tester, AppPaths.deviceFirmware(bear));
+        await tap(tester, button('升级'));
+        app.server.outage = ApiException.known(code, 409);
+        await tap(
+          tester,
+          find.descendant(of: find.byType(Dialog), matching: button('升级')),
+        );
+        expect(find.text(message), findsOneWidget);
+        await expireMessages(tester);
+      });
+    }
+  });
+
+  group('voice lock', () {
+    Future<void> openLock(WidgetTester tester, {void Function()? before}) =>
+        open(
+          tester,
+          AppPaths.deviceVoiceLock(bear),
+          brand: voiceBrand(),
+          before: before,
+        );
+
+    void forget() {
+      final account = app.backend.accounts.values.first;
+      account.members.clear();
+    }
+
+    testWidgets('has its row on the toy only with the feature', (tester) async {
+      await open(tester, AppPaths.device(bear));
+      expect(find.text('只回应登记过的人'), findsNothing);
+      await open(tester, AppPaths.device(bear), brand: voiceBrand());
+      await tap(tester, row('只回应登记过的人'));
+      expect(app.location, AppPaths.deviceVoiceLock(bear));
+      expect(find.text('已录入 1 人'), findsOneWidget);
+      expect(find.text('严格模式可能不理孩子'), findsOneWidget);
+      await tap(tester, row('宽松'));
+      expect(find.text('保存成功'), findsOneWidget);
+      await expireMessages(tester);
+      await tap(tester, find.byType(BackCircleButton));
+      expect(
+        find.descendant(of: row('只回应登记过的人'), matching: find.text('宽松')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('strict is confirmed first', (tester) async {
+      await openLock(tester);
+      await tap(tester, row('严格'));
+      expect(find.text('使用严格模式？'), findsOneWidget);
+      await tap(tester, find.widgetWithText(TextButton, '取消'));
+      expect(toy(bear).detail.voiceLock, VoiceLock.off);
+      await tap(tester, row('严格'));
+      await tap(tester, button('使用严格模式'));
+      expect(toy(bear).detail.voiceLock, VoiceLock.strict);
+      await expireMessages(tester);
+    });
+
+    testWidgets('needs an enrolled voice, but can always be turned off', (
+      tester,
+    ) async {
+      await openLock(
+        tester,
+        before: () {
+          forget();
+          toy(bear).detail = toy(bear).detail
+              .copyWith(voiceLock: VoiceLock.soft);
+        },
+      );
+      expect(find.text('先录入至少一位家庭成员的声音，才能打开。'), findsOneWidget);
+      expect(tester.widget<ListRow>(row('严格')).onTap, isNull);
+      await tap(tester, row('关闭'));
+      expect(toy(bear).detail.voiceLock, VoiceLock.off);
+      await expireMessages(tester);
+    });
+
+    testWidgets('a voiceprint gone meanwhile is reported', (tester) async {
+      await openLock(tester);
+      forget();
+      await tap(tester, row('宽松'));
+      expect(find.text('请先录入至少一位家庭成员的声音'), findsOneWidget);
+      expect(find.text('已录入 0 人'), findsOneWidget);
+      await expireMessages(tester);
+    });
+
+    testWidgets('others only see it', (tester) async {
+      await openLock(tester, before: asMember);
+      expect(tester.widget<ListRow>(row('宽松')).onTap, isNull);
+      expect(tester.widget<ListRow>(row('关闭')).onTap, isNull);
+    });
+
+    testWidgets('switched off, the page says so', (tester) async {
+      await open(tester, AppPaths.deviceVoiceLock(bear));
+      expect(find.text('这项功能目前没有开放'), findsOneWidget);
+    });
+
+    testWidgets('links to the members and back', (tester) async {
+      await openLock(tester);
+      await tap(tester, row('家庭成员'));
+      expect(app.location, AppPaths.members);
+      await tap(tester, find.byType(BackCircleButton));
+      expect(app.location, AppPaths.deviceVoiceLock(bear));
+    });
+
+    testWidgets('a failed load can be retried', (tester) async {
+      await openLock(
+        tester,
+        before: () =>
+            app.server.outage = const ApiException(ApiException.network),
+      );
+      app.server.outage = null;
+      await tap(tester, button('重试'));
+      expect(find.text('宽松'), findsOneWidget);
     });
   });
 

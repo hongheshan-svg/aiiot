@@ -71,8 +71,11 @@ void main() {
       expect(find.text('138****8000 · 2 台设备'), findsOneWidget);
       expect(find.text('版本 1.2.3'), findsOneWidget);
       expect(find.text('帮助与支持'), findsNothing);
-      expect(find.text('我的声音'), findsNothing);
-      expect(find.text('家庭成员'), findsNothing);
+      // The brand has both features off, but the account still has data.
+      expect(find.text('我的声音'), findsOneWidget);
+      expect(find.text('2 个'), findsOneWidget);
+      expect(find.text('家庭成员'), findsOneWidget);
+      expect(find.text('3 人'), findsOneWidget);
     });
 
     testWidgets('links to support when the brand has it', (tester) async {

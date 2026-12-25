@@ -5,6 +5,8 @@ abstract interface class ChatsRepository {
   /// Newest first.
   Future<PageResult<ChatSession>> sessions(String deviceId, {String? cursor});
 
+  Future<ChatSession> session(String sessionId);
+
   /// Oldest first.
   Future<PageResult<ChatMessage>> messages(String sessionId, {String? cursor});
 

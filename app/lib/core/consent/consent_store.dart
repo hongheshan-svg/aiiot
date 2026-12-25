@@ -4,14 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../brand/brand_config.dart';
 import '../storage/key_value_store.dart';
 
-/// Raise when the app's own summary of the terms changes materially.
-const termsRevision = 1;
-
-/// What the user consents to. The contract has no terms version, so a change of
-/// either address (brands publish new versions under new ones) or of
-/// [termsRevision] asks again.
-String termsVersionOf(BrandConfig brand) =>
-    '$termsRevision|${brand.termsUrl ?? ''}|${brand.privacyUrl ?? ''}';
+/// What the user consents to: the brand's version of its terms and privacy
+/// policy. When it differs from the accepted one, the app asks again.
+String termsVersionOf(BrandConfig brand) => brand.termsVersion;
 
 /// The privacy consent given on this device. Until the current terms are
 /// accepted the router shows only the consent page, so the app sends nothing

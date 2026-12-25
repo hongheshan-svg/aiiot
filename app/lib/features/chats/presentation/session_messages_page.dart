@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/brand/brand_config.dart';
+import '../../../core/brand/brand_controller.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/i18n/formats.dart';
 import '../../../core/paging/paged_notifier.dart';
@@ -45,6 +47,7 @@ class _SessionMessagesPageState extends ConsumerState<SessionMessagesPage> {
 
   Future<void> _refresh() async {
     try {
+      ref.invalidate(sessionProvider(_id));
       await ref.read(messagesProvider(_id).notifier).refresh();
       if (mounted) setState(() => _stale = false);
     } on ApiException catch (error) {
@@ -114,13 +117,10 @@ class _SessionMessagesPageState extends ConsumerState<SessionMessagesPage> {
   Widget _list(Paged<ChatMessage> messages) {
     final strings = ChatsStrings.of(context);
     final controller = ref.read(messagesProvider(_id).notifier);
-    // Known when the conversation is in the part of the list already loaded.
-    final session = ref
-        .watch(sessionsProvider(widget.deviceId))
-        .value
-        ?.items
-        .where((session) => session.id == _id)
-        .firstOrNull;
+    // Without it the head shows only when the first words were said.
+    final session = ref.watch(sessionProvider(_id)).value;
+    // With voiceprints an unrecognised voice may as well be a grown-up's.
+    final recognition = ref.watch(brandProvider).has(BrandFeature.voiceprint);
     final owner = ref.watch(ownsDeviceProvider(widget.deviceId)).value ?? false;
     final start = session?.startedAt ?? messages.items.firstOrNull?.createdAt;
     final minutes = session == null ? null : sessionMinutes(session);
@@ -165,7 +165,11 @@ class _SessionMessagesPageState extends ConsumerState<SessionMessagesPage> {
             MessageView(icon: AppIcons.chat, message: strings.noText)
           else
             for (final message in said)
-              _Bubble(message, key: ValueKey(message.id)),
+              _Bubble(
+                message,
+                unknownSpeaker: recognition ? strings.speaker : strings.child,
+                key: ValueKey(message.id),
+              ),
           LoadMoreFooter(
             loading: messages.loadingMore,
             hasMore: messages.hasMore,
@@ -188,9 +192,12 @@ class _SessionMessagesPageState extends ConsumerState<SessionMessagesPage> {
 
 /// The child speaks from the end side, the toy from the start side.
 class _Bubble extends StatelessWidget {
-  const _Bubble(this.message, {super.key});
+  const _Bubble(this.message, {required this.unknownSpeaker, super.key});
 
   final ChatMessage message;
+
+  /// Who spoke when nobody was recognised.
+  final String unknownSpeaker;
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +217,10 @@ class _Bubble extends StatelessWidget {
               ? CrossAxisAlignment.end
               : CrossAxisAlignment.start,
           children: [
-            Text(child ? strings.child : strings.toy, style: context.text.tiny),
+            Text(
+              child ? message.speakerName ?? unknownSpeaker : strings.toy,
+              style: context.text.tiny,
+            ),
             const SizedBox(height: AppSpacing.xxs),
             Container(
               constraints: BoxConstraints(maxWidth: width * 0.76),

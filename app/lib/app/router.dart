@@ -16,8 +16,10 @@ import '../features/auth/auth_routes.dart';
 import '../features/chats/chats_routes.dart';
 import '../features/consent/consent_routes.dart';
 import '../features/devices/devices_routes.dart';
+import '../features/members/members_routes.dart';
 import '../features/profile/profile_routes.dart';
 import '../features/provisioning/provisioning_routes.dart';
+import '../features/voices/voices_routes.dart';
 import 'sections.dart';
 import 'shell.dart';
 
@@ -30,6 +32,8 @@ const _features = <FeatureRoutes>[
   ChatsRoutes(),
   AgentsRoutes(),
   ProfileRoutes(),
+  VoicesRoutes(),
+  MembersRoutes(),
   ProvisioningRoutes(),
 ];
 

@@ -1,4 +1,5 @@
 import 'package:aiiot_app/core/api/api.dart';
+import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
@@ -22,9 +23,10 @@ void main() {
     WidgetTester tester,
     String at, {
     Locale locale = const Locale('zh', 'CN'),
+    BrandConfig brand = testBrand,
     void Function()? before,
   }) async {
-    app = Harness(locale: locale);
+    app = Harness(locale: locale, brand: brand);
     await app.signIn();
     before?.call();
     await app.pumpApp(tester, at: at);
@@ -98,6 +100,37 @@ void main() {
     expect(tester.getCenter(find.text('恐龙为什么没有了？')).dx, greaterThan(195));
     await tap(tester, find.byType(BackCircleButton));
     expect(app.location, list);
+  });
+
+  testWidgets('names the speaker when the toy knew them', (tester) async {
+    await open(tester, detail);
+    expect(find.text('小满'), findsOneWidget);
+    expect(find.text('孩子'), findsWidgets);
+    expect(find.text('说话人'), findsNothing);
+    // With voice recognition an unnamed speaker need not be the child.
+    await open(tester, detail, brand: voiceBrand());
+    expect(find.text('小满'), findsOneWidget);
+    expect(find.text('说话人'), findsWidgets);
+    expect(find.text('孩子'), findsNothing);
+  });
+
+  testWidgets('the header needs no list behind it', (tester) async {
+    // Older than the first page of the list.
+    const id = 'old';
+    await open(
+      tester,
+      AppPaths.sessionMessages(bear, id),
+      before: () {
+        final sessions = account().sessions;
+        final old = sessions.firstWhere((session) => session.id == first);
+        for (var i = 0; i < 30; i++) {
+          sessions.add(old.copyWith(id: 's$i'));
+        }
+        sessions.add(old.copyWith(id: id));
+        account().messages[id] = [...account().messages[first]!];
+      },
+    );
+    expect(find.textContaining('· 7 分钟'), findsOneWidget);
   });
 
   testWidgets('long conversations are paged', (tester) async {

@@ -338,3 +338,39 @@ class _Tick extends StatelessWidget {
     );
   }
 }
+
+/// A [RoundCheck] beside the statement it agrees to; tapping either ticks it.
+class CheckRow extends StatelessWidget {
+  const CheckRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.l,
+      vertical: AppSpacing.s,
+    ),
+    child: Row(
+      children: [
+        RoundCheck(value: value, semanticLabel: label, onChanged: onChanged),
+        const SizedBox(width: AppSpacing.xxs),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => onChanged(!value),
+            child: ExcludeSemantics(
+              child: Text(label, style: context.text.regular),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

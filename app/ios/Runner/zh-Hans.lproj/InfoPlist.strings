@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "用于扫描玩具上的激活码，以及拍摄头像。";
+"NSPhotoLibraryUsageDescription" = "用于选择头像图片。";
+"NSMicrophoneUsageDescription" = "用于录制你的声音和家庭成员的声音，只在朗读时录音。";

@@ -112,6 +112,32 @@ abstract class DevicesStrings {
   String get fieldInvalid;
 
   // Firmware
+  String get upgrade;
+  String get upgradeTitle;
+  String get upgradeMessage;
+  String get upgradeOffline;
+  String get firmwareOwnerUpgrades;
+
+  // Voice lock
+  String get voiceLock;
+  String get lockIntro;
+  String get lockOffName;
+  String get lockSoftName;
+  String get lockStrictName;
+  String get lockOffHelp;
+  String get lockSoftHelp;
+  String get lockStrictHelp;
+  String get lockNeedsVoice;
+  String get lockOff;
+  String get strictWarningTitle;
+  String get strictWarning;
+  String get strictTitle;
+  String get strictMessage;
+  String get strictConfirm;
+  String get familyMembers;
+
+  /// [count] is formatted already.
+  String enrolledCount(String count);
   String get firmwareNone;
   String get firmwareLatest;
   String get firmwareAvailable;
@@ -336,7 +362,7 @@ class _DevicesStringsZh extends DevicesStrings {
   @override
   String get firmwareLatest => '已是最新版本';
   @override
-  String get firmwareAvailable => '有新版本。玩具会在下次启动时自动获取更新。';
+  String get firmwareAvailable => '有新版本。点“升级”后，玩具会自动下载安装，请保持联网和电量充足。';
   @override
   String get firmwareForced => '这是一个重要更新，玩具会自动安装，请保持联网和电量充足。';
   @override
@@ -346,7 +372,7 @@ class _DevicesStringsZh extends DevicesStrings {
   @override
   String get firmwareSucceeded => '升级完成，正在等玩具报告新版本';
   @override
-  String get firmwareFailed => '升级没有成功。请确认玩具已联网、电量充足。';
+  String get firmwareFailed => '升级没有成功。请确认玩具已联网、电量充足，再试一次。';
   @override
   String get currentVersion => '当前版本';
   @override
@@ -357,6 +383,51 @@ class _DevicesStringsZh extends DevicesStrings {
   String megabytes(String value) => '$value MB';
   @override
   String get releaseNotes => '更新说明';
+  @override
+  String get upgrade => '升级';
+  @override
+  String get upgradeTitle => '升级玩具';
+  @override
+  String get upgradeMessage => '安装时请不要关机。';
+  @override
+  String get upgradeOffline => '玩具现在不在线，联网并启动后才会安装';
+  @override
+  String get firmwareOwnerUpgrades => '有新版本。只有玩具的主人可以升级。';
+  @override
+  String get voiceLock => '只回应登记过的人';
+  @override
+  String get lockIntro => '打开后，玩具会先听出说话的是不是登记过的家庭成员。回应可能比平时慢一点。';
+  @override
+  String get lockOffName => '关闭';
+  @override
+  String get lockSoftName => '宽松';
+  @override
+  String get lockStrictName => '严格';
+  @override
+  String get lockOffHelp => '谁说话玩具都回应。';
+  @override
+  String get lockSoftHelp => '认不出的声音按客人对待：可以聊天，但没有个人记忆，也不能改设置。';
+  @override
+  String get lockStrictHelp => '认不出的声音，玩具完全不回应。';
+  @override
+  String get lockNeedsVoice => '先录入至少一位家庭成员的声音，才能打开。';
+  @override
+  String get lockOff => '这项功能目前没有开放';
+  @override
+  String get strictWarningTitle => '严格模式可能不理孩子';
+  @override
+  String get strictWarning =>
+      '孩子的声音变化大、说话短，容易认不出。认不出时玩具不会回应，孩子可能以为玩具坏了。建议先用宽松模式。';
+  @override
+  String get strictTitle => '使用严格模式？';
+  @override
+  String get strictMessage => '认不出的声音玩具不会回应，包括没认出来的孩子。';
+  @override
+  String get strictConfirm => '使用严格模式';
+  @override
+  String get familyMembers => '家庭成员';
+  @override
+  String enrolledCount(String count) => '已录入 $count 人';
 }
 
 class _DevicesStringsEn extends DevicesStrings {
@@ -592,8 +663,7 @@ class _DevicesStringsEn extends DevicesStrings {
   String get firmwareLatest => 'This is the latest version';
   @override
   String get firmwareAvailable =>
-      'A new version is available. The toy gets updates by itself the next '
-      'time it starts.';
+      'A new version is available. Tap Update and the toy downloads and installs it. Keep it online and charged.';
   @override
   String get firmwareForced =>
       'This is an important update and the toy installs it by itself. Keep it '
@@ -609,7 +679,7 @@ class _DevicesStringsEn extends DevicesStrings {
       'Updated. Waiting for the toy to report its new version.';
   @override
   String get firmwareFailed =>
-      "The update didn't work. Check that the toy is online and charged.";
+      "The update didn't finish. Check that the toy is online and charged, then try again.";
   @override
   String get currentVersion => 'Current version';
   @override
@@ -620,4 +690,60 @@ class _DevicesStringsEn extends DevicesStrings {
   String megabytes(String value) => '$value MB';
   @override
   String get releaseNotes => "What's new";
+  @override
+  String get upgrade => 'Update';
+  @override
+  String get upgradeTitle => 'Update the toy';
+  @override
+  String get upgradeMessage => "Don't turn it off while it installs.";
+  @override
+  String get upgradeOffline =>
+      "The toy is offline. It installs once it's online and started.";
+  @override
+  String get firmwareOwnerUpgrades =>
+      "A new version is available. Only the toy's owner can update it.";
+  @override
+  String get voiceLock => 'Answer only enrolled people';
+  @override
+  String get lockIntro =>
+      'When on, the toy first checks whether the speaker is an enrolled family '
+      'member. It may answer a little more slowly.';
+  @override
+  String get lockOffName => 'Off';
+  @override
+  String get lockSoftName => 'Relaxed';
+  @override
+  String get lockStrictName => 'Strict';
+  @override
+  String get lockOffHelp => 'The toy answers anyone.';
+  @override
+  String get lockSoftHelp =>
+      'Unrecognised voices are treated as guests: the toy chats, but keeps no '
+      "personal memory and they can't change settings.";
+  @override
+  String get lockStrictHelp => "The toy doesn't answer unrecognised voices.";
+  @override
+  String get lockNeedsVoice =>
+      "Enrol at least one family member's voice to turn this on.";
+  @override
+  String get lockOff => "This feature isn't available right now";
+  @override
+  String get strictWarningTitle => 'Strict mode may ignore your child';
+  @override
+  String get strictWarning =>
+      "Children's voices vary a lot and they speak in short bursts, so they are "
+      "easy to miss. The toy then stays silent and the child may think it's "
+      'broken. We suggest trying relaxed mode first.';
+  @override
+  String get strictTitle => 'Use strict mode?';
+  @override
+  String get strictMessage =>
+      "The toy won't answer voices it doesn't recognise, including a child's it "
+      'failed to recognise.';
+  @override
+  String get strictConfirm => 'Use strict mode';
+  @override
+  String get familyMembers => 'Family members';
+  @override
+  String enrolledCount(String count) => '$count enrolled';
 }

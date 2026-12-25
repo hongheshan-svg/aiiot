@@ -38,7 +38,19 @@ class FakeBrandRepository implements BrandRepository {
   final FakeClient _client;
 
   @override
-  Future<Brand> fetch() => _client.anonymous((_) => loadBundledBrand());
+  Future<Brand> fetch() => _client.anonymous((backend) async {
+    final bundled = await loadBundledBrand();
+    // The bundled brand is also what a release starts with, so the demo's
+    // voice features are added here rather than there.
+    return bundled.copyWith(
+      features: [
+        ...bundled.features,
+        if (backend.voiceClone) BrandFeature.voiceClone.wireName,
+        if (backend.voiceprint) BrandFeature.voiceprint.wireName,
+      ],
+      voiceCloneLimit: backend.voiceClone ? backend.voiceCloneLimit : 0,
+    );
+  });
 }
 
 final brandRepositoryProvider = Provider<BrandRepository>(

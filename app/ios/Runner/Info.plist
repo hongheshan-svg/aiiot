@@ -75,6 +75,8 @@
 	<string>用于扫描玩具上的激活码，以及拍摄头像。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于选择头像图片。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于录制你的声音和家庭成员的声音，只在朗读时录音。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -10,7 +10,7 @@ class FakeAgentsRepository implements AgentsRepository {
   final FakeClient _client;
 
   /// Texts containing this word are refused, to show the moderation error.
-  static const rejectedWord = '违规';
+  static const rejectedWord = FakeBackend.rejectedWord;
 
   static const _maxOwnAgents = 10;
 
@@ -50,7 +50,7 @@ class FakeAgentsRepository implements AgentsRepository {
       personaPrompt: agent.personaPrompt,
       greeting: agent.greeting ?? '',
       language: agent.language ?? 'zh-CN',
-      voiceId: _voice(backend, agent.voiceId),
+      voiceId: _voice(backend, account, agent.voiceId),
       memoryEnabled: agent.memoryEnabled ?? true,
       isTemplate: false,
       createdAt: now,
@@ -82,7 +82,7 @@ class FakeAgentsRepository implements AgentsRepository {
           language: changes.language ?? agent.language,
           voiceId: changes.voiceId == null
               ? agent.voiceId
-              : _voice(backend, changes.voiceId),
+              : _voice(backend, account, changes.voiceId),
           memoryEnabled: changes.memoryEnabled ?? agent.memoryEnabled,
           updatedAt: backend.now().toUtc(),
         );
@@ -101,7 +101,7 @@ class FakeAgentsRepository implements AgentsRepository {
   Future<PageResult<Voice>> voices({String? language, String? cursor}) =>
       _client.call(
         (backend, account) => backend.page([
-          for (final voice in backend.voices)
+          for (final voice in backend.allVoices(account))
             if (language == null || voice.language == language) voice,
         ], cursor: cursor),
       );
@@ -138,9 +138,17 @@ class FakeAgentsRepository implements AgentsRepository {
     }
   }
 
-  static String? _voice(FakeBackend backend, String? id) {
+  static String? _voice(FakeBackend backend, FakeAccount account, String? id) {
     if (id == null || id.isEmpty) return null;
-    if (!backend.voices.any((voice) => voice.id == id)) {
+    final usable = backend
+        .allVoices(account)
+        .any(
+          (voice) =>
+              voice.id == id &&
+              voice.status == VoiceStatus.ready &&
+              (backend.voiceClone || voice.kind == VoiceKind.preset),
+        );
+    if (!usable) {
       throw ApiException.known(ErrorCode.agentVoiceUnavailable, 422);
     }
     return id;

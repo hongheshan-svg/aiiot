@@ -33,6 +33,7 @@ dependencies:
   package_info_plus: ^10.2.2 # App version in the settings.
   url_launcher: ^6.3.3 # Legal and support pages.
   flutter_svg: ^2.6.0
+  record: ^7.2.0 # Voice cloning and voiceprint recordings, streamed to memory.
 
 dev_dependencies:
   flutter_test:

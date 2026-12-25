@@ -21,10 +21,21 @@ class FakeDevicesRepository implements DevicesRepository {
     }
   }
 
+  /// The lock reads off while the feature is off.
+  static VoiceLock _lock(FakeBackend backend, VoiceLock stored) =>
+      backend.voiceprint ? stored : VoiceLock.off;
+
+  static DeviceDetail _detail(FakeBackend backend, FakeDevice device) => device
+      .detail
+      .copyWith(voiceLock: _lock(backend, device.detail.voiceLock));
+
   @override
   Future<PageResult<Device>> list({String? cursor}) => _client.call(
     (backend, account) => backend.page([
-      for (final device in account.devices) device.summary,
+      for (final device in account.devices)
+        device.summary.copyWith(
+          voiceLock: _lock(backend, device.detail.voiceLock),
+        ),
     ], cursor: cursor),
   );
 
@@ -54,28 +65,45 @@ class FakeDevicesRepository implements DevicesRepository {
 
   @override
   Future<DeviceDetail> get(String id) =>
-      _client.call((backend, account) => account.device(id).detail);
+      _client.call((backend, account) => _detail(backend, account.device(id)));
 
   @override
-  Future<DeviceDetail> update(String id, {String? name, String? agentId}) =>
-      _client.call((backend, account) {
-        final device = account.device(id);
-        _requireOwner(device);
-        if (name != null && (name.isEmpty || name.length > 32)) {
-          throw ApiException(
-            ErrorCode.requestValidationFailed.toJson(),
-            status: 422,
-            fields: const [FieldProblem('name', 'length')],
-          );
-        }
-        final agent = agentId == null
-            ? device.detail.agent
-            : FakeSeed.summaryOf(backend.agent(account, agentId));
-        return device.detail = device.detail.copyWith(
-          name: name ?? device.detail.name,
-          agent: agent,
+  Future<DeviceDetail> update(
+    String id, {
+    String? name,
+    String? agentId,
+    VoiceLock? voiceLock,
+  }) => _client.call((backend, account) {
+    final device = account.device(id);
+    _requireOwner(device);
+    if (name != null && (name.isEmpty || name.length > 32)) {
+      throw ApiException(
+        ErrorCode.requestValidationFailed.toJson(),
+        status: 422,
+        fields: const [FieldProblem('name', 'length')],
+      );
+    }
+    if (voiceLock != null && voiceLock != VoiceLock.off) {
+      if (!backend.voiceprint) {
+        throw ApiException.known(ErrorCode.appFeatureDisabled, 403);
+      }
+      if (!backend.hasVoiceprint(account)) {
+        throw ApiException.known(
+          ErrorCode.deviceVoiceLockRequiresVoiceprint,
+          409,
         );
-      });
+      }
+    }
+    final agent = agentId == null
+        ? device.detail.agent
+        : FakeSeed.summaryOf(backend.agent(account, agentId));
+    device.detail = device.detail.copyWith(
+      name: name ?? device.detail.name,
+      agent: agent,
+      voiceLock: voiceLock ?? device.detail.voiceLock,
+    );
+    return _detail(backend, device);
+  });
 
   @override
   Future<void> unbind(String id) => _client.call((backend, account) {
@@ -146,5 +174,25 @@ class FakeDevicesRepository implements DevicesRepository {
 
   @override
   Future<DeviceFirmware> firmware(String id) =>
-      _client.call((backend, account) => account.device(id).firmware);
+      _client.call((backend, account) => backend.firmware(account.device(id)));
+
+  @override
+  Future<DeviceFirmware> upgradeFirmware(String id) =>
+      _client.call((backend, account) {
+        final device = account.device(id);
+        _requireOwner(device);
+        _requireEnabled(device);
+        final firmware = backend.firmware(device);
+        if (firmware.available == null) {
+          throw ApiException.known(ErrorCode.firmwareNothingToUpgrade, 409);
+        }
+        if (firmware.upgradeStatus == FirmwareUpgradeStatus.pending ||
+            firmware.upgradeStatus == FirmwareUpgradeStatus.downloading) {
+          throw ApiException.known(ErrorCode.firmwareUpgradeInProgress, 409);
+        }
+        device.upgradeStarted = backend.now();
+        return device.firmware = firmware.copyWith(
+          upgradeStatus: FirmwareUpgradeStatus.pending,
+        );
+      });
 }

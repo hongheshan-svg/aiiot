@@ -198,3 +198,64 @@ class RetryBanner extends StatelessWidget {
     ),
   );
 }
+
+/// How something the user did ended: a large disc, a card saying what happened,
+/// and what to do next.
+class ResultView extends StatelessWidget {
+  const ResultView({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    this.message,
+    this.actions = const [],
+    super.key,
+  });
+
+  final AppIcons icon;
+  final IconTone tone;
+  final String title;
+  final String? message;
+
+  /// Buttons and links, stacked.
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(child: IconCircle(icon, tone: tone, size: 72)),
+        const SizedBox(height: AppSpacing.l),
+        AppCard(
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  style: context.text.row,
+                  textAlign: TextAlign.center,
+                ),
+                if (message case final message?) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    message,
+                    style: context.text.regular,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.l),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+          child: Column(children: actions),
+        ),
+      ],
+    ),
+  );
+}

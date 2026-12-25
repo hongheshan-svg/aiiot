@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/brand/brand_config.dart';
+import '../../../core/brand/brand_controller.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/routing/app_paths.dart';
@@ -147,7 +149,10 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
     final strings = AgentsStrings.of(context);
     final voices = ref.watch(voicesProvider(null));
     final voiceId = agent.voiceId;
-    final voice = voices.value?.where((v) => v.id == voiceId).firstOrNull;
+    final cloning = ref.watch(brandProvider).has(BrandFeature.voiceClone);
+    final voice = voices.value
+        ?.where((v) => v.id == voiceId && usableVoice(v, cloning: cloning))
+        .firstOrNull;
     final gone = voiceId != null && voices.hasValue && voice == null;
     final persona = agent.personaPrompt;
     return ListView(

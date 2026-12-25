@@ -46,6 +46,10 @@ abstract class AgentsStrings {
   String get nameRequired;
   String get personaRequired;
   String get templatePersona;
+  String get myVoice;
+  String get voiceTraining;
+  String get voiceFailed;
+  String get manageVoices;
   String get voiceGone;
   String get voiceReset;
   String get defaultVoice;
@@ -147,6 +151,14 @@ class _AgentsStringsZh extends AgentsStrings {
   String get templatePersona => '官方角色的人设不能复制，请自己写一段。';
   @override
   String get voiceGone => '原来的声音现在不可用，请重新选择';
+  @override
+  String get myVoice => '我的声音';
+  @override
+  String get voiceTraining => '正在制作';
+  @override
+  String get voiceFailed => '制作失败';
+  @override
+  String get manageVoices => '录制和管理我的声音';
   @override
   String get voiceReset => '语言换了，声音已改回默认声音';
   @override
@@ -270,7 +282,15 @@ class _AgentsStringsEn extends AgentsStrings {
       "A built-in character's personality can't be copied. Write your own.";
   @override
   String get voiceGone =>
-      "The earlier voice isn't available any more. Choose another.";
+      "The previous voice isn't available now. Choose another.";
+  @override
+  String get myVoice => 'My voice';
+  @override
+  String get voiceTraining => 'Being made';
+  @override
+  String get voiceFailed => "Couldn't be made";
+  @override
+  String get manageVoices => 'Record and manage my voices';
   @override
   String get voiceReset =>
       'The voice was reset to the default for the new language';
