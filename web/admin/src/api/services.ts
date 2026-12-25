@@ -12,8 +12,7 @@ import type {
   Presentation,
   SiteNode,
   TreeQuery,
-  ChatMessage,
-  ChatSession,
+  ValueFailure,
   Device,
   DeviceEvent,
   DeviceGroup,
@@ -36,6 +35,7 @@ import type {
   UpgradeStatus,
   Voice,
 } from './types'
+import type { AdminService } from './admin'
 import type { ScadaService } from '@/scada/model/service'
 
 export interface AuthService {
@@ -57,7 +57,6 @@ export interface Features {
   /** Per-kind dashboards and headers, and the figures they read. */
   lineFigures: boolean
   agents: boolean
-  conversations: boolean
   collection: boolean
   firmware: boolean
   /** The message stream of a device. */
@@ -117,6 +116,8 @@ export interface DeviceService {
   create(input: NewDevice): Promise<Device>
   import(productId: Id, groupId: Id | null, rows: { serial_number: string; name: string }[]): Promise<ImportResult>
   properties(id: Id): Promise<PropertyReport[]>
+  /** The latest values and, by property, why the last change was given up. */
+  data(id: Id): Promise<{ reports: PropertyReport[]; failed: Record<string, ValueFailure> }>
   history(id: Id, propertyId: string, hours: number): Promise<HistorySample[]>
   commands(id: Id, cursor?: string): Promise<Page<PendingCommand>>
   /** Behind a gateway at an address, or back to standing alone with a null parent. */
@@ -127,8 +128,6 @@ export interface DeviceService {
   events(id: Id): Promise<DeviceEvent[]>
   upgradeStatus(id: Id): Promise<UpgradeStatus>
   upgrade(ids: Id[]): Promise<void>
-  sessions(id: Id): Promise<ChatSession[]>
-  messages(sessionId: Id): Promise<ChatMessage[]>
   learningItems(id: Id): Promise<LearningItem[]>
   removeLearningItem(itemId: Id): Promise<void>
 }
@@ -140,11 +139,21 @@ export interface ProductService {
   updateThingModel(id: Id, model: ThingModel, presentation?: Presentation): Promise<Product>
   updatePresentation(id: Id, presentation: Presentation): Promise<Product>
   update(id: Id, patch: ProductPatch): Promise<Product>
+  /** Adds what the category has and the product has not; says what that was. */
+  applyDefaults(id: Id): Promise<AddedDefaults>
 }
 
 export type ProductPatch = Partial<Pick<Product, 'require_proof' | 'default_agent_id' | 'allow_plaintext_control'>> & {
   /** The raw configuration of the protocol adapter. */
   protocol_config?: Record<string, unknown>
+}
+
+export interface AddedDefaults {
+  capabilities: string[]
+  properties: string[]
+  reads: string[]
+  writes: string[]
+  services: string[]
 }
 
 export interface AgentService {
@@ -167,6 +176,7 @@ export interface Services {
   products: ProductService
   agents: AgentService
   scada: ScadaService
+  admin: AdminService
 }
 
 /** A failed request: `code` is stable, the console maps it to its own copy. */

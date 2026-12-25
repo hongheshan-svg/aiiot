@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { api } from '@/api'
+import { useAsync } from '@/lib/useAsync'
 import type { ProductPatch } from '@/api/services'
 import type { Product } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { act, confirmDanger } from '@/lib/actions'
+import '@/i18n/admin'
 
 const props = defineProps<{ product: Product }>()
 const emit = defineEmits<{ update: [patch: ProductPatch] }>()
 const { t } = useI18n()
 const session = useSession()
 const manage = computed(() => session.can('product.manage'))
+
+// Behind a gateway the link is the gateway's, and so is the product that decides.
+const behind = useAsync(async () => (await api.devices.list({ product_id: props.product.id, behind_gateway: true, limit: 1 })).items.length > 0)
 
 async function plaintext(value: string | number | boolean) {
   const on = value === true
@@ -80,6 +86,7 @@ const copy = () => act(() => navigator.clipboard.writeText(props.product.check_i
         <dd>
           <el-switch :model-value="product.allow_plaintext_control" :disabled="!manage" :aria-label="t('product.plaintext')" @change="plaintext" />
           <p class="small muted">{{ t('product.plaintextHelp') }}</p>
+          <el-alert v-if="behind.data.value" type="info" show-icon :closable="false" :title="t('adm.defaults.gatewayNote')" />
           <el-alert v-if="product.allow_plaintext_control" type="error" show-icon :closable="false" :title="t('product.plaintextWarning')" />
         </dd>
       </dl>

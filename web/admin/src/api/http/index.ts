@@ -3,7 +3,7 @@
 // pages from asking for it in the first place.
 import { buildSites } from '@/derive/sites'
 import { i18n } from '@/i18n'
-import { lazyScada } from '../lazyScada'
+import { lazyService } from '../lazyService'
 import { ApiError, type Services } from '../services'
 import type {
   AdminUser, Alarm, Capability, CategoryInfo, Device, DeviceGroup, DeviceQuery, DeviceSummary, Id, PropertyReport, ProvisioningMode, Tenant,
@@ -12,7 +12,7 @@ import { HttpClient, type ClientOptions } from './client'
 import type { Schemas } from './contract'
 import {
   alarmFrom, commandFrom, deviceFrom, groupFrom, presentationTo, productFrom, provisioningFrom, provisioningTo, ruleFrom,
-  samplesFrom, samplesFromBuckets, thingModelTo, valueFrom,
+  samplesFrom, samplesFromBuckets, thingModelFrom, thingModelTo, valueFrom,
 } from './map'
 
 /** How long a fetched record still answers for the same page load. */
@@ -92,7 +92,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       online: query.online,
       group_id: query.group_id,
       parent_id: query.parent_id,
-      behind_gateway: query.include_sub_devices === false && !query.parent_id ? false : undefined,
+      behind_gateway: query.behind_gateway ?? (query.include_sub_devices === false && !query.parent_id ? false : undefined),
       sort: query.sort === 'name' || query.sort === 'last_seen' ? query.sort : undefined,
       order: query.sort === 'last_seen' ? ('desc' as const) : undefined,
     }
@@ -117,7 +117,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
 
   return {
     features: {
-      lineFigures: false, agents: false, conversations: false, collection: false, firmware: false, events: false,
+      lineFigures: false, agents: false, collection: false, firmware: false, events: false,
       removeDevices: false, importDevices: false, ownership: false, newKind: false, extendedFilters: false,
       deviceSorts: ['name', 'last_seen'], sampleScreens: true,
     },
@@ -238,6 +238,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
             capabilities: c.capabilities as Capability[],
             provisioning: provisioningFrom(c.provisioning),
           })),
+          suggested: Object.fromEntries(found.categories.map((c) => [c.key, thingModelFrom(c.thing_model)])),
         }
       },
     },
@@ -307,6 +308,10 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       },
       import: unavailable,
       properties: latest,
+      async data(id) {
+        const found = await client.request('GET /devices/{device_id}/data', { path: { device_id: id } })
+        return { reports: found.items.map(valueFrom), failed: found.failed ?? {} }
+      },
       async history(id, property, hours) {
         const to = new Date()
         const span = { property, from: new Date(to.getTime() - hours * 3_600_000).toISOString(), to: to.toISOString() }
@@ -335,8 +340,6 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       events: async () => [],
       upgradeStatus: unavailable,
       upgrade: unavailable,
-      sessions: unavailable,
-      messages: unavailable,
       learningItems: unavailable,
       removeLearningItem: unavailable,
     },
@@ -351,8 +354,8 @@ export function createHttpServices(options: ClientOptions = {}): Services {
           protocol: input.protocol || undefined,
           capabilities: input.capabilities,
           provisioning: provisioningTo(input.provisioning),
-          thing_model: thingModelTo(input.thing_model),
-          presentation: presentationTo(input.presentation, input.thing_model),
+          thing_model: input.thing_model && thingModelTo(input.thing_model),
+          presentation: Object.keys(input.presentation).length ? presentationTo(input.presentation, input.thing_model) : undefined,
         }
         return productFrom(await client.request('POST /products', { body }))
       },
@@ -361,6 +364,8 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       updatePresentation: (id, presentation) => patchProduct(id, { presentation: presentationTo(presentation) }),
       update: (id, { require_proof, allow_plaintext_control, protocol_config }) =>
         patchProduct(id, { require_proof, allow_plaintext_control, protocol_config }),
+      applyDefaults: async (id) =>
+        (await client.request('POST /products/{product_id}/apply-category-defaults', { path: { product_id: id } })).added,
     },
 
     agents: {
@@ -371,6 +376,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       update: unavailable,
       remove: unavailable,
     },
-    scada: lazyScada(() => import('../fake/scadaSample').then((m) => m.createSampleScada())),
+    scada: lazyService(() => import('../fake/scadaSample').then((m) => m.createSampleScada())),
+    admin: lazyService(() => import('./admin').then((m) => m.createHttpAdmin(client))),
   }
 }

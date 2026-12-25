@@ -1,5 +1,5 @@
 // From what the API sends to what the console shows, and back.
-import type { PendingCommand, AlarmRule, Alarm, Device, DeviceGroup, HistorySample, Presentation, Product, PropertyReport, ProvisioningMode, Quality, ThingModel } from '../types'
+import type { DeviceService, ThingService, PendingCommand, AlarmRule, Alarm, Device, DeviceGroup, HistorySample, Presentation, Product, PropertyReport, ProvisioningMode, Quality, ThingModel } from '../types'
 import type { Schemas } from './contract'
 
 export const provisioningFrom = (mode: string): ProvisioningMode => (mode === 'preregistered' ? 'pre_registered' : 'activation_code')
@@ -22,9 +22,9 @@ export function valueFrom(v: Schemas['Value']): PropertyReport {
 
 export function thingModelFrom(m: Schemas['ThingModel']): ThingModel {
   return {
-    properties: m.properties.map((p) => ({
-      id: p.id, name: p.name || p.id, type: p.type, access: p.access, unit: p.unit, min: p.min, max: p.max, step: p.step, options: p.options,
-    })),
+    // Everything is carried along, members this console does not know included.
+    ...m,
+    properties: m.properties.map((p) => ({ ...p, name: p.name || p.id })),
     events: m.events.map((e) => ({ ...e, name: e.name || e.id })),
     services: m.services.map((s) => ({ ...s, name: s.name || s.id, source: s.source as 'mcp' | 'model' | undefined })),
   }
@@ -33,7 +33,7 @@ export function thingModelFrom(m: Schemas['ThingModel']): ThingModel {
 /** A name that only repeats the id was made up for showing, and is not stored. */
 export function thingModelTo(m: ThingModel): Record<string, unknown> {
   const named = <T extends { id: string; name?: string }>(item: T) => ({ ...item, name: item.name === item.id ? undefined : item.name })
-  return { properties: m.properties.map(named), events: m.events.map(named), services: m.services.map(named) }
+  return { ...m, properties: m.properties.map(named), events: m.events.map(named), services: m.services.map(named) }
 }
 
 /** The API keeps no rule for adding values up; the console derives one. */
@@ -95,8 +95,13 @@ export function deviceFrom(d: Schemas['Device'], parentOnline?: boolean): Device
     group_id: d.group_id,
     owner_label: '',
     child_count: d.child_count,
+    ...('services' in d && d.services ? { services: servicesFrom(d.services as Schemas['DeviceService'][]) } : {}),
+    ...('tools_discovered_at' in d ? { tools_discovered_at: d.tools_discovered_at as string | null } : {}),
   }
 }
+
+const servicesFrom = (list: Schemas['DeviceService'][]): DeviceService[] =>
+  list.map((s) => ({ ...s, name: s.name || s.id, source: s.source as ThingService['source'] }))
 
 export function groupFrom(g: Schemas['Group']): DeviceGroup {
   return { id: g.id, parent_id: g.parent_id, name: g.name, kind: g.kind, child_count: g.child_count, device_count: g.device_count }
@@ -137,6 +142,7 @@ export function commandFrom(c: Schemas['Command']): PendingCommand {
     error_code: c.error_code,
     created_at: c.created_at,
     expires_at: c.expires_at,
+    result: c.result,
   }
 }
 

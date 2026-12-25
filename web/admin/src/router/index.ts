@@ -8,6 +8,15 @@ const platformPages: Record<string, () => Promise<unknown>> = {
   onboarding: () => import('@/views/platform/Onboarding.vue'),
   catalog: () => import('@/views/platform/Catalog.vue'),
   search: () => import('@/views/platform/Search.vue'),
+  'app-users': () => import('@/views/admin/AppUsers.vue'),
+  conversations: () => import('@/views/admin/Conversations.vue'),
+  agents: () => import('@/views/admin/Agents.vue'),
+  brand: () => import('@/views/admin/Brands.vue'),
+  credentials: () => import('@/views/admin/Credentials.vue'),
+  usage: () => import('@/views/admin/Usage.vue'),
+  admins: () => import('@/views/admin/Accounts.vue'),
+  audit: () => import('@/views/admin/Audit.vue'),
+  tenants: () => import('@/views/admin/Tenants.vue'),
 }
 
 export const router = createRouter({
@@ -28,7 +37,9 @@ export const router = createRouter({
         // Filled in by the guard: it depends on the tenant's product lines.
         { path: '', component: () => import('@/views/NotFound.vue'), meta: { home: true } },
         ...Object.entries(platformPages).map(([id, component]) => ({ path: `platform/${id}`, component, meta: { nav: id } })),
-        { path: 'platform/:page', component: () => import('@/views/platform/Unbuilt.vue') },
+        // Addresses hold ids only: never a phone number or an e-mail address.
+        { path: 'platform/app-users/:id', component: () => import('@/views/admin/AppUserDetail.vue'), meta: { nav: 'app-users' } },
+        { path: 'platform/conversations/:id', component: () => import('@/views/admin/ConversationDetail.vue'), meta: { nav: 'conversations' } },
         { path: 'find/:id', component: () => import('@/views/platform/Find.vue') },
         { path: 'w/:line', redirect: (to) => linePath(String(to.params.line)) },
         { path: 'w/:line/devices/:id', component: () => import('@/views/workspace/DeviceDetail.vue'), meta: { page: 'devices' } },
@@ -50,7 +61,7 @@ router.beforeEach((to) => {
   if (to.params.line && !session.lines.some((l) => l.id === to.params.line)) return session.home
   if (to.path.startsWith('/platform/')) {
     const id = to.path.split('/')[2]
-    if (!visibleNavigation(session.user).some((g) => g.items.some((i) => i.id === id))) return session.home
+    if (!visibleNavigation(session.can).some((g) => g.items.some((i) => i.id === id))) return session.home
   }
   return true
 })

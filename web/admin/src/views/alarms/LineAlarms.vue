@@ -9,6 +9,7 @@ import { alarmTone } from '@/lib/alarms'
 import { useFormat } from '@/lib/format'
 import { useLineWords } from '@/lib/lines'
 import { devicePath } from '@/lib/paths'
+import { ALARM_REFRESH_MS, useAutoRefresh } from '@/lib/refresh'
 import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import type { Line } from '@/workspaces/types'
@@ -21,8 +22,9 @@ const fmt = useFormat()
 const session = useSession()
 const which = ref<'active' | 'all'>('active')
 const level = ref('')
-const { data, loading, error, reload } = useAsync(() => api.alarms.list(props.line.categories, { all: which.value === 'all' }))
+const { data, loading, error, reload, refresh } = useAsync(() => api.alarms.list(props.line.categories, { all: which.value === 'all' }))
 watch(which, () => reload())
+useAutoRefresh(refresh, ALARM_REFRESH_MS)
 const shown = computed(() => (data.value ?? []).filter((a) => !level.value || a.level === level.value))
 
 async function acknowledge(id: string) {

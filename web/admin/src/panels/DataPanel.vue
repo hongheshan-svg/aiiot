@@ -6,9 +6,12 @@ import AsyncState from '@/components/AsyncState.vue'
 import DataCards from '@/components/DataCards.vue'
 import ChartBox, { type ChartTheme } from '@/components/ChartBox.vue'
 import QualityTag from '@/components/QualityTag.vue'
+import { commandErrorText } from '@/lib/commands'
 import { useFormat } from '@/lib/format'
+import { DEVICE_REFRESH_MS, useAutoRefresh } from '@/lib/refresh'
 import { useAsync } from '@/lib/useAsync'
 import type { PanelProps } from './props'
+import '@/i18n/admin'
 
 const props = defineProps<PanelProps>()
 const { t, locale } = useI18n()
@@ -17,8 +20,13 @@ const fmt = useFormat()
 const numeric = props.product.thing_model.properties.filter((p) => p.type === 'int' || p.type === 'float')
 const selected = ref(numeric[0]?.id ?? '')
 const hours = ref(24)
-const latest = useAsync(() => api.devices.properties(props.device.id))
+const latest = useAsync(() => api.devices.data(props.device.id))
+const notApplied = computed(() =>
+  Object.entries(latest.data.value?.failed ?? {}).map(([id, failure]) => ({ id, name: props.product.thing_model.properties.find((p) => p.id === id)?.name ?? id, ...failure })),
+)
 const history = useAsync(() => api.devices.history(props.device.id, selected.value, hours.value), [selected, hours])
+
+useAutoRefresh(latest.refresh, DEVICE_REFRESH_MS)
 
 const spec = computed(() => numeric.find((p) => p.id === selected.value))
 
@@ -46,9 +54,14 @@ const option = computed(() => {
 
 <template>
   <div class="stack">
-    <AsyncState :loading="latest.loading.value" :error="latest.error.value" :empty="!latest.data.value?.length" :empty-text="t('data.never')" @retry="latest.reload">
-      <DataCards :properties="product.thing_model.properties" :reports="latest.data.value ?? []" :selected="selected" @select="(id: string) => (selected = id)" />
+    <AsyncState :loading="latest.loading.value" :error="latest.error.value" :empty="!latest.data.value?.reports.length" :empty-text="t('data.never')" @retry="latest.reload">
+      <DataCards :properties="product.thing_model.properties" :reports="latest.data.value?.reports ?? []" :selected="selected" @select="(id: string) => (selected = id)" />
     </AsyncState>
+
+    <el-alert
+      v-for="f in notApplied" :key="f.id" type="warning" show-icon :closable="false"
+      :title="`${f.name}${t('common.colon')}${t('adm.tools.failed', { reason: commandErrorText(f.code), time: fmt.relative(f.at) })}`"
+    />
 
     <section v-if="numeric.length" class="card">
       <div class="card-head row">

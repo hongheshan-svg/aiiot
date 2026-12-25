@@ -26,7 +26,7 @@ export interface DevicePanel {
 export function traitsOf({ product, device }: PanelContext): Set<Trait> {
   const traits = new Set<Trait>(['*', ...product.capabilities])
   const model = product.thing_model
-  if (model.services.length || model.properties.some((p) => p.access === 'rw')) traits.add('control')
+  if (model.services.length || device.services?.length || model.properties.some((p) => p.access === 'rw')) traits.add('control')
   // Whatever has devices behind it shows them, and so does a kind made for it.
   if (device.child_count) traits.add('gateway')
   for (const trait of moduleFor(product.category).traits?.(product.category) ?? []) traits.add(trait)

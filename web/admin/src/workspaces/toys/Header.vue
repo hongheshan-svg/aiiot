@@ -19,7 +19,9 @@ const character = computed(() => props.summary?.character)
 const battery = computed(() => props.summary?.values.battery?.value)
 const volumeSpec = computed(() => props.product.thing_model.properties.find((p) => p.id === 'volume' && p.access === 'rw'))
 const volume = ref(0)
-watch(() => props.summary?.values.volume?.value, (v) => (volume.value = typeof v === 'number' ? v : 0), { immediate: true })
+// A reading that arrives while the slider is being dragged waits its turn.
+const dragging = ref(false)
+watch(() => props.summary?.values.volume?.value, (v) => !dragging.value && (volume.value = typeof v === 'number' ? v : 0), { immediate: true })
 const disabled = computed(() => props.preview || props.device.status !== 'active')
 const has = (capability: 'ota' | 'mcp') => props.product.capabilities.includes(capability)
 
@@ -27,6 +29,7 @@ const picking = ref(false)
 const agents = ref<Agent[]>([])
 
 async function setVolume(value: number | number[]) {
+  dragging.value = false
   await sendCommand(() => api.devices.setProperty(props.device.id, 'volume', Number(value)))
 }
 
@@ -78,7 +81,7 @@ async function upgrade() {
     <div class="controls">
       <label v-if="volumeSpec" class="volume">
         <span class="small muted">{{ t('ws.toys.header.volume') }} <b class="num">{{ volume }}%</b></span>
-        <el-slider v-model="volume" :min="volumeSpec.min ?? 0" :max="volumeSpec.max ?? 100" :disabled="disabled" :aria-label="t('ws.toys.header.volume')" @change="setVolume" />
+        <el-slider v-model="volume" :min="volumeSpec.min ?? 0" :max="volumeSpec.max ?? 100" :disabled="disabled" :aria-label="t('ws.toys.header.volume')" @input="dragging = true" @change="setVolume" />
       </label>
       <div class="row">
         <el-button type="primary" :disabled="disabled" @click="openPicker">{{ t('ws.toys.header.change') }}</el-button>

@@ -7,6 +7,8 @@ import { useI18n } from 'vue-i18n'
 import type { Presentation, PropertyHint, ThingModel, ThingProperty, ThingService, ValueType, Widget } from '@/api/types'
 import { shownProperties, widgetsFor } from '@/derive/model'
 import { confirmDanger } from '@/lib/actions'
+import { editedProperty, type PropertyDraft } from '@/lib/thingModel'
+import '@/i18n/admin'
 
 const props = defineProps<{ model: ThingModel; presentation: Presentation; readonly?: boolean }>()
 // A new model and the settings that go with it are one change, saved as one.
@@ -26,7 +28,9 @@ function present(id: string, patch: PropertyHint) {
 const form = ref<FormInstance>()
 /** Index of the property being edited, -1 for a new one, null when closed. */
 const editing = ref<number | null>(null)
-const draft = reactive({ id: '', name: '', type: 'int' as ValueType, access: 'r' as 'r' | 'rw', unit: '', min: '', max: '', options: '', key: true, list: true })
+const draft = reactive<PropertyDraft & { key: boolean; list: boolean }>({
+  id: '', name: '', type: 'int', access: 'r', unit: '', min: '', max: '', options: '', readService: '', readPath: '', writeService: '', writeArgument: '', key: true, list: true,
+})
 const number = (v: string) => (v.trim() === '' ? undefined : Number(v))
 const idRules = (taken: (value: string) => boolean) => [
   { required: true, message: t('model.idRequired'), trigger: 'blur' },
@@ -36,6 +40,10 @@ const idRules = (taken: (value: string) => boolean) => [
 const rules = computed<FormRules>(() => ({
   id: idRules((value) => props.model.properties.some((p, i) => p.id === value && i !== editing.value)),
   name: [{ required: true, message: t('model.nameRequired'), trigger: 'blur' }],
+  readPath: [{ validator: (_r, value: string, done) => done(value && !value.startsWith('/') ? new Error(t('adm.model.pathError')) : undefined), trigger: 'blur' }],
+  writeArgument: [
+    { validator: (_r, value: string, done) => done(draft.writeService.trim() && draft.access === 'rw' && !value.trim() ? new Error(t('adm.model.argumentRequired')) : undefined), trigger: 'blur' },
+  ],
   max: [
     {
       validator: (_r, _v, done) => {
@@ -54,6 +62,7 @@ function edit(index: number) {
   Object.assign(draft, {
     id: p?.id ?? '', name: p?.name ?? '', type: p?.type ?? 'int', access: p?.access ?? 'r', unit: p?.unit ?? '',
     min: p?.min?.toString() ?? '', max: p?.max?.toString() ?? '', options: p?.options?.map((o) => o.value).join(', ') ?? '',
+    readService: p?.read?.service ?? '', readPath: p?.read?.path ?? '', writeService: p?.write?.service ?? '', writeArgument: p?.write?.argument ?? '',
     key: hint?.key ?? true, list: hint?.list ?? true,
   })
   editing.value = index
@@ -61,16 +70,7 @@ function edit(index: number) {
 
 async function apply() {
   if (!(await form.value?.validate().catch(() => false))) return
-  const property: ThingProperty = { id: draft.id, name: draft.name, type: draft.type, access: draft.access }
-  if (draft.unit) property.unit = draft.unit
-  if (draft.type === 'int' || draft.type === 'float') {
-    property.min = number(draft.min)
-    property.max = number(draft.max)
-  }
-  if (draft.type === 'enum') {
-    const named = new Map(props.model.properties[editing.value!]?.options?.map((o) => [o.value, o.name]))
-    property.options = draft.options.split(',').map((o) => o.trim()).filter(Boolean).map((value) => ({ value, name: named.get(value) }))
-  }
+  const property = editedProperty(editing.value === -1 ? undefined : props.model.properties[editing.value!], draft)
   const properties = [...props.model.properties]
   const index = editing.value!
   if (index === -1) properties.push(property)
@@ -87,21 +87,41 @@ async function remove(p: ThingProperty) {
 
 const serviceForm = ref<FormInstance>()
 const adding = ref(false)
-const service = reactive({ id: '', name: '', argument: false })
+const service = reactive({ kind: 'declared' as 'declared' | 'tool', id: '', name: '', argument: false, hidden: false, user_only: false })
+const taken = (value: string) => props.model.services.some((s) => s.id === value)
 const serviceRules = computed<FormRules>(() => ({
-  id: idRules((value) => props.model.services.some((s) => s.id === value)),
+  // A device names its tools itself, dots and all.
+  id:
+    service.kind === 'declared'
+      ? idRules(taken)
+      : [
+          { required: true, message: t('model.idRequired'), trigger: 'blur' },
+          { pattern: /^\S{1,128}$/, message: t('adm.model.toolIdPattern'), trigger: 'blur' },
+          { validator: (_r: unknown, value: string, done: (e?: Error) => void) => done(taken(value) ? new Error(t('model.idTaken')) : undefined), trigger: 'blur' },
+        ],
   name: [{ required: true, message: t('model.nameRequired'), trigger: 'blur' }],
 }))
 function newService() {
-  Object.assign(service, { id: '', name: '', argument: false })
+  Object.assign(service, { kind: 'declared', id: '', name: '', argument: false, hidden: false, user_only: false })
   adding.value = true
 }
 async function addService() {
   if (!(await serviceForm.value?.validate().catch(() => false))) return
-  const next: ThingService = { id: service.id, name: service.name, source: 'model' }
-  if (service.argument) next.input_schema = { type: 'object' }
+  const next: ThingService = { id: service.id, name: service.name, source: service.kind === 'tool' ? 'mcp' : 'model' }
+  if (service.argument && service.kind === 'declared') next.input_schema = { type: 'object' }
+  if (service.hidden) next.hidden = true
+  if (service.user_only) next.user_only = true
   adding.value = false
   emit('save', { ...props.model, services: [...props.model.services, next] })
+}
+function mark(id: string, member: 'hidden' | 'user_only', on: boolean) {
+  const services = props.model.services.map((s) => {
+    if (s.id !== id) return s
+    const next = { ...s, [member]: on }
+    if (!on) delete next[member]
+    return next
+  })
+  emit('save', { ...props.model, services })
 }
 async function removeService(s: ThingService) {
   if (!(await confirmDanger(t('model.confirmDeleteService', { name: s.name }), t('common.delete')))) return
@@ -134,6 +154,8 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
             <template #default="{ row }">
               <div class="ink">{{ row.name }}</div>
               <div class="tiny muted"><span class="mono">{{ row.id }}</span> · {{ t(`valueType.${row.type}`) }}{{ range(row as ThingProperty) }} {{ row.unit }} · {{ t(`access.${row.access}`) }}</div>
+              <div v-if="row.read" class="tiny muted wrap-any">{{ t('adm.model.readsFrom', { service: `${row.read.service}${row.read.path ? ` ${row.read.path}` : ''}` }) }}</div>
+              <div v-if="row.write" class="tiny muted wrap-any">{{ t('adm.model.writesTo', { service: `${row.write.service} (${row.write.argument})` }) }}</div>
             </template>
           </el-table-column>
           <el-table-column :label="t('model.widget')" min-width="112">
@@ -162,6 +184,7 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
           <h2>{{ t('model.services') }}</h2>
           <el-button v-if="!readonly" @click="newService">{{ t('model.addService') }}</el-button>
         </div>
+        <p class="small muted note">{{ t('adm.model.hiddenHelp') }}</p>
         <el-table :data="model.services" :empty-text="t('model.none')">
           <el-table-column :label="t('model.name')" min-width="160">
             <template #default="{ row }"><div class="ink">{{ row.name }}</div><div class="tiny muted mono wrap-any">{{ row.id }}</div></template>
@@ -169,9 +192,15 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
           <el-table-column :label="t('model.source')" min-width="90">
             <template #default="{ row }">{{ t(`model.from.${row.source ?? 'model'}`) }}</template>
           </el-table-column>
+          <el-table-column :label="t('adm.model.hidden')" width="90" align="center">
+            <template #default="{ row }"><el-checkbox :model-value="!!row.hidden" :disabled="readonly" :aria-label="`${t('adm.model.hidden')}: ${row.name}`" @change="(v: unknown) => mark(row.id, 'hidden', !!v)" /></template>
+          </el-table-column>
+          <el-table-column :label="t('adm.model.userOnly')" width="90" align="center">
+            <template #default="{ row }"><el-checkbox :model-value="!!row.user_only" :disabled="readonly" :aria-label="`${t('adm.model.userOnly')}: ${row.name}`" @change="(v: unknown) => mark(row.id, 'user_only', !!v)" /></template>
+          </el-table-column>
           <el-table-column width="80" align="right">
             <template #default="{ row }">
-              <el-button v-if="row.source !== 'mcp' && !readonly" link type="danger" @click="removeService(row as ThingService)">{{ t('common.delete') }}</el-button>
+              <el-button v-if="!readonly" link type="danger" @click="removeService(row as ThingService)">{{ t('common.delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -203,6 +232,16 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
           <el-form-item :label="t('model.max')" prop="max"><el-input v-model="draft.max" /></el-form-item>
         </div>
         <el-form-item v-if="draft.type === 'enum'" :label="t('model.options')"><el-input v-model="draft.options" /></el-form-item>
+        <fieldset class="mapping">
+          <legend>{{ t('adm.model.mapping') }}</legend>
+          <p class="small muted">{{ t('adm.model.mappingNote') }}</p>
+          <el-form-item :label="t('adm.model.readService')" prop="readService"><el-input v-model="draft.readService" /></el-form-item>
+          <el-form-item :label="t('adm.model.readPath')" prop="readPath"><el-input v-model="draft.readPath" /></el-form-item>
+          <template v-if="draft.access === 'rw'">
+            <el-form-item :label="t('adm.model.writeService')" prop="writeService"><el-input v-model="draft.writeService" /></el-form-item>
+            <el-form-item :label="t('adm.model.writeArgument')" prop="writeArgument"><el-input v-model="draft.writeArgument" /></el-form-item>
+          </template>
+        </fieldset>
         <div class="row">
           <el-checkbox v-model="draft.key">{{ t('model.keyLong') }}</el-checkbox>
           <el-checkbox v-model="draft.list">{{ t('model.listLong') }}</el-checkbox>
@@ -216,9 +255,17 @@ const range = (p: ThingProperty) => (p.min !== undefined || p.max !== undefined 
 
     <el-dialog v-model="adding" :title="t('model.addService')" width="440">
       <el-form ref="serviceForm" :model="service" :rules="serviceRules" label-position="top">
-        <el-form-item :label="t('model.id')" prop="id"><el-input v-model="service.id" /></el-form-item>
+        <el-form-item :label="t('adm.model.kind')">
+          <el-radio-group v-model="service.kind">
+            <el-radio-button value="declared">{{ t('adm.model.declared') }}</el-radio-button>
+            <el-radio-button value="tool">{{ t('adm.model.tool') }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="service.kind === 'tool' ? t('adm.model.toolId') : t('model.id')" prop="id"><el-input v-model="service.id" /></el-form-item>
         <el-form-item :label="t('model.name')" prop="name"><el-input v-model="service.name" /></el-form-item>
-        <el-checkbox v-model="service.argument">{{ t('model.takesArguments') }}</el-checkbox>
+        <el-checkbox v-if="service.kind === 'declared'" v-model="service.argument">{{ t('model.takesArguments') }}</el-checkbox>
+        <el-checkbox v-model="service.hidden">{{ t('adm.model.hidden') }}</el-checkbox>
+        <el-checkbox v-model="service.user_only">{{ t('adm.model.userOnly') }}</el-checkbox>
       </el-form>
       <template #footer>
         <el-button @click="adding = false">{{ t('common.cancel') }}</el-button>
@@ -248,5 +295,10 @@ pre {
 }
 .grid-pair {
   grid-template-columns: 1fr 1fr;
+}
+.mapping {
+  margin: 0 0 var(--s-m);
+  border: 1px solid var(--c-hairline);
+  border-radius: var(--r-banner);
 }
 </style>

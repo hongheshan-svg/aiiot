@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { createI18n } from 'vue-i18n'
 import { messages } from '../src/i18n'
+import adminEn from '../src/i18n/locales/admin.en'
+import adminZh from '../src/i18n/locales/admin.zh-CN'
 import { navigation } from '../src/lib/nav'
 
 function flatten(value: object, prefix = ''): Record<string, string> {
@@ -11,8 +14,9 @@ function flatten(value: object, prefix = ''): Record<string, string> {
   }, {})
 }
 
-const zh = flatten(messages['zh-CN'])
-const en = flatten(messages.en)
+// The administration pages load their words with themselves, under `adm`.
+const zh = flatten({ ...messages['zh-CN'], adm: adminZh })
+const en = flatten({ ...messages.en, adm: adminEn })
 const placeholders = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 
 function sources(dir: string): string[] {
@@ -40,10 +44,9 @@ describe('message catalogues', () => {
     expect(missing).toEqual([])
   })
 
-  test('name every platform menu entry and placeholder page', () => {
+  test('name every platform menu entry', () => {
     for (const item of navigation.flatMap((g) => g.items)) {
       expect(zh).toHaveProperty([`nav.${item.id}`])
-      if (!item.built) expect(zh).toHaveProperty([`placeholder.${item.id}`])
     }
   })
 
@@ -54,4 +57,16 @@ describe('message catalogues', () => {
     const offenders = files.filter((file) => !file.endsWith('messages.ts')).filter((file) => /[一-鿿]/.test(readFileSync(file, 'utf8').replace(allowed, '')))
     expect(offenders).toEqual([])
   })
+})
+
+// A message is a little language of its own: a bare "@" or "{" breaks the page
+// that shows it, and only when it is shown.
+test('every message compiles in both languages', () => {
+  for (const [locale, catalogue] of [['zh-CN', zh], ['en', en]] as const) {
+    const i18n = createI18n({ legacy: false, locale: 'x', messages: { x: {} } })
+    for (const [key, text] of Object.entries(catalogue)) {
+      i18n.global.setLocaleMessage('x', { m: text })
+      expect(() => i18n.global.t('m', {}), `${locale} ${key}`).not.toThrow()
+    }
+  }
 })

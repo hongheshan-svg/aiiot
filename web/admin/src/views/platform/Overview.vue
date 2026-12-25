@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // All product lines at once: a card each, and what needs attention among them.
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { api } from '@/api'
@@ -12,23 +12,26 @@ import { alarmTone } from '@/lib/alarms'
 import { useFormat } from '@/lib/format'
 import { useLineWords } from '@/lib/lines'
 import { findPath, linePath } from '@/lib/paths'
+import { ALARM_REFRESH_MS, useAutoRefresh } from '@/lib/refresh'
 import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import { generic } from '@/workspaces/registry'
 
+const Totals = defineAsyncComponent(() => import('./Totals.vue'))
 const { t } = useI18n()
 const fmt = useFormat()
 const router = useRouter()
 const session = useSession()
 const words = useLineWords()
 
-const { data, loading, error, reload } = useAsync(async () => {
+const { data, loading, error, reload, refresh } = useAsync(async () => {
   const [metrics, alarms] = await Promise.all([
     Promise.all(session.lines.map((l) => api.lines.metrics(l.categories))),
     api.alarms.list(),
   ])
   return { metrics, alarms }
 })
+useAutoRefresh(refresh, ALARM_REFRESH_MS * 3)
 const cards = computed(() =>
   session.lines.flatMap((line, i) => {
     const metrics = data.value?.metrics[i]
@@ -109,6 +112,7 @@ const steps = ['protocol', 'model', 'console']
           </li>
         </ul>
       </section>
+      <Totals v-if="session.can('device.read')" />
     </div>
   </AsyncState>
 </template>

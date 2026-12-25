@@ -7,8 +7,9 @@ import ControlForms from '@/components/ControlForms.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import { act, confirmDanger } from '@/lib/actions'
 import { commandErrorText, outcomeTone, sendCommand } from '@/lib/commands'
-import { fieldErrors } from '@/lib/errors'
+import { errorText, fieldErrors } from '@/lib/errors'
 import { useFormat } from '@/lib/format'
+import { DEVICE_REFRESH_MS, useAutoRefresh } from '@/lib/refresh'
 import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import type { PanelProps } from './props'
@@ -22,9 +23,10 @@ const session = useSession()
 const carrier = useAsync(async () => (props.parent ? await api.products.get(props.parent.product_id) : props.product))
 const plainAllowed = computed(() => carrier.data.value?.allow_plaintext_control)
 
-const writable = props.product.thing_model.properties.filter((p) => p.access === 'rw')
-const services = props.product.thing_model.services
-const reports = useAsync(() => api.devices.properties(props.device.id))
+const writable = computed(() => props.product.thing_model.properties.filter((p) => p.access === 'rw'))
+// What the device can be asked: its own list where there is one, else the product's.
+const services = computed(() => props.device.services ?? props.product.thing_model.services)
+const reports = useAsync(() => api.devices.data(props.device.id))
 const commands = useAsync(() => api.devices.commands(props.device.id))
 
 /** The first page and whatever "load more" added to it. */
@@ -33,8 +35,12 @@ const cursor = ref('')
 watch(
   () => commands.data.value,
   (page) => {
-    rows.value = page?.items ?? []
-    cursor.value = page?.next_cursor ?? ''
+    const first = page?.items ?? []
+    // Older rows that "load more" added stay where they are.
+    const seen = new Set(first.map((c) => c.id))
+    const older = rows.value.slice(first.length).filter((c) => !seen.has(c.id))
+    rows.value = [...first, ...older]
+    if (!older.length) cursor.value = page?.next_cursor ?? ''
   },
   { immediate: true },
 )
@@ -46,11 +52,14 @@ async function more() {
   })
 }
 
+useAutoRefresh(() => Promise.all([reports.refresh(), commands.refresh()]), DEVICE_REFRESH_MS)
+
 const reachable = computed(() => (props.parent ? props.parent.online && props.device.answering !== false : props.device.online))
 const allowed = computed(() => session.can('device.control'))
 const disabled = computed(() => props.device.status === 'disabled')
 const sending = ref(false)
 const refused = ref<Record<string, string>>({})
+const answers = ref<Record<string, unknown>>({})
 
 const write = (property: string, value: number | string | boolean) =>
   send(property, () => api.devices.setProperty(props.device.id, property, value))
@@ -59,11 +68,16 @@ const invoke = (service: string, args: Record<string, unknown>) => send(service,
 async function send(target: string, run: () => Promise<PendingCommand>) {
   sending.value = true
   refused.value = {}
-  const { error } = await sendCommand(run)
+  const { command, error } = await sendCommand(run)
   sending.value = false
+  if (command?.kind === 'invoke_service') answers.value = { ...answers.value, [target]: command.result }
   const fields = fieldErrors(error)
-  const own = fields[`values.${target}`] ?? fields[target] ?? Object.values(fields)[0]
+  // A refusal is put in words where it was asked for, not only in passing.
+  const said = error && error.status > 0 && error.status < 500 ? errorText(error) : ''
+  const own = fields[`values.${target}`] ?? fields[target] ?? (Object.entries(fields).map(([field, text]) => `${field}: ${text}`).join('; ') || said)
   if (own) refused.value = { [target]: own }
+  // A command the platform took and refused says why there too.
+  else if (command?.outcome === 'refused' && command.error_code) refused.value = { [target]: commandErrorText(command.error_code) }
   await Promise.all([commands.reload(), reports.reload()])
 }
 
@@ -73,11 +87,11 @@ async function cancel(c: PendingCommand) {
 }
 
 function nameOf(id: string): string {
-  return writable.find((p) => p.id === id)?.name ?? (te(`control.builtin.${id}`) ? t(`control.builtin.${id}`) : id)
+  return writable.value.find((p) => p.id === id)?.name ?? (te(`control.builtin.${id}`) ? t(`control.builtin.${id}`) : id)
 }
 function targetName(c: PendingCommand): string {
   if (c.kind === 'set_property') return c.args.map((a) => nameOf(a.name)).join(t('common.listSeparator'))
-  return services.find((s) => s.id === c.service)?.name ?? nameOf(c.service ?? '')
+  return services.value.find((s) => s.id === c.service)?.name ?? nameOf(c.service ?? '')
 }
 /** Values written; of a service call, only what was passed. */
 function argumentText(c: PendingCommand): string {
@@ -101,7 +115,11 @@ function argumentText(c: PendingCommand): string {
 
     <ControlForms
       :model="product.thing_model"
-      :reports="reports.data.value ?? []"
+      :reports="reports.data.value?.reports ?? []"
+      :failed="reports.data.value?.failed"
+      :services="device.services"
+      :discovered-at="device.tools_discovered_at"
+      :answers="answers"
       :device="device.name"
       :disabled="disabled || !allowed || sending"
       :busy="reports.loading.value"
@@ -127,6 +145,7 @@ function argumentText(c: PendingCommand): string {
             <template #default="{ row }">
               <el-tag :type="outcomeTone[(row as PendingCommand).outcome]" disable-transitions>{{ t(`control.outcome.${row.outcome}`) }}</el-tag>
               <div v-if="row.error_code && row.outcome !== 'applied'" class="tiny problem">{{ commandErrorText(row.error_code) }}</div>
+              <div v-if="row.result !== undefined && row.result !== null" class="tiny mono muted answer" :title="JSON.stringify(row.result)">{{ typeof row.result === 'string' ? row.result : JSON.stringify(row.result) }}</div>
             </template>
           </el-table-column>
           <el-table-column :label="t('control.createdAt')" min-width="160"><template #default="{ row }">{{ fmt.dateTime(row.created_at) }}</template></el-table-column>
@@ -144,6 +163,13 @@ function argumentText(c: PendingCommand): string {
 </template>
 
 <style scoped>
+.answer {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
 .more {
   text-align: center;
 }

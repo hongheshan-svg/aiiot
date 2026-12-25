@@ -1,12 +1,10 @@
 // The platform view's menu: what belongs to no product line. A product line's
-// menu comes from its module. `built: false` leads to the "not built yet" page.
-import type { AdminUser } from '@/api/types'
-
+// menu comes from its module.
 export interface NavItem {
   id: string
   icon: string
-  built: boolean
-  visible?: (user: AdminUser) => boolean
+  /** Offered only with this permission; the server checks again. */
+  permission?: string
 }
 
 export interface NavGroup {
@@ -15,35 +13,44 @@ export interface NavGroup {
 }
 
 export const navigation: NavGroup[] = [
-  { id: 'home', items: [{ id: 'overview', icon: 'home', built: true }] },
+  { id: 'home', items: [{ id: 'overview', icon: 'home' }] },
   {
     id: 'hardware',
     items: [
-      { id: 'onboarding', icon: 'plus', built: true },
-      { id: 'catalog', icon: 'grid', built: true },
-      { id: 'search', icon: 'search', built: true },
+      { id: 'onboarding', icon: 'plus' },
+      { id: 'catalog', icon: 'grid' },
+      { id: 'search', icon: 'search' },
+    ],
+  },
+  {
+    id: 'users',
+    items: [
+      { id: 'app-users', icon: 'user', permission: 'app_user.read' },
+      // Without the grant the page says what it is and who can give it.
+      { id: 'conversations', icon: 'chat' },
     ],
   },
   {
     id: 'settings',
     items: [
-      { id: 'brand', icon: 'sun', built: false },
-      { id: 'credentials', icon: 'link', built: false },
-      { id: 'usage', icon: 'gauge', built: false },
+      { id: 'agents', icon: 'sparkle', permission: 'agent.read' },
+      { id: 'brand', icon: 'sun', permission: 'brand.read' },
+      { id: 'credentials', icon: 'link', permission: 'credential.read' },
+      { id: 'usage', icon: 'gauge', permission: 'usage.read' },
     ],
   },
   {
     id: 'system',
     items: [
-      { id: 'admins', icon: 'shield', built: false },
-      { id: 'audit', icon: 'file', built: false },
-      { id: 'tenants', icon: 'globe', built: false, visible: (u) => u.role === 'platform_admin' },
+      { id: 'admins', icon: 'shield', permission: 'account.read' },
+      { id: 'audit', icon: 'file', permission: 'audit.read' },
+      { id: 'tenants', icon: 'globe', permission: 'tenant.read' },
     ],
   },
 ]
 
-export function visibleNavigation(user: AdminUser): NavGroup[] {
+export function visibleNavigation(can: (permission: string) => boolean): NavGroup[] {
   return navigation
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.visible?.(user) ?? true) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
     .filter((g) => g.items.length)
 }

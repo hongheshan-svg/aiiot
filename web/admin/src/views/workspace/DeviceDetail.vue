@@ -15,6 +15,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import { lazy } from '@/lib/lazy'
 import { useCurrentLine, useLineWords } from '@/lib/lines'
 import { devicePath, linePath } from '@/lib/paths'
+import { DEVICE_REFRESH_MS, useAutoRefresh } from '@/lib/refresh'
 import { useAsync } from '@/lib/useAsync'
 import { panelsFor, traitsOf } from '@/registry/panels'
 import { useSession } from '@/stores/session'
@@ -28,7 +29,7 @@ const words = useLineWords()
 const line = useCurrentLine()
 const id = String(route.params.id)
 
-const { data, loading, error, reload } = useAsync(async () => {
+const { data, loading, error, reload, refresh } = useAsync(async () => {
   const device = await api.devices.get(id)
   const [product, parent, catalog] = await Promise.all([
     api.products.get(device.product_id),
@@ -54,11 +55,14 @@ const { data, loading, error, reload } = useAsync(async () => {
   }
 })
 
+// The page follows the device; what the operator is typing lives in the panels
+// and is left alone.
+useAutoRefresh(refresh, DEVICE_REFRESH_MS)
+
 const header = computed(() => (data.value && line.value ? lazy(line.value.module.header(data.value.product.category)) : null))
 
 /** Tabs the server has nothing for yet; the tab stays, and says so. */
 const needs: Record<string, boolean> = {
-  conversations: api.features.conversations,
   collection: api.features.collection,
   upgrade: api.features.firmware,
   debug: api.features.events,
