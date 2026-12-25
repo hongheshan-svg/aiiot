@@ -7,5 +7,5 @@
   "support_url": "https://www.example.com/support",
   "privacy_url": "https://www.example.com/privacy",
   "terms_url": "https://www.example.com/terms",
-  "features": ["sms_login", "email_login"]
+  "features": ["sms_login", "email_login", "custom_agents"]
 }

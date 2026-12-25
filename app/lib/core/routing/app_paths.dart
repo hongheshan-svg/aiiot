@@ -18,6 +18,10 @@ abstract final class AppPaths {
       '/devices/$deviceId/sessions/$sessionId';
 
   static const agents = '/agents';
+
+  /// Choosing the character of one toy. Push this one, so that back returns to
+  /// the toy, and reload the toy afterwards.
+  static String agentsForDevice(String deviceId) => '$agents?device=$deviceId';
   static const createAgent = '/agents/new';
 
   /// Push this one: it pops with the chosen voice's id.

@@ -90,8 +90,10 @@ class const Brand({
 
   @JsonKey(name: "terms_url", includeIfNull: false) final String? termsUrl,
 
-  /// Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`. Clients
-  /// ignore values they do not know.
+  /// Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`,
+  /// `custom_agents`. `custom_agents` lets users create agents and change their own;
+  /// without it they can only choose one or delete their own. Clients ignore values they
+  /// do not know.
   @JsonKey(required: true, disallowNullValue: true)
   required final List<String> features,
 

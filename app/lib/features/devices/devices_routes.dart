@@ -4,6 +4,7 @@ import '../../core/routing/feature_routes.dart';
 import 'presentation/bind_device_page.dart';
 import 'presentation/device_detail_page.dart';
 import 'presentation/device_firmware_page.dart';
+import 'presentation/device_info_page.dart';
 import 'presentation/device_services_page.dart';
 
 class DevicesRoutes extends FeatureRoutes {
@@ -24,6 +25,10 @@ class DevicesRoutes extends FeatureRoutes {
       ':deviceId',
       (state) => DeviceDetailPage(state.pathParameters['deviceId']!),
       routes: [
+        fullPage(
+          'info',
+          (state) => DeviceInfoPage(state.pathParameters['deviceId']!),
+        ),
         fullPage(
           'services',
           (state) => DeviceServicesPage(state.pathParameters['deviceId']!),

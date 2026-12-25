@@ -15,7 +15,10 @@ class ChatsRoutes extends FeatureRoutes {
       routes: [
         fullPage(
           ':sessionId',
-          (state) => SessionMessagesPage(state.pathParameters['sessionId']!),
+          (state) => SessionMessagesPage(
+            deviceId: state.pathParameters['deviceId']!,
+            sessionId: state.pathParameters['sessionId']!,
+          ),
         ),
       ],
     ),

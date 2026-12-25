@@ -1857,8 +1857,10 @@ components:
         features:
           type: array
           description: |
-            Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`. Clients
-            ignore values they do not know.
+            Enabled optional features. Known values: `sms_login`, `email_login`, `blufi`,
+            `custom_agents`. `custom_agents` lets users create agents and change their own;
+            without it they can only choose one or delete their own. Clients ignore values they
+            do not know.
           items:
             type: string
       examples:
@@ -1870,7 +1872,7 @@ components:
           support_url: https://www.example.com/support
           privacy_url: https://www.example.com/privacy
           terms_url: https://www.example.com/terms
-          features: [sms_login, email_login]
+          features: [sms_login, email_login, custom_agents]
     HexColor:
       type: string
       pattern: '^#[0-9A-Fa-f]{6}$'

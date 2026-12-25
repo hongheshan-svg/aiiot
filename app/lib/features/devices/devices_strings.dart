@@ -57,14 +57,74 @@ abstract class DevicesStrings {
   String get leaveMessage;
   String get leave;
 
-  // Placeholders
+  // The toy's page
   String get detailTitle;
-  String get detailPlaceholder;
-  String get servicesTitle;
-  String get servicesPlaceholder;
-  String get firmwareTitle;
-  String get firmwarePlaceholder;
+  String get detailNotFound;
+  String battery(String percent);
+  String lastSeen(String when);
+  String get more;
+  String get deviceInfo;
+  String get character;
   String get conversations;
+  String get servicesTitle;
+  String get firmwareTitle;
+  String get updateAvailable;
+  String get upgrading;
+  String get upgradeScheduled;
+  String get ownerOnly;
+  String get disabledNote;
+  String get appliesLater;
+  String get waitingToConfirm;
+  String get unknownValue;
+  String get switchOn;
+  String get switchOff;
+  String get textValueLabel;
+
+  // Device information
+  String get nameField;
+  String get saved;
+  String get serialNumber;
+  String get hardwareAddress;
+  String get model;
+  String get firmwareRow;
+  String get activatedAt;
+  String get lastSeenAt;
+  String get copied;
+  String get copyHint;
+  String get unbind;
+  String unbindOwner(String name);
+  String unbindMember(String name);
+  String get unbindConfirm;
+  String get unbound;
+
+  // Functions
+  String get noServices;
+  String get servicesOffline;
+  String get serviceUnsupported;
+  String get run;
+  String runTitle(String name);
+  String get serviceDone;
+  String get serviceUncertain;
+  String get serviceRefused;
+  String serviceRunning(String name);
+  String rangeHint(String min, String max);
+  String get fieldRequired;
+  String get fieldInvalid;
+
+  // Firmware
+  String get firmwareNone;
+  String get firmwareLatest;
+  String get firmwareAvailable;
+  String get firmwareForced;
+  String get firmwarePending;
+  String get firmwareDownloading;
+  String get firmwareSucceeded;
+  String get firmwareFailed;
+  String get currentVersion;
+  String get newVersion;
+  String get size;
+  String megabytes(String value);
+  String get releaseNotes;
 }
 
 class _DevicesStringsZh extends DevicesStrings {
@@ -175,17 +235,128 @@ class _DevicesStringsZh extends DevicesStrings {
   @override
   String get detailTitle => '设备详情';
   @override
-  String get detailPlaceholder => '这里会显示音量等属性、当前角色，也可以改名、换角色和解绑。';
+  String get detailNotFound => '设备不存在或无权访问';
+  @override
+  String battery(String percent) => '电量 $percent';
+  @override
+  String lastSeen(String when) => '上次联系 $when';
+  @override
+  String get more => '更多';
+  @override
+  String get deviceInfo => '设备信息';
+  @override
+  String get character => '角色与声音';
+  @override
+  String get conversations => '聊天记录';
   @override
   String get servicesTitle => '设备功能';
   @override
-  String get servicesPlaceholder => '这里会列出玩具支持的功能，可以直接调用。';
-  @override
   String get firmwareTitle => '固件版本';
   @override
-  String get firmwarePlaceholder => '这里会显示当前版本和可升级的版本。';
+  String get updateAvailable => '有新版本';
   @override
-  String get conversations => '对话记录';
+  String get upgrading => '升级中';
+  @override
+  String get upgradeScheduled => '已安排升级';
+  @override
+  String get ownerOnly => '只有绑定玩具的家长能改名字和换角色。';
+  @override
+  String get disabledNote => '这台玩具已被停用，暂时不能调整。请联系客服。';
+  @override
+  String get appliesLater => '下次说话时生效';
+  @override
+  String get waitingToConfirm => '等玩具确认';
+  @override
+  String get unknownValue => '—';
+  @override
+  String get switchOn => '开';
+  @override
+  String get switchOff => '关';
+  @override
+  String get textValueLabel => '新的内容';
+
+  @override
+  String get nameField => '设备名称';
+  @override
+  String get saved => '保存成功';
+  @override
+  String get serialNumber => '序列号';
+  @override
+  String get hardwareAddress => '硬件地址';
+  @override
+  String get model => '产品';
+  @override
+  String get firmwareRow => '固件版本';
+  @override
+  String get activatedAt => '激活时间';
+  @override
+  String get lastSeenAt => '最近在线';
+  @override
+  String get copied => '已复制';
+  @override
+  String get copyHint => '长按可复制';
+  @override
+  String get unbind => '解绑玩具';
+  @override
+  String unbindOwner(String name) => '确定解绑“$name”吗？它的名字和角色设置会清除，玩具要重新添加才能使用。';
+  @override
+  String unbindMember(String name) => '确定从你的账号移除“$name”吗？主人和其他成员不受影响。';
+  @override
+  String get unbindConfirm => '解绑';
+  @override
+  String get unbound => '已解绑';
+
+  @override
+  String get noServices => '这台玩具没有可以在这里使用的功能';
+  @override
+  String get servicesOffline => '玩具现在不在线，唤醒它之后才能使用这些功能。下拉可以刷新。';
+  @override
+  String get serviceUnsupported => 'App 暂时不能使用这个功能';
+  @override
+  String get run => '执行';
+  @override
+  String runTitle(String name) => '执行“$name”？';
+  @override
+  String get serviceDone => '已完成';
+  @override
+  String get serviceUncertain => '没有收到结果，操作可能已经生效。请看一下玩具，再决定要不要重试';
+  @override
+  String get serviceRefused => '玩具没能完成这个操作';
+  @override
+  String serviceRunning(String name) => '正在执行“$name”，最多等 10 秒';
+  @override
+  String rangeHint(String min, String max) => '$min 到 $max';
+  @override
+  String get fieldRequired => '请填写这一项';
+  @override
+  String get fieldInvalid => '请检查填写的内容';
+
+  @override
+  String get firmwareNone => '这台玩具暂时没有版本信息';
+  @override
+  String get firmwareLatest => '已是最新版本';
+  @override
+  String get firmwareAvailable => '有新版本。玩具会在下次启动时自动获取更新。';
+  @override
+  String get firmwareForced => '这是一个重要更新，玩具会自动安装，请保持联网和电量充足。';
+  @override
+  String get firmwarePending => '已安排升级。玩具下次启动时安装；想现在就装，把玩具关机再开机。';
+  @override
+  String get firmwareDownloading => '正在升级，请不要关机';
+  @override
+  String get firmwareSucceeded => '升级完成，正在等玩具报告新版本';
+  @override
+  String get firmwareFailed => '升级没有成功。请确认玩具已联网、电量充足。';
+  @override
+  String get currentVersion => '当前版本';
+  @override
+  String get newVersion => '新版本';
+  @override
+  String get size => '大小';
+  @override
+  String megabytes(String value) => '$value MB';
+  @override
+  String get releaseNotes => '更新说明';
 }
 
 class _DevicesStringsEn extends DevicesStrings {
@@ -308,19 +479,145 @@ class _DevicesStringsEn extends DevicesStrings {
   @override
   String get detailTitle => 'Device';
   @override
-  String get detailPlaceholder =>
-      'Properties such as volume, the current character, renaming, changing '
-      'character and removing the toy will be here.';
+  String get detailNotFound =>
+      "This device doesn't exist or you don't have access to it";
+  @override
+  String battery(String percent) => 'Battery $percent';
+  @override
+  String lastSeen(String when) => 'Last heard from $when';
+  @override
+  String get more => 'More';
+  @override
+  String get deviceInfo => 'Device information';
+  @override
+  String get character => 'Character and voice';
+  @override
+  String get conversations => 'Conversations';
   @override
   String get servicesTitle => 'Functions';
   @override
-  String get servicesPlaceholder =>
-      'What the toy can do will be listed here, ready to run.';
-  @override
   String get firmwareTitle => 'Firmware';
   @override
-  String get firmwarePlaceholder =>
-      'The current and the available version will be shown here.';
+  String get updateAvailable => 'Update available';
   @override
-  String get conversations => 'Conversations';
+  String get upgrading => 'Updating';
+  @override
+  String get upgradeScheduled => 'Scheduled';
+  @override
+  String get ownerOnly =>
+      'Only the parent who added this toy can rename it or change its '
+      'character.';
+  @override
+  String get disabledNote =>
+      "This toy has been disabled, so it can't be adjusted. Contact support.";
+  @override
+  String get appliesLater => 'Applies next time it talks';
+  @override
+  String get waitingToConfirm => 'Waiting for the toy';
+  @override
+  String get unknownValue => '—';
+  @override
+  String get switchOn => 'On';
+  @override
+  String get switchOff => 'Off';
+  @override
+  String get textValueLabel => 'New value';
+
+  @override
+  String get nameField => 'Toy name';
+  @override
+  String get saved => 'Saved';
+  @override
+  String get serialNumber => 'Serial number';
+  @override
+  String get hardwareAddress => 'Hardware address';
+  @override
+  String get model => 'Product';
+  @override
+  String get firmwareRow => 'Firmware';
+  @override
+  String get activatedAt => 'Activated';
+  @override
+  String get lastSeenAt => 'Last online';
+  @override
+  String get copied => 'Copied';
+  @override
+  String get copyHint => 'Press and hold to copy';
+  @override
+  String get unbind => 'Remove this toy';
+  @override
+  String unbindOwner(String name) =>
+      'Remove "$name"? Its name and character are cleared, and it has to be '
+      'added again before it can be used.';
+  @override
+  String unbindMember(String name) =>
+      'Remove "$name" from your account? The owner and others keep it.';
+  @override
+  String get unbindConfirm => 'Remove';
+  @override
+  String get unbound => 'Toy removed';
+
+  @override
+  String get noServices => 'This toy has nothing you can run from here';
+  @override
+  String get servicesOffline =>
+      'The toy is offline. Wake it up to use these. Pull down to refresh.';
+  @override
+  String get serviceUnsupported => "The app can't run this one yet";
+  @override
+  String get run => 'Run';
+  @override
+  String runTitle(String name) => 'Run "$name"?';
+  @override
+  String get serviceDone => 'Done';
+  @override
+  String get serviceUncertain =>
+      'No result came back, but it may have happened. Check the toy before '
+      'trying again.';
+  @override
+  String get serviceRefused => "The toy couldn't finish that";
+  @override
+  String serviceRunning(String name) =>
+      'Running "$name"; this can take 10 seconds';
+  @override
+  String rangeHint(String min, String max) => '$min to $max';
+  @override
+  String get fieldRequired => 'Fill this in';
+  @override
+  String get fieldInvalid => 'Check what you entered';
+
+  @override
+  String get firmwareNone => 'No version information for this toy yet';
+  @override
+  String get firmwareLatest => 'This is the latest version';
+  @override
+  String get firmwareAvailable =>
+      'A new version is available. The toy gets updates by itself the next '
+      'time it starts.';
+  @override
+  String get firmwareForced =>
+      'This is an important update and the toy installs it by itself. Keep it '
+      'online and charged.';
+  @override
+  String get firmwarePending =>
+      'Update scheduled. The toy installs it when it next starts; to do it '
+      'now, turn the toy off and on again.';
+  @override
+  String get firmwareDownloading => "Updating. Don't turn the toy off.";
+  @override
+  String get firmwareSucceeded =>
+      'Updated. Waiting for the toy to report its new version.';
+  @override
+  String get firmwareFailed =>
+      "The update didn't work. Check that the toy is online and charged.";
+  @override
+  String get currentVersion => 'Current version';
+  @override
+  String get newVersion => 'New version';
+  @override
+  String get size => 'Size';
+  @override
+  String megabytes(String value) => '$value MB';
+  @override
+  String get releaseNotes => "What's new";
 }

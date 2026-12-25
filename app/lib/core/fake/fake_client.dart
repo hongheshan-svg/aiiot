@@ -19,8 +19,12 @@ class FakeServer {
   /// When set, every call fails with it. Lets tests simulate being offline.
   ApiException? outage;
 
+  /// When set, calls wait for it. Lets tests look at a call in progress.
+  Future<void>? hold;
+
   Future<T> respond<T>(FutureOr<T> Function(FakeBackend backend) action) async {
     if (latency > Duration.zero) await Future<void>.delayed(latency);
+    if (hold case final waiting?) await waiting;
     if (outage case final error?) throw error;
     return action(backend);
   }

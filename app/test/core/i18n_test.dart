@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:aiiot_app/core/avatar/avatar_strings.dart';
 import 'package:aiiot_app/core/i18n/core_strings.dart';
 import 'package:aiiot_app/core/i18n/formats.dart';
 import 'package:aiiot_app/core/i18n/locales.dart';
@@ -16,6 +17,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 const _all = <Strings<Object>>[
   CoreStrings.all,
+  AvatarStrings.all,
   AgentsStrings.all,
   AuthStrings.all,
   ChatsStrings.all,

@@ -34,7 +34,15 @@ class FakeChatsRepository implements ChatsRepository {
   @override
   Future<void> deleteSession(String sessionId) =>
       _client.call((backend, account) {
-        if (account.messages.remove(sessionId) == null) throw _notFound;
+        final session = account.sessions
+            .where((session) => session.id == sessionId)
+            .firstOrNull;
+        if (session == null) throw _notFound;
+        if (account.device(session.deviceId).detail.bindingRole !=
+            BindingRole.owner) {
+          throw ApiException.known(ErrorCode.deviceOwnerRequired, 403);
+        }
+        account.messages.remove(sessionId);
         account.sessions.removeWhere((session) => session.id == sessionId);
       });
 }

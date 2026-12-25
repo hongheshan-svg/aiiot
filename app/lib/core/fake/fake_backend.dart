@@ -16,8 +16,8 @@ class FakeDevice {
 
   DeviceDetail detail;
   DeviceShadow shadow;
-  final List<ThingService> services;
-  final DeviceFirmware firmware;
+  List<ThingService> services;
+  DeviceFirmware firmware;
 
   /// The list form of [detail].
   Device get summary => Device(
@@ -107,10 +107,15 @@ class FakeBackend {
   /// Devices announcing an activation code, by code.
   final Map<String, FakeDevice> waitingDevices = {};
 
+  /// Whether the brand lets users create and change characters. Tests turn it
+  /// off to get the server's refusal.
+  bool customAgents = true;
+
   /// How many times a refresh token was exchanged. For tests.
   int refreshCount = 0;
 
   final Set<String> _usedRefreshTokens = {};
+  final Set<String> _deletedUsers = {};
   int _sequence = 0;
 
   // Tokens carry a sequence number; those below these marks have expired.
@@ -187,6 +192,12 @@ class FakeBackend {
     return _issue(_accountOf(claims).user);
   }
 
+  /// Removes the account; its tokens stop working.
+  void deleteAccount(String userId) {
+    accounts.remove(userId);
+    _deletedUsers.add(userId);
+  }
+
   void logout(String refreshToken) => _usedRefreshTokens.add(refreshToken);
 
   FakeAccount authenticate(String? accessToken) {
@@ -261,8 +272,12 @@ class FakeBackend {
   }
 
   /// Recreates accounts made before the app was restarted.
-  FakeAccount _accountOf(_Claims claims) =>
-      accounts[claims.user.id] ??= FakeAccount(user: claims.user);
+  FakeAccount _accountOf(_Claims claims) {
+    if (_deletedUsers.contains(claims.user.id)) {
+      throw ApiException.known(ErrorCode.authTokenInvalid, 401);
+    }
+    return accounts[claims.user.id] ??= FakeAccount(user: claims.user);
+  }
 }
 
 class _Claims {

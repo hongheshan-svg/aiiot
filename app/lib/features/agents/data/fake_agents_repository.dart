@@ -31,6 +31,7 @@ class FakeAgentsRepository implements AgentsRepository {
 
   @override
   Future<Agent> create(AgentCreate agent) => _client.call((backend, account) {
+    _requireCustomAgents(backend);
     if (account.agents.length >= _maxOwnAgents) {
       throw ApiException.known(ErrorCode.agentLimitReached, 409);
     }
@@ -62,6 +63,7 @@ class FakeAgentsRepository implements AgentsRepository {
   @override
   Future<Agent> update(String id, AgentUpdate changes) =>
       _client.call((backend, account) {
+        _requireCustomAgents(backend);
         final agent = _own(backend, account, id);
         _moderate([
           changes.name,
@@ -103,6 +105,12 @@ class FakeAgentsRepository implements AgentsRepository {
             if (language == null || voice.language == language) voice,
         ], cursor: cursor),
       );
+
+  static void _requireCustomAgents(FakeBackend backend) {
+    if (!backend.customAgents) {
+      throw ApiException.known(ErrorCode.appFeatureDisabled, 403);
+    }
+  }
 
   static Agent _own(FakeBackend backend, FakeAccount account, String id) {
     final agent = backend.agent(account, id);

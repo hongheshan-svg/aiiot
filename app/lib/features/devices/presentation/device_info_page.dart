@@ -1,0 +1,228 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/api/api.dart';
+import '../../../core/i18n/core_strings.dart';
+import '../../../core/i18n/formats.dart';
+import '../../../core/routing/app_paths.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_scaffold.dart';
+import '../../../core/widgets/buttons.dart';
+import '../../../core/widgets/cards.dart';
+import '../../../core/widgets/inputs.dart';
+import '../../../core/widgets/message_view.dart';
+import '../../../core/widgets/overlays.dart';
+import '../data/devices_repository_provider.dart';
+import '../devices_strings.dart';
+import 'device_controllers.dart';
+
+/// Renaming, the identity of the toy, and removing it.
+class DeviceInfoPage extends ConsumerStatefulWidget {
+  const DeviceInfoPage(this.deviceId, {super.key});
+
+  final String deviceId;
+
+  @override
+  ConsumerState<DeviceInfoPage> createState() => _DeviceInfoPageState();
+}
+
+class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
+  final _name = TextEditingController();
+
+  /// The name the field was filled with.
+  String? _loaded;
+  bool _saving = false;
+  bool _removing = false;
+
+  String get _id => widget.deviceId;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool _unsure(ApiException error) =>
+      error.code == ApiException.timeout || error.code == ApiException.network;
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (_saving || name.isEmpty || name == _loaded) return;
+    final strings = DevicesStrings.of(context);
+    final uncertain = CoreStrings.of(context).resultUncertain;
+    final controller = ref.read(deviceProvider(_id).notifier);
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    try {
+      await controller.rename(name);
+      if (mounted) showMessage(context, strings.saved);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (!_unsure(error)) {
+        showError(context, error);
+      } else {
+        showMessage(context, uncertain);
+        try {
+          await controller.refresh();
+        } on ApiException {
+          // Still unreachable; the message already says to check.
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _unbind(DeviceDetail device) async {
+    final strings = DevicesStrings.of(context);
+    final uncertain = CoreStrings.of(context).resultUncertain;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: strings.unbind,
+      message: device.bindingRole == BindingRole.owner
+          ? strings.unbindOwner(device.name)
+          : strings.unbindMember(device.name),
+      confirmLabel: strings.unbindConfirm,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final repository = ref.read(devicesRepositoryProvider);
+    setState(() => _removing = true);
+    try {
+      await repository.unbind(_id);
+    } on ApiException catch (error) {
+      // Already gone is what was asked for.
+      if (!error.matches(ErrorCode.deviceNotFound)) {
+        if (!mounted) return;
+        _unsure(error)
+            ? showMessage(context, uncertain)
+            : showError(context, error);
+        setState(() => _removing = false);
+        return;
+      }
+    }
+    if (!mounted) return;
+    showMessageOn(overlay, strings.unbound);
+    context.go(AppPaths.devices);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = DevicesStrings.of(context);
+    final device = ref.watch(deviceProvider(_id));
+    return AppScaffold(
+      header: SubPageBar(title: strings.deviceInfo),
+      body: switch (device) {
+        AsyncValue(:final error?, isLoading: false) => ErrorView(
+          message:
+              error is ApiException && error.matches(ErrorCode.deviceNotFound)
+              ? strings.detailNotFound
+              : null,
+          onRetry: () => ref.invalidate(deviceProvider(_id)),
+        ),
+        AsyncValue(:final value?) => _content(value),
+        _ => const LoadingView(),
+      },
+    );
+  }
+
+  Widget _content(DeviceDetail device) {
+    final strings = DevicesStrings.of(context);
+    final formats = AppFormats.of(context);
+    final owner = device.bindingRole == BindingRole.owner;
+    if (_loaded != device.name) {
+      _loaded = device.name;
+      _name.text = device.name;
+    }
+    final serial = device.serialNumber;
+    final facts = <(String, String?)>[
+      (strings.model, device.product.name),
+      (strings.hardwareAddress, device.deviceKey),
+      (strings.firmwareRow, device.firmwareVersion),
+      (
+        strings.activatedAt,
+        device.activatedAt == null ? null : formats.date(device.activatedAt!),
+      ),
+      (
+        strings.lastSeenAt,
+        device.lastSeenAt == null ? null : formats.dateTime(device.lastSeenAt!),
+      ),
+    ];
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      children: [
+        if (owner) ...[
+          LabeledField(
+            label: strings.nameField,
+            controller: _name,
+            maxLength: 32,
+            enabled: !_saving && !_removing,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(_save()),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.l,
+              AppSpacing.page,
+              0,
+            ),
+            child: ListenableBuilder(
+              listenable: _name,
+              builder: (context, _) {
+                final name = _name.text.trim();
+                return AppButton(
+                  label: CoreStrings.of(context).save,
+                  busy: _saving,
+                  onPressed: name.isEmpty || name == _loaded || _removing
+                      ? null
+                      : () => unawaited(_save()),
+                );
+              },
+            ),
+          ),
+        ] else ...[
+          GroupCard(
+            dividerIndent: AppSpacing.ml,
+            children: [ListRow(title: strings.nameField, value: device.name)],
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.note),
+            child: Text(strings.ownerOnly, style: context.text.small),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.l),
+        GroupCard(
+          dividerIndent: AppSpacing.ml,
+          children: [
+            if (serial != null && serial.isNotEmpty)
+              ListRow(
+                title: strings.serialNumber,
+                subtitle: strings.copyHint,
+                value: serial,
+                onLongPress: () {
+                  unawaited(Clipboard.setData(ClipboardData(text: serial)));
+                  showMessage(context, strings.copied);
+                },
+              ),
+            for (final (title, value) in facts)
+              if (value != null && value.isNotEmpty)
+                ListRow(title: title, value: value),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xxl),
+        AppButton(
+          label: strings.unbind,
+          kind: AppButtonKind.dangerText,
+          busy: _removing,
+          onPressed: _saving ? null : () => unawaited(_unbind(device)),
+        ),
+      ],
+    );
+  }
+}

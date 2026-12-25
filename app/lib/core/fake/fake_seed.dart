@@ -1,5 +1,6 @@
 import '../api/generated/app_api.dart';
 import 'fake_backend.dart';
+import 'fake_samples.dart';
 
 /// The sample data the fake backend starts with. Times are relative to [now].
 class FakeSeed {
@@ -47,8 +48,13 @@ class FakeSeed {
     name: name,
     gender: gender,
     language: language,
-    sampleUrl: Uri.parse('https://www.example.com/voices/$number.mp3')
-        .toString(),
+    // One voice has no sample and one a sample that cannot be played, to show
+    // both cases; the others play a short generated tone.
+    sampleUrl: switch (number) {
+      4 => null,
+      6 => fakeBrokenSample,
+      _ => fakeSample(220 + number * 60),
+    },
     tags: tags,
   );
 

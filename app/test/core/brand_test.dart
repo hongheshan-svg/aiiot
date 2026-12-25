@@ -47,7 +47,9 @@ void main() {
   test('the server brand replaces the shown one and is cached', () async {
     final app = Harness(
       http: HttpStub(
-        (_) => jsonBody(_brand('Server', features: ['blufi', 'hologram'])),
+        (_) => jsonBody(
+          _brand('Server', features: ['blufi', 'custom_agents', 'hologram']),
+        ),
       ),
     );
     final controller = app.container.read(brandProvider.notifier);
@@ -55,7 +57,7 @@ void main() {
     final brand = app.container.read(brandProvider);
     expect(brand.name, 'Server');
     expect(brand.themeMode, ThemeMode.dark);
-    expect(brand.features, {BrandFeature.blufi});
+    expect(brand.features, {BrandFeature.blufi, BrandFeature.customAgents});
     final store = app.container.read(plainStoreProvider);
     expect(await store.read('aiiot.brand.test-key'), contains('Server'));
   });

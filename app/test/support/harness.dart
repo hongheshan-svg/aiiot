@@ -13,6 +13,7 @@ import 'package:aiiot_app/core/session/session_store.dart';
 import 'package:aiiot_app/core/storage/key_value_store.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +22,11 @@ const testBrand = BrandConfig(
   primaryColor: Color(0xFF1F7A6C),
   secondaryColor: Color(0xFFF2A541),
   themeMode: ThemeMode.light,
-  features: {BrandFeature.smsLogin, BrandFeature.emailLogin},
+  features: {
+    BrandFeature.smsLogin,
+    BrandFeature.emailLogin,
+    BrandFeature.customAgents,
+  },
 );
 
 /// The app's providers over the fake backend, without latency and with a clock
@@ -34,6 +39,7 @@ class Harness {
     MemoryKeyValueStore? plainStore,
     MemoryKeyValueStore? secureStore,
     HttpClientAdapter? http,
+    List<Override> overrides = const [],
   }) : secureStore = secureStore ?? MemoryKeyValueStore(),
        plainStore = plainStore ?? MemoryKeyValueStore() {
     server = FakeServer(FakeBackend(now: () => now), latency: Duration.zero);
@@ -58,6 +64,7 @@ class Harness {
         platformLocaleProvider.overrideWithValue(locale),
         initialBrandProvider.overrideWithValue(brand),
         fakeServerProvider.overrideWithValue(server),
+        ...overrides,
       ],
       retry: (_, _) => null,
     );

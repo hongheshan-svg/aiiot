@@ -8,7 +8,10 @@ import '../theme/brand_palette.dart';
 enum BrandFeature {
   smsLogin('sms_login'),
   emailLogin('email_login'),
-  blufi('blufi');
+  blufi('blufi'),
+
+  /// Users may create characters and change their own.
+  customAgents('custom_agents');
 
   const BrandFeature(this.wireName);
 

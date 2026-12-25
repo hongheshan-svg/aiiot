@@ -73,8 +73,11 @@ class UserAvatar extends StatelessWidget {
       child: url == null || url.isEmpty
           ? fallback
           : ClipOval(
-              child: Image.network(
-                url,
+              child: Image(
+                // Image.network cannot load data addresses on phones.
+                image: url.startsWith('data:')
+                    ? MemoryImage(UriData.parse(url).contentAsBytes())
+                    : NetworkImage(url) as ImageProvider,
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
@@ -180,6 +183,7 @@ class ListRow extends StatelessWidget {
     this.leading,
     this.value,
     this.trailing,
+    this.trailingAction = false,
     this.slider,
     this.selected,
     this.titleColor,
@@ -206,6 +210,10 @@ class ListRow extends StatelessWidget {
 
   /// A control on the right: switch, play button, edit button.
   final Widget? trailing;
+
+  /// Set when [trailing] is a button of its own, not the row's control: screen
+  /// readers then reach it apart from the row.
+  final bool trailingAction;
 
   /// A slider on the right, 38.5% of the screen wide.
   final Widget? slider;
@@ -273,7 +281,10 @@ class ListRow extends StatelessWidget {
               SizedBox(width: width * 0.385, child: slider),
             if (trailing case final trailing?) ...[
               const SizedBox(width: AppSpacing.xs),
-              trailing,
+              if (trailingAction)
+                Semantics(container: true, child: trailing)
+              else
+                trailing,
             ],
             if (selected ?? false) ...[
               const SizedBox(width: AppSpacing.xs),
@@ -291,15 +302,16 @@ class ListRow extends StatelessWidget {
         ),
       ),
     );
-    if (onTap == null && onLongPress == null) {
-      return MergeSemantics(child: row);
-    }
-    return MergeSemantics(
-      child: Semantics(
+    Widget result = row;
+    if (onTap != null || onLongPress != null) {
+      result = Semantics(
         selected: selected,
         child: InkWell(onTap: onTap, onLongPress: onLongPress, child: row),
-      ),
-    );
+      );
+    }
+    return trailingAction
+        ? Semantics(container: true, child: result)
+        : MergeSemantics(child: result);
   }
 }
 

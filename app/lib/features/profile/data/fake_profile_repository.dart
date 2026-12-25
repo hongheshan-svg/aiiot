@@ -26,6 +26,6 @@ class FakeProfileRepository implements ProfileRepository {
 
   @override
   Future<void> deleteAccount() => _client.call((backend, account) {
-    backend.accounts.remove(account.user.id);
+    backend.deleteAccount(account.user.id);
   });
 }

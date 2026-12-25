@@ -9,6 +9,18 @@ class FakeDevicesRepository implements DevicesRepository {
 
   final FakeClient _client;
 
+  static void _requireOwner(FakeDevice device) {
+    if (device.detail.bindingRole != BindingRole.owner) {
+      throw ApiException.known(ErrorCode.deviceOwnerRequired, 403);
+    }
+  }
+
+  static void _requireEnabled(FakeDevice device) {
+    if (device.detail.status == DeviceStatus.disabled) {
+      throw ApiException.known(ErrorCode.deviceDisabled, 409);
+    }
+  }
+
   @override
   Future<PageResult<Device>> list({String? cursor}) => _client.call(
     (backend, account) => backend.page([
@@ -48,6 +60,14 @@ class FakeDevicesRepository implements DevicesRepository {
   Future<DeviceDetail> update(String id, {String? name, String? agentId}) =>
       _client.call((backend, account) {
         final device = account.device(id);
+        _requireOwner(device);
+        if (name != null && (name.isEmpty || name.length > 32)) {
+          throw ApiException(
+            ErrorCode.requestValidationFailed.toJson(),
+            status: 422,
+            fields: const [FieldProblem('name', 'length')],
+          );
+        }
         final agent = agentId == null
             ? device.detail.agent
             : FakeSeed.summaryOf(backend.agent(account, agentId));
@@ -71,6 +91,7 @@ class FakeDevicesRepository implements DevicesRepository {
   Future<DeviceShadow> setProperties(String id, Map<String, Object?> values) =>
       _client.call((backend, account) {
         final device = account.device(id);
+        _requireEnabled(device);
         for (final key in values.keys) {
           final writable = device.detail.properties.any(
             (property) =>
@@ -109,6 +130,7 @@ class FakeDevicesRepository implements DevicesRepository {
     if (!device.services.any((service) => service.id == serviceId)) {
       throw ApiException.known(ErrorCode.deviceServiceNotFound, 404);
     }
+    _requireEnabled(device);
     if (!device.detail.online) {
       throw ApiException.known(ErrorCode.deviceOffline, 409);
     }
