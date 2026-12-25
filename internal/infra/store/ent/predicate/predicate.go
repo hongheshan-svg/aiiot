@@ -27,6 +27,9 @@ type AlarmRule func(*sql.Selector)
 // AuditLog is the predicate function for auditlog builders.
 type AuditLog func(*sql.Selector)
 
+// BlobDeletion is the predicate function for blobdeletion builders.
+type BlobDeletion func(*sql.Selector)
+
 // Brand is the predicate function for brand builders.
 type Brand func(*sql.Selector)
 
@@ -51,8 +54,14 @@ type DeviceShadow func(*sql.Selector)
 // EndUser is the predicate function for enduser builders.
 type EndUser func(*sql.Selector)
 
+// FamilyMember is the predicate function for familymember builders.
+type FamilyMember func(*sql.Selector)
+
 // Firmware is the predicate function for firmware builders.
 type Firmware func(*sql.Selector)
+
+// ImageUpload is the predicate function for imageupload builders.
+type ImageUpload func(*sql.Selector)
 
 // OTACampaign is the predicate function for otacampaign builders.
 type OTACampaign func(*sql.Selector)

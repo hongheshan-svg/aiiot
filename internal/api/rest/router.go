@@ -195,6 +195,9 @@ func (s *Server) problem(r *Request, e *Error) {
 	lang := r.Language()
 	text := catalog.Text(lang, "error."+e.Code)
 	p := problem{Type: "about:blank", Title: text, Status: e.Status, Detail: text, Code: e.Code, RequestID: r.id}
+	if e.Detail != "" {
+		p.Detail = text + " (" + e.Detail + ")"
+	}
 	for _, f := range e.Fields {
 		f.Message = catalog.Text(lang, "field."+f.Code)
 		p.Errors = append(p.Errors, f)

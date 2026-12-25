@@ -58,7 +58,8 @@ func (Agent) Annotations() []schema.Annotation {
 	})}
 }
 
-// Voice is a TTS voice a tenant offers.
+// Voice is a TTS voice: a preset one that a tenant offers, or one cloned for an
+// app user, which only that user sees.
 type Voice struct{ ent.Schema }
 
 func (Voice) Mixin() []ent.Mixin { return scoped() }
@@ -73,11 +74,34 @@ func (Voice) Fields() []ent.Field {
 		field.String("sample_url").Default(""),
 		field.Strings("tags").Default([]string{}),
 		field.Bool("enabled").Default(true),
+		field.Enum("kind").Values("preset", "cloned").Default("preset").Immutable(),
+		field.UUID("owner_user_id", uuid.UUID{}).Optional().Nillable().Immutable().
+			Comment("Whose cloned voice it is; null exactly for preset voices."),
+		field.Enum("status").Values("training", "ready", "failed").Default("ready").
+			Comment("Preset voices are always ready."),
+		field.String("failure_code").Default("").Comment("Why a failed voice failed."),
+		field.String("sample_key").Default("").Comment("Object key of the sample of a cloned voice."),
+		field.Time("consented_at").Optional().Nillable(),
+	}
+}
+
+func (Voice) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("owner", EndUser.Type).Field("owner_user_id").Unique().Immutable().Annotations(cascade),
 	}
 }
 
 func (Voice) Indexes() []ent.Index {
-	return []ent.Index{index.Fields(tenantColumn, "provider", "provider_voice_id").Unique()}
+	return []ent.Index{
+		index.Fields(tenantColumn, "provider", "provider_voice_id").Unique(),
+		index.Fields(tenantColumn, "owner_user_id", "id"),
+	}
+}
+
+func (Voice) Annotations() []schema.Annotation {
+	return []schema.Annotation{checks(map[string]string{
+		"voices_cloned_owned": "((kind = 'cloned') = (owner_user_id IS NOT NULL))",
+	})}
 }
 
 // ProviderCredential is a tenant's account with an ASR, LLM or TTS vendor.

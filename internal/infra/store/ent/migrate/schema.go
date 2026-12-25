@@ -424,6 +424,45 @@ var (
 			},
 		},
 	}
+	// BlobDeletionsColumns holds the columns for the "blob_deletions" table.
+	BlobDeletionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "blob_key", Type: field.TypeString},
+		{Name: "tenant_id", Type: field.TypeUUID},
+	}
+	// BlobDeletionsTable holds the schema information for the "blob_deletions" table.
+	BlobDeletionsTable = &schema.Table{
+		Name:       "blob_deletions",
+		Columns:    BlobDeletionsColumns,
+		PrimaryKey: []*schema.Column{BlobDeletionsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "blob_deletions_tenants_tenant",
+				Columns:    []*schema.Column{BlobDeletionsColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "blobdeletion_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{BlobDeletionsColumns[4], BlobDeletionsColumns[0]},
+			},
+			{
+				Name:    "blobdeletion_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{BlobDeletionsColumns[2]},
+			},
+			{
+				Name:    "blobdeletion_tenant_id_blob_key",
+				Unique:  false,
+				Columns: []*schema.Column{BlobDeletionsColumns[4], BlobDeletionsColumns[3]},
+			},
+		},
+	}
 	// BrandsColumns holds the columns for the "brands" table.
 	BrandsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -886,6 +925,49 @@ var (
 			},
 		},
 	}
+	// FamilyMembersColumns holds the columns for the "family_members" table.
+	FamilyMembersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
+		{Name: "role", Type: field.TypeEnum, Enums: []string{"adult", "child"}},
+		{Name: "avatar_url", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "owner_user_id", Type: field.TypeUUID},
+	}
+	// FamilyMembersTable holds the schema information for the "family_members" table.
+	FamilyMembersTable = &schema.Table{
+		Name:       "family_members",
+		Columns:    FamilyMembersColumns,
+		PrimaryKey: []*schema.Column{FamilyMembersColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "family_members_tenants_tenant",
+				Columns:    []*schema.Column{FamilyMembersColumns[6]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "family_members_end_users_owner",
+				Columns:    []*schema.Column{FamilyMembersColumns[7]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "familymember_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{FamilyMembersColumns[6], FamilyMembersColumns[0]},
+			},
+			{
+				Name:    "familymember_tenant_id_owner_user_id_id",
+				Unique:  false,
+				Columns: []*schema.Column{FamilyMembersColumns[6], FamilyMembersColumns[7], FamilyMembersColumns[0]},
+			},
+		},
+	}
 	// FirmwaresColumns holds the columns for the "firmwares" table.
 	FirmwaresColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -932,6 +1014,47 @@ var (
 				Name:    "firmware_product_id_component_board_type_version",
 				Unique:  true,
 				Columns: []*schema.Column{FirmwaresColumns[13], FirmwaresColumns[5], FirmwaresColumns[4], FirmwaresColumns[3]},
+			},
+		},
+	}
+	// ImageUploadsColumns holds the columns for the "image_uploads" table.
+	ImageUploadsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "blob_key", Type: field.TypeString},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// ImageUploadsTable holds the schema information for the "image_uploads" table.
+	ImageUploadsTable = &schema.Table{
+		Name:       "image_uploads",
+		Columns:    ImageUploadsColumns,
+		PrimaryKey: []*schema.Column{ImageUploadsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "image_uploads_tenants_tenant",
+				Columns:    []*schema.Column{ImageUploadsColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "image_uploads_end_users_user",
+				Columns:    []*schema.Column{ImageUploadsColumns[5]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "imageupload_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{ImageUploadsColumns[4], ImageUploadsColumns[0]},
+			},
+			{
+				Name:    "imageupload_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{ImageUploadsColumns[5]},
 			},
 		},
 	}
@@ -1435,7 +1558,13 @@ var (
 		{Name: "sample_url", Type: field.TypeString, Default: ""},
 		{Name: "tags", Type: field.TypeJSON},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"preset", "cloned"}, Default: "preset"},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"training", "ready", "failed"}, Default: "ready"},
+		{Name: "failure_code", Type: field.TypeString, Default: ""},
+		{Name: "sample_key", Type: field.TypeString, Default: ""},
+		{Name: "consented_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "owner_user_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// VoicesTable holds the schema information for the "voices" table.
 	VoicesTable = &schema.Table{
@@ -1445,21 +1574,32 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voices_tenants_tenant",
-				Columns:    []*schema.Column{VoicesColumns[11]},
+				Columns:    []*schema.Column{VoicesColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "voices_end_users_owner",
+				Columns:    []*schema.Column{VoicesColumns[17]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
 			{
 				Name:    "voice_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[11], VoicesColumns[0]},
+				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[0]},
 			},
 			{
 				Name:    "voice_tenant_id_provider_provider_voice_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[11], VoicesColumns[3], VoicesColumns[4]},
+				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[3], VoicesColumns[4]},
+			},
+			{
+				Name:    "voice_tenant_id_owner_user_id_id",
+				Unique:  false,
+				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[17], VoicesColumns[0]},
 			},
 		},
 	}
@@ -1576,6 +1716,7 @@ var (
 		AlarmsTable,
 		AlarmRulesTable,
 		AuditLogsTable,
+		BlobDeletionsTable,
 		BrandsTable,
 		ChatMessagesTable,
 		ChatSessionsTable,
@@ -1584,7 +1725,9 @@ var (
 		DeviceGroupsTable,
 		DeviceShadowsTable,
 		EndUsersTable,
+		FamilyMembersTable,
 		FirmwaresTable,
+		ImageUploadsTable,
 		OtaCampaignsTable,
 		OtaRecordsTable,
 		PendingCommandsTable,
@@ -1628,6 +1771,7 @@ func init() {
 	AlarmRulesTable.ForeignKeys[1].RefTable = ProductsTable
 	AlarmRulesTable.ForeignKeys[2].RefTable = DevicesTable
 	AuditLogsTable.ForeignKeys[0].RefTable = TenantsTable
+	BlobDeletionsTable.ForeignKeys[0].RefTable = TenantsTable
 	BrandsTable.ForeignKeys[0].RefTable = TenantsTable
 	ChatMessagesTable.ForeignKeys[0].RefTable = TenantsTable
 	ChatMessagesTable.ForeignKeys[1].RefTable = ChatSessionsTable
@@ -1660,8 +1804,12 @@ func init() {
 	EndUsersTable.Annotation.Checks = map[string]string{
 		"end_users_reachable": "status = 'deleted' OR phone IS NOT NULL OR email IS NOT NULL",
 	}
+	FamilyMembersTable.ForeignKeys[0].RefTable = TenantsTable
+	FamilyMembersTable.ForeignKeys[1].RefTable = EndUsersTable
 	FirmwaresTable.ForeignKeys[0].RefTable = TenantsTable
 	FirmwaresTable.ForeignKeys[1].RefTable = ProductsTable
+	ImageUploadsTable.ForeignKeys[0].RefTable = TenantsTable
+	ImageUploadsTable.ForeignKeys[1].RefTable = EndUsersTable
 	OtaCampaignsTable.ForeignKeys[0].RefTable = TenantsTable
 	OtaCampaignsTable.ForeignKeys[1].RefTable = FirmwaresTable
 	OtaRecordsTable.ForeignKeys[0].RefTable = OtaCampaignsTable
@@ -1684,6 +1832,11 @@ func init() {
 	TelemetryStatesTable.ForeignKeys[1].RefTable = DevicesTable
 	UsageRecordsTable.ForeignKeys[0].RefTable = TenantsTable
 	VoicesTable.ForeignKeys[0].RefTable = TenantsTable
+	VoicesTable.ForeignKeys[1].RefTable = EndUsersTable
+	VoicesTable.Annotation = &entsql.Annotation{}
+	VoicesTable.Annotation.Checks = map[string]string{
+		"voices_cloned_owned": "((kind = 'cloned') = (owner_user_id IS NOT NULL))",
+	}
 	VoiceDeviceSettingsTable.ForeignKeys[0].RefTable = TenantsTable
 	VoiceDeviceSettingsTable.ForeignKeys[1].RefTable = DevicesTable
 	VoiceDeviceSettingsTable.ForeignKeys[2].RefTable = AgentsTable

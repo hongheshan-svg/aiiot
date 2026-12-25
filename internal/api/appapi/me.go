@@ -1,6 +1,7 @@
 package appapi
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -22,9 +23,17 @@ type userBody struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func userView(u *ent.EndUser) userBody {
+func (d *Deps) userBody(ctx context.Context, u *ent.EndUser) (userBody, error) {
+	avatar, err := d.address(ctx, u.AvatarURL)
+	if err != nil {
+		return userBody{}, err
+	}
+	return userView(u, avatar), nil
+}
+
+func userView(u *ent.EndUser, avatar *string) userBody {
 	return userBody{
-		ID: u.ID, Phone: u.Phone, Email: u.Email, Nickname: u.Nickname, AvatarURL: nullable(u.AvatarURL),
+		ID: u.ID, Phone: u.Phone, Email: u.Email, Nickname: u.Nickname, AvatarURL: avatar,
 		Locale: nullable(u.Locale), Country: nullable(u.Country), CreatedAt: u.CreatedAt.UTC(),
 	}
 }
@@ -42,7 +51,11 @@ func (*userUpdate) Validate(*rest.Fields) {}
 func init() {
 	register(func(rt *Routes, d *Deps) {
 		rt.User(http.MethodGet, "/me", func(c *UserCall) (rest.Response, error) {
-			return rest.OK(userView(c.User))
+			out, err := d.userBody(c.Context(), c.User)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
 		})
 
 		rt.User(http.MethodPatch, "/me", func(c *UserCall) (rest.Response, error) {
@@ -53,11 +66,35 @@ func init() {
 			if c.EmptyObject() {
 				return rest.Response{}, rest.Field("body", iam.Required)
 			}
-			u, err := d.IAM.UpdateUser(c.Context(), c.User.ID, iam.UserUpdate(in))
+			change := iam.UserUpdate(in)
+			var err error
+			if change.AvatarURL, err = d.avatar(c.Context(), c.User.ID, in.AvatarURL); err != nil {
+				return rest.Response{}, err
+			}
+			u, err := d.IAM.UpdateUser(c.Context(), c.User.ID, change)
 			if err != nil {
 				return rest.Response{}, err
 			}
-			return rest.OK(userView(u))
+			out, err := d.userBody(c.Context(), u)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
+		})
+
+		rt.User(http.MethodDelete, "/me", func(c *UserCall) (rest.Response, error) {
+			var ip string
+			if a := c.ClientAddr(); a.IsValid() {
+				ip = a.String()
+			}
+			reset, err := d.svc.accounts.Delete(c.Context(), c.User.ID, ip)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			for _, id := range reset {
+				d.svc.control.Disconnect(c.Context(), id)
+			}
+			return rest.NoContent()
 		})
 	})
 }

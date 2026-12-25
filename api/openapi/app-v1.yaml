@@ -672,7 +672,7 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
         '404': [device.activation_code_invalid]
-        '409': [request.idempotency_conflict, device.already_bound, device.disabled]
+        '409': [request.idempotency_conflict, device.already_bound, device.disabled, device.proof_required]
         '410': [device.activation_code_expired]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
@@ -791,8 +791,8 @@ paths:
         For a `member`, removes only the caller's own binding. For the `owner`, removes every
         binding, sets the device back to `inactive`, clears its name and agent and sets
         `voice_lock` to `off`; the device
-        then announces a new activation code. Conversations stay with the former owner's account
-        and are never shown to the next one.
+        then announces a new activation code. The device's conversations and their recordings are
+        deleted and cannot be restored.
       responses:
         '204':
           description: The device is unbound.
@@ -2426,10 +2426,11 @@ components:
         | `device.activation_code_expired` | The code is older than ten minutes. |
         | `device.already_bound` | The device already has an owner. |
         | `device.disabled` | The operator disabled the device. |
+        | `device.proof_required` | The product only binds devices that have proved their identity, and this one has not yet. |
         | `device.offline` | The device cannot be reached now. |
         | `device.timeout` | The device did not answer in time. |
         | `device.service_not_found` | The device offers no such service. |
-        | `device.service_failed` | The device reported that the call failed. |
+        | `device.service_failed` | The call was refused or failed; `detail` ends with the refusal's code, if any, in brackets. |
         | `device.voice_lock_requires_voiceprint` | No family member has an enrolled voiceprint. |
         | `firmware.nothing_to_upgrade` | There is no newer firmware for the device. |
         | `firmware.upgrade_in_progress` | An upgrade is already pending or downloading. |
@@ -2482,6 +2483,7 @@ components:
         - device.activation_code_expired
         - device.already_bound
         - device.disabled
+        - device.proof_required
         - device.offline
         - device.timeout
         - device.service_not_found
@@ -3207,7 +3209,7 @@ components:
           description: What the character says first. May be empty.
         language:
           type: string
-          description: BCP 47.
+          description: BCP 47. Empty when the character follows the language the device reports.
         voice_id:
           description: |
             Null uses the tenant's default voice. So does a cloned voice while `voice_clone` is
@@ -3276,7 +3278,7 @@ components:
           maxLength: 200
         language:
           type: string
-          description: BCP 47. Defaults to `zh-CN`.
+          description: BCP 47. Absent or empty, the character follows the language the device reports.
         voice_id:
           $ref: '#/components/schemas/Id'
         memory_enabled:
@@ -3311,6 +3313,7 @@ components:
           maxLength: 200
         language:
           type: string
+          description: BCP 47, or an empty string to follow the language the device reports.
         voice_id:
           type: string
           description: A voice id, or an empty string for the tenant's default voice.

@@ -347,20 +347,17 @@ type UserUpdate struct {
 
 // UpdateUser applies u to the user.
 func (s *Service) UpdateUser(ctx context.Context, id uuid.UUID, in UserUpdate) (*ent.EndUser, error) {
-	upd := s.store.Client(ctx).EndUser.UpdateOneID(id)
+	// Only an active account: a deleted one stays empty.
+	upd := s.store.Client(ctx).EndUser.UpdateOneID(id).Where(enduser.StatusEQ(enduser.StatusActive))
 	if in.Nickname != nil {
 		if err := CheckNickname("nickname", *in.Nickname); err != nil {
 			return nil, err
 		}
 		upd.SetNickname(*in.Nickname)
 	}
+	// The caller has turned the address of an upload into what is stored.
 	if in.AvatarURL != nil {
-		// Only an address returned by the upload operation is accepted, and
-		// there is none yet.
-		if *in.AvatarURL != "" {
-			return nil, &Invalid{"avatar_url", NotAllowed}
-		}
-		upd.SetAvatarURL("")
+		upd.SetAvatarURL(*in.AvatarURL)
 	}
 	if in.Locale != nil {
 		upd.SetLocale(*in.Locale)
@@ -371,6 +368,9 @@ func (s *Service) UpdateUser(ctx context.Context, id uuid.UUID, in UserUpdate) (
 	u, err := upd.Save(ctx)
 	if v, ok := errors.AsType[*ent.ValidationError](err); ok {
 		return nil, &Invalid{v.Name, InvalidFormat}
+	}
+	if ent.IsNotFound(err) {
+		return nil, ErrTokenInvalid
 	}
 	if err != nil {
 		return nil, fmt.Errorf("iam: change the user: %w", err)

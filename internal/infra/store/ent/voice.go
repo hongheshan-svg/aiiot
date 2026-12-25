@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 )
@@ -42,6 +43,18 @@ type Voice struct {
 	Tags []string `json:"tags,omitempty"`
 	// Enabled holds the value of the "enabled" field.
 	Enabled bool `json:"enabled,omitempty"`
+	// Kind holds the value of the "kind" field.
+	Kind voice.Kind `json:"kind,omitempty"`
+	// Whose cloned voice it is; null exactly for preset voices.
+	OwnerUserID *uuid.UUID `json:"owner_user_id,omitempty"`
+	// Preset voices are always ready.
+	Status voice.Status `json:"status,omitempty"`
+	// Why a failed voice failed.
+	FailureCode string `json:"failure_code,omitempty"`
+	// Object key of the sample of a cloned voice.
+	SampleKey string `json:"sample_key,omitempty"`
+	// ConsentedAt holds the value of the "consented_at" field.
+	ConsentedAt *time.Time `json:"consented_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the VoiceQuery when eager-loading is set.
 	Edges        VoiceEdges `json:"edges"`
@@ -52,9 +65,11 @@ type Voice struct {
 type VoiceEdges struct {
 	// Tenant holds the value of the tenant edge.
 	Tenant *Tenant `json:"tenant,omitempty"`
+	// Owner holds the value of the owner edge.
+	Owner *EndUser `json:"owner,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -68,18 +83,31 @@ func (e VoiceEdges) TenantOrErr() (*Tenant, error) {
 	return nil, &NotLoadedError{edge: "tenant"}
 }
 
+// OwnerOrErr returns the Owner value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e VoiceEdges) OwnerOrErr() (*EndUser, error) {
+	if e.Owner != nil {
+		return e.Owner, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: enduser.Label}
+	}
+	return nil, &NotLoadedError{edge: "owner"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*Voice) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case voice.FieldOwnerUserID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case voice.FieldTags:
 			values[i] = new([]byte)
 		case voice.FieldEnabled:
 			values[i] = new(sql.NullBool)
-		case voice.FieldProvider, voice.FieldProviderVoiceID, voice.FieldName, voice.FieldGender, voice.FieldLanguage, voice.FieldSampleURL:
+		case voice.FieldProvider, voice.FieldProviderVoiceID, voice.FieldName, voice.FieldGender, voice.FieldLanguage, voice.FieldSampleURL, voice.FieldKind, voice.FieldStatus, voice.FieldFailureCode, voice.FieldSampleKey:
 			values[i] = new(sql.NullString)
-		case voice.FieldCreatedAt, voice.FieldUpdatedAt:
+		case voice.FieldCreatedAt, voice.FieldUpdatedAt, voice.FieldConsentedAt:
 			values[i] = new(sql.NullTime)
 		case voice.FieldID, voice.FieldTenantID:
 			values[i] = new(uuid.UUID)
@@ -172,6 +200,44 @@ func (_m *Voice) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Enabled = value.Bool
 			}
+		case voice.FieldKind:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field kind", values[i])
+			} else if value.Valid {
+				_m.Kind = voice.Kind(value.String)
+			}
+		case voice.FieldOwnerUserID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field owner_user_id", values[i])
+			} else if value.Valid {
+				_m.OwnerUserID = new(uuid.UUID)
+				*_m.OwnerUserID = *value.S.(*uuid.UUID)
+			}
+		case voice.FieldStatus:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field status", values[i])
+			} else if value.Valid {
+				_m.Status = voice.Status(value.String)
+			}
+		case voice.FieldFailureCode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field failure_code", values[i])
+			} else if value.Valid {
+				_m.FailureCode = value.String
+			}
+		case voice.FieldSampleKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field sample_key", values[i])
+			} else if value.Valid {
+				_m.SampleKey = value.String
+			}
+		case voice.FieldConsentedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field consented_at", values[i])
+			} else if value.Valid {
+				_m.ConsentedAt = new(time.Time)
+				*_m.ConsentedAt = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -188,6 +254,11 @@ func (_m *Voice) Value(name string) (ent.Value, error) {
 // QueryTenant queries the "tenant" edge of the Voice entity.
 func (_m *Voice) QueryTenant() *TenantQuery {
 	return NewVoiceClient(_m.config).QueryTenant(_m)
+}
+
+// QueryOwner queries the "owner" edge of the Voice entity.
+func (_m *Voice) QueryOwner() *EndUserQuery {
+	return NewVoiceClient(_m.config).QueryOwner(_m)
 }
 
 // Update returns a builder for updating this Voice.
@@ -245,6 +316,28 @@ func (_m *Voice) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Enabled))
+	builder.WriteString(", ")
+	builder.WriteString("kind=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Kind))
+	builder.WriteString(", ")
+	if v := _m.OwnerUserID; v != nil {
+		builder.WriteString("owner_user_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("status=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("failure_code=")
+	builder.WriteString(_m.FailureCode)
+	builder.WriteString(", ")
+	builder.WriteString("sample_key=")
+	builder.WriteString(_m.SampleKey)
+	builder.WriteString(", ")
+	if v := _m.ConsentedAt; v != nil {
+		builder.WriteString("consented_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

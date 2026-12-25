@@ -9,15 +9,32 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/catalog"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 )
 
 // defaultColor is used by a brand that has not chosen one: the contract
 // requires a colour.
 const defaultColor = "#1F7A6C"
 
-// unprovided are the optional features of the contract that the server cannot
-// provide yet. They are left out even when a brand wants them.
-var unprovided = []string{"voice_clone", "voiceprint"}
+// The optional features that the server may be unable to provide. One that it
+// cannot is left out even when a brand wants it.
+const (
+	featureVoiceClone = "voice_clone"
+	featureVoiceprint = "voiceprint"
+	featureCustom     = "custom_agents"
+)
+
+func (d *Deps) provides(feature string) bool {
+	if feature != featureVoiceClone && feature != featureVoiceprint {
+		return true
+	}
+	return slices.Contains(d.Provided, feature)
+}
+
+// enabled reports whether an optional feature is on for a brand.
+func (d *Deps) enabled(b *ent.Brand, feature string) bool {
+	return slices.Contains(b.Features, feature) && d.provides(feature)
+}
 
 // The features that stand for the sign-in methods of a brand.
 const (
@@ -82,7 +99,7 @@ func init() {
 				features = append(features, featureEmail)
 			}
 			for _, f := range b.Features {
-				if f != featureSMS && f != featureEmail && !slices.Contains(unprovided, f) && !slices.Contains(features, f) {
+				if f != featureSMS && f != featureEmail && d.provides(f) && !slices.Contains(features, f) {
 					features = append(features, f)
 				}
 			}

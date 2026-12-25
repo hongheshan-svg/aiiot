@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -79,6 +80,18 @@ func (r *Request) PathID(name, notFoundCode string) (uuid.UUID, error) {
 		return uuid.Nil, E(http.StatusNotFound, notFoundCode)
 	}
 	return id, nil
+}
+
+// Param returns a parameter of the path.
+func (r *Request) Param(name string) string {
+	v := chi.URLParam(r.r, name)
+	// The router matches the escaped path when there is one.
+	if r.r.URL.RawPath != "" {
+		if u, err := url.PathUnescape(v); err == nil {
+			return u
+		}
+	}
+	return v
 }
 
 // Query returns a query parameter.

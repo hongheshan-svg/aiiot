@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 )
@@ -128,6 +129,90 @@ func (_c *VoiceCreate) SetNillableEnabled(v *bool) *VoiceCreate {
 	return _c
 }
 
+// SetKind sets the "kind" field.
+func (_c *VoiceCreate) SetKind(v voice.Kind) *VoiceCreate {
+	_c.mutation.SetKind(v)
+	return _c
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableKind(v *voice.Kind) *VoiceCreate {
+	if v != nil {
+		_c.SetKind(*v)
+	}
+	return _c
+}
+
+// SetOwnerUserID sets the "owner_user_id" field.
+func (_c *VoiceCreate) SetOwnerUserID(v uuid.UUID) *VoiceCreate {
+	_c.mutation.SetOwnerUserID(v)
+	return _c
+}
+
+// SetNillableOwnerUserID sets the "owner_user_id" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableOwnerUserID(v *uuid.UUID) *VoiceCreate {
+	if v != nil {
+		_c.SetOwnerUserID(*v)
+	}
+	return _c
+}
+
+// SetStatus sets the "status" field.
+func (_c *VoiceCreate) SetStatus(v voice.Status) *VoiceCreate {
+	_c.mutation.SetStatus(v)
+	return _c
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableStatus(v *voice.Status) *VoiceCreate {
+	if v != nil {
+		_c.SetStatus(*v)
+	}
+	return _c
+}
+
+// SetFailureCode sets the "failure_code" field.
+func (_c *VoiceCreate) SetFailureCode(v string) *VoiceCreate {
+	_c.mutation.SetFailureCode(v)
+	return _c
+}
+
+// SetNillableFailureCode sets the "failure_code" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableFailureCode(v *string) *VoiceCreate {
+	if v != nil {
+		_c.SetFailureCode(*v)
+	}
+	return _c
+}
+
+// SetSampleKey sets the "sample_key" field.
+func (_c *VoiceCreate) SetSampleKey(v string) *VoiceCreate {
+	_c.mutation.SetSampleKey(v)
+	return _c
+}
+
+// SetNillableSampleKey sets the "sample_key" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableSampleKey(v *string) *VoiceCreate {
+	if v != nil {
+		_c.SetSampleKey(*v)
+	}
+	return _c
+}
+
+// SetConsentedAt sets the "consented_at" field.
+func (_c *VoiceCreate) SetConsentedAt(v time.Time) *VoiceCreate {
+	_c.mutation.SetConsentedAt(v)
+	return _c
+}
+
+// SetNillableConsentedAt sets the "consented_at" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableConsentedAt(v *time.Time) *VoiceCreate {
+	if v != nil {
+		_c.SetConsentedAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *VoiceCreate) SetID(v uuid.UUID) *VoiceCreate {
 	_c.mutation.SetID(v)
@@ -145,6 +230,25 @@ func (_c *VoiceCreate) SetNillableID(v *uuid.UUID) *VoiceCreate {
 // SetTenant sets the "tenant" edge to the Tenant entity.
 func (_c *VoiceCreate) SetTenant(v *Tenant) *VoiceCreate {
 	return _c.SetTenantID(v.ID)
+}
+
+// SetOwnerID sets the "owner" edge to the EndUser entity by ID.
+func (_c *VoiceCreate) SetOwnerID(id uuid.UUID) *VoiceCreate {
+	_c.mutation.SetOwnerID(id)
+	return _c
+}
+
+// SetNillableOwnerID sets the "owner" edge to the EndUser entity by ID if the given value is not nil.
+func (_c *VoiceCreate) SetNillableOwnerID(id *uuid.UUID) *VoiceCreate {
+	if id != nil {
+		_c = _c.SetOwnerID(*id)
+	}
+	return _c
+}
+
+// SetOwner sets the "owner" edge to the EndUser entity.
+func (_c *VoiceCreate) SetOwner(v *EndUser) *VoiceCreate {
+	return _c.SetOwnerID(v.ID)
 }
 
 // Mutation returns the VoiceMutation object of the builder.
@@ -213,6 +317,22 @@ func (_c *VoiceCreate) defaults() error {
 	if _, ok := _c.mutation.Enabled(); !ok {
 		v := voice.DefaultEnabled
 		_c.mutation.SetEnabled(v)
+	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		v := voice.DefaultKind
+		_c.mutation.SetKind(v)
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		v := voice.DefaultStatus
+		_c.mutation.SetStatus(v)
+	}
+	if _, ok := _c.mutation.FailureCode(); !ok {
+		v := voice.DefaultFailureCode
+		_c.mutation.SetFailureCode(v)
+	}
+	if _, ok := _c.mutation.SampleKey(); !ok {
+		v := voice.DefaultSampleKey
+		_c.mutation.SetSampleKey(v)
 	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if voice.DefaultID == nil {
@@ -283,6 +403,28 @@ func (_c *VoiceCreate) check() error {
 	}
 	if _, ok := _c.mutation.Enabled(); !ok {
 		return &ValidationError{Name: "enabled", err: errors.New(`ent: missing required field "Voice.enabled"`)}
+	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "Voice.kind"`)}
+	}
+	if v, ok := _c.mutation.Kind(); ok {
+		if err := voice.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "Voice.kind": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "Voice.status"`)}
+	}
+	if v, ok := _c.mutation.Status(); ok {
+		if err := voice.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.FailureCode(); !ok {
+		return &ValidationError{Name: "failure_code", err: errors.New(`ent: missing required field "Voice.failure_code"`)}
+	}
+	if _, ok := _c.mutation.SampleKey(); !ok {
+		return &ValidationError{Name: "sample_key", err: errors.New(`ent: missing required field "Voice.sample_key"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Voice.tenant"`)}
@@ -362,6 +504,26 @@ func (_c *VoiceCreate) createSpec() (*Voice, *sqlgraph.CreateSpec) {
 		_spec.SetField(voice.FieldEnabled, field.TypeBool, value)
 		_node.Enabled = value
 	}
+	if value, ok := _c.mutation.Kind(); ok {
+		_spec.SetField(voice.FieldKind, field.TypeEnum, value)
+		_node.Kind = value
+	}
+	if value, ok := _c.mutation.Status(); ok {
+		_spec.SetField(voice.FieldStatus, field.TypeEnum, value)
+		_node.Status = value
+	}
+	if value, ok := _c.mutation.FailureCode(); ok {
+		_spec.SetField(voice.FieldFailureCode, field.TypeString, value)
+		_node.FailureCode = value
+	}
+	if value, ok := _c.mutation.SampleKey(); ok {
+		_spec.SetField(voice.FieldSampleKey, field.TypeString, value)
+		_node.SampleKey = value
+	}
+	if value, ok := _c.mutation.ConsentedAt(); ok {
+		_spec.SetField(voice.FieldConsentedAt, field.TypeTime, value)
+		_node.ConsentedAt = &value
+	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -377,6 +539,23 @@ func (_c *VoiceCreate) createSpec() (*Voice, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.TenantID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.OwnerIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voice.OwnerTable,
+			Columns: []string{voice.OwnerColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(enduser.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.OwnerUserID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

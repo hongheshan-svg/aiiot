@@ -19,6 +19,9 @@ type Error struct {
 	Code       string
 	Fields     []FieldError
 	RetryAfter time.Duration
+	// Detail is appended to the problem's detail: a code from outside, such as
+	// the one a device refused with, never a sentence.
+	Detail string
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%d %s", e.Status, e.Code) }

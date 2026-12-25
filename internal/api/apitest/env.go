@@ -257,6 +257,10 @@ type Env struct {
 	// App and Admin are the two routers, for their Routes.
 	App, Admin api.Server
 
+	// Bus carries what is sent to devices; Blob holds uploads and recordings.
+	Bus  *infratest.Bus
+	Blob *infratest.Blob
+
 	log     logBuffer
 	mu      sync.Mutex
 	secrets map[string]bool
@@ -268,7 +272,14 @@ type Options struct {
 	// NoSMS leaves the node without a way to send codes.
 	NoSMS          bool
 	TrustedProxies []string
+	// Provided are the optional features the server can provide.
+	Provided []string
+	// CallTimeout bounds service calls of devices.
+	CallTimeout time.Duration
 }
+
+// Refused is a word that the content moderation of an Env refuses.
+const Refused = "forbidden-word"
 
 // New builds an Env.
 func New(t testing.TB, s *store.Store, o Options) *Env {
@@ -287,13 +298,19 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	require.NoError(t, err)
 	sealer, err := crypto.NewSealer(master)
 	require.NoError(t, err)
-	inf := &infra.Infra{Config: cfg, Log: log, Store: s, KV: e.KV, Sealer: sealer}
+	e.Bus, e.Blob = infratest.NewBus(), infratest.NewBlob("https://files.example.com")
+	t.Cleanup(func() { _ = e.Bus.Close() })
+	inf := &infra.Infra{Config: cfg, Log: log, Store: s, KV: e.KV, Sealer: sealer, Bus: e.Bus, Blob: e.Blob}
 
 	var sender notify.SMS
 	if !o.NoSMS {
 		sender = e.SMS
 	}
-	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now)
+	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now,
+		api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
+		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
+			return strings.Contains(text, Refused), nil
+		}))
 	require.NoError(t, err)
 	e.App, e.Admin, e.Accounts = app, admin, accounts
 	srv, err := httpserver.New(inf)

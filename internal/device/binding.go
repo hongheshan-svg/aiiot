@@ -1,0 +1,185 @@
+package device
+
+// Binding devices to app users and unbinding them.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+)
+
+// disconnectedPrefix marks a connection id that no session has. A session
+// whose device carries one finds at its next renewal that it is not current
+// any more and ends.
+const disconnectedPrefix = "unbound-"
+
+// Bind confirms an activation code for a user, who becomes the owner of the
+// device, and gives it a name in the same transaction; an empty name leaves it
+// unnamed. The errors are those of Confirm, iam.ErrTokenInvalid for an account
+// that is not active, and ErrDisabled when the operator has disabled the device
+// of the code.
+func (r *Registry) Bind(ctx context.Context, code string, userID uuid.UUID, name string) (*ent.Device, error) {
+	d, err := r.confirmAs(ctx, code, userID, name)
+	if errors.Is(err, ErrAlreadyBound) {
+		disabled, qerr := r.store.Client(ctx).ActivationCode.Query().Where(activationcode.Code(strings.TrimSpace(code)),
+			activationcode.UsedAtIsNil(), activationcode.HasDeviceWith(entdevice.StatusEQ(entdevice.StatusDisabled))).Exist(ctx)
+		if qerr != nil {
+			return nil, fmt.Errorf("device: bind: %w", qerr)
+		}
+		if disabled {
+			return nil, ErrDisabled
+		}
+	}
+	return d, err
+}
+
+// ErrNotBound: the user is not, or no longer, bound to the device as needed.
+var ErrNotBound = errors.New("device: the user is not bound to the device")
+
+// WhileBound runs fn in a transaction during which userID is bound to the
+// device, as its owner when owner is set, and cannot stop being so: unbinding
+// waits, as does another WhileBound of the device. Otherwise it returns
+// ErrNotBound and does not run fn.
+func (r *Registry) WhileBound(ctx context.Context, userID, deviceID uuid.UUID, owner bool, fn func(ctx context.Context) error) error {
+	return r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		// Writing the device row first is what locks: Unbind does the same.
+		n, err := c.Device.Update().Where(entdevice.ID(deviceID)).SetUpdatedAt(r.now()).Save(ctx)
+		if err != nil {
+			return fmt.Errorf("device: lock: %w", err)
+		}
+		q := c.DeviceBinding.Query().Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID))
+		if owner {
+			q.Where(devicebinding.RoleEQ(devicebinding.RoleOwner))
+		}
+		bound, err := q.Exist(ctx)
+		if err != nil {
+			return fmt.Errorf("device: binding: %w", err)
+		}
+		if n != 1 || !bound {
+			return ErrNotBound
+		}
+		return fn(ctx)
+	})
+}
+
+// Rename gives a device a name.
+func (r *Registry) Rename(ctx context.Context, deviceID uuid.UUID, name string) error {
+	return r.store.Client(ctx).Device.UpdateOneID(deviceID).SetName(name).Exec(ctx)
+}
+
+// Binding is the binding of a user to a device, with the device and its product
+// loaded. ent's not-found error means that the device is not the user's.
+func (r *Registry) Binding(ctx context.Context, userID, deviceID uuid.UUID) (*ent.DeviceBinding, error) {
+	return r.store.Client(ctx).DeviceBinding.Query().
+		Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID)).
+		WithDevice(func(q *ent.DeviceQuery) { q.WithProduct() }).Only(ctx)
+}
+
+// Bindings lists the bindings of a user, the most recent first, from the one
+// after the binding id after.
+func (r *Registry) Bindings(ctx context.Context, userID, after uuid.UUID, limit int) ([]*ent.DeviceBinding, error) {
+	q := r.store.Client(ctx).DeviceBinding.Query().Where(devicebinding.UserID(userID))
+	if after != uuid.Nil {
+		q.Where(devicebinding.IDLT(after))
+	}
+	return q.WithDevice(func(d *ent.DeviceQuery) { d.WithProduct() }).
+		Order(devicebinding.ByID(sql.OrderDesc())).Limit(limit).All(ctx)
+}
+
+// Unbinding is what unbinding a device did.
+type Unbinding struct {
+	// Reset reports that the owner left and the device was reset: its session is
+	// to be told to end.
+	Reset bool
+	// Discarded are the object keys of the recordings of the deleted
+	// conversations: empty the trash of them once the transaction that Unbind
+	// ran in has been committed.
+	Discarded []string
+}
+
+// Unbind removes the device from the account of a user. A member loses their own
+// binding only. When the owner leaves, the device is reset: every binding, its
+// conversations, name, character, shadow, latest values, unused activation code
+// and waiting commands go, its tokens are revoked and it is inactive again (a
+// disabled device stays disabled). ent's not-found error means that the device
+// is not the user's.
+func (r *Registry) Unbind(ctx context.Context, userID, deviceID uuid.UUID) (out Unbinding, err error) {
+	err = r.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		out = Unbinding{}
+		b, err := c.DeviceBinding.Query().
+			Where(devicebinding.UserID(userID), devicebinding.DeviceID(deviceID)).Only(ctx)
+		if err != nil {
+			return err
+		}
+		if b.Role != devicebinding.RoleOwner {
+			return c.DeviceBinding.DeleteOne(b).Exec(ctx)
+		}
+		out.Reset = true
+		// Device before code: the lock order of record.
+		if err := c.Device.UpdateOneID(deviceID).SetName("").ClearActivatedAt().AddCredentialEpoch(1).
+			SetOnline(false).SetConnectionID(disconnectedPrefix + store.NewID().String()).Exec(ctx); err != nil {
+			return err
+		}
+		// With the device locked: the same request made twice must not reset
+		// what a new owner has bound in between.
+		if _, err := c.DeviceBinding.Query().Where(devicebinding.ID(b.ID)).Only(ctx); err != nil {
+			return err
+		}
+		if err := c.Device.Update().Where(entdevice.ID(deviceID), entdevice.StatusEQ(entdevice.StatusActive)).
+			SetStatus(entdevice.StatusInactive).Exec(ctx); err != nil {
+			return err
+		}
+		// The bindings before the conversations: deleting them waits for a turn
+		// that is being saved, which the next statements then see.
+		if _, err := c.DeviceBinding.Delete().Where(devicebinding.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		if out.Discarded, err = c.ChatMessage.Query().Where(chatmessage.AudioKeyNotNil(),
+			chatmessage.HasSessionWith(chatsession.DeviceID(deviceID))).Select(chatmessage.FieldAudioKey).Strings(ctx); err != nil {
+			return err
+		}
+		if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, out.Discarded...); err != nil {
+			return err
+		}
+		// The messages go with their sessions.
+		if _, err := c.ChatSession.Delete().Where(chatsession.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		if err := withdrawUnused(ctx, c, deviceID); err != nil {
+			return err
+		}
+		if _, err := c.DeviceShadow.Delete().Where(deviceshadow.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		if _, err := c.TelemetryState.Delete().Where(telemetrystate.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceID(deviceID)).Exec(ctx); err != nil {
+			return err
+		}
+		return c.PendingCommand.Update().Where(pendingcommand.DeviceID(deviceID),
+			pendingcommand.StatusEQ(pendingcommand.StatusPending)).
+			SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx)
+	})
+	if err != nil {
+		return Unbinding{}, fmt.Errorf("device: unbind: %w", err)
+	}
+	return out, nil
+}

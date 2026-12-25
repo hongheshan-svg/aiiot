@@ -2,18 +2,22 @@ package voice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 )
 
@@ -91,10 +95,18 @@ type Archive interface {
 
 // archive is the Archive in the database. Members have no tables before M2, so
 // their memory is empty and the speaker of a message is not stored.
-type archive struct{ store *store.Store }
+type archive struct {
+	store *store.Store
+	// dropped holds, by chat id, the first turn that was dropped.
+	dropped *sync.Map
+}
 
 // NewArchive returns the Archive that uses the chat and usage tables.
-func NewArchive(s *store.Store) Archive { return archive{s} }
+func NewArchive(s *store.Store) Archive { return archive{store: s, dropped: new(sync.Map)} }
+
+// errOwnerGone: the account the conversation belongs to has been deleted, or
+// the device taken from it.
+var errOwnerGone = errors.New("voice: the turn is dropped: the owner the conversation started with is gone")
 
 // recallChats is how many of the latest chats are searched for recent turns.
 const recallChats = 20
@@ -166,7 +178,47 @@ func (a archive) SaveTurn(ctx context.Context, c Chat, entries []Entry) error {
 		c.Key.AgentID = uuid.Nil // the agent was deleted during the conversation
 		err = a.saveTurn(ctx, c, entries)
 	}
+	if errors.Is(err, errOwnerGone) {
+		// The first dropped turn of a chat is an error, which the recorder
+		// logs and counts; the ones after it are dropped without a word.
+		if first, _ := a.dropped.LoadOrStore(c.ID, entries[0].ID); first != entries[0].ID {
+			return nil
+		}
+	}
 	return err
+}
+
+// bindingSkew is how far the clock of the node that binds devices may be ahead
+// of the one that holds their connections.
+const bindingSkew = time.Minute
+
+// stillOwner reports, inside a transaction, that the binding a chat started
+// with is still there, and keeps it so until the transaction ends: deleting the
+// account and unbinding the device wait. A binding made after the chat started
+// is another one, even of the same user.
+func stillOwner(ctx context.Context, db *ent.Client, chat Chat) error {
+	k := chat.Key
+	if k.UserID == uuid.Nil {
+		return nil
+	}
+	err := iam.LockUser(ctx, db, k.UserID)
+	if errors.Is(err, iam.ErrTokenInvalid) {
+		return errOwnerGone
+	}
+	if err != nil {
+		return err
+	}
+	// Writing the binding locks it against unbinding.
+	n, err := db.DeviceBinding.Update().Where(devicebinding.DeviceID(k.DeviceID), devicebinding.UserID(k.UserID),
+		devicebinding.RoleEQ(devicebinding.RoleOwner),
+		devicebinding.CreatedAtLTE(chat.StartedAt.Add(bindingSkew))).SetUpdatedAt(time.Now().UTC().Truncate(time.Microsecond)).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errOwnerGone
+	}
+	return nil
 }
 
 func optional(id uuid.UUID) *uuid.UUID {
@@ -180,6 +232,9 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 	return a.store.WithTx(ctx, func(ctx context.Context, db *ent.Client) error {
 		saved, err := db.ChatMessage.Query().Where(chatmessage.ID(entries[0].ID)).Exist(ctx)
 		if err != nil || saved {
+			return err
+		}
+		if err := stillOwner(ctx, db, c); err != nil {
 			return err
 		}
 		exists, err := db.ChatSession.Query().Where(chatsession.ID(c.ID)).Exist(ctx)

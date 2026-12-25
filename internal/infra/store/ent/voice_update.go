@@ -145,6 +145,68 @@ func (_u *VoiceUpdate) SetNillableEnabled(v *bool) *VoiceUpdate {
 	return _u
 }
 
+// SetStatus sets the "status" field.
+func (_u *VoiceUpdate) SetStatus(v voice.Status) *VoiceUpdate {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableStatus(v *voice.Status) *VoiceUpdate {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetFailureCode sets the "failure_code" field.
+func (_u *VoiceUpdate) SetFailureCode(v string) *VoiceUpdate {
+	_u.mutation.SetFailureCode(v)
+	return _u
+}
+
+// SetNillableFailureCode sets the "failure_code" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableFailureCode(v *string) *VoiceUpdate {
+	if v != nil {
+		_u.SetFailureCode(*v)
+	}
+	return _u
+}
+
+// SetSampleKey sets the "sample_key" field.
+func (_u *VoiceUpdate) SetSampleKey(v string) *VoiceUpdate {
+	_u.mutation.SetSampleKey(v)
+	return _u
+}
+
+// SetNillableSampleKey sets the "sample_key" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableSampleKey(v *string) *VoiceUpdate {
+	if v != nil {
+		_u.SetSampleKey(*v)
+	}
+	return _u
+}
+
+// SetConsentedAt sets the "consented_at" field.
+func (_u *VoiceUpdate) SetConsentedAt(v time.Time) *VoiceUpdate {
+	_u.mutation.SetConsentedAt(v)
+	return _u
+}
+
+// SetNillableConsentedAt sets the "consented_at" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableConsentedAt(v *time.Time) *VoiceUpdate {
+	if v != nil {
+		_u.SetConsentedAt(*v)
+	}
+	return _u
+}
+
+// ClearConsentedAt clears the value of the "consented_at" field.
+func (_u *VoiceUpdate) ClearConsentedAt() *VoiceUpdate {
+	_u.mutation.ClearConsentedAt()
+	return _u
+}
+
 // Mutation returns the VoiceMutation object of the builder.
 func (_u *VoiceUpdate) Mutation() *VoiceMutation {
 	return _u.mutation
@@ -219,6 +281,11 @@ func (_u *VoiceUpdate) check() error {
 			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Voice.language": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Status(); ok {
+		if err := voice.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Voice.tenant"`)
 	}
@@ -268,6 +335,21 @@ func (_u *VoiceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(voice.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(voice.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.FailureCode(); ok {
+		_spec.SetField(voice.FieldFailureCode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SampleKey(); ok {
+		_spec.SetField(voice.FieldSampleKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ConsentedAt(); ok {
+		_spec.SetField(voice.FieldConsentedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ConsentedAtCleared() {
+		_spec.ClearField(voice.FieldConsentedAt, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -405,6 +487,68 @@ func (_u *VoiceUpdateOne) SetNillableEnabled(v *bool) *VoiceUpdateOne {
 	return _u
 }
 
+// SetStatus sets the "status" field.
+func (_u *VoiceUpdateOne) SetStatus(v voice.Status) *VoiceUpdateOne {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableStatus(v *voice.Status) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetFailureCode sets the "failure_code" field.
+func (_u *VoiceUpdateOne) SetFailureCode(v string) *VoiceUpdateOne {
+	_u.mutation.SetFailureCode(v)
+	return _u
+}
+
+// SetNillableFailureCode sets the "failure_code" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableFailureCode(v *string) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetFailureCode(*v)
+	}
+	return _u
+}
+
+// SetSampleKey sets the "sample_key" field.
+func (_u *VoiceUpdateOne) SetSampleKey(v string) *VoiceUpdateOne {
+	_u.mutation.SetSampleKey(v)
+	return _u
+}
+
+// SetNillableSampleKey sets the "sample_key" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableSampleKey(v *string) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetSampleKey(*v)
+	}
+	return _u
+}
+
+// SetConsentedAt sets the "consented_at" field.
+func (_u *VoiceUpdateOne) SetConsentedAt(v time.Time) *VoiceUpdateOne {
+	_u.mutation.SetConsentedAt(v)
+	return _u
+}
+
+// SetNillableConsentedAt sets the "consented_at" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableConsentedAt(v *time.Time) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetConsentedAt(*v)
+	}
+	return _u
+}
+
+// ClearConsentedAt clears the value of the "consented_at" field.
+func (_u *VoiceUpdateOne) ClearConsentedAt() *VoiceUpdateOne {
+	_u.mutation.ClearConsentedAt()
+	return _u
+}
+
 // Mutation returns the VoiceMutation object of the builder.
 func (_u *VoiceUpdateOne) Mutation() *VoiceMutation {
 	return _u.mutation
@@ -492,6 +636,11 @@ func (_u *VoiceUpdateOne) check() error {
 			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Voice.language": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Status(); ok {
+		if err := voice.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Voice.tenant"`)
 	}
@@ -558,6 +707,21 @@ func (_u *VoiceUpdateOne) sqlSave(ctx context.Context) (_node *Voice, err error)
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(voice.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(voice.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.FailureCode(); ok {
+		_spec.SetField(voice.FieldFailureCode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SampleKey(); ok {
+		_spec.SetField(voice.FieldSampleKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ConsentedAt(); ok {
+		_spec.SetField(voice.FieldConsentedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ConsentedAtCleared() {
+		_spec.ClearField(voice.FieldConsentedAt, field.TypeTime)
 	}
 	_node = &Voice{config: _u.config}
 	_spec.Assign = _node.assignValues

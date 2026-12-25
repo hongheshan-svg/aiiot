@@ -1,0 +1,299 @@
+// Package devicecontrol is how a user sees and controls what a device does,
+// through its thing model: the shadow, writable properties and services. Every
+// value is checked against the model before anything is sent, and everything
+// sent to a device goes through the downlink.
+//
+// Every method needs a context bound to the tenant, and a device with its
+// product loaded that the caller has checked the user may control.
+package devicecontrol
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
+	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
+)
+
+const (
+	// propertyTTL is how long a property change waits for an offline device.
+	propertyTTL = 30 * 24 * time.Hour
+	// DefaultCallTimeout is how long a service call waits for its answer.
+	DefaultCallTimeout = 10 * time.Second
+	shadowAttempts     = 10
+)
+
+// Errors that callers may test with errors.Is.
+var (
+	ErrDisabled        = errors.New("devicecontrol: the device is disabled")
+	ErrServiceNotFound = errors.New("devicecontrol: the device has no such service")
+	ErrOffline         = errors.New("devicecontrol: the device is offline")
+	ErrTimeout         = errors.New("devicecontrol: the device did not answer in time")
+	ErrBusy            = errors.New("devicecontrol: the device has too many calls in progress")
+)
+
+// Failed is a call that the device, or the platform on its behalf, refused or
+// could not carry out.
+type Failed struct {
+	// Code is the one the refusal gave, cleaned; it may be empty.
+	Code string
+}
+
+func (f *Failed) Error() string { return "devicecontrol: the call failed: " + f.Code }
+
+// Control is safe for concurrent use.
+type Control struct {
+	store   *store.Store
+	devices *device.Registry
+	client  *downlink.Client
+	log     *slog.Logger
+	timeout time.Duration
+}
+
+// New returns a Control. A zero timeout is DefaultCallTimeout.
+func New(s *store.Store, devices *device.Registry, b bus.Bus, log *slog.Logger, timeout time.Duration) *Control {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if timeout <= 0 {
+		timeout = DefaultCallTimeout
+	}
+	return &Control{store: s, devices: devices, client: downlink.NewClient(b, downlink.WithStore(s)), log: log, timeout: timeout}
+}
+
+// Model is the thing model of a device's product.
+func Model(d *ent.Device) (core.ThingModel, error) {
+	if d.Edges.Product == nil {
+		return core.ThingModel{}, errors.New("devicecontrol: the product is not loaded")
+	}
+	return core.ParseThingModel(d.Edges.Product.ThingModel)
+}
+
+// Shadow is the property values of a device.
+type Shadow struct {
+	Reported, Desired map[string]json.RawMessage
+	Version           int64
+	UpdatedAt         time.Time
+}
+
+// Shadow reads the values of a device. A desired value that the device reports
+// is left out: it has been confirmed.
+func (c *Control) Shadow(ctx context.Context, d *ent.Device) (Shadow, error) {
+	row, err := c.store.Client(ctx).DeviceShadow.Query().Where(deviceshadow.DeviceID(d.ID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return Shadow{Reported: map[string]json.RawMessage{}, Desired: map[string]json.RawMessage{}, UpdatedAt: d.CreatedAt}, nil
+	}
+	if err != nil {
+		return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
+	}
+	return view(row), nil
+}
+
+func view(row *ent.DeviceShadow) Shadow {
+	s := Shadow{Reported: map[string]json.RawMessage{}, Desired: map[string]json.RawMessage{},
+		Version: row.Version, UpdatedAt: row.UpdatedAt}
+	maps.Copy(s.Reported, row.Reported)
+	for id, v := range row.Desired {
+		if confirmed, ok := row.Reported[id]; !ok || !sameValue(confirmed, v) {
+			s.Desired[id] = v
+		}
+	}
+	return s
+}
+
+// SetProperties stores new desired values and has them sent to the device, now
+// or when it connects. Every refused value is an *iam.Invalid in the error, and
+// then nothing is stored. device.ErrNotBound means that the user has stopped
+// being bound to the device meanwhile.
+func (c *Control) SetProperties(ctx context.Context, userID uuid.UUID, d *ent.Device, values map[string]json.RawMessage) (Shadow, error) {
+	if d.Status == entdevice.StatusDisabled {
+		return Shadow{}, ErrDisabled
+	}
+	model, err := Model(d)
+	if err != nil {
+		return Shadow{}, err
+	}
+	values, err = checkValues(model, values)
+	if err != nil {
+		return Shadow{}, err
+	}
+	// The shadow and the command are written together, one writer of a device
+	// at a time, so that they agree.
+	var shadow Shadow
+	for attempt := 0; ; attempt++ {
+		err = c.devices.WhileBound(ctx, userID, d.ID, false, func(ctx context.Context) error {
+			var err error
+			if shadow, err = c.desire(ctx, d.ID, values); err != nil {
+				return err
+			}
+			return c.queue(ctx, userID, d.ID, values)
+		})
+		// Telemetry may have created the shadow in between, which ends the
+		// transaction.
+		if !store.IsDuplicate(err) || attempt == shadowAttempts {
+			break
+		}
+	}
+	if err != nil {
+		return Shadow{}, err
+	}
+	// If the session cannot be told, the command waits for the next connection.
+	_ = c.client.NotifyPending(ctx, d.ID)
+	return shadow, nil
+}
+
+// desire merges values into the desired part of the shadow, taking turns with
+// telemetry on its version. It runs inside a transaction.
+func (c *Control) desire(ctx context.Context, deviceID uuid.UUID, values map[string]json.RawMessage) (Shadow, error) {
+	db := c.store.Client(ctx)
+	for range shadowAttempts {
+		row, err := db.DeviceShadow.Query().Where(deviceshadow.DeviceID(deviceID)).Only(ctx)
+		if ent.IsNotFound(err) {
+			row, err = db.DeviceShadow.Create().SetDeviceID(deviceID).SetDesired(values).SetVersion(1).Save(ctx)
+			if err != nil {
+				return Shadow{}, fmt.Errorf("devicecontrol: create the shadow: %w", err)
+			}
+			return view(row), nil
+		}
+		if err != nil {
+			return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
+		}
+		desired := view(row).Desired
+		maps.Copy(desired, values)
+		n, err := db.DeviceShadow.Update().Where(deviceshadow.ID(row.ID), deviceshadow.Version(row.Version)).
+			SetDesired(desired).SetVersion(row.Version + 1).Save(ctx)
+		if err != nil {
+			return Shadow{}, fmt.Errorf("devicecontrol: write the shadow: %w", err)
+		}
+		if n == 0 {
+			continue
+		}
+		if row, err = db.DeviceShadow.Get(ctx, row.ID); err != nil {
+			return Shadow{}, fmt.Errorf("devicecontrol: read the shadow: %w", err)
+		}
+		return view(row), nil
+	}
+	return Shadow{}, errors.New("devicecontrol: the shadow keeps changing")
+}
+
+// queue stores the command that takes values to a device, inside the
+// transaction of SetProperties. Property changes that still wait are folded into
+// it, newest value first, so that they do not pile up.
+func (c *Control) queue(ctx context.Context, userID, deviceID uuid.UUID, values map[string]json.RawMessage) error {
+	db := c.store.Client(ctx)
+	waiting, err := db.PendingCommand.Query().Where(pendingcommand.DeviceID(deviceID),
+		pendingcommand.KindEQ(pendingcommand.KindPropertySet), pendingcommand.StatusEQ(pendingcommand.StatusPending),
+		pendingcommand.ExpiresAtGT(time.Now())).Order(pendingcommand.ByID()).All(ctx)
+	if err != nil {
+		return fmt.Errorf("devicecontrol: read waiting commands: %w", err)
+	}
+	merged := map[string]json.RawMessage{}
+	for _, cmd := range waiting {
+		n, err := db.PendingCommand.Update().
+			Where(pendingcommand.ID(cmd.ID), pendingcommand.StatusEQ(pendingcommand.StatusPending)).
+			SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(time.Now()).Save(ctx)
+		if err != nil {
+			return fmt.Errorf("devicecontrol: replace a waiting command: %w", err)
+		}
+		var old map[string]json.RawMessage
+		// One that a session has just claimed is on its way.
+		if n == 1 && json.Unmarshal(cmd.Arguments, &old) == nil {
+			maps.Copy(merged, old)
+		}
+	}
+	maps.Copy(merged, values)
+	_, err = downlink.Enqueue(ctx, c.store, deviceID, downlink.Command{
+		Message: core.PropertySet{Values: merged}, TTL: propertyTTL, CreatedBy: "app:" + userID.String(),
+	})
+	if err != nil {
+		return fmt.Errorf("devicecontrol: queue: %w", err)
+	}
+	return nil
+}
+
+// Invoke calls a service of a device and returns its result. Arguments that the
+// service's input schema refuses are *iam.Invalid errors.
+func (c *Control) Invoke(ctx context.Context, d *ent.Device, service string, arguments json.RawMessage) (json.RawMessage, error) {
+	model, err := Model(d)
+	if err != nil {
+		return nil, err
+	}
+	spec, ok := model.Service(service)
+	if !ok {
+		return nil, ErrServiceNotFound
+	}
+	if err := c.checkArguments(spec, arguments); err != nil {
+		return nil, err
+	}
+	if d.Status == entdevice.StatusDisabled {
+		return nil, ErrDisabled
+	}
+	call, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	reply, err := c.client.Call(call, d.ID, core.ServiceCall{Service: service, Arguments: arguments})
+	switch {
+	case errors.Is(err, downlink.ErrOffline):
+		return nil, ErrOffline
+	case errors.Is(err, downlink.ErrTimeout):
+		return nil, ErrTimeout
+	case errors.Is(err, downlink.ErrBusy):
+		return nil, ErrBusy
+	case errors.Is(err, core.ErrUnsupported):
+		return nil, &Failed{Code: "unsupported"}
+	case err != nil:
+		return nil, fmt.Errorf("devicecontrol: call: %w", err)
+	case reply.Error != nil:
+		return nil, &Failed{Code: cleanCode(reply.Error.Code)}
+	}
+	return result(spec, reply.Result), nil
+}
+
+// result is what the device answered: any JSON value, null for none. The text
+// that an MCP tool returns is parsed when it is JSON itself.
+func result(spec core.ServiceSpec, raw json.RawMessage) json.RawMessage {
+	if !json.Valid(raw) {
+		return json.RawMessage("null")
+	}
+	var text string
+	if spec.Source == "mcp" && json.Unmarshal(raw, &text) == nil && json.Valid([]byte(text)) {
+		return json.RawMessage(text)
+	}
+	return raw
+}
+
+// cleanCode keeps what a code looks like of the one a device sent.
+func cleanCode(s string) string {
+	out := make([]byte, 0, 64)
+	for i := 0; i < len(s) && len(out) < cap(out); i++ {
+		switch b := s[i]; {
+		case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9', b == '_', b == '.', b == '-':
+			out = append(out, b)
+		}
+	}
+	return string(out)
+}
+
+// Disconnect tells the session of a device that has been unbound to end. The
+// device row already says that the connection is not current. It is told even
+// when ctx has been cancelled.
+func (c *Control) Disconnect(ctx context.Context, deviceID uuid.UUID) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	if err := c.client.Disconnect(ctx, deviceID); err != nil {
+		c.log.Warn("cannot tell the session of an unbound device", "error", err)
+	}
+}

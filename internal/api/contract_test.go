@@ -22,37 +22,10 @@ import (
 // The operations of the app contract that the server does not serve yet. A task
 // that adds one removes it here; the list only shrinks.
 var appNotImplemented = []string{
-	"DELETE /agents/{agent_id}",
-	"DELETE /devices/{device_id}/binding",
-	"DELETE /me",
-	"DELETE /members/{member_id}",
 	"DELETE /members/{member_id}/voiceprint",
-	"DELETE /sessions/{session_id}",
-	"DELETE /voices/{voice_id}",
-	"GET /agents",
-	"GET /agents/{agent_id}",
-	"GET /devices",
-	"GET /devices/{device_id}",
 	"GET /devices/{device_id}/firmware",
-	"GET /devices/{device_id}/services",
-	"GET /devices/{device_id}/sessions",
-	"GET /devices/{device_id}/shadow",
-	"GET /members",
-	"GET /sessions/{session_id}",
-	"GET /sessions/{session_id}/messages",
-	"GET /voices",
-	"GET /voices/{voice_id}",
-	"PATCH /agents/{agent_id}",
-	"PATCH /devices/{device_id}",
-	"PATCH /members/{member_id}",
-	"POST /agents",
-	"POST /devices/bind",
 	"POST /devices/{device_id}/firmware/upgrade",
-	"POST /devices/{device_id}/services/{service_id}/invoke",
-	"POST /members",
-	"POST /uploads/images",
 	"POST /voices/clone",
-	"PUT /devices/{device_id}/properties",
 	"PUT /members/{member_id}/voiceprint",
 }
 
@@ -84,8 +57,8 @@ func TestOperationsMatchTheContracts(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"GET", "/devices", 404, "request.unknown_route"},
-		{"DELETE", "/me", 405, "request.method_not_allowed"},
+		{"GET", "/devices/x/firmware", 404, "request.unknown_route"},
+		{"POST", "/voices/clone", 405, "request.method_not_allowed"},
 	} {
 		r := e.Do(apitest.Request{Method: q.method, Path: appBase + q.path, Unchecked: true,
 			Header: map[string]string{"X-App-Key": f.appKey}})
@@ -385,8 +358,11 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, platform.do("PATCH", "/tenants/"+f.id.String(), body{"status": "suspended"}), 200, "")
 	expect(t, anon.do("POST", "/auth/refresh", body{"refresh_token": current2.String("refresh_token")}), 403, "tenant.suspended")
 
+	resources := provokeResources(t, s)
+
 	// With the database gone, every operation answers with a problem.
 	require.NoError(t, s.Close())
+	resources.broken()
 	root.token, boss.token = "", ""
 	for _, path := range appPosts {
 		in := map[string]body{
