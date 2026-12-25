@@ -259,8 +259,8 @@ class DevicesClient {
   /// For a `member`, removes only the caller's own binding. For the `owner`, removes every
   /// binding, sets the device back to `inactive`, clears its name and agent and sets
   /// `voice_lock` to `off`; the device
-  /// then announces a new activation code. Conversations stay with the former owner's account
-  /// and are never shown to the next one.
+  /// then announces a new activation code. The device's conversations and their recordings are
+  /// deleted and cannot be restored.
   Future<void> unbindDevice({
     Map<String, Object?> extra = const {
       "openapi.servers": [

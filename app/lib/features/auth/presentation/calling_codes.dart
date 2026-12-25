@@ -9,8 +9,17 @@ class CallingCode {
   final String code;
 }
 
-/// The codes offered until the brand configuration lists the allowed ones. The
-/// first is preselected.
+/// The codes to offer: those the brand lists, in its order, or all known ones
+/// while it lists none. The first is preselected.
+List<CallingCode> offeredCallingCodes(List<String> allowed) => allowed.isEmpty
+    ? callingCodes
+    : [
+        for (final code in allowed)
+          callingCodes.where((known) => known.code == code).firstOrNull ??
+              CallingCode('', code),
+      ];
+
+/// The codes the app has a region name for.
 const callingCodes = [
   CallingCode('CN', '+86'),
   CallingCode('HK', '+852'),

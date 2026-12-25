@@ -38,6 +38,7 @@ abstract class AgentsStrings {
   String get greeting;
   String get greetingHint;
   String get language;
+  String get followsToy;
   String get voice;
   String get memory;
   String get memoryHelp;
@@ -133,6 +134,8 @@ class _AgentsStringsZh extends AgentsStrings {
   String get greetingHint => '对话开始时说的第一句话';
   @override
   String get language => '语言';
+  @override
+  String get followsToy => '跟随设备';
   @override
   String get voice => '声音';
   @override
@@ -263,6 +266,8 @@ class _AgentsStringsEn extends AgentsStrings {
   String get greetingHint => 'The first thing it says';
   @override
   String get language => 'Language';
+  @override
+  String get followsToy => 'Follows the toy';
   @override
   String get voice => 'Voice';
   @override

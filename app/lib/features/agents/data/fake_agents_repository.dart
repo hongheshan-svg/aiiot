@@ -49,7 +49,7 @@ class FakeAgentsRepository implements AgentsRepository {
       description: agent.description ?? '',
       personaPrompt: agent.personaPrompt,
       greeting: agent.greeting ?? '',
-      language: agent.language ?? 'zh-CN',
+      language: agent.language ?? '',
       voiceId: _voice(backend, account, agent.voiceId),
       memoryEnabled: agent.memoryEnabled ?? true,
       isTemplate: false,

@@ -324,7 +324,8 @@ class _DevicesStringsZh extends DevicesStrings {
   @override
   String get unbind => '解绑玩具';
   @override
-  String unbindOwner(String name) => '确定解绑“$name”吗？它的名字和角色设置会清除，玩具要重新添加才能使用。';
+  String unbindOwner(String name) =>
+      '确定解绑“$name”吗？这台玩具的聊天记录和设置会一起删除，不能恢复；玩具要重新添加才能使用。';
   @override
   String unbindMember(String name) => '确定从你的账号移除“$name”吗？主人和其他成员不受影响。';
   @override
@@ -618,8 +619,8 @@ class _DevicesStringsEn extends DevicesStrings {
   String get unbind => 'Remove this toy';
   @override
   String unbindOwner(String name) =>
-      'Remove "$name"? Its name and character are cleared, and it has to be '
-      'added again before it can be used.';
+      'Remove "$name"? Its chat history and settings are deleted and cannot be '
+      'restored. The toy has to be added again before it can be used.';
   @override
   String unbindMember(String name) =>
       'Remove "$name" from your account? The owner and others keep it.';

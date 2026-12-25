@@ -36,6 +36,7 @@ enum ErrorCodeValue {
   deviceActivationCodeExpired("device.activation_code_expired"),
   deviceAlreadyBound("device.already_bound"),
   deviceDisabled("device.disabled"),
+  deviceProofRequired("device.proof_required"),
   deviceOffline("device.offline"),
   deviceTimeout("device.timeout"),
   deviceServiceNotFound("device.service_not_found"),
@@ -136,6 +137,9 @@ sealed class ErrorCode {
     ErrorCodeValue.deviceAlreadyBound,
   );
   static const deviceDisabled = ErrorCodeKnown(ErrorCodeValue.deviceDisabled);
+  static const deviceProofRequired = ErrorCodeKnown(
+    ErrorCodeValue.deviceProofRequired,
+  );
   static const deviceOffline = ErrorCodeKnown(ErrorCodeValue.deviceOffline);
   static const deviceTimeout = ErrorCodeKnown(ErrorCodeValue.deviceTimeout);
   static const deviceServiceNotFound = ErrorCodeKnown(

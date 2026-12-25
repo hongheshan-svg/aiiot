@@ -50,6 +50,7 @@ class const AgentUpdate({
 
   @JsonKey(includeIfNull: false) final String? greeting,
 
+  /// BCP 47, or an empty string to follow the language the device reports.
   @JsonKey(includeIfNull: false) final String? language,
 
   /// A voice id, or an empty string for the tenant's default voice.

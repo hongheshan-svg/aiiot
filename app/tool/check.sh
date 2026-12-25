@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo '== format'
-dart format --output=none --set-exit-if-changed lib test
+dart format --output=none --set-exit-if-changed lib test test_live
 echo '== analyze'
 flutter analyze
 echo '== test'

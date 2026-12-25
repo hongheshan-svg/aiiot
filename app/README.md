@@ -28,7 +28,31 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 | `AIIOT_HOTSPOT_PREFIX` | 空 | 玩具配网热点名称的前缀，按固件填写；为空时指引里不提名称 |
 | `AIIOT_PORTAL_ADDRESS` | `192.168.4.1` | 热点里配网网页的地址 |
 
-在 Android 模拟器里访问本机服务用 `http://10.0.2.2:8080`。只有 debug 包允许明文 HTTP；Web 预览连真后端还需要后端放行跨域。
+在 Android 模拟器里访问本机服务用 `http://10.0.2.2:8080`。Web 预览连真后端还需要后端放行跨域。
+
+## 给局域网里的服务打 APK
+
+手机和运行服务的电脑连同一个 WiFi 时：
+
+```bash
+flutter build apk --debug \
+  --dart-define=AIIOT_BACKEND=http \
+  --dart-define=AIIOT_API_BASE_URL=http://<电脑的局域网地址>:8080 \
+  --dart-define=AIIOT_APP_KEY=<品牌的 app_key>
+# 产物：build/app/outputs/flutter-apk/app-debug.apk（不要提交）
+```
+
+调试包默认连假后端，`AIIOT_BACKEND=http` 不能省。服务端同时要：
+
+- 监听局域网能访问到的地址，并把 `http.public_url`（`AIIOT_HTTP__PUBLIC_URL`）设成 `http://<电脑的局域网地址>:8080`。头像、试听和录音的地址由它拼出来，留着 `127.0.0.1` 时手机打不开。
+- 需要短信登录时配置短信通道（联调用演示版加 `AIIOT_SMS__DRIVER=fake`）。
+- 要控制经 `ws://` 连接的玩具时，给产品打开 `--allow-plaintext-control`（见 `../docs/quickstart.md`）。
+
+明文 HTTP 的现状：
+
+- 调试包在 `android/app/src/debug/AndroidManifest.xml` 里设了 `usesCleartextTraffic="true"`，局域网 HTTP 可用。
+- 发布配置没有设置，Android 默认禁止。这个开关管系统的网络栈（例如 `just_audio` 播放试听和消息录音），不管 Dart 自己的 `dart:io` 请求。联调用调试包即可；**不要**为联调放宽发布配置，正式部署应当用 HTTPS。
+- iOS 没有做过局域网明文联调的配置。
 
 假后端的演示数据：
 
@@ -51,6 +75,16 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 ./tool/check.sh          # 格式、静态分析、测试，交付前必须通过
 ./tool/generate_api.sh   # 契约改动后重新生成模型和客户端，产物要提交
 ```
+
+### 对真服务端的联调测试
+
+```bash
+./tool/live.sh            # 或 ./tool/live.sh <工作目录>
+```
+
+脚本从本仓库构建演示版服务端和设备模拟器，在空的数据目录、随机的本机端口上启动，用运维命令建好品牌和产品，再运行 `test_live/`：用 App 自己的数据层（接口客户端、仓库、控制器，不含界面）按家长的使用顺序走一遍。结束时按进程号停掉自己启动的进程，日志和数据留在工作目录。除 Flutter 外还需要 Go、C 工具链、libopus 和 python3。`check.sh` 不跑它，不需要服务端。
+
+因为服务端或契约的问题而失败的检查用 `expectedFailure` 标出，运行时打印 `EXPECTED FAILURE`；问题修好后它会反过来失败，提醒去掉标记。
 
 `test/core/contract_test.dart` 会核对契约、生成代码和错误文案是否一致：契约新增错误码后，没有重新生成或缺少文案都会失败。
 
