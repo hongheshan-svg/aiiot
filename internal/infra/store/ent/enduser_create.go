@@ -141,6 +141,34 @@ func (_c *EndUserCreate) SetNillableStatus(v *enduser.Status) *EndUserCreate {
 	return _c
 }
 
+// SetLocale sets the "locale" field.
+func (_c *EndUserCreate) SetLocale(v string) *EndUserCreate {
+	_c.mutation.SetLocale(v)
+	return _c
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_c *EndUserCreate) SetNillableLocale(v *string) *EndUserCreate {
+	if v != nil {
+		_c.SetLocale(*v)
+	}
+	return _c
+}
+
+// SetCountry sets the "country" field.
+func (_c *EndUserCreate) SetCountry(v string) *EndUserCreate {
+	_c.mutation.SetCountry(v)
+	return _c
+}
+
+// SetNillableCountry sets the "country" field if the given value is not nil.
+func (_c *EndUserCreate) SetNillableCountry(v *string) *EndUserCreate {
+	if v != nil {
+		_c.SetCountry(*v)
+	}
+	return _c
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (_c *EndUserCreate) SetLastLoginAt(v time.Time) *EndUserCreate {
 	_c.mutation.SetLastLoginAt(v)
@@ -252,6 +280,14 @@ func (_c *EndUserCreate) defaults() error {
 		v := enduser.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.Locale(); !ok {
+		v := enduser.DefaultLocale
+		_c.mutation.SetLocale(v)
+	}
+	if _, ok := _c.mutation.Country(); !ok {
+		v := enduser.DefaultCountry
+		_c.mutation.SetCountry(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if enduser.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized enduser.DefaultID (forgotten import ent/runtime?)")
@@ -295,6 +331,22 @@ func (_c *EndUserCreate) check() error {
 	if v, ok := _c.mutation.Status(); ok {
 		if err := enduser.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "EndUser.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Locale(); !ok {
+		return &ValidationError{Name: "locale", err: errors.New(`ent: missing required field "EndUser.locale"`)}
+	}
+	if v, ok := _c.mutation.Locale(); ok {
+		if err := enduser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "EndUser.locale": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Country(); !ok {
+		return &ValidationError{Name: "country", err: errors.New(`ent: missing required field "EndUser.country"`)}
+	}
+	if v, ok := _c.mutation.Country(); ok {
+		if err := enduser.CountryValidator(v); err != nil {
+			return &ValidationError{Name: "country", err: fmt.Errorf(`ent: validator failed for field "EndUser.country": %w`, err)}
 		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
@@ -366,6 +418,14 @@ func (_c *EndUserCreate) createSpec() (*EndUser, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(enduser.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.Locale(); ok {
+		_spec.SetField(enduser.FieldLocale, field.TypeString, value)
+		_node.Locale = value
+	}
+	if value, ok := _c.mutation.Country(); ok {
+		_spec.SetField(enduser.FieldCountry, field.TypeString, value)
+		_node.Country = value
 	}
 	if value, ok := _c.mutation.LastLoginAt(); ok {
 		_spec.SetField(enduser.FieldLastLoginAt, field.TypeTime, value)

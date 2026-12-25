@@ -10,6 +10,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
@@ -108,6 +109,18 @@ func (_u *ProviderCredentialUpdate) SetNillableIsDefault(v *bool) *ProviderCrede
 	return _u
 }
 
+// SetLanguages sets the "languages" field.
+func (_u *ProviderCredentialUpdate) SetLanguages(v []string) *ProviderCredentialUpdate {
+	_u.mutation.SetLanguages(v)
+	return _u
+}
+
+// AppendLanguages appends value to the "languages" field.
+func (_u *ProviderCredentialUpdate) AppendLanguages(v []string) *ProviderCredentialUpdate {
+	_u.mutation.AppendLanguages(v)
+	return _u
+}
+
 // Mutation returns the ProviderCredentialMutation object of the builder.
 func (_u *ProviderCredentialUpdate) Mutation() *ProviderCredentialMutation {
 	return _u.mutation
@@ -167,6 +180,11 @@ func (_u *ProviderCredentialUpdate) check() error {
 			return &ValidationError{Name: "name", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Languages(); ok {
+		if err := providercredential.LanguagesValidator(v); err != nil {
+			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ProviderCredential.tenant"`)
 	}
@@ -208,6 +226,14 @@ func (_u *ProviderCredentialUpdate) sqlSave(ctx context.Context) (_node int, err
 	}
 	if value, ok := _u.mutation.IsDefault(); ok {
 		_spec.SetField(providercredential.FieldIsDefault, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Languages(); ok {
+		_spec.SetField(providercredential.FieldLanguages, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedLanguages(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, providercredential.FieldLanguages, value)
+		})
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -309,6 +335,18 @@ func (_u *ProviderCredentialUpdateOne) SetNillableIsDefault(v *bool) *ProviderCr
 	return _u
 }
 
+// SetLanguages sets the "languages" field.
+func (_u *ProviderCredentialUpdateOne) SetLanguages(v []string) *ProviderCredentialUpdateOne {
+	_u.mutation.SetLanguages(v)
+	return _u
+}
+
+// AppendLanguages appends value to the "languages" field.
+func (_u *ProviderCredentialUpdateOne) AppendLanguages(v []string) *ProviderCredentialUpdateOne {
+	_u.mutation.AppendLanguages(v)
+	return _u
+}
+
 // Mutation returns the ProviderCredentialMutation object of the builder.
 func (_u *ProviderCredentialUpdateOne) Mutation() *ProviderCredentialMutation {
 	return _u.mutation
@@ -381,6 +419,11 @@ func (_u *ProviderCredentialUpdateOne) check() error {
 			return &ValidationError{Name: "name", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Languages(); ok {
+		if err := providercredential.LanguagesValidator(v); err != nil {
+			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ProviderCredential.tenant"`)
 	}
@@ -439,6 +482,14 @@ func (_u *ProviderCredentialUpdateOne) sqlSave(ctx context.Context) (_node *Prov
 	}
 	if value, ok := _u.mutation.IsDefault(); ok {
 		_spec.SetField(providercredential.FieldIsDefault, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Languages(); ok {
+		_spec.SetField(providercredential.FieldLanguages, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedLanguages(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, providercredential.FieldLanguages, value)
+		})
 	}
 	_node = &ProviderCredential{config: _u.config}
 	_spec.Assign = _node.assignValues

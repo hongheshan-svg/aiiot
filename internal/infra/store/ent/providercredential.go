@@ -40,6 +40,8 @@ type ProviderCredential struct {
 	Enabled bool `json:"enabled,omitempty"`
 	// IsDefault holds the value of the "is_default" field.
 	IsDefault bool `json:"is_default,omitempty"`
+	// Languages this credential is the default for; empty means any.
+	Languages []string `json:"languages,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ProviderCredentialQuery when eager-loading is set.
 	Edges        ProviderCredentialEdges `json:"edges"`
@@ -71,7 +73,7 @@ func (*ProviderCredential) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case providercredential.FieldConfig, providercredential.FieldSecret:
+		case providercredential.FieldConfig, providercredential.FieldSecret, providercredential.FieldLanguages:
 			values[i] = new([]byte)
 		case providercredential.FieldEnabled, providercredential.FieldIsDefault:
 			values[i] = new(sql.NullBool)
@@ -164,6 +166,14 @@ func (_m *ProviderCredential) assignValues(columns []string, values []any) error
 			} else if value.Valid {
 				_m.IsDefault = value.Bool
 			}
+		case providercredential.FieldLanguages:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field languages", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Languages); err != nil {
+					return fmt.Errorf("unmarshal field languages: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -233,6 +243,9 @@ func (_m *ProviderCredential) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("is_default=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IsDefault))
+	builder.WriteString(", ")
+	builder.WriteString("languages=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Languages))
 	builder.WriteByte(')')
 	return builder.String()
 }

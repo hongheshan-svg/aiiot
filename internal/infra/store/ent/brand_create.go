@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 )
@@ -200,6 +201,50 @@ func (_c *BrandCreate) SetFeatures(v []string) *BrandCreate {
 	return _c
 }
 
+// SetDefaultLocale sets the "default_locale" field.
+func (_c *BrandCreate) SetDefaultLocale(v string) *BrandCreate {
+	_c.mutation.SetDefaultLocale(v)
+	return _c
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_c *BrandCreate) SetNillableDefaultLocale(v *string) *BrandCreate {
+	if v != nil {
+		_c.SetDefaultLocale(*v)
+	}
+	return _c
+}
+
+// SetSupportedLocales sets the "supported_locales" field.
+func (_c *BrandCreate) SetSupportedLocales(v []string) *BrandCreate {
+	_c.mutation.SetSupportedLocales(v)
+	return _c
+}
+
+// SetLocalized sets the "localized" field.
+func (_c *BrandCreate) SetLocalized(v map[string]core.BrandText) *BrandCreate {
+	_c.mutation.SetLocalized(v)
+	return _c
+}
+
+// SetPhoneCountryCodes sets the "phone_country_codes" field.
+func (_c *BrandCreate) SetPhoneCountryCodes(v []string) *BrandCreate {
+	_c.mutation.SetPhoneCountryCodes(v)
+	return _c
+}
+
+// SetLoginMethods sets the "login_methods" field.
+func (_c *BrandCreate) SetLoginMethods(v []string) *BrandCreate {
+	_c.mutation.SetLoginMethods(v)
+	return _c
+}
+
+// SetRegions sets the "regions" field.
+func (_c *BrandCreate) SetRegions(v []core.Region) *BrandCreate {
+	_c.mutation.SetRegions(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *BrandCreate) SetID(v uuid.UUID) *BrandCreate {
 	_c.mutation.SetID(v)
@@ -306,6 +351,30 @@ func (_c *BrandCreate) defaults() error {
 		v := brand.DefaultFeatures
 		_c.mutation.SetFeatures(v)
 	}
+	if _, ok := _c.mutation.DefaultLocale(); !ok {
+		v := brand.DefaultDefaultLocale
+		_c.mutation.SetDefaultLocale(v)
+	}
+	if _, ok := _c.mutation.SupportedLocales(); !ok {
+		v := brand.DefaultSupportedLocales
+		_c.mutation.SetSupportedLocales(v)
+	}
+	if _, ok := _c.mutation.Localized(); !ok {
+		v := brand.DefaultLocalized
+		_c.mutation.SetLocalized(v)
+	}
+	if _, ok := _c.mutation.PhoneCountryCodes(); !ok {
+		v := brand.DefaultPhoneCountryCodes
+		_c.mutation.SetPhoneCountryCodes(v)
+	}
+	if _, ok := _c.mutation.LoginMethods(); !ok {
+		v := brand.DefaultLoginMethods
+		_c.mutation.SetLoginMethods(v)
+	}
+	if _, ok := _c.mutation.Regions(); !ok {
+		v := brand.DefaultRegions
+		_c.mutation.SetRegions(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if brand.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized brand.DefaultID (forgotten import ent/runtime?)")
@@ -379,6 +448,44 @@ func (_c *BrandCreate) check() error {
 	}
 	if _, ok := _c.mutation.Features(); !ok {
 		return &ValidationError{Name: "features", err: errors.New(`ent: missing required field "Brand.features"`)}
+	}
+	if _, ok := _c.mutation.DefaultLocale(); !ok {
+		return &ValidationError{Name: "default_locale", err: errors.New(`ent: missing required field "Brand.default_locale"`)}
+	}
+	if v, ok := _c.mutation.DefaultLocale(); ok {
+		if err := brand.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Brand.default_locale": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.SupportedLocales(); !ok {
+		return &ValidationError{Name: "supported_locales", err: errors.New(`ent: missing required field "Brand.supported_locales"`)}
+	}
+	if v, ok := _c.mutation.SupportedLocales(); ok {
+		if err := brand.SupportedLocalesValidator(v); err != nil {
+			return &ValidationError{Name: "supported_locales", err: fmt.Errorf(`ent: validator failed for field "Brand.supported_locales": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Localized(); !ok {
+		return &ValidationError{Name: "localized", err: errors.New(`ent: missing required field "Brand.localized"`)}
+	}
+	if _, ok := _c.mutation.PhoneCountryCodes(); !ok {
+		return &ValidationError{Name: "phone_country_codes", err: errors.New(`ent: missing required field "Brand.phone_country_codes"`)}
+	}
+	if v, ok := _c.mutation.PhoneCountryCodes(); ok {
+		if err := brand.PhoneCountryCodesValidator(v); err != nil {
+			return &ValidationError{Name: "phone_country_codes", err: fmt.Errorf(`ent: validator failed for field "Brand.phone_country_codes": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.LoginMethods(); !ok {
+		return &ValidationError{Name: "login_methods", err: errors.New(`ent: missing required field "Brand.login_methods"`)}
+	}
+	if v, ok := _c.mutation.LoginMethods(); ok {
+		if err := brand.LoginMethodsValidator(v); err != nil {
+			return &ValidationError{Name: "login_methods", err: fmt.Errorf(`ent: validator failed for field "Brand.login_methods": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Regions(); !ok {
+		return &ValidationError{Name: "regions", err: errors.New(`ent: missing required field "Brand.regions"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Brand.tenant"`)}
@@ -473,6 +580,30 @@ func (_c *BrandCreate) createSpec() (*Brand, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Features(); ok {
 		_spec.SetField(brand.FieldFeatures, field.TypeJSON, value)
 		_node.Features = value
+	}
+	if value, ok := _c.mutation.DefaultLocale(); ok {
+		_spec.SetField(brand.FieldDefaultLocale, field.TypeString, value)
+		_node.DefaultLocale = value
+	}
+	if value, ok := _c.mutation.SupportedLocales(); ok {
+		_spec.SetField(brand.FieldSupportedLocales, field.TypeJSON, value)
+		_node.SupportedLocales = value
+	}
+	if value, ok := _c.mutation.Localized(); ok {
+		_spec.SetField(brand.FieldLocalized, field.TypeJSON, value)
+		_node.Localized = value
+	}
+	if value, ok := _c.mutation.PhoneCountryCodes(); ok {
+		_spec.SetField(brand.FieldPhoneCountryCodes, field.TypeJSON, value)
+		_node.PhoneCountryCodes = value
+	}
+	if value, ok := _c.mutation.LoginMethods(); ok {
+		_spec.SetField(brand.FieldLoginMethods, field.TypeJSON, value)
+		_node.LoginMethods = value
+	}
+	if value, ok := _c.mutation.Regions(); ok {
+		_spec.SetField(brand.FieldRegions, field.TypeJSON, value)
+		_node.Regions = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

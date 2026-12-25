@@ -257,6 +257,41 @@ func (_u *DeviceUpdate) ClearAgentID() *DeviceUpdate {
 	return _u
 }
 
+// SetLanguage sets the "language" field.
+func (_u *DeviceUpdate) SetLanguage(v string) *DeviceUpdate {
+	_u.mutation.SetLanguage(v)
+	return _u
+}
+
+// SetNillableLanguage sets the "language" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableLanguage(v *string) *DeviceUpdate {
+	if v != nil {
+		_u.SetLanguage(*v)
+	}
+	return _u
+}
+
+// SetCredentialEpoch sets the "credential_epoch" field.
+func (_u *DeviceUpdate) SetCredentialEpoch(v int64) *DeviceUpdate {
+	_u.mutation.ResetCredentialEpoch()
+	_u.mutation.SetCredentialEpoch(v)
+	return _u
+}
+
+// SetNillableCredentialEpoch sets the "credential_epoch" field if the given value is not nil.
+func (_u *DeviceUpdate) SetNillableCredentialEpoch(v *int64) *DeviceUpdate {
+	if v != nil {
+		_u.SetCredentialEpoch(*v)
+	}
+	return _u
+}
+
+// AddCredentialEpoch adds value to the "credential_epoch" field.
+func (_u *DeviceUpdate) AddCredentialEpoch(v int64) *DeviceUpdate {
+	_u.mutation.AddCredentialEpoch(v)
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *DeviceUpdate) SetMetadata(v map[string]interface{}) *DeviceUpdate {
 	_u.mutation.SetMetadata(v)
@@ -344,6 +379,16 @@ func (_u *DeviceUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Device.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Language(); ok {
+		if err := device.LanguageValidator(v); err != nil {
+			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Device.language": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.CredentialEpoch(); ok {
+		if err := device.CredentialEpochValidator(v); err != nil {
+			return &ValidationError{Name: "credential_epoch", err: fmt.Errorf(`ent: validator failed for field "Device.credential_epoch": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Device.tenant"`)
 	}
@@ -412,6 +457,15 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ActivatedAtCleared() {
 		_spec.ClearField(device.FieldActivatedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Language(); ok {
+		_spec.SetField(device.FieldLanguage, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CredentialEpoch(); ok {
+		_spec.SetField(device.FieldCredentialEpoch, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedCredentialEpoch(); ok {
+		_spec.AddField(device.FieldCredentialEpoch, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(device.FieldMetadata, field.TypeJSON, value)
@@ -720,6 +774,41 @@ func (_u *DeviceUpdateOne) ClearAgentID() *DeviceUpdateOne {
 	return _u
 }
 
+// SetLanguage sets the "language" field.
+func (_u *DeviceUpdateOne) SetLanguage(v string) *DeviceUpdateOne {
+	_u.mutation.SetLanguage(v)
+	return _u
+}
+
+// SetNillableLanguage sets the "language" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableLanguage(v *string) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetLanguage(*v)
+	}
+	return _u
+}
+
+// SetCredentialEpoch sets the "credential_epoch" field.
+func (_u *DeviceUpdateOne) SetCredentialEpoch(v int64) *DeviceUpdateOne {
+	_u.mutation.ResetCredentialEpoch()
+	_u.mutation.SetCredentialEpoch(v)
+	return _u
+}
+
+// SetNillableCredentialEpoch sets the "credential_epoch" field if the given value is not nil.
+func (_u *DeviceUpdateOne) SetNillableCredentialEpoch(v *int64) *DeviceUpdateOne {
+	if v != nil {
+		_u.SetCredentialEpoch(*v)
+	}
+	return _u
+}
+
+// AddCredentialEpoch adds value to the "credential_epoch" field.
+func (_u *DeviceUpdateOne) AddCredentialEpoch(v int64) *DeviceUpdateOne {
+	_u.mutation.AddCredentialEpoch(v)
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *DeviceUpdateOne) SetMetadata(v map[string]interface{}) *DeviceUpdateOne {
 	_u.mutation.SetMetadata(v)
@@ -820,6 +909,16 @@ func (_u *DeviceUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Device.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Language(); ok {
+		if err := device.LanguageValidator(v); err != nil {
+			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Device.language": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.CredentialEpoch(); ok {
+		if err := device.CredentialEpochValidator(v); err != nil {
+			return &ValidationError{Name: "credential_epoch", err: fmt.Errorf(`ent: validator failed for field "Device.credential_epoch": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Device.tenant"`)
 	}
@@ -905,6 +1004,15 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	}
 	if _u.mutation.ActivatedAtCleared() {
 		_spec.ClearField(device.FieldActivatedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Language(); ok {
+		_spec.SetField(device.FieldLanguage, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CredentialEpoch(); ok {
+		_spec.SetField(device.FieldCredentialEpoch, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedCredentialEpoch(); ok {
+		_spec.AddField(device.FieldCredentialEpoch, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(device.FieldMetadata, field.TypeJSON, value)

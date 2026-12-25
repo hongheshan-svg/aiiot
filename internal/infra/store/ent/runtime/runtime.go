@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
@@ -236,7 +237,9 @@ func init() {
 	auditlog.DefaultID = auditlogDescID.Default.(func() uuid.UUID)
 	brandMixin := schema.Brand{}.Mixin()
 	brandMixinHooks1 := brandMixin[1].Hooks()
+	brandHooks := schema.Brand{}.Hooks()
 	brand.Hooks[0] = brandMixinHooks1[0]
+	brand.Hooks[1] = brandHooks[0]
 	brandMixinInters1 := brandMixin[1].Interceptors()
 	brand.Interceptors[0] = brandMixinInters1[0]
 	brandMixinFields0 := brandMixin[0].Fields()
@@ -297,6 +300,38 @@ func init() {
 	brandDescFeatures := brandFields[11].Descriptor()
 	// brand.DefaultFeatures holds the default value on creation for the features field.
 	brand.DefaultFeatures = brandDescFeatures.Default.([]string)
+	// brandDescDefaultLocale is the schema descriptor for default_locale field.
+	brandDescDefaultLocale := brandFields[12].Descriptor()
+	// brand.DefaultDefaultLocale holds the default value on creation for the default_locale field.
+	brand.DefaultDefaultLocale = brandDescDefaultLocale.Default.(string)
+	// brand.DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
+	brand.DefaultLocaleValidator = brandDescDefaultLocale.Validators[0].(func(string) error)
+	// brandDescSupportedLocales is the schema descriptor for supported_locales field.
+	brandDescSupportedLocales := brandFields[13].Descriptor()
+	// brand.DefaultSupportedLocales holds the default value on creation for the supported_locales field.
+	brand.DefaultSupportedLocales = brandDescSupportedLocales.Default.([]string)
+	// brand.SupportedLocalesValidator is a validator for the "supported_locales" field. It is called by the builders before save.
+	brand.SupportedLocalesValidator = brandDescSupportedLocales.Validators[0].(func([]string) error)
+	// brandDescLocalized is the schema descriptor for localized field.
+	brandDescLocalized := brandFields[14].Descriptor()
+	// brand.DefaultLocalized holds the default value on creation for the localized field.
+	brand.DefaultLocalized = brandDescLocalized.Default.(map[string]core.BrandText)
+	// brandDescPhoneCountryCodes is the schema descriptor for phone_country_codes field.
+	brandDescPhoneCountryCodes := brandFields[15].Descriptor()
+	// brand.DefaultPhoneCountryCodes holds the default value on creation for the phone_country_codes field.
+	brand.DefaultPhoneCountryCodes = brandDescPhoneCountryCodes.Default.([]string)
+	// brand.PhoneCountryCodesValidator is a validator for the "phone_country_codes" field. It is called by the builders before save.
+	brand.PhoneCountryCodesValidator = brandDescPhoneCountryCodes.Validators[0].(func([]string) error)
+	// brandDescLoginMethods is the schema descriptor for login_methods field.
+	brandDescLoginMethods := brandFields[16].Descriptor()
+	// brand.DefaultLoginMethods holds the default value on creation for the login_methods field.
+	brand.DefaultLoginMethods = brandDescLoginMethods.Default.([]string)
+	// brand.LoginMethodsValidator is a validator for the "login_methods" field. It is called by the builders before save.
+	brand.LoginMethodsValidator = brandDescLoginMethods.Validators[0].(func([]string) error)
+	// brandDescRegions is the schema descriptor for regions field.
+	brandDescRegions := brandFields[17].Descriptor()
+	// brand.DefaultRegions holds the default value on creation for the regions field.
+	brand.DefaultRegions = brandDescRegions.Default.([]core.Region)
 	// brandDescID is the schema descriptor for id field.
 	brandDescID := brandMixinFields0[0].Descriptor()
 	// brand.DefaultID holds the default value on creation for the id field.
@@ -424,8 +459,20 @@ func init() {
 	deviceDescIP := deviceFields[11].Descriptor()
 	// device.DefaultIP holds the default value on creation for the ip field.
 	device.DefaultIP = deviceDescIP.Default.(string)
+	// deviceDescLanguage is the schema descriptor for language field.
+	deviceDescLanguage := deviceFields[14].Descriptor()
+	// device.DefaultLanguage holds the default value on creation for the language field.
+	device.DefaultLanguage = deviceDescLanguage.Default.(string)
+	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
+	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
+	deviceDescCredentialEpoch := deviceFields[15].Descriptor()
+	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
+	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
+	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
+	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[14].Descriptor()
+	deviceDescMetadata := deviceFields[16].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -527,6 +574,18 @@ func init() {
 	enduserDescAvatarURL := enduserFields[4].Descriptor()
 	// enduser.DefaultAvatarURL holds the default value on creation for the avatar_url field.
 	enduser.DefaultAvatarURL = enduserDescAvatarURL.Default.(string)
+	// enduserDescLocale is the schema descriptor for locale field.
+	enduserDescLocale := enduserFields[6].Descriptor()
+	// enduser.DefaultLocale holds the default value on creation for the locale field.
+	enduser.DefaultLocale = enduserDescLocale.Default.(string)
+	// enduser.LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
+	enduser.LocaleValidator = enduserDescLocale.Validators[0].(func(string) error)
+	// enduserDescCountry is the schema descriptor for country field.
+	enduserDescCountry := enduserFields[7].Descriptor()
+	// enduser.DefaultCountry holds the default value on creation for the country field.
+	enduser.DefaultCountry = enduserDescCountry.Default.(string)
+	// enduser.CountryValidator is a validator for the "country" field. It is called by the builders before save.
+	enduser.CountryValidator = enduserDescCountry.Validators[0].(func(string) error)
 	// enduserDescID is the schema descriptor for id field.
 	enduserDescID := enduserMixinFields0[0].Descriptor()
 	// enduser.DefaultID holds the default value on creation for the id field.
@@ -677,6 +736,10 @@ func init() {
 	productDescName := productFields[1].Descriptor()
 	// product.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	product.NameValidator = productDescName.Validators[0].(func(string) error)
+	// productDescProtocol is the schema descriptor for protocol field.
+	productDescProtocol := productFields[3].Descriptor()
+	// product.ProtocolValidator is a validator for the "protocol" field. It is called by the builders before save.
+	product.ProtocolValidator = productDescProtocol.Validators[0].(func(string) error)
 	// productDescCapabilities is the schema descriptor for capabilities field.
 	productDescCapabilities := productFields[4].Descriptor()
 	// product.DefaultCapabilities holds the default value on creation for the capabilities field.
@@ -736,6 +799,12 @@ func init() {
 	providercredentialDescIsDefault := providercredentialFields[6].Descriptor()
 	// providercredential.DefaultIsDefault holds the default value on creation for the is_default field.
 	providercredential.DefaultIsDefault = providercredentialDescIsDefault.Default.(bool)
+	// providercredentialDescLanguages is the schema descriptor for languages field.
+	providercredentialDescLanguages := providercredentialFields[7].Descriptor()
+	// providercredential.DefaultLanguages holds the default value on creation for the languages field.
+	providercredential.DefaultLanguages = providercredentialDescLanguages.Default.([]string)
+	// providercredential.LanguagesValidator is a validator for the "languages" field. It is called by the builders before save.
+	providercredential.LanguagesValidator = providercredentialDescLanguages.Validators[0].(func([]string) error)
 	// providercredentialDescID is the schema descriptor for id field.
 	providercredentialDescID := providercredentialMixinFields0[0].Descriptor()
 	// providercredential.DefaultID holds the default value on creation for the id field.
@@ -802,6 +871,18 @@ func init() {
 	tenantDescSlug := tenantFields[1].Descriptor()
 	// tenant.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
 	tenant.SlugValidator = tenantDescSlug.Validators[0].(func(string) error)
+	// tenantDescTimezone is the schema descriptor for timezone field.
+	tenantDescTimezone := tenantFields[3].Descriptor()
+	// tenant.DefaultTimezone holds the default value on creation for the timezone field.
+	tenant.DefaultTimezone = tenantDescTimezone.Default.(string)
+	// tenant.TimezoneValidator is a validator for the "timezone" field. It is called by the builders before save.
+	tenant.TimezoneValidator = tenantDescTimezone.Validators[0].(func(string) error)
+	// tenantDescDefaultLocale is the schema descriptor for default_locale field.
+	tenantDescDefaultLocale := tenantFields[4].Descriptor()
+	// tenant.DefaultDefaultLocale holds the default value on creation for the default_locale field.
+	tenant.DefaultDefaultLocale = tenantDescDefaultLocale.Default.(string)
+	// tenant.DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
+	tenant.DefaultLocaleValidator = tenantDescDefaultLocale.Validators[0].(func(string) error)
 	// tenantDescID is the schema descriptor for id field.
 	tenantDescID := tenantMixinFields0[0].Descriptor()
 	// tenant.DefaultID holds the default value on creation for the id field.

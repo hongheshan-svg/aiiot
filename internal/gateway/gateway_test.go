@@ -58,7 +58,7 @@ func TestRole(t *testing.T) {
 	d := inf.Store.Client(ctx).Device.Create().SetProductID(p.ID).SetDeviceKey("k").SetStatus("active").SaveX(ctx)
 	secret, err := cfg.Security.JWTSecretBytes()
 	require.NoError(t, err)
-	tok := issue(t, secret, core.DeviceRef{TenantID: d.TenantID, ProductID: p.ID, DeviceID: d.ID})
+	tok := issue(t, secret, core.DeviceRef{TenantID: d.TenantID, ProductID: p.ID, DeviceID: d.ID, Epoch: core.Epoch(d.CredentialEpoch)})
 
 	c, _, err := gatewaytest.Dial(ctx, "http://"+srv.Addr().String(), tok)
 	require.NoError(t, err)

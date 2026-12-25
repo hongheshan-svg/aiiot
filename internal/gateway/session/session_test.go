@@ -146,7 +146,7 @@ func (w *world) nodePing(l session.Limits, ping time.Duration, caps ...capabilit
 
 func (n *node) token(d *ent.Device) string {
 	n.t.Helper()
-	tok, err := n.adapter.Tokens.Issue(gatewaytest.Protocol, core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, ClientID: "client-1"}, time.Minute)
+	tok, err := n.adapter.Tokens.Issue(gatewaytest.Protocol, core.DeviceRef{TenantID: d.TenantID, ProductID: d.ProductID, DeviceID: d.ID, ClientID: "client-1", Epoch: core.Epoch(d.CredentialEpoch)}, time.Minute)
 	require.NoError(n.t, err)
 	return tok
 }

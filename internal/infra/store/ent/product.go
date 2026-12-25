@@ -34,8 +34,8 @@ type Product struct {
 	Name string `json:"name,omitempty"`
 	// Category holds the value of the "category" field.
 	Category product.Category `json:"category,omitempty"`
-	// Protocol holds the value of the "protocol" field.
-	Protocol product.Protocol `json:"protocol,omitempty"`
+	// Name of a protocol adapter. Whoever creates products checks that it is registered.
+	Protocol string `json:"protocol,omitempty"`
 	// Capabilities holds the value of the "capabilities" field.
 	Capabilities []string `json:"capabilities,omitempty"`
 	// ThingModel holds the value of the "thing_model" field.
@@ -187,7 +187,7 @@ func (_m *Product) assignValues(columns []string, values []any) error {
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field protocol", values[i])
 			} else if value.Valid {
-				_m.Protocol = product.Protocol(value.String)
+				_m.Protocol = value.String
 			}
 		case product.FieldCapabilities:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -307,7 +307,7 @@ func (_m *Product) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.Category))
 	builder.WriteString(", ")
 	builder.WriteString("protocol=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Protocol))
+	builder.WriteString(_m.Protocol)
 	builder.WriteString(", ")
 	builder.WriteString("capabilities=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Capabilities))

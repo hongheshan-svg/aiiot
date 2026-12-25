@@ -79,7 +79,7 @@ func (_c *ProductCreate) SetCategory(v product.Category) *ProductCreate {
 }
 
 // SetProtocol sets the "protocol" field.
-func (_c *ProductCreate) SetProtocol(v product.Protocol) *ProductCreate {
+func (_c *ProductCreate) SetProtocol(v string) *ProductCreate {
 	_c.mutation.SetProtocol(v)
 	return _c
 }
@@ -401,7 +401,7 @@ func (_c *ProductCreate) createSpec() (*Product, *sqlgraph.CreateSpec) {
 		_node.Category = value
 	}
 	if value, ok := _c.mutation.Protocol(); ok {
-		_spec.SetField(product.FieldProtocol, field.TypeEnum, value)
+		_spec.SetField(product.FieldProtocol, field.TypeString, value)
 		_node.Protocol = value
 	}
 	if value, ok := _c.mutation.Capabilities(); ok {

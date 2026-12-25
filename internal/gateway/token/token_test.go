@@ -21,7 +21,7 @@ func signer(t *testing.T, fill byte) *Signer {
 }
 
 func TestIssueVerify(t *testing.T) {
-	d := core.DeviceRef{TenantID: uuid.New(), ProductID: uuid.New(), DeviceID: uuid.New(), DeviceKey: "aa:bb", ClientID: "c-1", Language: "zh-CN"}
+	d := core.DeviceRef{TenantID: uuid.New(), ProductID: uuid.New(), DeviceID: uuid.New(), DeviceKey: "aa:bb", ClientID: "c-1", Language: "zh-CN", Epoch: core.Epoch(0)}
 	now := time.Now()
 	issuer, other := signer(t, 1), signer(t, 1) // two nodes, one secret
 	issuer.now = func() time.Time { return now }
@@ -50,6 +50,14 @@ func TestIssueVerify(t *testing.T) {
 	_, err = other.Verify("xiaozhi", tok+strings.Repeat("A", maxLength))
 	require.ErrorIs(t, err, ErrInvalid)
 
+	// Generation 0 and a later one both count as presented.
+	d.Epoch = core.Epoch(7)
+	next, err := issuer.Issue("xiaozhi", d, time.Hour)
+	require.NoError(t, err)
+	got, err = other.Verify("xiaozhi", next)
+	require.NoError(t, err)
+	require.Equal(t, core.Epoch(7), got.Epoch)
+
 	now = now.Add(time.Hour)
 	_, err = other.Verify("xiaozhi", tok)
 	require.ErrorIs(t, err, ErrExpired)
@@ -66,6 +74,12 @@ func TestIssueRejects(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.Issue("x", core.DeviceRef{}, time.Hour)
 	require.Error(t, err)
+	_, err = s.Issue("x", d, time.Hour) // no epoch
+	require.Error(t, err)
+	d.Epoch = core.Epoch(-1)
+	_, err = s.Issue("x", d, time.Hour)
+	require.Error(t, err)
+	d.Epoch = core.Epoch(0)
 	d.ClientID = strings.Repeat("x", maxLength)
 	_, err = s.Issue("x", d, time.Hour)
 	require.Error(t, err)

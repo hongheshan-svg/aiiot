@@ -34,10 +34,17 @@ type Adapter interface {
 	// themselves.
 	Mount(r chi.Router, e Endpoints)
 	// Authenticate identifies the device from what it presents. The result needs
-	// TenantID and DeviceID. A set ProductID must match the device's, ClientID
-	// and Language are kept, and the runtime fills in the rest. The runtime checks that the device
-	// exists, is active and belongs to a product of this adapter. Refuse with an
-	// error that wraps transport.ErrUnauthenticated or transport.ErrForbidden.
+	// TenantID, DeviceID and Epoch. A set ProductID must match the device's,
+	// ClientID and Language are kept, and the runtime fills in the rest. The
+	// runtime checks that the device exists, is active and belongs to a product
+	// of this adapter. Refuse with an error that wraps
+	// transport.ErrUnauthenticated or transport.ErrForbidden.
+	//
+	// Epoch is the generation at which the presented credential was issued; a
+	// device token carries it. The runtime refuses a result without one, so an
+	// adapter with another kind of credential must record the generation with
+	// it and report that, not the device's current one, or unbinding the device
+	// would not revoke the credential.
 	Authenticate(ctx context.Context, h transport.Handshake) (core.DeviceRef, error)
 	// Open runs the opening exchange, such as a hello, and returns the session.
 	// ctx is bound to the tenant and lives as long as the session, so the

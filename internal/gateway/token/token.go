@@ -6,6 +6,13 @@
 // when the token was issued. Whether it may still connect is decided from the
 // database at every connection, so disabling a device does not have to wait for
 // its tokens to expire.
+//
+// Tokens are long-lived, because the firmware fetches one only when it boots.
+// To revoke them, for example when a toy changes hands, each carries the
+// credential epoch of the device (Device.credential_epoch) at issue time, and
+// the session runtime refuses any other than the current one. Raising the
+// epoch is therefore part of unbinding a device. It does not end connections
+// that are already open: whoever raises it has to close those.
 package token
 
 import (
@@ -63,19 +70,24 @@ type claims struct {
 	DeviceKey string    `json:"key,omitempty"`
 	ClientID  string    `json:"cid,omitempty"`
 	Language  string    `json:"lng,omitempty"`
+	Epoch     *int64    `json:"epo,omitempty"`
 	Expires   int64     `json:"exp"` // unix seconds
 }
 
 // Issue returns a token for d that is valid for ttl. audience is the name of
 // the adapter; other adapters will not accept the token. The result contains
 // only URL-safe characters and fits an Authorization header or MQTT password.
+// d.Epoch must be set from the device's current credential_epoch.
 func (s *Signer) Issue(audience string, d core.DeviceRef, ttl time.Duration) (string, error) {
 	if audience == "" || ttl <= 0 || d.TenantID == uuid.Nil || d.ProductID == uuid.Nil || d.DeviceID == uuid.Nil {
 		return "", errors.New("token: issue needs an audience, a positive ttl and tenant, product and device ids")
 	}
+	if !d.Epoch.Presented || d.Epoch.Number < 0 {
+		return "", errors.New("token: issue needs the device's credential epoch")
+	}
 	b, err := json.Marshal(claims{
 		Audience: audience, Tenant: d.TenantID, Product: d.ProductID, Device: d.DeviceID,
-		DeviceKey: d.DeviceKey, ClientID: d.ClientID, Language: d.Language, Expires: s.now().Add(ttl).Unix(),
+		DeviceKey: d.DeviceKey, ClientID: d.ClientID, Language: d.Language, Epoch: &d.Epoch.Number, Expires: s.now().Add(ttl).Unix(),
 	})
 	if err != nil {
 		return "", fmt.Errorf("token: %w", err)
@@ -114,7 +126,11 @@ func (s *Signer) Verify(audience, t string) (core.DeviceRef, error) {
 	if s.now().Unix() >= c.Expires {
 		return core.DeviceRef{}, ErrExpired
 	}
-	return core.DeviceRef{TenantID: c.Tenant, ProductID: c.Product, DeviceID: c.Device, DeviceKey: c.DeviceKey, ClientID: c.ClientID, Language: c.Language}, nil
+	d := core.DeviceRef{TenantID: c.Tenant, ProductID: c.Product, DeviceID: c.Device, DeviceKey: c.DeviceKey, ClientID: c.ClientID, Language: c.Language}
+	if c.Epoch != nil {
+		d.Epoch = core.Epoch(*c.Epoch)
+	}
+	return d, nil
 }
 
 func (s *Signer) mac(body string) []byte {

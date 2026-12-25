@@ -305,6 +305,12 @@ var (
 		{Name: "terms_url", Type: field.TypeString, Default: ""},
 		{Name: "custom_domain", Type: field.TypeString, Unique: true, Nullable: true},
 		{Name: "features", Type: field.TypeJSON},
+		{Name: "default_locale", Type: field.TypeString, Default: "zh-CN"},
+		{Name: "supported_locales", Type: field.TypeJSON},
+		{Name: "localized", Type: field.TypeJSON},
+		{Name: "phone_country_codes", Type: field.TypeJSON},
+		{Name: "login_methods", Type: field.TypeJSON},
+		{Name: "regions", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// BrandsTable holds the schema information for the "brands" table.
@@ -315,7 +321,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "brands_tenants_tenant",
-				Columns:    []*schema.Column{BrandsColumns[15]},
+				Columns:    []*schema.Column{BrandsColumns[21]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -324,7 +330,7 @@ var (
 			{
 				Name:    "brand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{BrandsColumns[15], BrandsColumns[0]},
+				Columns: []*schema.Column{BrandsColumns[21], BrandsColumns[0]},
 			},
 		},
 	}
@@ -459,6 +465,8 @@ var (
 		{Name: "board_type", Type: field.TypeString, Default: ""},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "language", Type: field.TypeString, Default: ""},
+		{Name: "credential_epoch", Type: field.TypeInt64, Default: 0},
 		{Name: "metadata", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "agent_id", Type: field.TypeUUID, Nullable: true},
@@ -472,19 +480,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[16]},
+				Columns:    []*schema.Column{DevicesColumns[18]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_agents_agent",
-				Columns:    []*schema.Column{DevicesColumns[17]},
+				Columns:    []*schema.Column{DevicesColumns[19]},
 				RefColumns: []*schema.Column{AgentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[18]},
+				Columns:    []*schema.Column{DevicesColumns[20]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -493,27 +501,27 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[16], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[20], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[16], DevicesColumns[18], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[20], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_agent_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[17]},
+				Columns: []*schema.Column{DevicesColumns[19]},
 			},
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[16], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -521,7 +529,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[16], DevicesColumns[18], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[18], DevicesColumns[20], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -646,6 +654,8 @@ var (
 		{Name: "nickname", Type: field.TypeString, Default: ""},
 		{Name: "avatar_url", Type: field.TypeString, Default: ""},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled", "deleted"}, Default: "active"},
+		{Name: "locale", Type: field.TypeString, Default: ""},
+		{Name: "country", Type: field.TypeString, Default: ""},
 		{Name: "last_login_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
@@ -657,7 +667,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "end_users_tenants_tenant",
-				Columns:    []*schema.Column{EndUsersColumns[10]},
+				Columns:    []*schema.Column{EndUsersColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -666,17 +676,17 @@ var (
 			{
 				Name:    "enduser_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[10], EndUsersColumns[0]},
+				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[0]},
 			},
 			{
 				Name:    "enduser_tenant_id_phone",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[10], EndUsersColumns[3]},
+				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[3]},
 			},
 			{
 				Name:    "enduser_tenant_id_email",
 				Unique:  true,
-				Columns: []*schema.Column{EndUsersColumns[10], EndUsersColumns[4]},
+				Columns: []*schema.Column{EndUsersColumns[12], EndUsersColumns[4]},
 			},
 		},
 	}
@@ -846,7 +856,7 @@ var (
 		{Name: "key", Type: field.TypeString, Unique: true},
 		{Name: "name", Type: field.TypeString},
 		{Name: "category", Type: field.TypeEnum, Enums: []string{"ai_toy", "generic"}},
-		{Name: "protocol", Type: field.TypeEnum, Enums: []string{"xiaozhi", "mqtt-thing"}},
+		{Name: "protocol", Type: field.TypeString},
 		{Name: "capabilities", Type: field.TypeJSON},
 		{Name: "thing_model", Type: field.TypeJSON},
 		{Name: "board_types", Type: field.TypeJSON},
@@ -907,6 +917,7 @@ var (
 		{Name: "secret", Type: field.TypeBytes, Nullable: true},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
 		{Name: "is_default", Type: field.TypeBool, Default: false},
+		{Name: "languages", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// ProviderCredentialsTable holds the schema information for the "provider_credentials" table.
@@ -917,7 +928,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "provider_credentials_tenants_tenant",
-				Columns:    []*schema.Column{ProviderCredentialsColumns[10]},
+				Columns:    []*schema.Column{ProviderCredentialsColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -926,17 +937,17 @@ var (
 			{
 				Name:    "providercredential_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[10], ProviderCredentialsColumns[0]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[0]},
 			},
 			{
 				Name:    "providercredential_tenant_id_kind_name",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[10], ProviderCredentialsColumns[3], ProviderCredentialsColumns[5]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[3], ProviderCredentialsColumns[5]},
 			},
 			{
 				Name:    "providercredential_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[10], ProviderCredentialsColumns[3]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[3]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},
@@ -1007,6 +1018,8 @@ var (
 		{Name: "name", Type: field.TypeString},
 		{Name: "slug", Type: field.TypeString, Unique: true},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "suspended"}, Default: "active"},
+		{Name: "timezone", Type: field.TypeString, Default: "Asia/Shanghai"},
+		{Name: "default_locale", Type: field.TypeString, Default: "zh-CN"},
 	}
 	// TenantsTable holds the schema information for the "tenants" table.
 	TenantsTable = &schema.Table{

@@ -136,6 +136,16 @@ func AgentID(v uuid.UUID) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldAgentID, v))
 }
 
+// Language applies equality check predicate on the "language" field. It's identical to LanguageEQ.
+func Language(v string) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldLanguage, v))
+}
+
+// CredentialEpoch applies equality check predicate on the "credential_epoch" field. It's identical to CredentialEpochEQ.
+func CredentialEpoch(v int64) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldCredentialEpoch, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldCreatedAt, v))
@@ -944,6 +954,111 @@ func AgentIDIsNil() predicate.Device {
 // AgentIDNotNil applies the NotNil predicate on the "agent_id" field.
 func AgentIDNotNil() predicate.Device {
 	return predicate.Device(sql.FieldNotNull(FieldAgentID))
+}
+
+// LanguageEQ applies the EQ predicate on the "language" field.
+func LanguageEQ(v string) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldLanguage, v))
+}
+
+// LanguageNEQ applies the NEQ predicate on the "language" field.
+func LanguageNEQ(v string) predicate.Device {
+	return predicate.Device(sql.FieldNEQ(FieldLanguage, v))
+}
+
+// LanguageIn applies the In predicate on the "language" field.
+func LanguageIn(vs ...string) predicate.Device {
+	return predicate.Device(sql.FieldIn(FieldLanguage, vs...))
+}
+
+// LanguageNotIn applies the NotIn predicate on the "language" field.
+func LanguageNotIn(vs ...string) predicate.Device {
+	return predicate.Device(sql.FieldNotIn(FieldLanguage, vs...))
+}
+
+// LanguageGT applies the GT predicate on the "language" field.
+func LanguageGT(v string) predicate.Device {
+	return predicate.Device(sql.FieldGT(FieldLanguage, v))
+}
+
+// LanguageGTE applies the GTE predicate on the "language" field.
+func LanguageGTE(v string) predicate.Device {
+	return predicate.Device(sql.FieldGTE(FieldLanguage, v))
+}
+
+// LanguageLT applies the LT predicate on the "language" field.
+func LanguageLT(v string) predicate.Device {
+	return predicate.Device(sql.FieldLT(FieldLanguage, v))
+}
+
+// LanguageLTE applies the LTE predicate on the "language" field.
+func LanguageLTE(v string) predicate.Device {
+	return predicate.Device(sql.FieldLTE(FieldLanguage, v))
+}
+
+// LanguageContains applies the Contains predicate on the "language" field.
+func LanguageContains(v string) predicate.Device {
+	return predicate.Device(sql.FieldContains(FieldLanguage, v))
+}
+
+// LanguageHasPrefix applies the HasPrefix predicate on the "language" field.
+func LanguageHasPrefix(v string) predicate.Device {
+	return predicate.Device(sql.FieldHasPrefix(FieldLanguage, v))
+}
+
+// LanguageHasSuffix applies the HasSuffix predicate on the "language" field.
+func LanguageHasSuffix(v string) predicate.Device {
+	return predicate.Device(sql.FieldHasSuffix(FieldLanguage, v))
+}
+
+// LanguageEqualFold applies the EqualFold predicate on the "language" field.
+func LanguageEqualFold(v string) predicate.Device {
+	return predicate.Device(sql.FieldEqualFold(FieldLanguage, v))
+}
+
+// LanguageContainsFold applies the ContainsFold predicate on the "language" field.
+func LanguageContainsFold(v string) predicate.Device {
+	return predicate.Device(sql.FieldContainsFold(FieldLanguage, v))
+}
+
+// CredentialEpochEQ applies the EQ predicate on the "credential_epoch" field.
+func CredentialEpochEQ(v int64) predicate.Device {
+	return predicate.Device(sql.FieldEQ(FieldCredentialEpoch, v))
+}
+
+// CredentialEpochNEQ applies the NEQ predicate on the "credential_epoch" field.
+func CredentialEpochNEQ(v int64) predicate.Device {
+	return predicate.Device(sql.FieldNEQ(FieldCredentialEpoch, v))
+}
+
+// CredentialEpochIn applies the In predicate on the "credential_epoch" field.
+func CredentialEpochIn(vs ...int64) predicate.Device {
+	return predicate.Device(sql.FieldIn(FieldCredentialEpoch, vs...))
+}
+
+// CredentialEpochNotIn applies the NotIn predicate on the "credential_epoch" field.
+func CredentialEpochNotIn(vs ...int64) predicate.Device {
+	return predicate.Device(sql.FieldNotIn(FieldCredentialEpoch, vs...))
+}
+
+// CredentialEpochGT applies the GT predicate on the "credential_epoch" field.
+func CredentialEpochGT(v int64) predicate.Device {
+	return predicate.Device(sql.FieldGT(FieldCredentialEpoch, v))
+}
+
+// CredentialEpochGTE applies the GTE predicate on the "credential_epoch" field.
+func CredentialEpochGTE(v int64) predicate.Device {
+	return predicate.Device(sql.FieldGTE(FieldCredentialEpoch, v))
+}
+
+// CredentialEpochLT applies the LT predicate on the "credential_epoch" field.
+func CredentialEpochLT(v int64) predicate.Device {
+	return predicate.Device(sql.FieldLT(FieldCredentialEpoch, v))
+}
+
+// CredentialEpochLTE applies the LTE predicate on the "credential_epoch" field.
+func CredentialEpochLTE(v int64) predicate.Device {
+	return predicate.Device(sql.FieldLTE(FieldCredentialEpoch, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

@@ -20,19 +20,21 @@
 所有业务实体都带 `tenant_id`、`created_at`、`updated_at`，下面不再重复列出。
 
 ### Tenant 租户
-`id`、`name`、`slug`（唯一）、`status`（`active` / `suspended`）。
+`id`、`name`、`slug`（唯一）、`status`（`active` / `suspended`）、`timezone`（IANA 时区名，默认 `Asia/Shanghai`，用量按它的自然日统计）、`default_locale`（默认语言，默认 `zh-CN`）。
 
 ### Brand 品牌（OEM 配置，一个租户可有多个）
-`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `sms_login`、`email_login`、`blufi`）。
+`id`、`app_key`（唯一，App 构建时写入）、`name`、`logo_url`、`primary_color`、`secondary_color`（`#RRGGBB`）、`dark_mode`（`system` / `light` / `dark`）、`activation_message`（设备播报激活码时的提示文案）、`support_url`、`privacy_url`、`terms_url`、`custom_domain`、`features`（字符串数组，开关可选功能，如 `sms_login`、`email_login`、`blufi`）、`default_locale`（品牌的默认语言，默认 `zh-CN`）、`supported_locales`（支持的语言列表，默认 `["zh-CN"]`）、`localized`、`phone_country_codes`（允许的国家区号，默认 `["+86"]`）、`login_methods`（可用的登录方式：`sms` 手机验证码、`email` 邮箱，默认两者，不能为空）、`regions`（地区列表，App 据此选择连哪个地区，默认空）。
+
+`localized` 按语言保存展示给用户的内容，键是语言标识；每个值的字段都可省略：`name`、`activation_message`、`terms_url`、`privacy_url`、`support_url`。上面的单值字段是默认语言的值。`regions` 的每一项是 `{"code": "", "name": "", "api_base_url": ""}`。
 
 ### AdminUser 后台账号
 `id`、`tenant_id`（平台级账号为空）、`username`、`email`、`password_hash`、`role`（`platform_admin` / `tenant_admin` / `operator` / `viewer`）、`status`（`active` / `disabled`）、`last_login_at`。
 
 ### EndUser App 用户
-`id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`last_login_at`。
+`id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（`ai_toy` / `generic`，以后扩展）、`protocol`（`xiaozhi` / `mqtt-thing`）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`default_agent_id`、`status`（`active` / `disabled`）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（`ai_toy` / `generic`，以后扩展）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`default_agent_id`、`status`（`active` / `disabled`）。
 
 `thing_model` 的结构：
 ```json
@@ -46,7 +48,7 @@
 `type` 取 `bool`、`int`、`float`、`string`、`enum`、`json`；`access` 取 `r`、`rw`。`source` 为 `mcp` 的服务由设备上报的 MCP 工具自动生成。
 
 ### Device 设备
-`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`agent_id`（当前使用的角色）、`metadata`（JSON）。
+`id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`agent_id`（当前使用的角色）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
 ### DeviceBinding 设备绑定
 `id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。
@@ -64,7 +66,7 @@
 `id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`、`sample_url`、`tags`、`enabled`。
 
 ### ProviderCredential 厂商配置
-`id`、`kind`（`asr` / `llm` / `tts`）、`provider`（`doubao`、`anthropic`、`openai_compat` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`。
+`id`、`kind`（`asr` / `llm` / `tts`）、`provider`（`doubao`、`anthropic`、`openai_compat` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`、`languages`（这份配置是哪些语言的默认；为空表示不限语言）。
 
 ### ChatSession 会话
 `id`、`device_id`、`agent_id`、`user_id`（会话发生时的设备主人）、`started_at`、`ended_at`、`turn_count`、`summary`。
@@ -80,7 +82,7 @@
 记录：`id`、`campaign_id`、`device_id`、`from_version`、`to_version`、`status`（`pending` / `downloading` / `succeeded` / `failed`）、`error`。
 
 ### UsageRecord 用量
-按租户、设备、自然日聚合：`day`、`device_id`、`asr_seconds`、`tts_chars`、`llm_input_tokens`、`llm_output_tokens`。
+按租户、设备、自然日（租户 `timezone` 的自然日）聚合：`day`、`device_id`、`asr_seconds`、`tts_chars`、`llm_input_tokens`、`llm_output_tokens`。
 
 ### AuditLog 审计
 `id`、`actor_type`（`admin` / `user` / `system`）、`actor_id`、`action`、`target_type`、`target_id`、`detail`（JSON）、`ip`。
@@ -94,6 +96,14 @@
 - `RefreshToken`（App 用户）与 `AdminRefreshToken`（后台账号）：`token_hash`、`family_id`、`expires_at`、`revoked_at`、`ip`、`user_agent`。只存哈希；同一 `family_id` 内旧令牌被重用时整族作废。
 - `Device.connection_id`：设备连上时写入本次连接的标识并置 `online`；断开时只有标识仍相同才清 `online`，迟到的断开事件因此无害。`last_seen_at` 每隔几分钟刷新一次（不是每包），长时间没刷新的设备由后台任务判为离线。在线设备的列表和计数都查数据库。
 - `Product.is_default`：每个租户至多一个，用于按域名到达、不带产品标识的设备。
+
+**语言与地区的取值**
+
+语言标识必须是规范写法的 BCP 47（`zh-CN`，而不是 `zh-cn` 或 `zh_CN`），国家代码是两位大写，时区是 IANA 名；不合规的写入被拒绝。
+
+**设备令牌的代号**
+
+设备令牌有效期长（固件只在开机时取一次），靠代号作废：签发时写入设备当前的 `credential_epoch`，连接时与库里的值不一致就按未认证拒绝；没有带代号的认证结果同样拒绝。解绑设备时要把代号加一（解绑接口尚未实现），已经建立的连接需另行关闭。
 
 **唯一性**
 
@@ -132,22 +142,6 @@
 - 确实要跨租户的地方（设备首次按产品 `key` 查归属、登录前按 `app_key` 查品牌、后台账号登录、平台管理员、后台任务）用 `tenancy.Bypass(ctx, 原因)`，原因只能在 `tenancy` 包里登记。
 - 租户表之间的外键在数据库里是 `(tenant_id, x_id)` 复合键，即使越权写入也无法指向别的租户的行。
 - 不写原生 SQL，不用 ent 的 upsert（按全局唯一键冲突时可能改到别的租户的行）；计数类更新用“先更新，没有则创建，冲突再重试”。
-
-## 国际化要补的字段
-
-方案见 `docs/plan-phase1.md` 的“国际化”。下列字段尚未落表，随 M1、M2 的相应工作加入，加入后移到上面各实体里。
-
-| 实体 | 字段 | 说明 |
-|---|---|---|
-| Tenant | `timezone`、`default_locale` | IANA 时区名，默认 `Asia/Shanghai`；默认语言，默认 `zh-CN` |
-| Brand | `default_locale`、`supported_locales` | 品牌的默认语言和支持的语言列表 |
-| Brand | `localized` | 按语言保存展示给用户的内容：品牌名、激活提示、协议链接、隐私链接。现有的单值字段作为默认语言的值 |
-| Brand | `phone_country_codes`、`login_methods` | 允许的国家区号；可用的登录方式（手机验证码、邮箱） |
-| Brand | `regions` | 地区列表：代号、名称、接口地址。App 据此选择连哪个地区 |
-| EndUser | `locale`、`country` | 用户的界面语言（发短信、邮件时用）；注册时选的国家或地区 |
-| Device | `language` | 固件在 OTA 请求里上报的语言 |
-| ProviderCredential | `languages` | 这份配置是哪些语言的默认；为空表示不限语言 |
-| UsageRecord | `day` | 改为租户时区的自然日 |
 
 ## 声音复刻与声纹要补的实体
 

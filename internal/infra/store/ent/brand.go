@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 )
@@ -50,6 +51,18 @@ type Brand struct {
 	CustomDomain *string `json:"custom_domain,omitempty"`
 	// Features holds the value of the "features" field.
 	Features []string `json:"features,omitempty"`
+	// Language of the single-valued texts above.
+	DefaultLocale string `json:"default_locale,omitempty"`
+	// SupportedLocales holds the value of the "supported_locales" field.
+	SupportedLocales []string `json:"supported_locales,omitempty"`
+	// Texts in other languages than default_locale, by locale.
+	Localized map[string]core.BrandText `json:"localized,omitempty"`
+	// PhoneCountryCodes holds the value of the "phone_country_codes" field.
+	PhoneCountryCodes []string `json:"phone_country_codes,omitempty"`
+	// LoginMethods holds the value of the "login_methods" field.
+	LoginMethods []string `json:"login_methods,omitempty"`
+	// Deployments the app can choose from.
+	Regions []core.Region `json:"regions,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the BrandQuery when eager-loading is set.
 	Edges        BrandEdges `json:"edges"`
@@ -81,9 +94,9 @@ func (*Brand) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case brand.FieldFeatures:
+		case brand.FieldFeatures, brand.FieldSupportedLocales, brand.FieldLocalized, brand.FieldPhoneCountryCodes, brand.FieldLoginMethods, brand.FieldRegions:
 			values[i] = new([]byte)
-		case brand.FieldAppKey, brand.FieldName, brand.FieldLogoURL, brand.FieldPrimaryColor, brand.FieldSecondaryColor, brand.FieldDarkMode, brand.FieldActivationMessage, brand.FieldSupportURL, brand.FieldPrivacyURL, brand.FieldTermsURL, brand.FieldCustomDomain:
+		case brand.FieldAppKey, brand.FieldName, brand.FieldLogoURL, brand.FieldPrimaryColor, brand.FieldSecondaryColor, brand.FieldDarkMode, brand.FieldActivationMessage, brand.FieldSupportURL, brand.FieldPrivacyURL, brand.FieldTermsURL, brand.FieldCustomDomain, brand.FieldDefaultLocale:
 			values[i] = new(sql.NullString)
 		case brand.FieldCreatedAt, brand.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -203,6 +216,52 @@ func (_m *Brand) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field features: %w", err)
 				}
 			}
+		case brand.FieldDefaultLocale:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field default_locale", values[i])
+			} else if value.Valid {
+				_m.DefaultLocale = value.String
+			}
+		case brand.FieldSupportedLocales:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field supported_locales", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.SupportedLocales); err != nil {
+					return fmt.Errorf("unmarshal field supported_locales: %w", err)
+				}
+			}
+		case brand.FieldLocalized:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field localized", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Localized); err != nil {
+					return fmt.Errorf("unmarshal field localized: %w", err)
+				}
+			}
+		case brand.FieldPhoneCountryCodes:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field phone_country_codes", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.PhoneCountryCodes); err != nil {
+					return fmt.Errorf("unmarshal field phone_country_codes: %w", err)
+				}
+			}
+		case brand.FieldLoginMethods:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field login_methods", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.LoginMethods); err != nil {
+					return fmt.Errorf("unmarshal field login_methods: %w", err)
+				}
+			}
+		case brand.FieldRegions:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field regions", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Regions); err != nil {
+					return fmt.Errorf("unmarshal field regions: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -290,6 +349,24 @@ func (_m *Brand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("features=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Features))
+	builder.WriteString(", ")
+	builder.WriteString("default_locale=")
+	builder.WriteString(_m.DefaultLocale)
+	builder.WriteString(", ")
+	builder.WriteString("supported_locales=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SupportedLocales))
+	builder.WriteString(", ")
+	builder.WriteString("localized=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Localized))
+	builder.WriteString(", ")
+	builder.WriteString("phone_country_codes=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PhoneCountryCodes))
+	builder.WriteString(", ")
+	builder.WriteString("login_methods=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LoginMethods))
+	builder.WriteString(", ")
+	builder.WriteString("regions=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Regions))
 	builder.WriteByte(')')
 	return builder.String()
 }

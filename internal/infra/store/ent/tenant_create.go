@@ -75,6 +75,34 @@ func (_c *TenantCreate) SetNillableStatus(v *tenant.Status) *TenantCreate {
 	return _c
 }
 
+// SetTimezone sets the "timezone" field.
+func (_c *TenantCreate) SetTimezone(v string) *TenantCreate {
+	_c.mutation.SetTimezone(v)
+	return _c
+}
+
+// SetNillableTimezone sets the "timezone" field if the given value is not nil.
+func (_c *TenantCreate) SetNillableTimezone(v *string) *TenantCreate {
+	if v != nil {
+		_c.SetTimezone(*v)
+	}
+	return _c
+}
+
+// SetDefaultLocale sets the "default_locale" field.
+func (_c *TenantCreate) SetDefaultLocale(v string) *TenantCreate {
+	_c.mutation.SetDefaultLocale(v)
+	return _c
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_c *TenantCreate) SetNillableDefaultLocale(v *string) *TenantCreate {
+	if v != nil {
+		_c.SetDefaultLocale(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *TenantCreate) SetID(v uuid.UUID) *TenantCreate {
 	_c.mutation.SetID(v)
@@ -144,6 +172,14 @@ func (_c *TenantCreate) defaults() error {
 		v := tenant.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.Timezone(); !ok {
+		v := tenant.DefaultTimezone
+		_c.mutation.SetTimezone(v)
+	}
+	if _, ok := _c.mutation.DefaultLocale(); !ok {
+		v := tenant.DefaultDefaultLocale
+		_c.mutation.SetDefaultLocale(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if tenant.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized tenant.DefaultID (forgotten import ent/runtime?)")
@@ -184,6 +220,22 @@ func (_c *TenantCreate) check() error {
 	if v, ok := _c.mutation.Status(); ok {
 		if err := tenant.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Tenant.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Timezone(); !ok {
+		return &ValidationError{Name: "timezone", err: errors.New(`ent: missing required field "Tenant.timezone"`)}
+	}
+	if v, ok := _c.mutation.Timezone(); ok {
+		if err := tenant.TimezoneValidator(v); err != nil {
+			return &ValidationError{Name: "timezone", err: fmt.Errorf(`ent: validator failed for field "Tenant.timezone": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.DefaultLocale(); !ok {
+		return &ValidationError{Name: "default_locale", err: errors.New(`ent: missing required field "Tenant.default_locale"`)}
+	}
+	if v, ok := _c.mutation.DefaultLocale(); ok {
+		if err := tenant.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Tenant.default_locale": %w`, err)}
 		}
 	}
 	return nil
@@ -240,6 +292,14 @@ func (_c *TenantCreate) createSpec() (*Tenant, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(tenant.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.Timezone(); ok {
+		_spec.SetField(tenant.FieldTimezone, field.TypeString, value)
+		_node.Timezone = value
+	}
+	if value, ok := _c.mutation.DefaultLocale(); ok {
+		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
+		_node.DefaultLocale = value
 	}
 	return _node, _spec
 }

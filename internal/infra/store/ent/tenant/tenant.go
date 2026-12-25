@@ -26,6 +26,10 @@ const (
 	FieldSlug = "slug"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldTimezone holds the string denoting the timezone field in the database.
+	FieldTimezone = "timezone"
+	// FieldDefaultLocale holds the string denoting the default_locale field in the database.
+	FieldDefaultLocale = "default_locale"
 	// Table holds the table name of the tenant in the database.
 	Table = "tenants"
 )
@@ -38,6 +42,8 @@ var Columns = []string{
 	FieldName,
 	FieldSlug,
 	FieldStatus,
+	FieldTimezone,
+	FieldDefaultLocale,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -68,6 +74,14 @@ var (
 	NameValidator func(string) error
 	// SlugValidator is a validator for the "slug" field. It is called by the builders before save.
 	SlugValidator func(string) error
+	// DefaultTimezone holds the default value on creation for the "timezone" field.
+	DefaultTimezone string
+	// TimezoneValidator is a validator for the "timezone" field. It is called by the builders before save.
+	TimezoneValidator func(string) error
+	// DefaultDefaultLocale holds the default value on creation for the "default_locale" field.
+	DefaultDefaultLocale string
+	// DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
+	DefaultLocaleValidator func(string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -129,4 +143,14 @@ func BySlug(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByTimezone orders the results by the timezone field.
+func ByTimezone(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTimezone, opts...).ToFunc()
+}
+
+// ByDefaultLocale orders the results by the default_locale field.
+func ByDefaultLocale(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDefaultLocale, opts...).ToFunc()
 }

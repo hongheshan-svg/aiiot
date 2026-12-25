@@ -121,6 +121,11 @@ func CustomDomain(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldCustomDomain, v))
 }
 
+// DefaultLocale applies equality check predicate on the "default_locale" field. It's identical to DefaultLocaleEQ.
+func DefaultLocale(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldDefaultLocale, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldCreatedAt, v))
@@ -899,6 +904,71 @@ func CustomDomainEqualFold(v string) predicate.Brand {
 // CustomDomainContainsFold applies the ContainsFold predicate on the "custom_domain" field.
 func CustomDomainContainsFold(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldContainsFold(FieldCustomDomain, v))
+}
+
+// DefaultLocaleEQ applies the EQ predicate on the "default_locale" field.
+func DefaultLocaleEQ(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleNEQ applies the NEQ predicate on the "default_locale" field.
+func DefaultLocaleNEQ(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldNEQ(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleIn applies the In predicate on the "default_locale" field.
+func DefaultLocaleIn(vs ...string) predicate.Brand {
+	return predicate.Brand(sql.FieldIn(FieldDefaultLocale, vs...))
+}
+
+// DefaultLocaleNotIn applies the NotIn predicate on the "default_locale" field.
+func DefaultLocaleNotIn(vs ...string) predicate.Brand {
+	return predicate.Brand(sql.FieldNotIn(FieldDefaultLocale, vs...))
+}
+
+// DefaultLocaleGT applies the GT predicate on the "default_locale" field.
+func DefaultLocaleGT(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldGT(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleGTE applies the GTE predicate on the "default_locale" field.
+func DefaultLocaleGTE(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldGTE(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleLT applies the LT predicate on the "default_locale" field.
+func DefaultLocaleLT(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldLT(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleLTE applies the LTE predicate on the "default_locale" field.
+func DefaultLocaleLTE(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldLTE(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleContains applies the Contains predicate on the "default_locale" field.
+func DefaultLocaleContains(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldContains(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleHasPrefix applies the HasPrefix predicate on the "default_locale" field.
+func DefaultLocaleHasPrefix(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldHasPrefix(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleHasSuffix applies the HasSuffix predicate on the "default_locale" field.
+func DefaultLocaleHasSuffix(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldHasSuffix(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleEqualFold applies the EqualFold predicate on the "default_locale" field.
+func DefaultLocaleEqualFold(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEqualFold(FieldDefaultLocale, v))
+}
+
+// DefaultLocaleContainsFold applies the ContainsFold predicate on the "default_locale" field.
+func DefaultLocaleContainsFold(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldContainsFold(FieldDefaultLocale, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

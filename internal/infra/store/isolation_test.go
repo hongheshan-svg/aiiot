@@ -48,7 +48,7 @@ func newFixture(t *testing.T, s *store.Store) fixture {
 
 func newProduct(c *ent.Client) *ent.ProductCreate {
 	return c.Product.Create().SetKey(store.NewID().String()).SetName("Toy").
-		SetCategory(product.CategoryAiToy).SetProtocol(product.ProtocolXiaozhi)
+		SetCategory(product.CategoryAiToy).SetProtocol("xiaozhi")
 }
 
 func bypass(t testing.TB) context.Context { return tenancy.Bypass(t.Context(), tenancy.Background) }

@@ -223,11 +223,16 @@ func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) 
 	switch {
 	case ref.ProductID != uuid.Nil && ref.ProductID != p.ID:
 		return protocol.Peer{}, fmt.Errorf("%w: device belongs to another product", transport.ErrUnauthenticated)
+	// Before the status checks: a revoked credential learns nothing more.
+	case !ref.Epoch.Presented:
+		return protocol.Peer{}, fmt.Errorf("%w: no credential epoch", transport.ErrUnauthenticated)
+	case ref.Epoch.Number != d.CredentialEpoch:
+		return protocol.Peer{}, fmt.Errorf("%w: credential was revoked", transport.ErrUnauthenticated)
 	case !active:
 		return protocol.Peer{}, fmt.Errorf("%w: tenant is not active", transport.ErrForbidden)
 	case p.Status != product.StatusActive:
 		return protocol.Peer{}, fmt.Errorf("%w: product is %s", transport.ErrForbidden, p.Status)
-	case string(p.Protocol) != adapter:
+	case p.Protocol != adapter:
 		return protocol.Peer{}, fmt.Errorf("%w: product uses protocol %s", transport.ErrForbidden, p.Protocol)
 	case d.Status != device.StatusActive:
 		return protocol.Peer{}, fmt.Errorf("%w: device is %s", transport.ErrForbidden, d.Status)

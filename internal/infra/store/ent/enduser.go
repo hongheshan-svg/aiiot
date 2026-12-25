@@ -37,6 +37,10 @@ type EndUser struct {
 	AvatarURL string `json:"avatar_url,omitempty"`
 	// Deleting an account keeps the row and clears phone and email, which frees them for a new registration.
 	Status enduser.Status `json:"status,omitempty"`
+	// Language of the app, for text messages and mail.
+	Locale string `json:"locale,omitempty"`
+	// ISO 3166-1 alpha-2 code chosen at registration.
+	Country string `json:"country,omitempty"`
 	// LastLoginAt holds the value of the "last_login_at" field.
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -81,7 +85,7 @@ func (*EndUser) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case enduser.FieldPhone, enduser.FieldEmail, enduser.FieldPasswordHash, enduser.FieldNickname, enduser.FieldAvatarURL, enduser.FieldStatus:
+		case enduser.FieldPhone, enduser.FieldEmail, enduser.FieldPasswordHash, enduser.FieldNickname, enduser.FieldAvatarURL, enduser.FieldStatus, enduser.FieldLocale, enduser.FieldCountry:
 			values[i] = new(sql.NullString)
 		case enduser.FieldCreatedAt, enduser.FieldUpdatedAt, enduser.FieldLastLoginAt:
 			values[i] = new(sql.NullTime)
@@ -165,6 +169,18 @@ func (_m *EndUser) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = enduser.Status(value.String)
 			}
+		case enduser.FieldLocale:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field locale", values[i])
+			} else if value.Valid {
+				_m.Locale = value.String
+			}
+		case enduser.FieldCountry:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field country", values[i])
+			} else if value.Valid {
+				_m.Country = value.String
+			}
 		case enduser.FieldLastLoginAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field last_login_at", values[i])
@@ -247,6 +263,12 @@ func (_m *EndUser) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("locale=")
+	builder.WriteString(_m.Locale)
+	builder.WriteString(", ")
+	builder.WriteString("country=")
+	builder.WriteString(_m.Country)
 	builder.WriteString(", ")
 	if v := _m.LastLoginAt; v != nil {
 		builder.WriteString("last_login_at=")

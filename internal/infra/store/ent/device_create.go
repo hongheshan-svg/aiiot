@@ -240,6 +240,34 @@ func (_c *DeviceCreate) SetNillableAgentID(v *uuid.UUID) *DeviceCreate {
 	return _c
 }
 
+// SetLanguage sets the "language" field.
+func (_c *DeviceCreate) SetLanguage(v string) *DeviceCreate {
+	_c.mutation.SetLanguage(v)
+	return _c
+}
+
+// SetNillableLanguage sets the "language" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableLanguage(v *string) *DeviceCreate {
+	if v != nil {
+		_c.SetLanguage(*v)
+	}
+	return _c
+}
+
+// SetCredentialEpoch sets the "credential_epoch" field.
+func (_c *DeviceCreate) SetCredentialEpoch(v int64) *DeviceCreate {
+	_c.mutation.SetCredentialEpoch(v)
+	return _c
+}
+
+// SetNillableCredentialEpoch sets the "credential_epoch" field if the given value is not nil.
+func (_c *DeviceCreate) SetNillableCredentialEpoch(v *int64) *DeviceCreate {
+	if v != nil {
+		_c.SetCredentialEpoch(*v)
+	}
+	return _c
+}
+
 // SetMetadata sets the "metadata" field.
 func (_c *DeviceCreate) SetMetadata(v map[string]interface{}) *DeviceCreate {
 	_c.mutation.SetMetadata(v)
@@ -392,6 +420,14 @@ func (_c *DeviceCreate) defaults() error {
 		v := device.DefaultIP
 		_c.mutation.SetIP(v)
 	}
+	if _, ok := _c.mutation.Language(); !ok {
+		v := device.DefaultLanguage
+		_c.mutation.SetLanguage(v)
+	}
+	if _, ok := _c.mutation.CredentialEpoch(); !ok {
+		v := device.DefaultCredentialEpoch
+		_c.mutation.SetCredentialEpoch(v)
+	}
 	if _, ok := _c.mutation.Metadata(); !ok {
 		v := device.DefaultMetadata
 		_c.mutation.SetMetadata(v)
@@ -456,6 +492,22 @@ func (_c *DeviceCreate) check() error {
 	}
 	if _, ok := _c.mutation.IP(); !ok {
 		return &ValidationError{Name: "ip", err: errors.New(`ent: missing required field "Device.ip"`)}
+	}
+	if _, ok := _c.mutation.Language(); !ok {
+		return &ValidationError{Name: "language", err: errors.New(`ent: missing required field "Device.language"`)}
+	}
+	if v, ok := _c.mutation.Language(); ok {
+		if err := device.LanguageValidator(v); err != nil {
+			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Device.language": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.CredentialEpoch(); !ok {
+		return &ValidationError{Name: "credential_epoch", err: errors.New(`ent: missing required field "Device.credential_epoch"`)}
+	}
+	if v, ok := _c.mutation.CredentialEpoch(); ok {
+		if err := device.CredentialEpochValidator(v); err != nil {
+			return &ValidationError{Name: "credential_epoch", err: fmt.Errorf(`ent: validator failed for field "Device.credential_epoch": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.Metadata(); !ok {
 		return &ValidationError{Name: "metadata", err: errors.New(`ent: missing required field "Device.metadata"`)}
@@ -556,6 +608,14 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ActivatedAt(); ok {
 		_spec.SetField(device.FieldActivatedAt, field.TypeTime, value)
 		_node.ActivatedAt = &value
+	}
+	if value, ok := _c.mutation.Language(); ok {
+		_spec.SetField(device.FieldLanguage, field.TypeString, value)
+		_node.Language = value
+	}
+	if value, ok := _c.mutation.CredentialEpoch(); ok {
+		_spec.SetField(device.FieldCredentialEpoch, field.TypeInt64, value)
+		_node.CredentialEpoch = value
 	}
 	if value, ok := _c.mutation.Metadata(); ok {
 		_spec.SetField(device.FieldMetadata, field.TypeJSON, value)

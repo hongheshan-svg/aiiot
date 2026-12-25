@@ -25,7 +25,7 @@ type UsageRecord struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
-	// YYYY-MM-DD
+	// YYYY-MM-DD: the calendar day in the time zone of the tenant.
 	Day string `json:"day,omitempty"`
 	// Not a foreign key: usage outlives the device.
 	DeviceID uuid.UUID `json:"device_id,omitempty"`

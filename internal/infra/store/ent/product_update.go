@@ -67,13 +67,13 @@ func (_u *ProductUpdate) SetNillableCategory(v *product.Category) *ProductUpdate
 }
 
 // SetProtocol sets the "protocol" field.
-func (_u *ProductUpdate) SetProtocol(v product.Protocol) *ProductUpdate {
+func (_u *ProductUpdate) SetProtocol(v string) *ProductUpdate {
 	_u.mutation.SetProtocol(v)
 	return _u
 }
 
 // SetNillableProtocol sets the "protocol" field if the given value is not nil.
-func (_u *ProductUpdate) SetNillableProtocol(v *product.Protocol) *ProductUpdate {
+func (_u *ProductUpdate) SetNillableProtocol(v *string) *ProductUpdate {
 	if v != nil {
 		_u.SetProtocol(*v)
 	}
@@ -272,7 +272,7 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		_spec.SetField(product.FieldCategory, field.TypeEnum, value)
 	}
 	if value, ok := _u.mutation.Protocol(); ok {
-		_spec.SetField(product.FieldProtocol, field.TypeEnum, value)
+		_spec.SetField(product.FieldProtocol, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Capabilities(); ok {
 		_spec.SetField(product.FieldCapabilities, field.TypeJSON, value)
@@ -388,13 +388,13 @@ func (_u *ProductUpdateOne) SetNillableCategory(v *product.Category) *ProductUpd
 }
 
 // SetProtocol sets the "protocol" field.
-func (_u *ProductUpdateOne) SetProtocol(v product.Protocol) *ProductUpdateOne {
+func (_u *ProductUpdateOne) SetProtocol(v string) *ProductUpdateOne {
 	_u.mutation.SetProtocol(v)
 	return _u
 }
 
 // SetNillableProtocol sets the "protocol" field if the given value is not nil.
-func (_u *ProductUpdateOne) SetNillableProtocol(v *product.Protocol) *ProductUpdateOne {
+func (_u *ProductUpdateOne) SetNillableProtocol(v *string) *ProductUpdateOne {
 	if v != nil {
 		_u.SetProtocol(*v)
 	}
@@ -623,7 +623,7 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 		_spec.SetField(product.FieldCategory, field.TypeEnum, value)
 	}
 	if value, ok := _u.mutation.Protocol(); ok {
-		_spec.SetField(product.FieldProtocol, field.TypeEnum, value)
+		_spec.SetField(product.FieldProtocol, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Capabilities(); ok {
 		_spec.SetField(product.FieldCapabilities, field.TypeJSON, value)

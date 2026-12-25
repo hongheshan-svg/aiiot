@@ -93,6 +93,8 @@ func (ProviderCredential) Fields() []ent.Field {
 		field.Bytes("secret").Optional().Sensitive().Comment("Sealed by the caller; null when the vendor needs none."),
 		field.Bool("enabled").Default(true),
 		field.Bool("is_default").Default(false),
+		field.Strings("languages").Default([]string{}).Validate(each(locale)).
+			Comment("Languages this credential is the default for; empty means any."),
 	}
 }
 

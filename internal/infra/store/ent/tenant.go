@@ -27,8 +27,12 @@ type Tenant struct {
 	// Slug holds the value of the "slug" field.
 	Slug string `json:"slug,omitempty"`
 	// Status holds the value of the "status" field.
-	Status       tenant.Status `json:"status,omitempty"`
-	selectValues sql.SelectValues
+	Status tenant.Status `json:"status,omitempty"`
+	// IANA name; usage is counted per calendar day in it.
+	Timezone string `json:"timezone,omitempty"`
+	// DefaultLocale holds the value of the "default_locale" field.
+	DefaultLocale string `json:"default_locale,omitempty"`
+	selectValues  sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -36,7 +40,7 @@ func (*Tenant) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case tenant.FieldName, tenant.FieldSlug, tenant.FieldStatus:
+		case tenant.FieldName, tenant.FieldSlug, tenant.FieldStatus, tenant.FieldTimezone, tenant.FieldDefaultLocale:
 			values[i] = new(sql.NullString)
 		case tenant.FieldCreatedAt, tenant.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -93,6 +97,18 @@ func (_m *Tenant) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = tenant.Status(value.String)
 			}
+		case tenant.FieldTimezone:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field timezone", values[i])
+			} else if value.Valid {
+				_m.Timezone = value.String
+			}
+		case tenant.FieldDefaultLocale:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field default_locale", values[i])
+			} else if value.Valid {
+				_m.DefaultLocale = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -143,6 +159,12 @@ func (_m *Tenant) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("timezone=")
+	builder.WriteString(_m.Timezone)
+	builder.WriteString(", ")
+	builder.WriteString("default_locale=")
+	builder.WriteString(_m.DefaultLocale)
 	builder.WriteByte(')')
 	return builder.String()
 }

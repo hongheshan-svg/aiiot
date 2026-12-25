@@ -26,7 +26,21 @@ type DeviceRef struct {
 	// here so that a device token can carry it from the request that reports it
 	// (the OTA check of xiaozhi) to the connection, which does not.
 	Language string `json:"language,omitempty"`
+	// Epoch is the generation of the credential the device presented. The
+	// runtime refuses a connection without one, or with another than the
+	// device's current one.
+	Epoch CredentialEpoch `json:"epoch,omitzero"`
 }
+
+// CredentialEpoch is the generation of a device's credential. The zero value
+// means that none was presented, which differs from generation 0.
+type CredentialEpoch struct {
+	Number    int64 `json:"number"`
+	Presented bool  `json:"presented"`
+}
+
+// Epoch returns the presented generation n.
+func Epoch(n int64) CredentialEpoch { return CredentialEpoch{Number: n, Presented: true} }
 
 // LogValue implements slog.LogValuer with the IDs only: the hardware address
 // stays out of the logs.

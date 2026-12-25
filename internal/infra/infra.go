@@ -59,6 +59,9 @@ func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err err
 		return nil, fmt.Errorf("infra: open logger: %w", err)
 	}
 	inf.Log = inf.Log.With("node", cfg.Node.ID)
+	if cfg.Node.Region != "" {
+		inf.Log = inf.Log.With("region", cfg.Node.Region)
+	}
 
 	master, err := cfg.Security.MasterKeyBytes()
 	if err != nil {

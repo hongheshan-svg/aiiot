@@ -136,6 +136,34 @@ func (_u *EndUserUpdate) SetNillableStatus(v *enduser.Status) *EndUserUpdate {
 	return _u
 }
 
+// SetLocale sets the "locale" field.
+func (_u *EndUserUpdate) SetLocale(v string) *EndUserUpdate {
+	_u.mutation.SetLocale(v)
+	return _u
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_u *EndUserUpdate) SetNillableLocale(v *string) *EndUserUpdate {
+	if v != nil {
+		_u.SetLocale(*v)
+	}
+	return _u
+}
+
+// SetCountry sets the "country" field.
+func (_u *EndUserUpdate) SetCountry(v string) *EndUserUpdate {
+	_u.mutation.SetCountry(v)
+	return _u
+}
+
+// SetNillableCountry sets the "country" field if the given value is not nil.
+func (_u *EndUserUpdate) SetNillableCountry(v *string) *EndUserUpdate {
+	if v != nil {
+		_u.SetCountry(*v)
+	}
+	return _u
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (_u *EndUserUpdate) SetLastLoginAt(v time.Time) *EndUserUpdate {
 	_u.mutation.SetLastLoginAt(v)
@@ -220,6 +248,16 @@ func (_u *EndUserUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "EndUser.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Locale(); ok {
+		if err := enduser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "EndUser.locale": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Country(); ok {
+		if err := enduser.CountryValidator(v); err != nil {
+			return &ValidationError{Name: "country", err: fmt.Errorf(`ent: validator failed for field "EndUser.country": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "EndUser.tenant"`)
 	}
@@ -267,6 +305,12 @@ func (_u *EndUserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(enduser.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Locale(); ok {
+		_spec.SetField(enduser.FieldLocale, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Country(); ok {
+		_spec.SetField(enduser.FieldCountry, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(enduser.FieldLastLoginAt, field.TypeTime, value)
@@ -402,6 +446,34 @@ func (_u *EndUserUpdateOne) SetNillableStatus(v *enduser.Status) *EndUserUpdateO
 	return _u
 }
 
+// SetLocale sets the "locale" field.
+func (_u *EndUserUpdateOne) SetLocale(v string) *EndUserUpdateOne {
+	_u.mutation.SetLocale(v)
+	return _u
+}
+
+// SetNillableLocale sets the "locale" field if the given value is not nil.
+func (_u *EndUserUpdateOne) SetNillableLocale(v *string) *EndUserUpdateOne {
+	if v != nil {
+		_u.SetLocale(*v)
+	}
+	return _u
+}
+
+// SetCountry sets the "country" field.
+func (_u *EndUserUpdateOne) SetCountry(v string) *EndUserUpdateOne {
+	_u.mutation.SetCountry(v)
+	return _u
+}
+
+// SetNillableCountry sets the "country" field if the given value is not nil.
+func (_u *EndUserUpdateOne) SetNillableCountry(v *string) *EndUserUpdateOne {
+	if v != nil {
+		_u.SetCountry(*v)
+	}
+	return _u
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (_u *EndUserUpdateOne) SetLastLoginAt(v time.Time) *EndUserUpdateOne {
 	_u.mutation.SetLastLoginAt(v)
@@ -499,6 +571,16 @@ func (_u *EndUserUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "EndUser.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Locale(); ok {
+		if err := enduser.LocaleValidator(v); err != nil {
+			return &ValidationError{Name: "locale", err: fmt.Errorf(`ent: validator failed for field "EndUser.locale": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Country(); ok {
+		if err := enduser.CountryValidator(v); err != nil {
+			return &ValidationError{Name: "country", err: fmt.Errorf(`ent: validator failed for field "EndUser.country": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "EndUser.tenant"`)
 	}
@@ -563,6 +645,12 @@ func (_u *EndUserUpdateOne) sqlSave(ctx context.Context) (_node *EndUser, err er
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(enduser.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Locale(); ok {
+		_spec.SetField(enduser.FieldLocale, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Country(); ok {
+		_spec.SetField(enduser.FieldCountry, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(enduser.FieldLastLoginAt, field.TypeTime, value)

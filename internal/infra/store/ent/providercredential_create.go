@@ -114,6 +114,12 @@ func (_c *ProviderCredentialCreate) SetNillableIsDefault(v *bool) *ProviderCrede
 	return _c
 }
 
+// SetLanguages sets the "languages" field.
+func (_c *ProviderCredentialCreate) SetLanguages(v []string) *ProviderCredentialCreate {
+	_c.mutation.SetLanguages(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ProviderCredentialCreate) SetID(v uuid.UUID) *ProviderCredentialCreate {
 	_c.mutation.SetID(v)
@@ -196,6 +202,10 @@ func (_c *ProviderCredentialCreate) defaults() error {
 		v := providercredential.DefaultIsDefault
 		_c.mutation.SetIsDefault(v)
 	}
+	if _, ok := _c.mutation.Languages(); !ok {
+		v := providercredential.DefaultLanguages
+		_c.mutation.SetLanguages(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if providercredential.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized providercredential.DefaultID (forgotten import ent/runtime?)")
@@ -249,6 +259,14 @@ func (_c *ProviderCredentialCreate) check() error {
 	}
 	if _, ok := _c.mutation.IsDefault(); !ok {
 		return &ValidationError{Name: "is_default", err: errors.New(`ent: missing required field "ProviderCredential.is_default"`)}
+	}
+	if _, ok := _c.mutation.Languages(); !ok {
+		return &ValidationError{Name: "languages", err: errors.New(`ent: missing required field "ProviderCredential.languages"`)}
+	}
+	if v, ok := _c.mutation.Languages(); ok {
+		if err := providercredential.LanguagesValidator(v); err != nil {
+			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "ProviderCredential.tenant"`)}
@@ -323,6 +341,10 @@ func (_c *ProviderCredentialCreate) createSpec() (*ProviderCredential, *sqlgraph
 	if value, ok := _c.mutation.IsDefault(); ok {
 		_spec.SetField(providercredential.FieldIsDefault, field.TypeBool, value)
 		_node.IsDefault = value
+	}
+	if value, ok := _c.mutation.Languages(); ok {
+		_spec.SetField(providercredential.FieldLanguages, field.TypeJSON, value)
+		_node.Languages = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

@@ -37,6 +37,8 @@ const (
 	FieldEnabled = "enabled"
 	// FieldIsDefault holds the string denoting the is_default field in the database.
 	FieldIsDefault = "is_default"
+	// FieldLanguages holds the string denoting the languages field in the database.
+	FieldLanguages = "languages"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the providercredential in the database.
@@ -63,6 +65,7 @@ var Columns = []string{
 	FieldSecret,
 	FieldEnabled,
 	FieldIsDefault,
+	FieldLanguages,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -99,6 +102,10 @@ var (
 	DefaultEnabled bool
 	// DefaultIsDefault holds the default value on creation for the "is_default" field.
 	DefaultIsDefault bool
+	// DefaultLanguages holds the default value on creation for the "languages" field.
+	DefaultLanguages []string
+	// LanguagesValidator is a validator for the "languages" field. It is called by the builders before save.
+	LanguagesValidator func([]string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )

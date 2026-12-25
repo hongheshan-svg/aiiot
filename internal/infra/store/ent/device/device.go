@@ -51,6 +51,10 @@ const (
 	FieldActivatedAt = "activated_at"
 	// FieldAgentID holds the string denoting the agent_id field in the database.
 	FieldAgentID = "agent_id"
+	// FieldLanguage holds the string denoting the language field in the database.
+	FieldLanguage = "language"
+	// FieldCredentialEpoch holds the string denoting the credential_epoch field in the database.
+	FieldCredentialEpoch = "credential_epoch"
 	// FieldMetadata holds the string denoting the metadata field in the database.
 	FieldMetadata = "metadata"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -122,6 +126,8 @@ var Columns = []string{
 	FieldIP,
 	FieldActivatedAt,
 	FieldAgentID,
+	FieldLanguage,
+	FieldCredentialEpoch,
 	FieldMetadata,
 }
 
@@ -165,6 +171,14 @@ var (
 	DefaultBoardType string
 	// DefaultIP holds the default value on creation for the "ip" field.
 	DefaultIP string
+	// DefaultLanguage holds the default value on creation for the "language" field.
+	DefaultLanguage string
+	// LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	LanguageValidator func(string) error
+	// DefaultCredentialEpoch holds the default value on creation for the "credential_epoch" field.
+	DefaultCredentialEpoch int64
+	// CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
+	CredentialEpochValidator func(int64) error
 	// DefaultMetadata holds the default value on creation for the "metadata" field.
 	DefaultMetadata map[string]interface{}
 	// DefaultID holds the default value on creation for the "id" field.
@@ -289,6 +303,16 @@ func ByActivatedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByAgentID orders the results by the agent_id field.
 func ByAgentID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAgentID, opts...).ToFunc()
+}
+
+// ByLanguage orders the results by the language field.
+func ByLanguage(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLanguage, opts...).ToFunc()
+}
+
+// ByCredentialEpoch orders the results by the credential_epoch field.
+func ByCredentialEpoch(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCredentialEpoch, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

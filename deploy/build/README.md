@@ -54,7 +54,9 @@ deploy/build/build-macos-static.sh ./cmd/aiiotd bin/aiiotd                   # �
 
 macOS 不支持完全静态的可执行文件（系统库只能动态链接），这里的目标是除系统库外无依赖。
 
-链接器在同一目录里会优先选 dylib，所以脚本把 `libopus.a` 单独复制到临时目录，生成一个指向它的 `opus.pc`，再通过 `PKG_CONFIG_PATH` 让 cgo 使用。最后用 `otool -L` 检查，输出里出现 libopus 就报错。已在 arm64 上验证：只剩 `/usr/lib` 和 `/System/Library` 下的系统库。amd64 的 macOS 未验证。
+链接器在同一目录里会优先选 dylib，所以脚本把 `libopus.a` 单独复制到一个目录，生成一个指向它的 `opus.pc`，再通过 `PKG_CONFIG_PATH` 让 cgo 使用。
+
+Go 的构建缓存不把 pkg-config 的输出算进缓存键，因此脚本用自己的 `GOCACHE`，普通构建不会用到它编译出的结果。缓存和上述目录放在 `$(go env GOCACHE)-aiiot-static/<libopus 的摘要>/` 下（可用 `AIIOT_STATIC_CACHE` 改位置），两次运行之间保留，删掉也没关系；换一份 libopus 就换一个子目录。第一次运行要完整编译一遍，会慢一些。最后用 `otool -L` 检查，输出里出现 libopus 就报错。已在 arm64 上验证：只剩 `/usr/lib` 和 `/System/Library` 下的系统库。amd64 的 macOS 未验证。
 
 **分发给别的机器时要指定最低系统版本。** 直接用 Homebrew 的 `libopus.a`，产物只保证能在构建机这样的新系统上运行。应当自己按目标版本编译 libopus，再指给脚本：
 

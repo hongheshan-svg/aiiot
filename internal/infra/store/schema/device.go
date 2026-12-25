@@ -23,7 +23,8 @@ func (Product) Fields() []ent.Field {
 			Comment("Globally unique and fixed: it is part of the OTA address burnt into devices."),
 		field.String("name").NotEmpty(),
 		field.Enum("category").Values("ai_toy", "generic"),
-		field.Enum("protocol").NamedValues("Xiaozhi", "xiaozhi", "MqttThing", "mqtt-thing"),
+		field.String("protocol").Validate(protocolName).
+			Comment("Name of a protocol adapter. Whoever creates products checks that it is registered."),
 		field.Strings("capabilities").Default([]string{}),
 		field.JSON("thing_model", json.RawMessage{}).Default(json.RawMessage(`{"properties":[],"events":[],"services":[]}`)),
 		field.Strings("board_types").Default([]string{}),
@@ -83,6 +84,10 @@ func (Device) Fields() []ent.Field {
 		field.Time("activated_at").Optional().Nillable(),
 		field.UUID("agent_id", uuid.UUID{}).Optional().Nillable().
 			Comment("Null means the product's default agent."),
+		field.String("language").Default("").Validate(optional(locale)).
+			Comment("What the firmware reported at its last check-in."),
+		field.Int64("credential_epoch").Default(0).NonNegative().
+			Comment("Generation of the device's tokens; raising it revokes those issued before."),
 		field.JSON("metadata", map[string]any{}).Default(map[string]any{}),
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 )
@@ -207,6 +208,74 @@ func (_u *BrandUpdate) AppendFeatures(v []string) *BrandUpdate {
 	return _u
 }
 
+// SetDefaultLocale sets the "default_locale" field.
+func (_u *BrandUpdate) SetDefaultLocale(v string) *BrandUpdate {
+	_u.mutation.SetDefaultLocale(v)
+	return _u
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_u *BrandUpdate) SetNillableDefaultLocale(v *string) *BrandUpdate {
+	if v != nil {
+		_u.SetDefaultLocale(*v)
+	}
+	return _u
+}
+
+// SetSupportedLocales sets the "supported_locales" field.
+func (_u *BrandUpdate) SetSupportedLocales(v []string) *BrandUpdate {
+	_u.mutation.SetSupportedLocales(v)
+	return _u
+}
+
+// AppendSupportedLocales appends value to the "supported_locales" field.
+func (_u *BrandUpdate) AppendSupportedLocales(v []string) *BrandUpdate {
+	_u.mutation.AppendSupportedLocales(v)
+	return _u
+}
+
+// SetLocalized sets the "localized" field.
+func (_u *BrandUpdate) SetLocalized(v map[string]core.BrandText) *BrandUpdate {
+	_u.mutation.SetLocalized(v)
+	return _u
+}
+
+// SetPhoneCountryCodes sets the "phone_country_codes" field.
+func (_u *BrandUpdate) SetPhoneCountryCodes(v []string) *BrandUpdate {
+	_u.mutation.SetPhoneCountryCodes(v)
+	return _u
+}
+
+// AppendPhoneCountryCodes appends value to the "phone_country_codes" field.
+func (_u *BrandUpdate) AppendPhoneCountryCodes(v []string) *BrandUpdate {
+	_u.mutation.AppendPhoneCountryCodes(v)
+	return _u
+}
+
+// SetLoginMethods sets the "login_methods" field.
+func (_u *BrandUpdate) SetLoginMethods(v []string) *BrandUpdate {
+	_u.mutation.SetLoginMethods(v)
+	return _u
+}
+
+// AppendLoginMethods appends value to the "login_methods" field.
+func (_u *BrandUpdate) AppendLoginMethods(v []string) *BrandUpdate {
+	_u.mutation.AppendLoginMethods(v)
+	return _u
+}
+
+// SetRegions sets the "regions" field.
+func (_u *BrandUpdate) SetRegions(v []core.Region) *BrandUpdate {
+	_u.mutation.SetRegions(v)
+	return _u
+}
+
+// AppendRegions appends value to the "regions" field.
+func (_u *BrandUpdate) AppendRegions(v []core.Region) *BrandUpdate {
+	_u.mutation.AppendRegions(v)
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdate) Mutation() *BrandMutation {
 	return _u.mutation
@@ -276,6 +345,26 @@ func (_u *BrandUpdate) check() error {
 			return &ValidationError{Name: "custom_domain", err: fmt.Errorf(`ent: validator failed for field "Brand.custom_domain": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DefaultLocale(); ok {
+		if err := brand.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Brand.default_locale": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupportedLocales(); ok {
+		if err := brand.SupportedLocalesValidator(v); err != nil {
+			return &ValidationError{Name: "supported_locales", err: fmt.Errorf(`ent: validator failed for field "Brand.supported_locales": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PhoneCountryCodes(); ok {
+		if err := brand.PhoneCountryCodesValidator(v); err != nil {
+			return &ValidationError{Name: "phone_country_codes", err: fmt.Errorf(`ent: validator failed for field "Brand.phone_country_codes": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.LoginMethods(); ok {
+		if err := brand.LoginMethodsValidator(v); err != nil {
+			return &ValidationError{Name: "login_methods", err: fmt.Errorf(`ent: validator failed for field "Brand.login_methods": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Brand.tenant"`)
 	}
@@ -339,6 +428,44 @@ func (_u *BrandUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.AppendedFeatures(); ok {
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, brand.FieldFeatures, value)
+		})
+	}
+	if value, ok := _u.mutation.DefaultLocale(); ok {
+		_spec.SetField(brand.FieldDefaultLocale, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SupportedLocales(); ok {
+		_spec.SetField(brand.FieldSupportedLocales, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedSupportedLocales(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldSupportedLocales, value)
+		})
+	}
+	if value, ok := _u.mutation.Localized(); ok {
+		_spec.SetField(brand.FieldLocalized, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.PhoneCountryCodes(); ok {
+		_spec.SetField(brand.FieldPhoneCountryCodes, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedPhoneCountryCodes(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldPhoneCountryCodes, value)
+		})
+	}
+	if value, ok := _u.mutation.LoginMethods(); ok {
+		_spec.SetField(brand.FieldLoginMethods, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedLoginMethods(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldLoginMethods, value)
+		})
+	}
+	if value, ok := _u.mutation.Regions(); ok {
+		_spec.SetField(brand.FieldRegions, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedRegions(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldRegions, value)
 		})
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -539,6 +666,74 @@ func (_u *BrandUpdateOne) AppendFeatures(v []string) *BrandUpdateOne {
 	return _u
 }
 
+// SetDefaultLocale sets the "default_locale" field.
+func (_u *BrandUpdateOne) SetDefaultLocale(v string) *BrandUpdateOne {
+	_u.mutation.SetDefaultLocale(v)
+	return _u
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_u *BrandUpdateOne) SetNillableDefaultLocale(v *string) *BrandUpdateOne {
+	if v != nil {
+		_u.SetDefaultLocale(*v)
+	}
+	return _u
+}
+
+// SetSupportedLocales sets the "supported_locales" field.
+func (_u *BrandUpdateOne) SetSupportedLocales(v []string) *BrandUpdateOne {
+	_u.mutation.SetSupportedLocales(v)
+	return _u
+}
+
+// AppendSupportedLocales appends value to the "supported_locales" field.
+func (_u *BrandUpdateOne) AppendSupportedLocales(v []string) *BrandUpdateOne {
+	_u.mutation.AppendSupportedLocales(v)
+	return _u
+}
+
+// SetLocalized sets the "localized" field.
+func (_u *BrandUpdateOne) SetLocalized(v map[string]core.BrandText) *BrandUpdateOne {
+	_u.mutation.SetLocalized(v)
+	return _u
+}
+
+// SetPhoneCountryCodes sets the "phone_country_codes" field.
+func (_u *BrandUpdateOne) SetPhoneCountryCodes(v []string) *BrandUpdateOne {
+	_u.mutation.SetPhoneCountryCodes(v)
+	return _u
+}
+
+// AppendPhoneCountryCodes appends value to the "phone_country_codes" field.
+func (_u *BrandUpdateOne) AppendPhoneCountryCodes(v []string) *BrandUpdateOne {
+	_u.mutation.AppendPhoneCountryCodes(v)
+	return _u
+}
+
+// SetLoginMethods sets the "login_methods" field.
+func (_u *BrandUpdateOne) SetLoginMethods(v []string) *BrandUpdateOne {
+	_u.mutation.SetLoginMethods(v)
+	return _u
+}
+
+// AppendLoginMethods appends value to the "login_methods" field.
+func (_u *BrandUpdateOne) AppendLoginMethods(v []string) *BrandUpdateOne {
+	_u.mutation.AppendLoginMethods(v)
+	return _u
+}
+
+// SetRegions sets the "regions" field.
+func (_u *BrandUpdateOne) SetRegions(v []core.Region) *BrandUpdateOne {
+	_u.mutation.SetRegions(v)
+	return _u
+}
+
+// AppendRegions appends value to the "regions" field.
+func (_u *BrandUpdateOne) AppendRegions(v []core.Region) *BrandUpdateOne {
+	_u.mutation.AppendRegions(v)
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdateOne) Mutation() *BrandMutation {
 	return _u.mutation
@@ -621,6 +816,26 @@ func (_u *BrandUpdateOne) check() error {
 			return &ValidationError{Name: "custom_domain", err: fmt.Errorf(`ent: validator failed for field "Brand.custom_domain": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DefaultLocale(); ok {
+		if err := brand.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Brand.default_locale": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupportedLocales(); ok {
+		if err := brand.SupportedLocalesValidator(v); err != nil {
+			return &ValidationError{Name: "supported_locales", err: fmt.Errorf(`ent: validator failed for field "Brand.supported_locales": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PhoneCountryCodes(); ok {
+		if err := brand.PhoneCountryCodesValidator(v); err != nil {
+			return &ValidationError{Name: "phone_country_codes", err: fmt.Errorf(`ent: validator failed for field "Brand.phone_country_codes": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.LoginMethods(); ok {
+		if err := brand.LoginMethodsValidator(v); err != nil {
+			return &ValidationError{Name: "login_methods", err: fmt.Errorf(`ent: validator failed for field "Brand.login_methods": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Brand.tenant"`)
 	}
@@ -701,6 +916,44 @@ func (_u *BrandUpdateOne) sqlSave(ctx context.Context) (_node *Brand, err error)
 	if value, ok := _u.mutation.AppendedFeatures(); ok {
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, brand.FieldFeatures, value)
+		})
+	}
+	if value, ok := _u.mutation.DefaultLocale(); ok {
+		_spec.SetField(brand.FieldDefaultLocale, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SupportedLocales(); ok {
+		_spec.SetField(brand.FieldSupportedLocales, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedSupportedLocales(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldSupportedLocales, value)
+		})
+	}
+	if value, ok := _u.mutation.Localized(); ok {
+		_spec.SetField(brand.FieldLocalized, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.PhoneCountryCodes(); ok {
+		_spec.SetField(brand.FieldPhoneCountryCodes, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedPhoneCountryCodes(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldPhoneCountryCodes, value)
+		})
+	}
+	if value, ok := _u.mutation.LoginMethods(); ok {
+		_spec.SetField(brand.FieldLoginMethods, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedLoginMethods(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldLoginMethods, value)
+		})
+	}
+	if value, ok := _u.mutation.Regions(); ok {
+		_spec.SetField(brand.FieldRegions, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedRegions(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, brand.FieldRegions, value)
 		})
 	}
 	_node = &Brand{config: _u.config}

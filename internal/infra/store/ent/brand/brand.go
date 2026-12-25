@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 )
 
 const (
@@ -47,6 +48,18 @@ const (
 	FieldCustomDomain = "custom_domain"
 	// FieldFeatures holds the string denoting the features field in the database.
 	FieldFeatures = "features"
+	// FieldDefaultLocale holds the string denoting the default_locale field in the database.
+	FieldDefaultLocale = "default_locale"
+	// FieldSupportedLocales holds the string denoting the supported_locales field in the database.
+	FieldSupportedLocales = "supported_locales"
+	// FieldLocalized holds the string denoting the localized field in the database.
+	FieldLocalized = "localized"
+	// FieldPhoneCountryCodes holds the string denoting the phone_country_codes field in the database.
+	FieldPhoneCountryCodes = "phone_country_codes"
+	// FieldLoginMethods holds the string denoting the login_methods field in the database.
+	FieldLoginMethods = "login_methods"
+	// FieldRegions holds the string denoting the regions field in the database.
+	FieldRegions = "regions"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the brand in the database.
@@ -78,6 +91,12 @@ var Columns = []string{
 	FieldTermsURL,
 	FieldCustomDomain,
 	FieldFeatures,
+	FieldDefaultLocale,
+	FieldSupportedLocales,
+	FieldLocalized,
+	FieldPhoneCountryCodes,
+	FieldLoginMethods,
+	FieldRegions,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -96,7 +115,7 @@ func ValidColumn(column string) bool {
 //
 //	import _ "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/runtime"
 var (
-	Hooks        [1]ent.Hook
+	Hooks        [2]ent.Hook
 	Interceptors [1]ent.Interceptor
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
@@ -126,6 +145,26 @@ var (
 	CustomDomainValidator func(string) error
 	// DefaultFeatures holds the default value on creation for the "features" field.
 	DefaultFeatures []string
+	// DefaultDefaultLocale holds the default value on creation for the "default_locale" field.
+	DefaultDefaultLocale string
+	// DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
+	DefaultLocaleValidator func(string) error
+	// DefaultSupportedLocales holds the default value on creation for the "supported_locales" field.
+	DefaultSupportedLocales []string
+	// SupportedLocalesValidator is a validator for the "supported_locales" field. It is called by the builders before save.
+	SupportedLocalesValidator func([]string) error
+	// DefaultLocalized holds the default value on creation for the "localized" field.
+	DefaultLocalized map[string]core.BrandText
+	// DefaultPhoneCountryCodes holds the default value on creation for the "phone_country_codes" field.
+	DefaultPhoneCountryCodes []string
+	// PhoneCountryCodesValidator is a validator for the "phone_country_codes" field. It is called by the builders before save.
+	PhoneCountryCodesValidator func([]string) error
+	// DefaultLoginMethods holds the default value on creation for the "login_methods" field.
+	DefaultLoginMethods []string
+	// LoginMethodsValidator is a validator for the "login_methods" field. It is called by the builders before save.
+	LoginMethodsValidator func([]string) error
+	// DefaultRegions holds the default value on creation for the "regions" field.
+	DefaultRegions []core.Region
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -233,6 +272,11 @@ func ByTermsURL(opts ...sql.OrderTermOption) OrderOption {
 // ByCustomDomain orders the results by the custom_domain field.
 func ByCustomDomain(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCustomDomain, opts...).ToFunc()
+}
+
+// ByDefaultLocale orders the results by the default_locale field.
+func ByDefaultLocale(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDefaultLocale, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

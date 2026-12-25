@@ -98,6 +98,7 @@ func (a *Adapter) issue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := a.Tokens.Issue(Protocol, core.DeviceRef{TenantID: p.TenantID, ProductID: p.ID, DeviceID: d.ID, DeviceKey: d.DeviceKey,
+		Epoch:    core.Epoch(d.CredentialEpoch),
 		Language: core.ParseLanguage(r.Header.Get("Accept-Language"))}, time.Minute)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)

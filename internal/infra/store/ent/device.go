@@ -57,6 +57,10 @@ type Device struct {
 	ActivatedAt *time.Time `json:"activated_at,omitempty"`
 	// Null means the product's default agent.
 	AgentID *uuid.UUID `json:"agent_id,omitempty"`
+	// What the firmware reported at its last check-in.
+	Language string `json:"language,omitempty"`
+	// Generation of the device's tokens; raising it revokes those issued before.
+	CredentialEpoch int64 `json:"credential_epoch,omitempty"`
 	// Metadata holds the value of the "metadata" field.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -146,7 +150,9 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case device.FieldOnline:
 			values[i] = new(sql.NullBool)
-		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP:
+		case device.FieldCredentialEpoch:
+			values[i] = new(sql.NullInt64)
+		case device.FieldDeviceKey, device.FieldClientID, device.FieldSerialNumber, device.FieldName, device.FieldStatus, device.FieldConnectionID, device.FieldFirmwareVersion, device.FieldBoardType, device.FieldIP, device.FieldLanguage:
 			values[i] = new(sql.NullString)
 		case device.FieldCreatedAt, device.FieldUpdatedAt, device.FieldLastSeenAt, device.FieldActivatedAt:
 			values[i] = new(sql.NullTime)
@@ -279,6 +285,18 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 				_m.AgentID = new(uuid.UUID)
 				*_m.AgentID = *value.S.(*uuid.UUID)
 			}
+		case device.FieldLanguage:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field language", values[i])
+			} else if value.Valid {
+				_m.Language = value.String
+			}
+		case device.FieldCredentialEpoch:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field credential_epoch", values[i])
+			} else if value.Valid {
+				_m.CredentialEpoch = value.Int64
+			}
 		case device.FieldMetadata:
 			if value, ok := values[i].(*[]byte); !ok {
 				return fmt.Errorf("unexpected type %T for field metadata", values[i])
@@ -406,6 +424,12 @@ func (_m *Device) String() string {
 		builder.WriteString("agent_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("language=")
+	builder.WriteString(_m.Language)
+	builder.WriteString(", ")
+	builder.WriteString("credential_epoch=")
+	builder.WriteString(fmt.Sprintf("%v", _m.CredentialEpoch))
 	builder.WriteString(", ")
 	builder.WriteString("metadata=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Metadata))

@@ -76,6 +76,34 @@ func (_u *TenantUpdate) SetNillableStatus(v *tenant.Status) *TenantUpdate {
 	return _u
 }
 
+// SetTimezone sets the "timezone" field.
+func (_u *TenantUpdate) SetTimezone(v string) *TenantUpdate {
+	_u.mutation.SetTimezone(v)
+	return _u
+}
+
+// SetNillableTimezone sets the "timezone" field if the given value is not nil.
+func (_u *TenantUpdate) SetNillableTimezone(v *string) *TenantUpdate {
+	if v != nil {
+		_u.SetTimezone(*v)
+	}
+	return _u
+}
+
+// SetDefaultLocale sets the "default_locale" field.
+func (_u *TenantUpdate) SetDefaultLocale(v string) *TenantUpdate {
+	_u.mutation.SetDefaultLocale(v)
+	return _u
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_u *TenantUpdate) SetNillableDefaultLocale(v *string) *TenantUpdate {
+	if v != nil {
+		_u.SetDefaultLocale(*v)
+	}
+	return _u
+}
+
 // Mutation returns the TenantMutation object of the builder.
 func (_u *TenantUpdate) Mutation() *TenantMutation {
 	return _u.mutation
@@ -140,6 +168,16 @@ func (_u *TenantUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Tenant.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Timezone(); ok {
+		if err := tenant.TimezoneValidator(v); err != nil {
+			return &ValidationError{Name: "timezone", err: fmt.Errorf(`ent: validator failed for field "Tenant.timezone": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DefaultLocale(); ok {
+		if err := tenant.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Tenant.default_locale": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -166,6 +204,12 @@ func (_u *TenantUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(tenant.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Timezone(); ok {
+		_spec.SetField(tenant.FieldTimezone, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DefaultLocale(); ok {
+		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -231,6 +275,34 @@ func (_u *TenantUpdateOne) SetStatus(v tenant.Status) *TenantUpdateOne {
 func (_u *TenantUpdateOne) SetNillableStatus(v *tenant.Status) *TenantUpdateOne {
 	if v != nil {
 		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetTimezone sets the "timezone" field.
+func (_u *TenantUpdateOne) SetTimezone(v string) *TenantUpdateOne {
+	_u.mutation.SetTimezone(v)
+	return _u
+}
+
+// SetNillableTimezone sets the "timezone" field if the given value is not nil.
+func (_u *TenantUpdateOne) SetNillableTimezone(v *string) *TenantUpdateOne {
+	if v != nil {
+		_u.SetTimezone(*v)
+	}
+	return _u
+}
+
+// SetDefaultLocale sets the "default_locale" field.
+func (_u *TenantUpdateOne) SetDefaultLocale(v string) *TenantUpdateOne {
+	_u.mutation.SetDefaultLocale(v)
+	return _u
+}
+
+// SetNillableDefaultLocale sets the "default_locale" field if the given value is not nil.
+func (_u *TenantUpdateOne) SetNillableDefaultLocale(v *string) *TenantUpdateOne {
+	if v != nil {
+		_u.SetDefaultLocale(*v)
 	}
 	return _u
 }
@@ -312,6 +384,16 @@ func (_u *TenantUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Tenant.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Timezone(); ok {
+		if err := tenant.TimezoneValidator(v); err != nil {
+			return &ValidationError{Name: "timezone", err: fmt.Errorf(`ent: validator failed for field "Tenant.timezone": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DefaultLocale(); ok {
+		if err := tenant.DefaultLocaleValidator(v); err != nil {
+			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Tenant.default_locale": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -355,6 +437,12 @@ func (_u *TenantUpdateOne) sqlSave(ctx context.Context) (_node *Tenant, err erro
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(tenant.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.Timezone(); ok {
+		_spec.SetField(tenant.FieldTimezone, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DefaultLocale(); ok {
+		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
 	}
 	_node = &Tenant{config: _u.config}
 	_spec.Assign = _node.assignValues

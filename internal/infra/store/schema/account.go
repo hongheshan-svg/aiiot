@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
 
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
@@ -37,6 +38,9 @@ func (Tenant) Fields() []ent.Field {
 		field.String("name").NotEmpty(),
 		field.String("slug").Unique().Validate(lower),
 		field.Enum("status").Values("active", "suspended").Default("active"),
+		field.String("timezone").Default("Asia/Shanghai").Validate(timeZone).
+			Comment("IANA name; usage is counted per calendar day in it."),
+		field.String("default_locale").Default(defaultLocale).Validate(locale),
 	}
 }
 
@@ -77,7 +81,37 @@ func (Brand) Fields() []ent.Field {
 		field.String("custom_domain").Optional().Nillable().Unique().Validate(lower).
 			Comment("Globally unique: requests are resolved to a tenant by host."),
 		field.Strings("features").Default([]string{}),
+		field.String("default_locale").Default(defaultLocale).Validate(locale).
+			Comment("Language of the single-valued texts above."),
+		field.Strings("supported_locales").Default([]string{defaultLocale}).Validate(nonEmpty(locale)),
+		field.JSON("localized", map[string]core.BrandText{}).Default(map[string]core.BrandText{}).
+			Comment("Texts in other languages than default_locale, by locale."),
+		field.Strings("phone_country_codes").Default([]string{"+86"}).Validate(each(callingCode)),
+		field.Strings("login_methods").Default([]string{"sms", "email"}).Validate(nonEmpty(loginMethod)),
+		field.JSON("regions", []core.Region{}).Default([]core.Region{}).
+			Comment("Deployments the app can choose from."),
 	}
+}
+
+// Hooks checks the locale keys of localized, which a JSON field cannot do with
+// a validator.
+func (Brand) Hooks() []ent.Hook {
+	return []ent.Hook{func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if v, ok := m.Field("localized"); ok {
+				texts, ok := v.(map[string]core.BrandText)
+				if !ok {
+					return nil, fmt.Errorf("%s %s: localized is a %T", m.Op(), m.Type(), v)
+				}
+				for tag := range texts {
+					if err := locale(tag); err != nil {
+						return nil, fmt.Errorf("%s %s: localized: %w", m.Op(), m.Type(), err)
+					}
+				}
+			}
+			return next.Mutate(ctx, m)
+		})
+	}}
 }
 
 // AdminUser is a console account. Platform administrators have no tenant.
@@ -118,6 +152,10 @@ func (EndUser) Fields() []ent.Field {
 		field.String("avatar_url").Default(""),
 		field.Enum("status").Values("active", "disabled", "deleted").Default("active").
 			Comment("Deleting an account keeps the row and clears phone and email, which frees them for a new registration."),
+		field.String("locale").Default("").Validate(optional(locale)).
+			Comment("Language of the app, for text messages and mail."),
+		field.String("country").Default("").Validate(optional(country)).
+			Comment("ISO 3166-1 alpha-2 code chosen at registration."),
 		field.Time("last_login_at").Optional().Nillable(),
 	}
 }
@@ -199,7 +237,8 @@ func (UsageRecord) Mixin() []ent.Mixin { return scoped() }
 
 func (UsageRecord) Fields() []ent.Field {
 	return []ent.Field{
-		field.String("day").Immutable().Validate(isDay).Comment("YYYY-MM-DD"),
+		field.String("day").Immutable().Validate(isDay).
+			Comment("YYYY-MM-DD: the calendar day in the time zone of the tenant."),
 		field.UUID("device_id", uuid.UUID{}).Immutable().
 			Comment("Not a foreign key: usage outlives the device."),
 		field.Float("asr_seconds").Default(0).Min(0),

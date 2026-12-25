@@ -130,6 +130,8 @@ var (
 	KeyValidator func(string) error
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
 	NameValidator func(string) error
+	// ProtocolValidator is a validator for the "protocol" field. It is called by the builders before save.
+	ProtocolValidator func(string) error
 	// DefaultCapabilities holds the default value on creation for the "capabilities" field.
 	DefaultCapabilities []string
 	// DefaultThingModel holds the default value on creation for the "thing_model" field.
@@ -162,29 +164,6 @@ func CategoryValidator(c Category) error {
 		return nil
 	default:
 		return fmt.Errorf("product: invalid enum value for category field: %q", c)
-	}
-}
-
-// Protocol defines the type for the "protocol" enum field.
-type Protocol string
-
-// Protocol values.
-const (
-	ProtocolXiaozhi   Protocol = "xiaozhi"
-	ProtocolMqttThing Protocol = "mqtt-thing"
-)
-
-func (pr Protocol) String() string {
-	return string(pr)
-}
-
-// ProtocolValidator is a validator for the "protocol" field enum values. It is called by the builders before save.
-func ProtocolValidator(pr Protocol) error {
-	switch pr {
-	case ProtocolXiaozhi, ProtocolMqttThing:
-		return nil
-	default:
-		return fmt.Errorf("product: invalid enum value for protocol field: %q", pr)
 	}
 }
 

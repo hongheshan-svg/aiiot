@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/activationcode"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminuser"
@@ -5085,30 +5086,40 @@ func (m *AuditLogMutation) ResetEdge(name string) error {
 // BrandMutation represents an operation that mutates the Brand nodes in the graph.
 type BrandMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *uuid.UUID
-	created_at         *time.Time
-	updated_at         *time.Time
-	app_key            *string
-	name               *string
-	logo_url           *string
-	primary_color      *string
-	secondary_color    *string
-	dark_mode          *brand.DarkMode
-	activation_message *string
-	support_url        *string
-	privacy_url        *string
-	terms_url          *string
-	custom_domain      *string
-	features           *[]string
-	appendfeatures     []string
-	clearedFields      map[string]struct{}
-	tenant             *uuid.UUID
-	clearedtenant      bool
-	done               bool
-	oldValue           func(context.Context) (*Brand, error)
-	predicates         []predicate.Brand
+	op                        Op
+	typ                       string
+	id                        *uuid.UUID
+	created_at                *time.Time
+	updated_at                *time.Time
+	app_key                   *string
+	name                      *string
+	logo_url                  *string
+	primary_color             *string
+	secondary_color           *string
+	dark_mode                 *brand.DarkMode
+	activation_message        *string
+	support_url               *string
+	privacy_url               *string
+	terms_url                 *string
+	custom_domain             *string
+	features                  *[]string
+	appendfeatures            []string
+	default_locale            *string
+	supported_locales         *[]string
+	appendsupported_locales   []string
+	localized                 *map[string]core.BrandText
+	phone_country_codes       *[]string
+	appendphone_country_codes []string
+	login_methods             *[]string
+	appendlogin_methods       []string
+	regions                   *[]core.Region
+	appendregions             []core.Region
+	clearedFields             map[string]struct{}
+	tenant                    *uuid.UUID
+	clearedtenant             bool
+	done                      bool
+	oldValue                  func(context.Context) (*Brand, error)
+	predicates                []predicate.Brand
 }
 
 var _ ent.Mutation = (*BrandMutation)(nil)
@@ -5783,6 +5794,282 @@ func (m *BrandMutation) ResetFeatures() {
 	m.appendfeatures = nil
 }
 
+// SetDefaultLocale sets the "default_locale" field.
+func (m *BrandMutation) SetDefaultLocale(s string) {
+	m.default_locale = &s
+}
+
+// DefaultLocale returns the value of the "default_locale" field in the mutation.
+func (m *BrandMutation) DefaultLocale() (r string, exists bool) {
+	v := m.default_locale
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultLocale returns the old "default_locale" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldDefaultLocale(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultLocale is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultLocale requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultLocale: %w", err)
+	}
+	return oldValue.DefaultLocale, nil
+}
+
+// ResetDefaultLocale resets all changes to the "default_locale" field.
+func (m *BrandMutation) ResetDefaultLocale() {
+	m.default_locale = nil
+}
+
+// SetSupportedLocales sets the "supported_locales" field.
+func (m *BrandMutation) SetSupportedLocales(s []string) {
+	m.supported_locales = &s
+	m.appendsupported_locales = nil
+}
+
+// SupportedLocales returns the value of the "supported_locales" field in the mutation.
+func (m *BrandMutation) SupportedLocales() (r []string, exists bool) {
+	v := m.supported_locales
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSupportedLocales returns the old "supported_locales" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldSupportedLocales(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSupportedLocales is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSupportedLocales requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSupportedLocales: %w", err)
+	}
+	return oldValue.SupportedLocales, nil
+}
+
+// AppendSupportedLocales adds s to the "supported_locales" field.
+func (m *BrandMutation) AppendSupportedLocales(s []string) {
+	m.appendsupported_locales = append(m.appendsupported_locales, s...)
+}
+
+// AppendedSupportedLocales returns the list of values that were appended to the "supported_locales" field in this mutation.
+func (m *BrandMutation) AppendedSupportedLocales() ([]string, bool) {
+	if len(m.appendsupported_locales) == 0 {
+		return nil, false
+	}
+	return m.appendsupported_locales, true
+}
+
+// ResetSupportedLocales resets all changes to the "supported_locales" field.
+func (m *BrandMutation) ResetSupportedLocales() {
+	m.supported_locales = nil
+	m.appendsupported_locales = nil
+}
+
+// SetLocalized sets the "localized" field.
+func (m *BrandMutation) SetLocalized(mt map[string]core.BrandText) {
+	m.localized = &mt
+}
+
+// Localized returns the value of the "localized" field in the mutation.
+func (m *BrandMutation) Localized() (r map[string]core.BrandText, exists bool) {
+	v := m.localized
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLocalized returns the old "localized" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldLocalized(ctx context.Context) (v map[string]core.BrandText, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLocalized is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLocalized requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLocalized: %w", err)
+	}
+	return oldValue.Localized, nil
+}
+
+// ResetLocalized resets all changes to the "localized" field.
+func (m *BrandMutation) ResetLocalized() {
+	m.localized = nil
+}
+
+// SetPhoneCountryCodes sets the "phone_country_codes" field.
+func (m *BrandMutation) SetPhoneCountryCodes(s []string) {
+	m.phone_country_codes = &s
+	m.appendphone_country_codes = nil
+}
+
+// PhoneCountryCodes returns the value of the "phone_country_codes" field in the mutation.
+func (m *BrandMutation) PhoneCountryCodes() (r []string, exists bool) {
+	v := m.phone_country_codes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPhoneCountryCodes returns the old "phone_country_codes" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldPhoneCountryCodes(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPhoneCountryCodes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPhoneCountryCodes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPhoneCountryCodes: %w", err)
+	}
+	return oldValue.PhoneCountryCodes, nil
+}
+
+// AppendPhoneCountryCodes adds s to the "phone_country_codes" field.
+func (m *BrandMutation) AppendPhoneCountryCodes(s []string) {
+	m.appendphone_country_codes = append(m.appendphone_country_codes, s...)
+}
+
+// AppendedPhoneCountryCodes returns the list of values that were appended to the "phone_country_codes" field in this mutation.
+func (m *BrandMutation) AppendedPhoneCountryCodes() ([]string, bool) {
+	if len(m.appendphone_country_codes) == 0 {
+		return nil, false
+	}
+	return m.appendphone_country_codes, true
+}
+
+// ResetPhoneCountryCodes resets all changes to the "phone_country_codes" field.
+func (m *BrandMutation) ResetPhoneCountryCodes() {
+	m.phone_country_codes = nil
+	m.appendphone_country_codes = nil
+}
+
+// SetLoginMethods sets the "login_methods" field.
+func (m *BrandMutation) SetLoginMethods(s []string) {
+	m.login_methods = &s
+	m.appendlogin_methods = nil
+}
+
+// LoginMethods returns the value of the "login_methods" field in the mutation.
+func (m *BrandMutation) LoginMethods() (r []string, exists bool) {
+	v := m.login_methods
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLoginMethods returns the old "login_methods" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldLoginMethods(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLoginMethods is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLoginMethods requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLoginMethods: %w", err)
+	}
+	return oldValue.LoginMethods, nil
+}
+
+// AppendLoginMethods adds s to the "login_methods" field.
+func (m *BrandMutation) AppendLoginMethods(s []string) {
+	m.appendlogin_methods = append(m.appendlogin_methods, s...)
+}
+
+// AppendedLoginMethods returns the list of values that were appended to the "login_methods" field in this mutation.
+func (m *BrandMutation) AppendedLoginMethods() ([]string, bool) {
+	if len(m.appendlogin_methods) == 0 {
+		return nil, false
+	}
+	return m.appendlogin_methods, true
+}
+
+// ResetLoginMethods resets all changes to the "login_methods" field.
+func (m *BrandMutation) ResetLoginMethods() {
+	m.login_methods = nil
+	m.appendlogin_methods = nil
+}
+
+// SetRegions sets the "regions" field.
+func (m *BrandMutation) SetRegions(c []core.Region) {
+	m.regions = &c
+	m.appendregions = nil
+}
+
+// Regions returns the value of the "regions" field in the mutation.
+func (m *BrandMutation) Regions() (r []core.Region, exists bool) {
+	v := m.regions
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRegions returns the old "regions" field's value of the Brand entity.
+// If the Brand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BrandMutation) OldRegions(ctx context.Context) (v []core.Region, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRegions is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRegions requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRegions: %w", err)
+	}
+	return oldValue.Regions, nil
+}
+
+// AppendRegions adds c to the "regions" field.
+func (m *BrandMutation) AppendRegions(c []core.Region) {
+	m.appendregions = append(m.appendregions, c...)
+}
+
+// AppendedRegions returns the list of values that were appended to the "regions" field in this mutation.
+func (m *BrandMutation) AppendedRegions() ([]core.Region, bool) {
+	if len(m.appendregions) == 0 {
+		return nil, false
+	}
+	return m.appendregions, true
+}
+
+// ResetRegions resets all changes to the "regions" field.
+func (m *BrandMutation) ResetRegions() {
+	m.regions = nil
+	m.appendregions = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *BrandMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -5844,7 +6131,7 @@ func (m *BrandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *BrandMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 21)
 	if m.created_at != nil {
 		fields = append(fields, brand.FieldCreatedAt)
 	}
@@ -5890,6 +6177,24 @@ func (m *BrandMutation) Fields() []string {
 	if m.features != nil {
 		fields = append(fields, brand.FieldFeatures)
 	}
+	if m.default_locale != nil {
+		fields = append(fields, brand.FieldDefaultLocale)
+	}
+	if m.supported_locales != nil {
+		fields = append(fields, brand.FieldSupportedLocales)
+	}
+	if m.localized != nil {
+		fields = append(fields, brand.FieldLocalized)
+	}
+	if m.phone_country_codes != nil {
+		fields = append(fields, brand.FieldPhoneCountryCodes)
+	}
+	if m.login_methods != nil {
+		fields = append(fields, brand.FieldLoginMethods)
+	}
+	if m.regions != nil {
+		fields = append(fields, brand.FieldRegions)
+	}
 	return fields
 }
 
@@ -5928,6 +6233,18 @@ func (m *BrandMutation) Field(name string) (ent.Value, bool) {
 		return m.CustomDomain()
 	case brand.FieldFeatures:
 		return m.Features()
+	case brand.FieldDefaultLocale:
+		return m.DefaultLocale()
+	case brand.FieldSupportedLocales:
+		return m.SupportedLocales()
+	case brand.FieldLocalized:
+		return m.Localized()
+	case brand.FieldPhoneCountryCodes:
+		return m.PhoneCountryCodes()
+	case brand.FieldLoginMethods:
+		return m.LoginMethods()
+	case brand.FieldRegions:
+		return m.Regions()
 	}
 	return nil, false
 }
@@ -5967,6 +6284,18 @@ func (m *BrandMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldCustomDomain(ctx)
 	case brand.FieldFeatures:
 		return m.OldFeatures(ctx)
+	case brand.FieldDefaultLocale:
+		return m.OldDefaultLocale(ctx)
+	case brand.FieldSupportedLocales:
+		return m.OldSupportedLocales(ctx)
+	case brand.FieldLocalized:
+		return m.OldLocalized(ctx)
+	case brand.FieldPhoneCountryCodes:
+		return m.OldPhoneCountryCodes(ctx)
+	case brand.FieldLoginMethods:
+		return m.OldLoginMethods(ctx)
+	case brand.FieldRegions:
+		return m.OldRegions(ctx)
 	}
 	return nil, fmt.Errorf("unknown Brand field %s", name)
 }
@@ -6081,6 +6410,48 @@ func (m *BrandMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetFeatures(v)
 		return nil
+	case brand.FieldDefaultLocale:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultLocale(v)
+		return nil
+	case brand.FieldSupportedLocales:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSupportedLocales(v)
+		return nil
+	case brand.FieldLocalized:
+		v, ok := value.(map[string]core.BrandText)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLocalized(v)
+		return nil
+	case brand.FieldPhoneCountryCodes:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPhoneCountryCodes(v)
+		return nil
+	case brand.FieldLoginMethods:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLoginMethods(v)
+		return nil
+	case brand.FieldRegions:
+		v, ok := value.([]core.Region)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRegions(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Brand field %s", name)
 }
@@ -6183,6 +6554,24 @@ func (m *BrandMutation) ResetField(name string) error {
 		return nil
 	case brand.FieldFeatures:
 		m.ResetFeatures()
+		return nil
+	case brand.FieldDefaultLocale:
+		m.ResetDefaultLocale()
+		return nil
+	case brand.FieldSupportedLocales:
+		m.ResetSupportedLocales()
+		return nil
+	case brand.FieldLocalized:
+		m.ResetLocalized()
+		return nil
+	case brand.FieldPhoneCountryCodes:
+		m.ResetPhoneCountryCodes()
+		return nil
+	case brand.FieldLoginMethods:
+		m.ResetLoginMethods()
+		return nil
+	case brand.FieldRegions:
+		m.ResetRegions()
 		return nil
 	}
 	return fmt.Errorf("unknown Brand field %s", name)
@@ -8415,39 +8804,42 @@ func (m *ChatSessionMutation) ResetEdge(name string) error {
 // DeviceMutation represents an operation that mutates the Device nodes in the graph.
 type DeviceMutation struct {
 	config
-	op               Op
-	typ              string
-	id               *uuid.UUID
-	created_at       *time.Time
-	updated_at       *time.Time
-	device_key       *string
-	client_id        *string
-	serial_number    *string
-	name             *string
-	status           *device.Status
-	online           *bool
-	connection_id    *string
-	last_seen_at     *time.Time
-	firmware_version *string
-	board_type       *string
-	ip               *string
-	activated_at     *time.Time
-	metadata         *map[string]interface{}
-	clearedFields    map[string]struct{}
-	tenant           *uuid.UUID
-	clearedtenant    bool
-	product          *uuid.UUID
-	clearedproduct   bool
-	agent            *uuid.UUID
-	clearedagent     bool
-	bindings         map[uuid.UUID]struct{}
-	removedbindings  map[uuid.UUID]struct{}
-	clearedbindings  bool
-	shadow           *uuid.UUID
-	clearedshadow    bool
-	done             bool
-	oldValue         func(context.Context) (*Device, error)
-	predicates       []predicate.Device
+	op                  Op
+	typ                 string
+	id                  *uuid.UUID
+	created_at          *time.Time
+	updated_at          *time.Time
+	device_key          *string
+	client_id           *string
+	serial_number       *string
+	name                *string
+	status              *device.Status
+	online              *bool
+	connection_id       *string
+	last_seen_at        *time.Time
+	firmware_version    *string
+	board_type          *string
+	ip                  *string
+	activated_at        *time.Time
+	language            *string
+	credential_epoch    *int64
+	addcredential_epoch *int64
+	metadata            *map[string]interface{}
+	clearedFields       map[string]struct{}
+	tenant              *uuid.UUID
+	clearedtenant       bool
+	product             *uuid.UUID
+	clearedproduct      bool
+	agent               *uuid.UUID
+	clearedagent        bool
+	bindings            map[uuid.UUID]struct{}
+	removedbindings     map[uuid.UUID]struct{}
+	clearedbindings     bool
+	shadow              *uuid.UUID
+	clearedshadow       bool
+	done                bool
+	oldValue            func(context.Context) (*Device, error)
+	predicates          []predicate.Device
 }
 
 var _ ent.Mutation = (*DeviceMutation)(nil)
@@ -9218,6 +9610,98 @@ func (m *DeviceMutation) ResetAgentID() {
 	delete(m.clearedFields, device.FieldAgentID)
 }
 
+// SetLanguage sets the "language" field.
+func (m *DeviceMutation) SetLanguage(s string) {
+	m.language = &s
+}
+
+// Language returns the value of the "language" field in the mutation.
+func (m *DeviceMutation) Language() (r string, exists bool) {
+	v := m.language
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLanguage returns the old "language" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldLanguage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLanguage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLanguage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLanguage: %w", err)
+	}
+	return oldValue.Language, nil
+}
+
+// ResetLanguage resets all changes to the "language" field.
+func (m *DeviceMutation) ResetLanguage() {
+	m.language = nil
+}
+
+// SetCredentialEpoch sets the "credential_epoch" field.
+func (m *DeviceMutation) SetCredentialEpoch(i int64) {
+	m.credential_epoch = &i
+	m.addcredential_epoch = nil
+}
+
+// CredentialEpoch returns the value of the "credential_epoch" field in the mutation.
+func (m *DeviceMutation) CredentialEpoch() (r int64, exists bool) {
+	v := m.credential_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialEpoch returns the old "credential_epoch" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldCredentialEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialEpoch: %w", err)
+	}
+	return oldValue.CredentialEpoch, nil
+}
+
+// AddCredentialEpoch adds i to the "credential_epoch" field.
+func (m *DeviceMutation) AddCredentialEpoch(i int64) {
+	if m.addcredential_epoch != nil {
+		*m.addcredential_epoch += i
+	} else {
+		m.addcredential_epoch = &i
+	}
+}
+
+// AddedCredentialEpoch returns the value that was added to the "credential_epoch" field in this mutation.
+func (m *DeviceMutation) AddedCredentialEpoch() (r int64, exists bool) {
+	v := m.addcredential_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCredentialEpoch resets all changes to the "credential_epoch" field.
+func (m *DeviceMutation) ResetCredentialEpoch() {
+	m.credential_epoch = nil
+	m.addcredential_epoch = nil
+}
+
 // SetMetadata sets the "metadata" field.
 func (m *DeviceMutation) SetMetadata(value map[string]interface{}) {
 	m.metadata = &value
@@ -9462,7 +9946,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 20)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -9514,6 +9998,12 @@ func (m *DeviceMutation) Fields() []string {
 	if m.agent != nil {
 		fields = append(fields, device.FieldAgentID)
 	}
+	if m.language != nil {
+		fields = append(fields, device.FieldLanguage)
+	}
+	if m.credential_epoch != nil {
+		fields = append(fields, device.FieldCredentialEpoch)
+	}
 	if m.metadata != nil {
 		fields = append(fields, device.FieldMetadata)
 	}
@@ -9559,6 +10049,10 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.ActivatedAt()
 	case device.FieldAgentID:
 		return m.AgentID()
+	case device.FieldLanguage:
+		return m.Language()
+	case device.FieldCredentialEpoch:
+		return m.CredentialEpoch()
 	case device.FieldMetadata:
 		return m.Metadata()
 	}
@@ -9604,6 +10098,10 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldActivatedAt(ctx)
 	case device.FieldAgentID:
 		return m.OldAgentID(ctx)
+	case device.FieldLanguage:
+		return m.OldLanguage(ctx)
+	case device.FieldCredentialEpoch:
+		return m.OldCredentialEpoch(ctx)
 	case device.FieldMetadata:
 		return m.OldMetadata(ctx)
 	}
@@ -9734,6 +10232,20 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAgentID(v)
 		return nil
+	case device.FieldLanguage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLanguage(v)
+		return nil
+	case device.FieldCredentialEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialEpoch(v)
+		return nil
 	case device.FieldMetadata:
 		v, ok := value.(map[string]interface{})
 		if !ok {
@@ -9748,13 +10260,21 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *DeviceMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addcredential_epoch != nil {
+		fields = append(fields, device.FieldCredentialEpoch)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *DeviceMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case device.FieldCredentialEpoch:
+		return m.AddedCredentialEpoch()
+	}
 	return nil, false
 }
 
@@ -9763,6 +10283,13 @@ func (m *DeviceMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *DeviceMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case device.FieldCredentialEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCredentialEpoch(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Device numeric field %s", name)
 }
@@ -9867,6 +10394,12 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldAgentID:
 		m.ResetAgentID()
+		return nil
+	case device.FieldLanguage:
+		m.ResetLanguage()
+		return nil
+	case device.FieldCredentialEpoch:
+		m.ResetCredentialEpoch()
 		return nil
 	case device.FieldMetadata:
 		m.ResetMetadata()
@@ -11585,6 +12118,8 @@ type EndUserMutation struct {
 	nickname        *string
 	avatar_url      *string
 	status          *enduser.Status
+	locale          *string
+	country         *string
 	last_login_at   *time.Time
 	clearedFields   map[string]struct{}
 	tenant          *uuid.UUID
@@ -12064,6 +12599,78 @@ func (m *EndUserMutation) ResetStatus() {
 	m.status = nil
 }
 
+// SetLocale sets the "locale" field.
+func (m *EndUserMutation) SetLocale(s string) {
+	m.locale = &s
+}
+
+// Locale returns the value of the "locale" field in the mutation.
+func (m *EndUserMutation) Locale() (r string, exists bool) {
+	v := m.locale
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLocale returns the old "locale" field's value of the EndUser entity.
+// If the EndUser object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EndUserMutation) OldLocale(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLocale is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLocale requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLocale: %w", err)
+	}
+	return oldValue.Locale, nil
+}
+
+// ResetLocale resets all changes to the "locale" field.
+func (m *EndUserMutation) ResetLocale() {
+	m.locale = nil
+}
+
+// SetCountry sets the "country" field.
+func (m *EndUserMutation) SetCountry(s string) {
+	m.country = &s
+}
+
+// Country returns the value of the "country" field in the mutation.
+func (m *EndUserMutation) Country() (r string, exists bool) {
+	v := m.country
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCountry returns the old "country" field's value of the EndUser entity.
+// If the EndUser object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EndUserMutation) OldCountry(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCountry is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCountry requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCountry: %w", err)
+	}
+	return oldValue.Country, nil
+}
+
+// ResetCountry resets all changes to the "country" field.
+func (m *EndUserMutation) ResetCountry() {
+	m.country = nil
+}
+
 // SetLastLoginAt sets the "last_login_at" field.
 func (m *EndUserMutation) SetLastLoginAt(t time.Time) {
 	m.last_login_at = &t
@@ -12228,7 +12835,7 @@ func (m *EndUserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EndUserMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 12)
 	if m.created_at != nil {
 		fields = append(fields, enduser.FieldCreatedAt)
 	}
@@ -12255,6 +12862,12 @@ func (m *EndUserMutation) Fields() []string {
 	}
 	if m.status != nil {
 		fields = append(fields, enduser.FieldStatus)
+	}
+	if m.locale != nil {
+		fields = append(fields, enduser.FieldLocale)
+	}
+	if m.country != nil {
+		fields = append(fields, enduser.FieldCountry)
 	}
 	if m.last_login_at != nil {
 		fields = append(fields, enduser.FieldLastLoginAt)
@@ -12285,6 +12898,10 @@ func (m *EndUserMutation) Field(name string) (ent.Value, bool) {
 		return m.AvatarURL()
 	case enduser.FieldStatus:
 		return m.Status()
+	case enduser.FieldLocale:
+		return m.Locale()
+	case enduser.FieldCountry:
+		return m.Country()
 	case enduser.FieldLastLoginAt:
 		return m.LastLoginAt()
 	}
@@ -12314,6 +12931,10 @@ func (m *EndUserMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldAvatarURL(ctx)
 	case enduser.FieldStatus:
 		return m.OldStatus(ctx)
+	case enduser.FieldLocale:
+		return m.OldLocale(ctx)
+	case enduser.FieldCountry:
+		return m.OldCountry(ctx)
 	case enduser.FieldLastLoginAt:
 		return m.OldLastLoginAt(ctx)
 	}
@@ -12387,6 +13008,20 @@ func (m *EndUserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case enduser.FieldLocale:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLocale(v)
+		return nil
+	case enduser.FieldCountry:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCountry(v)
 		return nil
 	case enduser.FieldLastLoginAt:
 		v, ok := value.(time.Time)
@@ -12497,6 +13132,12 @@ func (m *EndUserMutation) ResetField(name string) error {
 		return nil
 	case enduser.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case enduser.FieldLocale:
+		m.ResetLocale()
+		return nil
+	case enduser.FieldCountry:
+		m.ResetCountry()
 		return nil
 	case enduser.FieldLastLoginAt:
 		m.ResetLastLoginAt()
@@ -15537,7 +16178,7 @@ type ProductMutation struct {
 	key                  *string
 	name                 *string
 	category             *product.Category
-	protocol             *product.Protocol
+	protocol             *string
 	capabilities         *[]string
 	appendcapabilities   []string
 	thing_model          *jsontext.Value
@@ -15883,12 +16524,12 @@ func (m *ProductMutation) ResetCategory() {
 }
 
 // SetProtocol sets the "protocol" field.
-func (m *ProductMutation) SetProtocol(pr product.Protocol) {
-	m.protocol = &pr
+func (m *ProductMutation) SetProtocol(s string) {
+	m.protocol = &s
 }
 
 // Protocol returns the value of the "protocol" field in the mutation.
-func (m *ProductMutation) Protocol() (r product.Protocol, exists bool) {
+func (m *ProductMutation) Protocol() (r string, exists bool) {
 	v := m.protocol
 	if v == nil {
 		return
@@ -15899,7 +16540,7 @@ func (m *ProductMutation) Protocol() (r product.Protocol, exists bool) {
 // OldProtocol returns the old "protocol" field's value of the Product entity.
 // If the Product object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ProductMutation) OldProtocol(ctx context.Context) (v product.Protocol, err error) {
+func (m *ProductMutation) OldProtocol(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldProtocol is only allowed on UpdateOne operations")
 	}
@@ -16549,7 +17190,7 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		m.SetCategory(v)
 		return nil
 	case product.FieldProtocol:
-		v, ok := value.(product.Protocol)
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -16847,24 +17488,26 @@ func (m *ProductMutation) ResetEdge(name string) error {
 // ProviderCredentialMutation represents an operation that mutates the ProviderCredential nodes in the graph.
 type ProviderCredentialMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *uuid.UUID
-	created_at    *time.Time
-	updated_at    *time.Time
-	kind          *providercredential.Kind
-	provider      *string
-	name          *string
-	_config       *map[string]interface{}
-	secret        *[]byte
-	enabled       *bool
-	is_default    *bool
-	clearedFields map[string]struct{}
-	tenant        *uuid.UUID
-	clearedtenant bool
-	done          bool
-	oldValue      func(context.Context) (*ProviderCredential, error)
-	predicates    []predicate.ProviderCredential
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	created_at      *time.Time
+	updated_at      *time.Time
+	kind            *providercredential.Kind
+	provider        *string
+	name            *string
+	_config         *map[string]interface{}
+	secret          *[]byte
+	enabled         *bool
+	is_default      *bool
+	languages       *[]string
+	appendlanguages []string
+	clearedFields   map[string]struct{}
+	tenant          *uuid.UUID
+	clearedtenant   bool
+	done            bool
+	oldValue        func(context.Context) (*ProviderCredential, error)
+	predicates      []predicate.ProviderCredential
 }
 
 var _ ent.Mutation = (*ProviderCredentialMutation)(nil)
@@ -17344,6 +17987,57 @@ func (m *ProviderCredentialMutation) ResetIsDefault() {
 	m.is_default = nil
 }
 
+// SetLanguages sets the "languages" field.
+func (m *ProviderCredentialMutation) SetLanguages(s []string) {
+	m.languages = &s
+	m.appendlanguages = nil
+}
+
+// Languages returns the value of the "languages" field in the mutation.
+func (m *ProviderCredentialMutation) Languages() (r []string, exists bool) {
+	v := m.languages
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLanguages returns the old "languages" field's value of the ProviderCredential entity.
+// If the ProviderCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProviderCredentialMutation) OldLanguages(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLanguages is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLanguages requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLanguages: %w", err)
+	}
+	return oldValue.Languages, nil
+}
+
+// AppendLanguages adds s to the "languages" field.
+func (m *ProviderCredentialMutation) AppendLanguages(s []string) {
+	m.appendlanguages = append(m.appendlanguages, s...)
+}
+
+// AppendedLanguages returns the list of values that were appended to the "languages" field in this mutation.
+func (m *ProviderCredentialMutation) AppendedLanguages() ([]string, bool) {
+	if len(m.appendlanguages) == 0 {
+		return nil, false
+	}
+	return m.appendlanguages, true
+}
+
+// ResetLanguages resets all changes to the "languages" field.
+func (m *ProviderCredentialMutation) ResetLanguages() {
+	m.languages = nil
+	m.appendlanguages = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProviderCredentialMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -17405,7 +18099,7 @@ func (m *ProviderCredentialMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProviderCredentialMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, providercredential.FieldCreatedAt)
 	}
@@ -17436,6 +18130,9 @@ func (m *ProviderCredentialMutation) Fields() []string {
 	if m.is_default != nil {
 		fields = append(fields, providercredential.FieldIsDefault)
 	}
+	if m.languages != nil {
+		fields = append(fields, providercredential.FieldLanguages)
+	}
 	return fields
 }
 
@@ -17464,6 +18161,8 @@ func (m *ProviderCredentialMutation) Field(name string) (ent.Value, bool) {
 		return m.Enabled()
 	case providercredential.FieldIsDefault:
 		return m.IsDefault()
+	case providercredential.FieldLanguages:
+		return m.Languages()
 	}
 	return nil, false
 }
@@ -17493,6 +18192,8 @@ func (m *ProviderCredentialMutation) OldField(ctx context.Context, name string) 
 		return m.OldEnabled(ctx)
 	case providercredential.FieldIsDefault:
 		return m.OldIsDefault(ctx)
+	case providercredential.FieldLanguages:
+		return m.OldLanguages(ctx)
 	}
 	return nil, fmt.Errorf("unknown ProviderCredential field %s", name)
 }
@@ -17571,6 +18272,13 @@ func (m *ProviderCredentialMutation) SetField(name string, value ent.Value) erro
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetIsDefault(v)
+		return nil
+	case providercredential.FieldLanguages:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLanguages(v)
 		return nil
 	}
 	return fmt.Errorf("unknown ProviderCredential field %s", name)
@@ -17659,6 +18367,9 @@ func (m *ProviderCredentialMutation) ResetField(name string) error {
 		return nil
 	case providercredential.FieldIsDefault:
 		m.ResetIsDefault()
+		return nil
+	case providercredential.FieldLanguages:
+		m.ResetLanguages()
 		return nil
 	}
 	return fmt.Errorf("unknown ProviderCredential field %s", name)
@@ -18681,18 +19392,20 @@ func (m *RefreshTokenMutation) ResetEdge(name string) error {
 // TenantMutation represents an operation that mutates the Tenant nodes in the graph.
 type TenantMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *uuid.UUID
-	created_at    *time.Time
-	updated_at    *time.Time
-	name          *string
-	slug          *string
-	status        *tenant.Status
-	clearedFields map[string]struct{}
-	done          bool
-	oldValue      func(context.Context) (*Tenant, error)
-	predicates    []predicate.Tenant
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	created_at     *time.Time
+	updated_at     *time.Time
+	name           *string
+	slug           *string
+	status         *tenant.Status
+	timezone       *string
+	default_locale *string
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*Tenant, error)
+	predicates     []predicate.Tenant
 }
 
 var _ ent.Mutation = (*TenantMutation)(nil)
@@ -18979,6 +19692,78 @@ func (m *TenantMutation) ResetStatus() {
 	m.status = nil
 }
 
+// SetTimezone sets the "timezone" field.
+func (m *TenantMutation) SetTimezone(s string) {
+	m.timezone = &s
+}
+
+// Timezone returns the value of the "timezone" field in the mutation.
+func (m *TenantMutation) Timezone() (r string, exists bool) {
+	v := m.timezone
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTimezone returns the old "timezone" field's value of the Tenant entity.
+// If the Tenant object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TenantMutation) OldTimezone(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTimezone is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTimezone requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTimezone: %w", err)
+	}
+	return oldValue.Timezone, nil
+}
+
+// ResetTimezone resets all changes to the "timezone" field.
+func (m *TenantMutation) ResetTimezone() {
+	m.timezone = nil
+}
+
+// SetDefaultLocale sets the "default_locale" field.
+func (m *TenantMutation) SetDefaultLocale(s string) {
+	m.default_locale = &s
+}
+
+// DefaultLocale returns the value of the "default_locale" field in the mutation.
+func (m *TenantMutation) DefaultLocale() (r string, exists bool) {
+	v := m.default_locale
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultLocale returns the old "default_locale" field's value of the Tenant entity.
+// If the Tenant object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TenantMutation) OldDefaultLocale(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultLocale is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultLocale requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultLocale: %w", err)
+	}
+	return oldValue.DefaultLocale, nil
+}
+
+// ResetDefaultLocale resets all changes to the "default_locale" field.
+func (m *TenantMutation) ResetDefaultLocale() {
+	m.default_locale = nil
+}
+
 // Where appends a list predicates to the TenantMutation builder.
 func (m *TenantMutation) Where(ps ...predicate.Tenant) {
 	m.predicates = append(m.predicates, ps...)
@@ -19013,7 +19798,7 @@ func (m *TenantMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TenantMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 7)
 	if m.created_at != nil {
 		fields = append(fields, tenant.FieldCreatedAt)
 	}
@@ -19028,6 +19813,12 @@ func (m *TenantMutation) Fields() []string {
 	}
 	if m.status != nil {
 		fields = append(fields, tenant.FieldStatus)
+	}
+	if m.timezone != nil {
+		fields = append(fields, tenant.FieldTimezone)
+	}
+	if m.default_locale != nil {
+		fields = append(fields, tenant.FieldDefaultLocale)
 	}
 	return fields
 }
@@ -19047,6 +19838,10 @@ func (m *TenantMutation) Field(name string) (ent.Value, bool) {
 		return m.Slug()
 	case tenant.FieldStatus:
 		return m.Status()
+	case tenant.FieldTimezone:
+		return m.Timezone()
+	case tenant.FieldDefaultLocale:
+		return m.DefaultLocale()
 	}
 	return nil, false
 }
@@ -19066,6 +19861,10 @@ func (m *TenantMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldSlug(ctx)
 	case tenant.FieldStatus:
 		return m.OldStatus(ctx)
+	case tenant.FieldTimezone:
+		return m.OldTimezone(ctx)
+	case tenant.FieldDefaultLocale:
+		return m.OldDefaultLocale(ctx)
 	}
 	return nil, fmt.Errorf("unknown Tenant field %s", name)
 }
@@ -19109,6 +19908,20 @@ func (m *TenantMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case tenant.FieldTimezone:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTimezone(v)
+		return nil
+	case tenant.FieldDefaultLocale:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultLocale(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Tenant field %s", name)
@@ -19173,6 +19986,12 @@ func (m *TenantMutation) ResetField(name string) error {
 		return nil
 	case tenant.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case tenant.FieldTimezone:
+		m.ResetTimezone()
+		return nil
+	case tenant.FieldDefaultLocale:
+		m.ResetDefaultLocale()
 		return nil
 	}
 	return fmt.Errorf("unknown Tenant field %s", name)
