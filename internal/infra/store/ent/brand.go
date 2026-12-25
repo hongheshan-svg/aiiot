@@ -63,6 +63,8 @@ type Brand struct {
 	LoginMethods []string `json:"login_methods,omitempty"`
 	// Deployments the app can choose from.
 	Regions []core.Region `json:"regions,omitempty"`
+	// Version of the terms of service and privacy policy together; the app asks for consent again when it changes.
+	TermsVersion string `json:"terms_version,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the BrandQuery when eager-loading is set.
 	Edges        BrandEdges `json:"edges"`
@@ -96,7 +98,7 @@ func (*Brand) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case brand.FieldFeatures, brand.FieldSupportedLocales, brand.FieldLocalized, brand.FieldPhoneCountryCodes, brand.FieldLoginMethods, brand.FieldRegions:
 			values[i] = new([]byte)
-		case brand.FieldAppKey, brand.FieldName, brand.FieldLogoURL, brand.FieldPrimaryColor, brand.FieldSecondaryColor, brand.FieldDarkMode, brand.FieldActivationMessage, brand.FieldSupportURL, brand.FieldPrivacyURL, brand.FieldTermsURL, brand.FieldCustomDomain, brand.FieldDefaultLocale:
+		case brand.FieldAppKey, brand.FieldName, brand.FieldLogoURL, brand.FieldPrimaryColor, brand.FieldSecondaryColor, brand.FieldDarkMode, brand.FieldActivationMessage, brand.FieldSupportURL, brand.FieldPrivacyURL, brand.FieldTermsURL, brand.FieldCustomDomain, brand.FieldDefaultLocale, brand.FieldTermsVersion:
 			values[i] = new(sql.NullString)
 		case brand.FieldCreatedAt, brand.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -262,6 +264,12 @@ func (_m *Brand) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field regions: %w", err)
 				}
 			}
+		case brand.FieldTermsVersion:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field terms_version", values[i])
+			} else if value.Valid {
+				_m.TermsVersion = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -367,6 +375,9 @@ func (_m *Brand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("regions=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Regions))
+	builder.WriteString(", ")
+	builder.WriteString("terms_version=")
+	builder.WriteString(_m.TermsVersion)
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -35,6 +35,8 @@ type AdminUser struct {
 	Role adminuser.Role `json:"role,omitempty"`
 	// Status holds the value of the "status" field.
 	Status adminuser.Status `json:"status,omitempty"`
+	// Display language of the console.
+	Locale string `json:"locale,omitempty"`
 	// LastLoginAt holds the value of the "last_login_at" field.
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -70,7 +72,7 @@ func (*AdminUser) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case adminuser.FieldTenantID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case adminuser.FieldUsername, adminuser.FieldEmail, adminuser.FieldPasswordHash, adminuser.FieldRole, adminuser.FieldStatus:
+		case adminuser.FieldUsername, adminuser.FieldEmail, adminuser.FieldPasswordHash, adminuser.FieldRole, adminuser.FieldStatus, adminuser.FieldLocale:
 			values[i] = new(sql.NullString)
 		case adminuser.FieldCreatedAt, adminuser.FieldUpdatedAt, adminuser.FieldLastLoginAt:
 			values[i] = new(sql.NullTime)
@@ -147,6 +149,12 @@ func (_m *AdminUser) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = adminuser.Status(value.String)
 			}
+		case adminuser.FieldLocale:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field locale", values[i])
+			} else if value.Valid {
+				_m.Locale = value.String
+			}
 		case adminuser.FieldLastLoginAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field last_login_at", values[i])
@@ -221,6 +229,9 @@ func (_m *AdminUser) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("locale=")
+	builder.WriteString(_m.Locale)
 	builder.WriteString(", ")
 	if v := _m.LastLoginAt; v != nil {
 		builder.WriteString("last_login_at=")

@@ -70,6 +70,9 @@ type Config struct {
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
 	DTU      DTU      `yaml:"dtu"`
 	Log      Log      `yaml:"log"`
+	API      API      `yaml:"api"`
+	SMS      Sender   `yaml:"sms"`
+	Email    Sender   `yaml:"email"`
 }
 
 // Node identifies this process.
@@ -617,6 +620,7 @@ func (c *Config) Validate() error {
 		(c.Ops.Listen != "" && sameListener(c.Ops.Listen, c.DTU.Listen))) {
 		fail("dtu.listen: %q collides with http.listen or ops.listen; use another port", c.DTU.Listen)
 	}
+	c.API.validate(fail)
 
 	if c.Distributed() {
 		where := "in cluster mode"

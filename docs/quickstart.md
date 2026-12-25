@@ -207,6 +207,35 @@ bin/aiiotd device write M1 --set setpoint=23.5 --set relay=true
 
 保存读数的数据能力还没有接上，目前只能从指标（`aiiot_dtu_*`）和设备在线状态看到轮询在进行。
 
+## 9. 后台账号与管理接口
+
+第一个后台账号用命令建。密码只从环境变量（`--password-env 变量名`）或标准输入（`--password-stdin`）读取，10–128 位：
+
+```sh
+read -rs ADMIN_PASSWORD && export ADMIN_PASSWORD
+bin/aiiotd account create --username <用户名> --role platform_admin --password-env ADMIN_PASSWORD
+# 租户账号另给 --tenant <短名>（只有一个租户时可省）和 --role tenant_admin|operator|viewer
+```
+
+服务启动后（`api` 角色，默认开启）登录并调用接口：
+
+```sh
+curl -s http://127.0.0.1:8080/api/admin/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<用户名>","password":"<密码>"}'
+# 应答里有 access_token（15 分钟有效）和 refresh_token
+curl -s http://127.0.0.1:8080/api/admin/v1/context \
+  -H 'Authorization: Bearer <access_token>' \
+  -H 'X-Tenant-Id: <租户 id>'        # 只有平台管理员带这个头
+curl -s http://127.0.0.1:8080/api/admin/v1/auth/logout \
+  -H 'Content-Type: application/json' \
+  -d '{"refresh_token":"<refresh_token>"}'
+```
+
+App 接口在 `/api/app/v1`，每个请求带 `X-App-Key: <品牌的 app_key>`。
+
+短信验证码需要配置发送通道（`sms.driver`）。正式版目前没有内置的通道，未配置时品牌接口不提供短信登录。联调时用演示版并设 `AIIOT_SMS__DRIVER=fake`，验证码写在数据目录的 `dev-outbox.jsonl` 里。服务放在反向代理后面时，把代理地址填进 `api.trusted_proxies`。
+
 ## 演示版：不用任何厂商账号
 
 演示版内置假厂商：识别听到任何声音都返回固定的一句话，大模型返回固定回复，合成的是提示音。用来验证设备接入和整条链路，**不要部署到生产环境**。请用单独的数据目录，以免假配置混进正式数据。

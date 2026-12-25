@@ -103,6 +103,9 @@ func defaults() map[string]any {
 		"security.jwt_secret":                 "",
 		"log.level":                           "info",
 		"log.format":                          "text",
+		"api.trusted_proxies":                 []string{},
+		"sms.driver":                          "",
+		"email.driver":                        "",
 	}
 }
 

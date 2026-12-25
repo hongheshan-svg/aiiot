@@ -27,6 +27,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -53,29 +54,8 @@ func (t *tenantSpec) flags(cmd *cobra.Command) {
 
 // create makes the tenant and its brand in one transaction.
 func (t tenantSpec) create(ctx context.Context, s *store.Store) (tenantID, brandID uuid.UUID, err error) {
-	all := tenancy.Bypass(ctx, tenancy.Background)
-	tenantID, brandID = store.NewID(), store.NewID()
-	if t.brand == "" {
-		t.brand = t.name
-	}
-	if t.appKey == "" {
-		t.appKey = t.slug
-	}
-	err = s.WithTx(all, func(ctx context.Context, c *ent.Client) error {
-		create := c.Tenant.Create().SetID(tenantID).SetName(t.name).SetSlug(t.slug)
-		brand := c.Brand.Create().SetID(brandID).SetTenantID(tenantID).SetName(t.brand).SetAppKey(t.appKey)
-		if t.timezone != "" {
-			create.SetTimezone(t.timezone)
-		}
-		if t.locale != "" {
-			create.SetDefaultLocale(t.locale)
-			brand.SetDefaultLocale(t.locale).SetSupportedLocales([]string{t.locale})
-		}
-		if err := create.Exec(ctx); err != nil {
-			return err
-		}
-		return brand.Exec(ctx)
-	})
+	tenantID, brandID, err = iam.CreateTenant(ctx, s, iam.TenantSpec{Name: t.name, Slug: t.slug,
+		Brand: t.brand, AppKey: t.appKey, Timezone: t.timezone, Locale: t.locale})
 	return tenantID, brandID, friendly("create the tenant", err)
 }
 

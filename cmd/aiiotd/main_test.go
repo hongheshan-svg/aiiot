@@ -18,7 +18,9 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
 
 func run(args ...string) (string, error) {
@@ -72,9 +74,15 @@ func TestRunNode(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	require.NoError(t, cfg.Prepare()) // the adapter and the device tokens need the secrets
+	master, err := cfg.Security.MasterKeyBytes()
+	require.NoError(t, err)
+	sealer, err := crypto.NewSealer(master)
+	require.NoError(t, err)
 	inf := &infra.Infra{
 		Config: cfg,
 		Log:    slog.New(slog.DiscardHandler),
+		Store:  storetest.New(t), // the api role reads it
+		Sealer: sealer,
 		Bus:    infratest.NewBus(),
 		KV:     infratest.NewKV(),
 		Blob:   infratest.NewBlob("http://" + addr),

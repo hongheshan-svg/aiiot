@@ -100,11 +100,11 @@ func init() {
 	// adminrefreshtoken.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
 	adminrefreshtoken.TokenHashValidator = adminrefreshtokenDescTokenHash.Validators[0].(func(string) error)
 	// adminrefreshtokenDescIP is the schema descriptor for ip field.
-	adminrefreshtokenDescIP := adminrefreshtokenFields[4].Descriptor()
+	adminrefreshtokenDescIP := adminrefreshtokenFields[5].Descriptor()
 	// adminrefreshtoken.DefaultIP holds the default value on creation for the ip field.
 	adminrefreshtoken.DefaultIP = adminrefreshtokenDescIP.Default.(string)
 	// adminrefreshtokenDescUserAgent is the schema descriptor for user_agent field.
-	adminrefreshtokenDescUserAgent := adminrefreshtokenFields[5].Descriptor()
+	adminrefreshtokenDescUserAgent := adminrefreshtokenFields[6].Descriptor()
 	// adminrefreshtoken.DefaultUserAgent holds the default value on creation for the user_agent field.
 	adminrefreshtoken.DefaultUserAgent = adminrefreshtokenDescUserAgent.Default.(string)
 	// adminrefreshtokenDescID is the schema descriptor for id field.
@@ -142,6 +142,12 @@ func init() {
 	adminuserDescPasswordHash := adminuserFields[2].Descriptor()
 	// adminuser.PasswordHashValidator is a validator for the "password_hash" field. It is called by the builders before save.
 	adminuser.PasswordHashValidator = adminuserDescPasswordHash.Validators[0].(func(string) error)
+	// adminuserDescLocale is the schema descriptor for locale field.
+	adminuserDescLocale := adminuserFields[5].Descriptor()
+	// adminuser.DefaultLocale holds the default value on creation for the locale field.
+	adminuser.DefaultLocale = adminuserDescLocale.Default.(string)
+	// adminuser.LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
+	adminuser.LocaleValidator = adminuserDescLocale.Validators[0].(func(string) error)
 	// adminuserDescID is the schema descriptor for id field.
 	adminuserDescID := adminuserMixinFields0[0].Descriptor()
 	// adminuser.DefaultID holds the default value on creation for the id field.
@@ -415,6 +421,10 @@ func init() {
 	brandDescRegions := brandFields[17].Descriptor()
 	// brand.DefaultRegions holds the default value on creation for the regions field.
 	brand.DefaultRegions = brandDescRegions.Default.([]core.Region)
+	// brandDescTermsVersion is the schema descriptor for terms_version field.
+	brandDescTermsVersion := brandFields[18].Descriptor()
+	// brand.DefaultTermsVersion holds the default value on creation for the terms_version field.
+	brand.DefaultTermsVersion = brandDescTermsVersion.Default.(string)
 	// brandDescID is the schema descriptor for id field.
 	brandDescID := brandMixinFields0[0].Descriptor()
 	// brand.DefaultID holds the default value on creation for the id field.
@@ -1022,11 +1032,11 @@ func init() {
 	// refreshtoken.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
 	refreshtoken.TokenHashValidator = refreshtokenDescTokenHash.Validators[0].(func(string) error)
 	// refreshtokenDescIP is the schema descriptor for ip field.
-	refreshtokenDescIP := refreshtokenFields[4].Descriptor()
+	refreshtokenDescIP := refreshtokenFields[5].Descriptor()
 	// refreshtoken.DefaultIP holds the default value on creation for the ip field.
 	refreshtoken.DefaultIP = refreshtokenDescIP.Default.(string)
 	// refreshtokenDescUserAgent is the schema descriptor for user_agent field.
-	refreshtokenDescUserAgent := refreshtokenFields[5].Descriptor()
+	refreshtokenDescUserAgent := refreshtokenFields[6].Descriptor()
 	// refreshtoken.DefaultUserAgent holds the default value on creation for the user_agent field.
 	refreshtoken.DefaultUserAgent = refreshtokenDescUserAgent.Default.(string)
 	// refreshtokenDescID is the schema descriptor for id field.

@@ -245,6 +245,20 @@ func (_c *BrandCreate) SetRegions(v []core.Region) *BrandCreate {
 	return _c
 }
 
+// SetTermsVersion sets the "terms_version" field.
+func (_c *BrandCreate) SetTermsVersion(v string) *BrandCreate {
+	_c.mutation.SetTermsVersion(v)
+	return _c
+}
+
+// SetNillableTermsVersion sets the "terms_version" field if the given value is not nil.
+func (_c *BrandCreate) SetNillableTermsVersion(v *string) *BrandCreate {
+	if v != nil {
+		_c.SetTermsVersion(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *BrandCreate) SetID(v uuid.UUID) *BrandCreate {
 	_c.mutation.SetID(v)
@@ -375,6 +389,10 @@ func (_c *BrandCreate) defaults() error {
 		v := brand.DefaultRegions
 		_c.mutation.SetRegions(v)
 	}
+	if _, ok := _c.mutation.TermsVersion(); !ok {
+		v := brand.DefaultTermsVersion
+		_c.mutation.SetTermsVersion(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if brand.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized brand.DefaultID (forgotten import ent/runtime?)")
@@ -486,6 +504,9 @@ func (_c *BrandCreate) check() error {
 	}
 	if _, ok := _c.mutation.Regions(); !ok {
 		return &ValidationError{Name: "regions", err: errors.New(`ent: missing required field "Brand.regions"`)}
+	}
+	if _, ok := _c.mutation.TermsVersion(); !ok {
+		return &ValidationError{Name: "terms_version", err: errors.New(`ent: missing required field "Brand.terms_version"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Brand.tenant"`)}
@@ -604,6 +625,10 @@ func (_c *BrandCreate) createSpec() (*Brand, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Regions(); ok {
 		_spec.SetField(brand.FieldRegions, field.TypeJSON, value)
 		_node.Regions = value
+	}
+	if value, ok := _c.mutation.TermsVersion(); ok {
+		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
+		_node.TermsVersion = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

@@ -34,6 +34,26 @@ func (_u *AdminRefreshTokenUpdate) SetUpdatedAt(v time.Time) *AdminRefreshTokenU
 	return _u
 }
 
+// SetUsedAt sets the "used_at" field.
+func (_u *AdminRefreshTokenUpdate) SetUsedAt(v time.Time) *AdminRefreshTokenUpdate {
+	_u.mutation.SetUsedAt(v)
+	return _u
+}
+
+// SetNillableUsedAt sets the "used_at" field if the given value is not nil.
+func (_u *AdminRefreshTokenUpdate) SetNillableUsedAt(v *time.Time) *AdminRefreshTokenUpdate {
+	if v != nil {
+		_u.SetUsedAt(*v)
+	}
+	return _u
+}
+
+// ClearUsedAt clears the value of the "used_at" field.
+func (_u *AdminRefreshTokenUpdate) ClearUsedAt() *AdminRefreshTokenUpdate {
+	_u.mutation.ClearUsedAt()
+	return _u
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (_u *AdminRefreshTokenUpdate) SetRevokedAt(v time.Time) *AdminRefreshTokenUpdate {
 	_u.mutation.SetRevokedAt(v)
@@ -124,6 +144,12 @@ func (_u *AdminRefreshTokenUpdate) sqlSave(ctx context.Context) (_node int, err 
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.UsedAt(); ok {
+		_spec.SetField(adminrefreshtoken.FieldUsedAt, field.TypeTime, value)
+	}
+	if _u.mutation.UsedAtCleared() {
+		_spec.ClearField(adminrefreshtoken.FieldUsedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldRevokedAt, field.TypeTime, value)
 	}
@@ -153,6 +179,26 @@ type AdminRefreshTokenUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *AdminRefreshTokenUpdateOne) SetUpdatedAt(v time.Time) *AdminRefreshTokenUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetUsedAt sets the "used_at" field.
+func (_u *AdminRefreshTokenUpdateOne) SetUsedAt(v time.Time) *AdminRefreshTokenUpdateOne {
+	_u.mutation.SetUsedAt(v)
+	return _u
+}
+
+// SetNillableUsedAt sets the "used_at" field if the given value is not nil.
+func (_u *AdminRefreshTokenUpdateOne) SetNillableUsedAt(v *time.Time) *AdminRefreshTokenUpdateOne {
+	if v != nil {
+		_u.SetUsedAt(*v)
+	}
+	return _u
+}
+
+// ClearUsedAt clears the value of the "used_at" field.
+func (_u *AdminRefreshTokenUpdateOne) ClearUsedAt() *AdminRefreshTokenUpdateOne {
+	_u.mutation.ClearUsedAt()
 	return _u
 }
 
@@ -275,6 +321,12 @@ func (_u *AdminRefreshTokenUpdateOne) sqlSave(ctx context.Context) (_node *Admin
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.UsedAt(); ok {
+		_spec.SetField(adminrefreshtoken.FieldUsedAt, field.TypeTime, value)
+	}
+	if _u.mutation.UsedAtCleared() {
+		_spec.ClearField(adminrefreshtoken.FieldUsedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(adminrefreshtoken.FieldRevokedAt, field.TypeTime, value)

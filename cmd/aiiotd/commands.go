@@ -31,7 +31,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd(), newSetupCmd(), newTenantCmd(), newProductCmd(),
 		newAgentCmd(), newVoiceCmd(), newCredentialCmd(), newGroupCmd(), newDeviceCmd(),
-		newAlarmRuleCmd(), newAlarmCmd())
+		newAlarmRuleCmd(), newAlarmCmd(), newAccountCmd())
 	return root
 }
 

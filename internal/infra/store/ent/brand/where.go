@@ -126,6 +126,11 @@ func DefaultLocale(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldDefaultLocale, v))
 }
 
+// TermsVersion applies equality check predicate on the "terms_version" field. It's identical to TermsVersionEQ.
+func TermsVersion(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldTermsVersion, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldCreatedAt, v))
@@ -969,6 +974,71 @@ func DefaultLocaleEqualFold(v string) predicate.Brand {
 // DefaultLocaleContainsFold applies the ContainsFold predicate on the "default_locale" field.
 func DefaultLocaleContainsFold(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldContainsFold(FieldDefaultLocale, v))
+}
+
+// TermsVersionEQ applies the EQ predicate on the "terms_version" field.
+func TermsVersionEQ(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldTermsVersion, v))
+}
+
+// TermsVersionNEQ applies the NEQ predicate on the "terms_version" field.
+func TermsVersionNEQ(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldNEQ(FieldTermsVersion, v))
+}
+
+// TermsVersionIn applies the In predicate on the "terms_version" field.
+func TermsVersionIn(vs ...string) predicate.Brand {
+	return predicate.Brand(sql.FieldIn(FieldTermsVersion, vs...))
+}
+
+// TermsVersionNotIn applies the NotIn predicate on the "terms_version" field.
+func TermsVersionNotIn(vs ...string) predicate.Brand {
+	return predicate.Brand(sql.FieldNotIn(FieldTermsVersion, vs...))
+}
+
+// TermsVersionGT applies the GT predicate on the "terms_version" field.
+func TermsVersionGT(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldGT(FieldTermsVersion, v))
+}
+
+// TermsVersionGTE applies the GTE predicate on the "terms_version" field.
+func TermsVersionGTE(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldGTE(FieldTermsVersion, v))
+}
+
+// TermsVersionLT applies the LT predicate on the "terms_version" field.
+func TermsVersionLT(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldLT(FieldTermsVersion, v))
+}
+
+// TermsVersionLTE applies the LTE predicate on the "terms_version" field.
+func TermsVersionLTE(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldLTE(FieldTermsVersion, v))
+}
+
+// TermsVersionContains applies the Contains predicate on the "terms_version" field.
+func TermsVersionContains(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldContains(FieldTermsVersion, v))
+}
+
+// TermsVersionHasPrefix applies the HasPrefix predicate on the "terms_version" field.
+func TermsVersionHasPrefix(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldHasPrefix(FieldTermsVersion, v))
+}
+
+// TermsVersionHasSuffix applies the HasSuffix predicate on the "terms_version" field.
+func TermsVersionHasSuffix(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldHasSuffix(FieldTermsVersion, v))
+}
+
+// TermsVersionEqualFold applies the EqualFold predicate on the "terms_version" field.
+func TermsVersionEqualFold(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldEqualFold(FieldTermsVersion, v))
+}
+
+// TermsVersionContainsFold applies the ContainsFold predicate on the "terms_version" field.
+func TermsVersionContainsFold(v string) predicate.Brand {
+	return predicate.Brand(sql.FieldContainsFold(FieldTermsVersion, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

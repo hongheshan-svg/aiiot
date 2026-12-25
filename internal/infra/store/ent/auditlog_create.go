@@ -138,6 +138,20 @@ func (_c *AuditLogCreate) SetNillableIP(v *string) *AuditLogCreate {
 	return _c
 }
 
+// SetOutcome sets the "outcome" field.
+func (_c *AuditLogCreate) SetOutcome(v auditlog.Outcome) *AuditLogCreate {
+	_c.mutation.SetOutcome(v)
+	return _c
+}
+
+// SetNillableOutcome sets the "outcome" field if the given value is not nil.
+func (_c *AuditLogCreate) SetNillableOutcome(v *auditlog.Outcome) *AuditLogCreate {
+	if v != nil {
+		_c.SetOutcome(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *AuditLogCreate) SetID(v uuid.UUID) *AuditLogCreate {
 	_c.mutation.SetID(v)
@@ -224,6 +238,10 @@ func (_c *AuditLogCreate) defaults() error {
 		v := auditlog.DefaultIP
 		_c.mutation.SetIP(v)
 	}
+	if _, ok := _c.mutation.Outcome(); !ok {
+		v := auditlog.DefaultOutcome
+		_c.mutation.SetOutcome(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if auditlog.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized auditlog.DefaultID (forgotten import ent/runtime?)")
@@ -269,6 +287,14 @@ func (_c *AuditLogCreate) check() error {
 	}
 	if _, ok := _c.mutation.IP(); !ok {
 		return &ValidationError{Name: "ip", err: errors.New(`ent: missing required field "AuditLog.ip"`)}
+	}
+	if _, ok := _c.mutation.Outcome(); !ok {
+		return &ValidationError{Name: "outcome", err: errors.New(`ent: missing required field "AuditLog.outcome"`)}
+	}
+	if v, ok := _c.mutation.Outcome(); ok {
+		if err := auditlog.OutcomeValidator(v); err != nil {
+			return &ValidationError{Name: "outcome", err: fmt.Errorf(`ent: validator failed for field "AuditLog.outcome": %w`, err)}
+		}
 	}
 	return nil
 }
@@ -340,6 +366,10 @@ func (_c *AuditLogCreate) createSpec() (*AuditLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.IP(); ok {
 		_spec.SetField(auditlog.FieldIP, field.TypeString, value)
 		_node.IP = value
+	}
+	if value, ok := _c.mutation.Outcome(); ok {
+		_spec.SetField(auditlog.FieldOutcome, field.TypeEnum, value)
+		_node.Outcome = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
