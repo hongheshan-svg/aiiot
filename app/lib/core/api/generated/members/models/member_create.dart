@@ -11,9 +11,9 @@ import 'member_role.dart';
 part 'member_create.freezed.dart';
 part 'member_create.g.dart';
 
-abstract final class _Scalar264 {
+abstract final class _Scalar346 {
   static mapped1.String read(Object? value) {
-    if (!_matches34(value) || value == null) {
+    if (!_matches37(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar264 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches34(wire)) {
+    if (!_matches37(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -67,8 +67,8 @@ class const MemberCreate({
   factory MemberCreate.fromJson(Map<String, Object?> json) =>
       _$MemberCreateFromJson(json);
 
-  static mapped1.String _read_name(Object? value) => _Scalar264.read(value);
-  static Object? _write_name(mapped1.String value) => _Scalar264.write(value);
+  static mapped1.String _read_name(Object? value) => _Scalar346.read(value);
+  static Object? _write_name(mapped1.String value) => _Scalar346.write(value);
   static MemberRole _read_role(Object? value) => MemberRole.fromJson(value);
   static Object? _write_role(MemberRole value) => value.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
@@ -84,8 +84,8 @@ class const MemberCreate({
   };
 }
 
-bool _matches34(Object? value) => (_matches31(value));
-bool _matches31(Object? value) =>
+bool _matches37(Object? value) => (_matches34(value));
+bool _matches34(Object? value) =>
     (value is! String || (value.runes.length >= 1)) &&
     (value is! String || (value.runes.length <= 16)) &&
     ((value is String));

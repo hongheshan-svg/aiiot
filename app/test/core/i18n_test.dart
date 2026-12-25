@@ -6,15 +6,18 @@ import 'package:aiiot_app/core/i18n/formats.dart';
 import 'package:aiiot_app/core/i18n/locales.dart';
 import 'package:aiiot_app/core/i18n/strings.dart';
 import 'package:aiiot_app/core/recorder/recorder_strings.dart';
-import 'package:aiiot_app/features/agents/agents_strings.dart';
+import 'package:aiiot_app/features/alarms/alarms_strings.dart';
 import 'package:aiiot_app/features/auth/auth_strings.dart';
 import 'package:aiiot_app/features/auth/presentation/auth_widgets.dart';
-import 'package:aiiot_app/features/chats/chats_strings.dart';
 import 'package:aiiot_app/features/consent/consent_strings.dart';
 import 'package:aiiot_app/features/devices/devices_strings.dart';
-import 'package:aiiot_app/features/members/members_strings.dart';
 import 'package:aiiot_app/features/profile/profile_strings.dart';
-import 'package:aiiot_app/features/voices/voices_strings.dart';
+import 'package:aiiot_app/modules/photo_learning/photo_learning_strings.dart';
+import 'package:aiiot_app/modules/toy/agents/agents_strings.dart';
+import 'package:aiiot_app/modules/toy/chats/chats_strings.dart';
+import 'package:aiiot_app/modules/toy/members/members_strings.dart';
+import 'package:aiiot_app/modules/toy/toy_strings.dart';
+import 'package:aiiot_app/modules/toy/voices/voices_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -30,6 +33,9 @@ const _all = <Strings<Object>>[
   RecorderStrings.all,
   MembersStrings.all,
   VoicesStrings.all,
+  AlarmsStrings.all,
+  ToyStrings.all,
+  PhotoLearningStrings.all,
 ];
 
 void main() {
@@ -37,7 +43,13 @@ void main() {
     final declared = Directory('lib')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((file) => file.path.endsWith('_strings.dart'));
+        .where(
+          (file) =>
+              file.path.endsWith('_strings.dart') &&
+              // Words around a product's name: one class per language, which
+              // the compiler holds to be complete.
+              !file.path.endsWith('device_strings.dart'),
+        );
     expect(_all, hasLength(declared.length), reason: 'list new ones here');
     final codes = {for (final language in appLocales) language.code};
     for (final strings in _all) {

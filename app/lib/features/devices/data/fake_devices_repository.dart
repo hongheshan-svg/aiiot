@@ -1,13 +1,27 @@
+import 'dart:async';
+
 import '../../../core/api/api.dart';
 import '../../../core/fake/fake_backend.dart';
 import '../../../core/fake/fake_client.dart';
+import '../../../core/fake/fake_devices.dart';
+import '../../../core/fake/fake_history.dart';
 import '../../../core/fake/fake_seed.dart';
 import '../domain/devices_repository.dart';
 
 class FakeDevicesRepository implements DevicesRepository {
-  const FakeDevicesRepository(this._client);
+  const FakeDevicesRepository(this._client, {this.language = 'zh'});
 
   final FakeClient _client;
+
+  /// Of the names the server localises.
+  final String language;
+
+  Future<T> _call<T>(
+    FutureOr<T> Function(FakeBackend backend, FakeAccount account) action,
+  ) => _client.call((backend, account) {
+    backend.language = language;
+    return action(backend, account);
+  });
 
   static void _requireOwner(FakeDevice device) {
     if (device.detail.bindingRole != BindingRole.owner) {
@@ -21,57 +35,94 @@ class FakeDevicesRepository implements DevicesRepository {
     }
   }
 
-  /// The lock reads off while the feature is off.
-  static VoiceLock _lock(FakeBackend backend, VoiceLock stored) =>
-      backend.voiceprint ? stored : VoiceLock.off;
-
-  static DeviceDetail _detail(FakeBackend backend, FakeDevice device) => device
-      .detail
-      .copyWith(voiceLock: _lock(backend, device.detail.voiceLock));
-
   @override
-  Future<PageResult<Device>> list({String? cursor}) => _client.call(
+  Future<PageResult<Device>> list({String? cursor}) => _call(
     (backend, account) => backend.page([
-      for (final device in account.devices)
-        device.summary.copyWith(
-          voiceLock: _lock(backend, device.detail.voiceLock),
-        ),
+      for (final device in backend.homeDevices(account))
+        backend.summaryOf(account, device),
     ], cursor: cursor),
   );
 
   @override
+  Future<PageResult<Device>> children(String id, {String? cursor}) =>
+      _call((backend, account) {
+        account.device(id);
+        return backend.page([
+          for (final device in backend.behind(account, id))
+            backend.summaryOf(account, device),
+        ], cursor: cursor);
+      });
+
+  @override
+  Future<History> history(
+    String id, {
+    required String property,
+    required DateTime from,
+    int? width,
+    int limit = 500,
+  }) => _call((backend, account) {
+    final device = account.device(id);
+    final spec = device.detail.properties
+        .where((p) => p.id == property)
+        .firstOrNull;
+    if (spec == null) {
+      throw ApiException.known(ErrorCode.requestValidationFailed, 422);
+    }
+    final now = backend.now().toUtc();
+    // Only what was recorded since the access began.
+    final since = device.detail.createdAt;
+    final boolean = spec.type == ThingPropertyType.boolean;
+    final current = device.shadow.reported[property];
+    return fakeHistory(
+      property: property,
+      around: current is num ? current : 20,
+      boolean: boolean,
+      from: from.isBefore(since) ? since : from.toUtc(),
+      to: now,
+      now: now,
+      width: width,
+      limit: limit,
+    );
+  });
+
+  @override
   Future<Device> bind({required String activationCode, String? name}) =>
-      _client.call((backend, account) {
+      _call((backend, account) {
         if (activationCode == FakeBackend.expiredActivationCode) {
           throw ApiException.known(ErrorCode.deviceActivationCodeExpired, 410);
         }
         if (activationCode == FakeBackend.boundActivationCode) {
           throw ApiException.known(ErrorCode.deviceAlreadyBound, 409);
         }
-        // The same owner sending the code again gets the same toy.
+        final code = activationCode.length == 6
+            ? activationCode
+            : normalizeClaimCode(activationCode);
+        // The same owner sending the code again gets the same device.
         final again = account.devices
-            .where((d) => d.activationCode == activationCode)
+            .where((d) => d.activationCode == code)
             .firstOrNull;
-        if (again != null) return again.summary;
-        final device = backend.waitingDevices.remove(activationCode);
+        if (again != null) return backend.summaryOf(account, again);
+        final device = backend.waitingDevices.remove(code);
         if (device == null) {
           throw ApiException.known(ErrorCode.deviceActivationCodeInvalid, 404);
         }
         final now = backend.now().toUtc();
         device.detail = device.detail.copyWith(
-          name: name ?? device.detail.product.name,
+          name: name ?? device.detail.name,
           status: DeviceStatus.active,
           lastSeenAt: now,
           activatedAt: now,
         );
-        device.activationCode = activationCode;
+        device.activationCode = code;
         account.devices.insert(0, device);
-        return device.summary;
+        account.devices.addAll(device.behind);
+        return backend.summaryOf(account, device);
       });
 
   @override
-  Future<DeviceDetail> get(String id) =>
-      _client.call((backend, account) => _detail(backend, account.device(id)));
+  Future<DeviceDetail> get(String id) => _call(
+    (backend, account) => backend.detailOf(account, account.device(id)),
+  );
 
   @override
   Future<DeviceDetail> update(
@@ -79,7 +130,7 @@ class FakeDevicesRepository implements DevicesRepository {
     String? name,
     String? agentId,
     VoiceLock? voiceLock,
-  }) => _client.call((backend, account) {
+  }) => _call((backend, account) {
     final device = account.device(id);
     _requireOwner(device);
     if (name != null && (name.isEmpty || name.length > 32)) {
@@ -108,22 +159,20 @@ class FakeDevicesRepository implements DevicesRepository {
       agent: agent,
       voiceLock: voiceLock ?? device.detail.voiceLock,
     );
-    return _detail(backend, device);
+    return backend.detailOf(account, device);
   });
 
   @override
-  Future<void> unbind(String id) => _client.call((backend, account) {
-    account.devices.remove(account.device(id));
-    account.sessions.removeWhere((session) => session.deviceId == id);
-  });
+  Future<void> unbind(String id) =>
+      _call((backend, account) => backend.remove(account, account.device(id)));
 
   @override
   Future<DeviceShadow> shadow(String id) =>
-      _client.call((backend, account) => account.device(id).shadow);
+      _call((backend, account) => account.device(id).shadow);
 
   @override
   Future<DeviceShadow> setProperties(String id, Map<String, Object?> values) =>
-      _client.call((backend, account) {
+      _call((backend, account) {
         final device = account.device(id);
         _requireEnabled(device);
         for (final key in values.keys) {
@@ -168,15 +217,19 @@ class FakeDevicesRepository implements DevicesRepository {
       });
 
   @override
-  Future<List<ThingService>> services(String id) =>
-      _client.call((backend, account) => account.device(id).services);
+  Future<List<ThingService>> services(String id) => _call(
+    (backend, account) => [
+      for (final service in account.device(id).services)
+        backend.localizedService(service),
+    ],
+  );
 
   @override
   Future<Object?> invoke(
     String id,
     String serviceId,
     Map<String, Object?> arguments,
-  ) => _client.call((backend, account) {
+  ) => _call((backend, account) {
     final device = account.device(id);
     if (!device.services.any((service) => service.id == serviceId)) {
       throw ApiException.known(ErrorCode.deviceServiceNotFound, 404);
@@ -196,18 +249,17 @@ class FakeDevicesRepository implements DevicesRepository {
   });
 
   @override
-  Future<DeviceFirmware> firmware(String id) =>
-      _client.call((backend, account) {
-        final device = account.device(id);
-        if (device.firmwareUnavailable) {
-          throw ApiException.known(ErrorCode.firmwareUnavailable, 409);
-        }
-        return backend.firmware(device);
-      });
+  Future<DeviceFirmware> firmware(String id) => _call((backend, account) {
+    final device = account.device(id);
+    if (device.firmwareUnavailable) {
+      throw ApiException.known(ErrorCode.firmwareUnavailable, 409);
+    }
+    return backend.firmware(device);
+  });
 
   @override
   Future<DeviceFirmware> upgradeFirmware(String id) =>
-      _client.call((backend, account) {
+      _call((backend, account) {
         final device = account.device(id);
         _requireOwner(device);
         _requireEnabled(device);

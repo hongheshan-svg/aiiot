@@ -93,6 +93,8 @@ class const Problem({
   /// | `voiceprint.too_similar` | The voice cannot be told apart from another member's. |
   /// | `voiceprint.unavailable` | The voiceprint service cannot be used now. |
   /// | `chat.session_not_found` | No such conversation visible to the caller. |
+  /// | `alarm.not_found` | No such alarm among the caller's devices. |
+  /// | `device.bound_through_gateway` | The device is behind a gateway and has no binding of its own to remove. |
   @JsonKey(
     required: true,
     disallowNullValue: true,

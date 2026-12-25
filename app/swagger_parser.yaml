@@ -1,6 +1,7 @@
 # Generates lib/core/api/generated from the API contract. Run tool/generate_api.sh.
 swagger_parser:
-  schema_path: ../api/openapi/app-v1.yaml
+  # A copy of the contract that tool/generate_api.sh prepares.
+  schema_path: .dart_tool/app-v1.yaml
   output_directory: lib/core/api/generated
   generation:
     root_api_class_name: AppApi

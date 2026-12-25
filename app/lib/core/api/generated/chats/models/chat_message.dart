@@ -11,9 +11,9 @@ import 'chat_role.dart';
 part 'chat_message.freezed.dart';
 part 'chat_message.g.dart';
 
-abstract final class _Scalar286 {
+abstract final class _Scalar368 {
   static mapped1.String read(Object? value) {
-    if (!_matches39(value) || value == null) {
+    if (!_matches42(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,16 +21,16 @@ abstract final class _Scalar286 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches39(wire)) {
+    if (!_matches42(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
   }
 }
 
-abstract final class _Scalar287 {
+abstract final class _Scalar369 {
   static mapped1.String read(Object? value) {
-    if (!_matches40(value) || value == null) {
+    if (!_matches43(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -38,16 +38,16 @@ abstract final class _Scalar287 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches40(wire)) {
+    if (!_matches43(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
   }
 }
 
-abstract final class _Scalar294 {
+abstract final class _Scalar376 {
   static mapped1.String read(Object? value) {
-    if (!_matches41(value) || value == null) {
+    if (!_matches44(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -55,7 +55,7 @@ abstract final class _Scalar294 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches41(wire)) {
+    if (!_matches44(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -156,23 +156,23 @@ class const ChatMessage({
   factory ChatMessage.fromJson(Map<String, Object?> json) =>
       _$ChatMessageFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar286.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar286.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar368.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar368.write(value);
   static mapped1.String _read_sessionId(Object? value) =>
-      _Scalar287.read(value);
+      _Scalar369.read(value);
   static Object? _write_sessionId(mapped1.String value) =>
-      _Scalar287.write(value);
+      _Scalar369.write(value);
   static ChatRole _read_role(Object? value) => ChatRole.fromJson(value);
   static Object? _write_role(ChatRole value) => value.toJson();
   static mapped1.String? _read_speakerMemberId(Object? value) =>
       switch (value) {
         null => null,
-        final item => _Scalar294.read(item),
+        final item => _Scalar376.read(item),
       };
   static Object? _write_speakerMemberId(mapped1.String? value) =>
       switch (value) {
         null => null,
-        final item => _Scalar294.write(item),
+        final item => _Scalar376.write(item),
       };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
@@ -191,7 +191,7 @@ class const ChatMessage({
   };
 }
 
-bool _matches39(Object? value) => (_matches1(value));
+bool _matches42(Object? value) => (_matches1(value));
 bool _matches1(Object? value) => ((value is String));
-bool _matches40(Object? value) => (_matches1(value));
-bool _matches41(Object? value) => (_matches1(value));
+bool _matches43(Object? value) => (_matches1(value));
+bool _matches44(Object? value) => (_matches1(value));

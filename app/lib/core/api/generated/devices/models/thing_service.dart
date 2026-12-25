@@ -14,14 +14,30 @@ part 'thing_service.g.dart';
 class const ThingService({
   @JsonKey(required: true, disallowNullValue: true) required final String id,
 
-  /// Localised label; the id when the product defines none.
+  /// Label in the language of the request, chosen as the words of `ProductDisplay` are:
+  /// the name the vendor gave, else the built-in one of the category; the id when there is
+  /// none, and then `named` is false.
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
+  /// False for a service that nobody named, such as a tool a device reports that the server
+  /// does not know. Keep it off the main pages; the sections the server derives leave it out.
+  @JsonKey(required: true, disallowNullValue: true) required final bool named,
+
+  /// In the language of the request where the vendor or the category gives one.
   @JsonKey(includeIfNull: false) final String? description,
 
-  /// JSON Schema of the `arguments` object.
+  /// JSON Schema of the `arguments` object. An argument that has a name in the language of
+  /// the request carries it in `title`.
   @JsonKey(name: "input_schema", required: true, disallowNullValue: true)
   required final Map<String, Object?> inputSchema,
+
+  /// `button` for one tap or `form` for a form of the arguments. An app treats an unknown
+  /// value like `form`.
+  @JsonKey(required: true, disallowNullValue: true)
+  required final String widget,
+
+  /// Ask the user before calling it.
+  @JsonKey(required: true, disallowNullValue: true) required final bool confirm,
 
   @JsonKey(
     readValue: ThingService._extras,
@@ -33,8 +49,11 @@ class const ThingService({
   static const _knownKeys = <String>{
     "id",
     "name",
+    "named",
     "description",
     "input_schema",
+    "widget",
+    "confirm",
   };
 
   factory ThingService.fromJson(Map<String, Object?> json) =>

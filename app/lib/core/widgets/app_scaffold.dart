@@ -226,7 +226,7 @@ class TabHeader extends StatelessWidget {
     final heading = Text(
       title,
       style: text.title,
-      maxLines: shrinkTitle ? 1 : 2,
+      maxLines: shrinkTitle ? 1 : 3,
       overflow: shrinkTitle ? TextOverflow.visible : TextOverflow.ellipsis,
     );
     return Padding(
@@ -252,7 +252,12 @@ class TabHeader extends StatelessWidget {
                           alignment: AlignmentDirectional.centerStart,
                           child: heading,
                         )
-                      : heading,
+                      // Large already: scaled on without end it would break
+                      // words apart.
+                      : MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.3,
+                          child: heading,
+                        ),
                 ),
               ],
             ),
@@ -288,18 +293,23 @@ class SectionHeader extends StatelessWidget {
       AppSpacing.page,
       AppSpacing.m,
     ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
+    // The link moves to its own line rather than breaking the title apart.
+    child: SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.s,
+        children: [
+          Semantics(
             header: true,
             child: Text(title, style: context.text.section),
           ),
-        ),
-        if (note case final note?) Text(note, style: context.text.body),
-        if (actionLabel case final label?)
-          TextLink(label: label, onPressed: onAction),
-      ],
+          if (note case final note?) Text(note, style: context.text.body),
+          if (actionLabel case final label?)
+            TextLink(label: label, onPressed: onAction),
+        ],
+      ),
     ),
   );
 }

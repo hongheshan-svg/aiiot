@@ -18,7 +18,8 @@ part 'thing_property.g.dart';
 class const ThingProperty({
   @JsonKey(required: true, disallowNullValue: true) required final String id,
 
-  /// Localised label.
+  /// Label in the language of the request: the name the vendor gave, else the built-in one
+  /// of the category, else the id. The names of `options` are chosen the same way.
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
   @JsonKey(
@@ -50,6 +51,13 @@ class const ThingProperty({
   /// The allowed values of an `enum`.
   @JsonKey(includeIfNull: false) final List<ThingPropertyOption>? options,
 
+  /// How the product suggests to show it: `number`, `gauge`, `switch` or `state`; left out
+  /// when it suggests nothing. An app treats an unknown value like none.
+  @JsonKey(includeIfNull: false) final String? widget,
+
+  /// Ask the user before writing it. Always sent; false for a read-only property.
+  @JsonKey(includeIfNull: false) final bool? confirm,
+
   @JsonKey(
     readValue: ThingProperty._extras,
     fromJson: ThingProperty._readExtras,
@@ -67,6 +75,8 @@ class const ThingProperty({
     "step",
     "unit",
     "options",
+    "widget",
+    "confirm",
   };
 
   factory ThingProperty.fromJson(Map<String, Object?> json) =>

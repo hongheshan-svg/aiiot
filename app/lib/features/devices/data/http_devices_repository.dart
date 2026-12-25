@@ -14,6 +14,33 @@ class HttpDevicesRepository implements DevicesRepository {
   });
 
   @override
+  Future<PageResult<Device>> children(String id, {String? cursor}) =>
+      httpCall(() async {
+        final page = await _devices.listDeviceChildren(
+          deviceId: id,
+          cursor: cursor,
+        );
+        return PageResult(page.items, nextCursor: page.nextCursor);
+      });
+
+  @override
+  Future<History> history(
+    String id, {
+    required String property,
+    required DateTime from,
+    int? width,
+    int limit = 500,
+  }) => httpCall(
+    () => _devices.getDeviceHistory(
+      deviceId: id,
+      property: property,
+      from: from.toUtc().toIso8601String(),
+      width: width,
+      limit: limit,
+    ),
+  );
+
+  @override
   Future<Device> bind({required String activationCode, String? name}) {
     final key = newIdempotencyKey();
     return httpCall(

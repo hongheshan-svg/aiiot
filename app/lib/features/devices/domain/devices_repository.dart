@@ -4,7 +4,21 @@ import '../../../core/api/api.dart';
 abstract interface class DevicesRepository {
   Future<PageResult<Device>> list({String? cursor});
 
-  /// Binds the device announcing [activationCode], six digits.
+  /// The devices behind a gateway.
+  Future<PageResult<Device>> children(String id, {String? cursor});
+
+  /// History of one property from [from] to now: the newest [limit] samples, or
+  /// with [width] one bucket per that many seconds.
+  Future<History> history(
+    String id, {
+    required String property,
+    required DateTime from,
+    int? width,
+    int limit = 500,
+  });
+
+  /// Binds the device of [activationCode]: the six digits a device announces,
+  /// or a claim code.
   Future<Device> bind({required String activationCode, String? name});
 
   Future<DeviceDetail> get(String id);

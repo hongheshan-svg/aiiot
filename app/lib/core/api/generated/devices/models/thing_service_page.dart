@@ -11,9 +11,9 @@ import 'thing_service.dart';
 part 'thing_service_page.freezed.dart';
 part 'thing_service_page.g.dart';
 
-abstract final class _Scalar168 {
+abstract final class _Scalar250 {
   static mapped1.String read(Object? value) {
-    if (!_matches21(value) || value == null) {
+    if (!_matches24(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar168 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches21(wire)) {
+    if (!_matches24(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -61,9 +61,9 @@ class const ThingServicePage({
       _$ThingServicePageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar168.read(value);
+      _Scalar250.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar168.write(value);
+      _Scalar250.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -77,5 +77,5 @@ class const ThingServicePage({
   };
 }
 
-bool _matches21(Object? value) => (_matches16(value));
+bool _matches24(Object? value) => (_matches16(value));
 bool _matches16(Object? value) => ((value is String));

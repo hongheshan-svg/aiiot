@@ -14,6 +14,7 @@ import 'models/device_firmware.dart' as models show DeviceFirmware;
 import 'models/device_page.dart' as models show DevicePage;
 import 'models/device_shadow.dart' as models show DeviceShadow;
 import 'models/device_update.dart' as models show DeviceUpdate;
+import 'models/history.dart' as models show History;
 import 'models/invoke_service_request.dart' as models show InvokeServiceRequest;
 import 'models/invoke_service_result.dart' as models show InvokeServiceResult;
 import 'models/property_values.dart' as models show PropertyValues;
@@ -36,7 +37,9 @@ class DevicesClient {
 
   /// List my devices
   ///
-  /// Most recently bound first.
+  /// Most recently bound first. A device behind a gateway is not listed here: the gateway
+  /// is, with `child_count`, and its devices under `/devices/{device_id}/children`. Each
+  /// device brings all its home card needs: `display`, `values` and `active_alarms`.
   Future<models.DevicePage> listDevices({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -84,11 +87,20 @@ class DevicesClient {
     return models.DevicePage.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Bind a device with its activation code
+  /// Bind a device with its activation code or claim code
   ///
-  /// Makes the caller the device's `owner` and activates it. A code is six digits, valid for
-  /// ten minutes and usable once; it only matches devices of the caller's tenant. Failed
-  /// attempts are limited per user and per address to prevent guessing.
+  /// Makes the caller the device's `owner`. There are two kinds of code, both matching only
+  /// devices of the caller's tenant and usable once:
+  ///
+  /// - an **activation code**, six digits that a device announces, valid for ten minutes;
+  ///   binding with it also activates the device;
+  /// - a **claim code** of a device that the vendor has entered beforehand, 20 characters
+  ///   usually printed as `XXXXX-XXXXX-XXXXX-XXXXX`, not case-sensitive, hyphens and spaces
+  ///   optional. A wrong, used, expired or revoked claim code, and the code of a device that
+  ///   cannot be claimed, all answer `device.activation_code_invalid`. The device may still be
+  ///   `inactive` until it first connects.
+  ///
+  /// Failed attempts with either are limited per user and per address to prevent guessing.
   ///
   /// Sending a code again, while it would still be valid, after the caller has bound the
   /// device with it and still owns it answers 201 with that device, unchanged.
@@ -261,13 +273,160 @@ class DevicesClient {
     return models.DeviceDetail.fromJson(response.data as Map<String, Object?>);
   }
 
+  /// List the devices behind a gateway
+  ///
+  /// The devices behind the gateway, in the order they were registered; empty for a device
+  /// that has none. Whoever may see the gateway may see them, with the same `binding_role`,
+  /// without binding each. Every device operation of this contract works on their ids, except
+  /// unbinding (`device.bound_through_gateway`). The access ends at once when the gateway is
+  /// unbound or the account deleted, or the device is moved elsewhere.
+  Future<models.DevicePage> listDeviceChildren({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+
+    /// Page size.
+    int? limit,
+
+    /// The `next_cursor` of the previous page. Leave out for the first page.
+    String? cursor,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/children",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (limit != null) "limit": limit,
+        if (cursor != null) "cursor": cursor,
+      },
+      cancelToken: cancelToken,
+    );
+    return models.DevicePage.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// History of one property
+  ///
+  /// Without `width`, the newest `limit` samples of the range in the order of time, in
+  /// `points`; with `width`, one bucket for every interval of that many seconds that has
+  /// samples, in `buckets`. The range is at most 366 days and spans fewer than 2000 buckets.
+  /// Only what was recorded since the caller's access began is given: `from` in the answer is
+  /// moved up to then. For a device behind a gateway that is the later of the binding of the
+  /// gateway and the device's arrival behind it. `json` properties have no history.
+  Future<models.History> getDeviceHistory({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+
+    /// Id of the property.
+    required String property,
+
+    /// Start, included. Defaults to 24 hours before `to`.
+    String? from,
+
+    /// End, excluded. Defaults to now.
+    String? to,
+
+    /// Seconds of one bucket.
+    int? width,
+
+    /// Most points to return.
+    int? limit,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/history",
+      options: _options,
+      queryParameters: <String, Object?>{
+        "property": property,
+        if (from != null) "from": from,
+        if (to != null) "to": to,
+        if (width != null) "width": width,
+        if (limit != null) "limit": limit,
+      },
+      cancelToken: cancelToken,
+    );
+    return models.History.fromJson(response.data as Map<String, Object?>);
+  }
+
   /// Unbind a device from my account
   ///
   /// For a `member`, removes only the caller's own binding. For the `owner`, removes every
   /// binding, sets the device back to `inactive`, clears its name and agent and sets
   /// `voice_lock` to `off`; the device
   /// then announces a new activation code. The device's conversations and their recordings are
-  /// deleted and cannot be restored.
+  /// deleted and cannot be restored. Unbinding a gateway also ends the access to the devices
+  /// behind it, cancels what was waiting to be sent to them and forgets their latest values.
+  /// A device behind a gateway has no binding of its own to remove: 409.
   Future<void> unbindDevice({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -367,6 +526,11 @@ class DevicesClient {
   }
 
   /// Set writable properties
+  ///
+  /// Both `owner` and `member` may write. A property with `confirm` is one the app asks about
+  /// before sending; the server does not enforce it. A write that cannot be sent over an
+  /// unencrypted link is refused as for any device and shows in `failed` with
+  /// `link_not_encrypted`.
   ///
   /// The body maps property ids to new values. Properties left out keep their value. The
   /// values are stored as `desired` and sent to the device; when it is offline they are
@@ -495,6 +659,8 @@ class DevicesClient {
   }
 
   /// Call a service on the device
+  ///
+  /// Both `owner` and `member` may call. A service with `confirm` is one the app asks about first.
   ///
   /// Waits for the device's answer, at most 10 seconds. After `device.timeout` the call may
   /// still have taken effect.

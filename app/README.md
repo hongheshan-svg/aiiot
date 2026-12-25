@@ -1,6 +1,6 @@
 # AIIoT App
 
-家长用来管理孩子的 AI 玩具的 Flutter App，面向 Android 和 iOS。Web 只用于开发时在浏览器里看界面，不发布。
+管理各类联网产品的 Flutter App，面向 Android 和 iOS：AI 玩具、工业网关和仪表，以及任何在服务端定义好物模型的产品。Web 只用于开发时在浏览器里看界面，不发布。
 
 接口契约是 [`../api/openapi/app-v1.yaml`](../api/openapi/app-v1.yaml)，界面规格是 [`../docs/app-design.md`](../docs/app-design.md)。后端完成之前，调试构建默认连内置的假后端；发布构建（`--release`，以及默认就是发布模式的 `flutter build`）默认连真后端。
 
@@ -25,8 +25,8 @@ flutter run --dart-define=AIIOT_BACKEND=http \
 | `AIIOT_BACKEND` | 调试 `fake`，发布 `http` | `fake` 或 `http`；发布包要用假后端必须显式写 `fake` |
 | `AIIOT_API_BASE_URL` | `http://localhost:8080` | 协议、主机和端口，不含 `/api/app/v1` |
 | `AIIOT_APP_KEY` | `demo-app-key` | 品牌标识，随每个请求发送 |
-| `AIIOT_HOTSPOT_PREFIX` | 空 | 玩具配网热点名称的前缀，按固件填写；为空时指引里不提名称 |
-| `AIIOT_PORTAL_ADDRESS` | `192.168.4.1` | 热点里配网网页的地址 |
+| `AIIOT_HOTSPOT_PREFIX` | 空 | 玩具模块：配网热点名称的前缀，按固件填写；为空时指引里不提名称 |
+| `AIIOT_PORTAL_ADDRESS` | `192.168.4.1` | 玩具模块：热点里配网网页的地址 |
 
 在 Android 模拟器里访问本机服务用 `http://10.0.2.2:8080`。Web 预览连真后端还需要后端放行跨域。
 
@@ -58,9 +58,9 @@ flutter build apk --debug \
 
 | 用途 | 值 |
 |---|---|
-| 手机号登录 | 任意手机号，验证码 `123456`。`13800138000` 已有两个玩具，其他号码是空账号 |
+| 手机号登录 | 任意手机号，验证码 `123456`。`13800138000` 有两个玩具，`13800138001` 有工业网关和仪表，`13800138002` 每种产品各一台，其他号码是空账号 |
 | 邮箱登录 | `demo@example.com` / `demo1234`，与上面是同一个账号 |
-| 可绑定的激活码 | `246810`、`135790` |
+| 可绑定的激活码与认领码 | 玩具 `246810`、`135790`；网关 `7Q4KM2X9TDHR3WBN6E8F`，无模块产品 `8AX55CDEFGHJK0123456`，拍照学习机 `975310` |
 | 演示错误的激活码 | `000000` 已过期，`111111` 已被绑定，其他视为不存在 |
 | 声音与家庭成员 | 演示账号有一个可用、一个制作失败的录制声音；三位成员分别是已录入、未录入、需要重录 |
 | 声音制作 | 上传约 8 秒后制作完成 |
@@ -82,7 +82,7 @@ flutter build apk --debug \
 ./tool/live.sh            # 或 ./tool/live.sh <工作目录>
 ```
 
-脚本从本仓库构建演示版服务端和设备模拟器，在空的数据目录、随机的本机端口上启动，用运维命令建好品牌和产品，再运行 `test_live/`：用 App 自己的数据层（接口客户端、仓库、控制器，不含界面）按家长的使用顺序走一遍。结束时按进程号停掉自己启动的进程，日志和数据留在工作目录。除 Flutter 外还需要 Go、C 工具链、libopus 和 python3。`check.sh` 不跑它，不需要服务端。
+脚本从本仓库构建演示版服务端和设备模拟器，在空的数据目录、随机的本机端口上启动，用运维命令建好品牌和产品（玩具、两个带仪表的工业网关、一个没有模块的产品），启动模拟网关，再运行 `test_live/`：用 App 自己的数据层（接口客户端、仓库、控制器，不含界面）按使用顺序走一遍，包括认领、读数、告警与确认、被拒绝和成功的控制。结束时按进程号停掉自己启动的进程，日志和数据留在工作目录。除 Flutter 外还需要 Go、C 工具链、libopus 和 python3。`check.sh` 不跑它，不需要服务端。
 
 因为服务端或契约的问题而失败的检查用 `expectedFailure` 标出，运行时打印 `EXPECTED FAILURE`；问题修好后它会反过来失败，提醒去掉标记。
 
@@ -94,7 +94,7 @@ flutter build apk --debug \
 ./tool/phone.sh                      # 或 ./tool/phone.sh [-s 序列号] [-o 截图目录] [工作目录]
 ```
 
-用 USB 连一台 Android 手机（已解锁，开发者选项里打开“USB 调试”和“USB 安装”），跑的过程中不需要碰手机。脚本和 `live.sh` 一样起服务端和模拟玩具（公共部分在 `tool/server.sh`），把带测试套件 `integration_test/` 的调试包装到手机上，在真实界面上按家长的使用顺序走完所有流程，每个主要页面截一张中文浅色和英文深色的图（不含状态栏）。任何 Flutter 异常（布局溢出等）都算失败。大约 11 分钟。
+用 USB 连一台 Android 手机（已解锁，开发者选项里打开“USB 调试”和“USB 安装”），跑的过程中不需要碰手机。脚本和 `live.sh` 一样起服务端、模拟玩具和模拟网关（公共部分在 `tool/server.sh`），把带测试套件 `integration_test/` 的调试包装到手机上，在真实界面上按使用顺序走完所有流程，每个主要页面截一张中文浅色和英文深色的图（不含状态栏）。任何 Flutter 异常（布局溢出等）都算失败。大约 15 分钟以内。
 
 手机上只动本 App：覆盖安装、清空本 App 的数据、两条 `adb reverse`、跑的时候插着 USB 不熄屏；后两项结束时按原样恢复。锁屏时直接退出。电脑上的辅助程序 `tool/phone_helper.py` 只监听本机，给测试提供短信验证码、激活码、玩具收到的指令，并负责截图、返回键和重启 App。跑完后手机上留着的是测试包，手动打开就是普通 App，但指向已经停掉的服务端，需要重新安装自己的包。
 
@@ -105,7 +105,7 @@ flutter build apk --debug \
 ```
 lib/
 ├── main.dart
-├── app/        启动、路由汇总、主题（theme.dart）、底部标签（sections.dart，首页和我的）
+├── app/        启动、路由汇总、主题（theme.dart）、底部标签（sections.dart，首页和我的）、装配模块（modules.dart）
 ├── core/
 │   ├── api/          生成的客户端（generated/）、拦截器、HTTP 调用封装
 │   ├── brand/        品牌配置：主题色、名称、功能开关
@@ -114,6 +114,7 @@ lib/
 │   ├── errors/       ApiException 与按错误码本地化的文案
 │   ├── fake/         假后端：所有功能共用的内存状态与示例数据
 │   ├── i18n/         语言清单、文案机制与公用文案、日期数字格式
+│   ├── modules/      产品模块的接口、注册表、出错隔离，以及通用的属性行和设备文案
 │   ├── paging/       游标分页的列表控制器基类
 │   ├── preferences/  用户选的语言和深色模式
 │   ├── recorder/     录音：麦克风、WAV、状态机、回放和共用控件
@@ -123,13 +124,16 @@ lib/
 │   ├── theme/        设计令牌与品牌派生色
 │   ├── uploads/      头像上传
 │   └── widgets/      公用组件
-└── features/<功能>/
-    ├── <功能>_routes.dart    本功能的路由
-    ├── <功能>_strings.dart   本功能的文案
-    ├── domain/               仓库接口
-    ├── data/                 HTTP 实现、假实现、provider
-    └── presentation/         页面、控制器、组件
+├── features/<功能>/          所有产品共用的功能（账号、设备、告警……）
+│   ├── <功能>_routes.dart    本功能的路由
+│   ├── <功能>_strings.dart   本功能的文案
+│   ├── domain/               仓库接口
+│   ├── data/                 HTTP 实现、假实现、provider
+│   └── presentation/         页面、控制器、组件
+└── modules/<模块>/           一类产品特有的界面
 ```
+
+依赖方向：`core` ← `features` ← `modules` ← `app`。只有 `app/modules.dart` 导入 `modules/`，共用代码里也不出现产品类别的名字，`test/architecture_test.dart` 会检查。
 
 - **数据流**：页面 → 控制器（Riverpod）→ 仓库接口 → HTTP 或假实现，由 `selectBackend` 按构建参数选择。模型直接用契约生成的类，不再另写一份。
 - **错误**：仓库只抛 `ApiException`。按 `code` 分支，用 `errorMessage(context, error)` 取文案，不要解析 `detail`。
@@ -164,6 +168,30 @@ lib/
 - 切到后台、来电、离开页面都会停止录音并丢弃这一段。
 - 页面混入 `RecorderHost`，界面用 `ReadingCard` 和 `RecordButtons`。
 - 测试用 `test/support/recorder.dart` 里的假麦克风，按需“说”指定时长。
+
+## 产品模块
+
+设备页和首页卡片按服务端下发的 `display`（模块名、图标、强调色、称呼、分区、确认要求）和物模型来画，见 [`../docs/app-framework.md`](../docs/app-framework.md)。
+
+**新产品一般不用发版。** 运营者定义物模型和展示设置即可：`display.module` 不填或 App 不认识时用通用模块，它按分区和属性类型画出读数、开关、滑块、选项、服务按钮和表单、趋势图和告警。
+
+只有需要深度定制时才写模块：
+
+| 模块 | `display.module` | 提供什么 |
+|---|---|---|
+| `generic` | 其他任何值 | 带读数和告警状态的首页卡片；按分区生成的设备页、子设备、固件 |
+| `industrial` | `industrial_gateway`、`industrial_device` | 进行中的告警放在最上面、带质量和时间的读数块、子设备 |
+| `toy` | `ai_toy` | 光球、聊天记录、角色与声音、家庭成员、声纹、配网指引、AI 提示 |
+| `photo_learning` | `ai_photo_learning` | 收集册和学习记录。**后端还不存在，只在假后端里启用** |
+
+新增一个模块：
+
+1. 在 `lib/modules/<名>/` 里继承 `ProductModule`（`core/modules/product_module.dart`）。一般从 `GenericModule` 继承，只覆盖不一样的部分：`homeCard`（首页有多种产品时用整宽行 `homeRow`，默认同 `homeCard`）、`deviceHeader`、`deviceBody`、`strings`、路由、`accountRows`、`bindingGuide` 等。
+2. 模块不能导入别的模块（通用模块除外）；需要的共用能力放 `core/` 或 `features/`。
+3. 在 `lib/app/modules.dart` 里加一行。
+4. 文案放模块自己的目录，中英两套；测试放 `test/features/products/` 或模块对应目录。
+
+模块的组件出错只影响它自己那一块，页面其余部分照常显示。
 
 ## 如何新增一个功能
 

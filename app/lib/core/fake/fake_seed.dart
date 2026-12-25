@@ -1,5 +1,6 @@
 import '../api/generated/app_api.dart';
 import 'fake_backend.dart';
+import 'fake_products.dart';
 import 'fake_samples.dart';
 
 /// The sample data the fake backend starts with. Times are relative to [now].
@@ -27,7 +28,7 @@ class FakeSeed {
   static const rabbitCode = '246810';
   static const whaleCode = '135790';
 
-  DateTime _ago({int days = 0, int hours = 0, int minutes = 0}) =>
+  DateTime ago({int days = 0, int hours = 0, int minutes = 0}) =>
       now.subtract(Duration(days: days, hours: hours, minutes: minutes));
 
   // ---- voices ----
@@ -78,7 +79,7 @@ class FakeSeed {
         tags: const [],
         kind: VoiceKind.cloned,
         status: VoiceStatus.ready,
-        consentedAt: _ago(days: 6),
+        consentedAt: ago(days: 6),
       ),
     ),
     FakeClonedVoice(
@@ -91,7 +92,7 @@ class FakeSeed {
         kind: VoiceKind.cloned,
         status: VoiceStatus.failed,
         failureCode: VoiceFailureCode.audioUnusable,
-        consentedAt: _ago(days: 9),
+        consentedAt: ago(days: 9),
       ),
     ),
   ];
@@ -110,10 +111,10 @@ class FakeSeed {
     role: role,
     voiceprint: Voiceprint(
       state: state,
-      consentedAt: state == VoiceprintState.none ? null : _ago(days: days),
+      consentedAt: state == VoiceprintState.none ? null : ago(days: days),
     ),
-    createdAt: _ago(days: days + 1),
-    updatedAt: _ago(days: days),
+    createdAt: ago(days: days + 1),
+    updatedAt: ago(days: days),
   );
 
   List<Member> get _members => [
@@ -158,8 +159,8 @@ class FakeSeed {
     voiceId: _voiceId(voice),
     memoryEnabled: true,
     isTemplate: true,
-    createdAt: _ago(days: 90),
-    updatedAt: _ago(days: 30),
+    createdAt: ago(days: 90),
+    updatedAt: ago(days: 30),
   );
 
   late final _explorer = Agent(
@@ -172,14 +173,23 @@ class FakeSeed {
     voiceId: _voiceId(3),
     memoryEnabled: true,
     isTemplate: false,
-    createdAt: _ago(days: 24),
-    updatedAt: _ago(days: 3),
+    createdAt: ago(days: 24),
+    updatedAt: ago(days: 3),
   );
 
   static AgentSummary summaryOf(Agent agent) =>
       AgentSummary(id: agent.id, name: agent.name, avatarUrl: agent.avatarUrl);
 
   // ---- devices ----
+
+  static const _toyDisplay = ProductDisplay(
+    module: 'ai_toy',
+    icon: 'toy',
+    accentColor: null,
+    words: ProductWords(thing: '玩具', bind: '绑定玩具', unbind: '解绑玩具'),
+    card: [],
+    sections: [],
+  );
 
   static const _properties = [
     ThingProperty(
@@ -233,6 +243,9 @@ class FakeSeed {
     ThingService(
       id: 'self.audio_speaker.set_volume',
       name: '设置音量',
+      named: true,
+      widget: 'form',
+      confirm: false,
       inputSchema: {
         'type': 'object',
         'properties': {
@@ -244,12 +257,18 @@ class FakeSeed {
     ThingService(
       id: 'self.get_device_status',
       name: '查看设备状态',
+      named: true,
+      widget: 'button',
+      confirm: false,
       description: '读取音量、屏幕、电量和网络的当前情况',
       inputSchema: {'type': 'object', 'properties': <String, Object?>{}},
     ),
     ThingService(
       id: 'self.screen.set_theme',
       name: '切换屏幕主题',
+      named: true,
+      widget: 'form',
+      confirm: false,
       inputSchema: {
         'type': 'object',
         'properties': {
@@ -263,7 +282,7 @@ class FakeSeed {
     ),
   ];
 
-  FakeDevice _device({
+  FakeDevice toy({
     required String id,
     required String name,
     required String product,
@@ -297,6 +316,10 @@ class FakeSeed {
       boardType: 'bread-compact-wifi',
       activatedAt: status == DeviceStatus.active ? createdAt : null,
       createdAt: createdAt,
+      childCount: 0,
+      display: _toyDisplay,
+      values: const [],
+      activeAlarms: 0,
       properties: _properties,
     ),
     shadow: DeviceShadow(
@@ -316,31 +339,34 @@ class FakeSeed {
   );
 
   late final waitingDevices = {
-    rabbitCode: _device(
+    ..._products.waiting(),
+    rabbitCode: toy(
       id: rabbitId,
       name: '星星兔',
       product: '星星兔',
       number: 3,
       online: true,
       agent: templates[1],
-      createdAt: _ago(minutes: 2),
+      createdAt: ago(minutes: 2),
       status: DeviceStatus.inactive,
     ),
-    whaleCode: _device(
+    whaleCode: toy(
       id: whaleId,
       name: '泡泡鲸',
       product: '泡泡鲸',
       number: 4,
       online: true,
       agent: templates[3],
-      createdAt: _ago(minutes: 4),
+      createdAt: ago(minutes: 4),
       status: DeviceStatus.inactive,
     ),
   };
 
   // ---- accounts and conversations ----
 
-  late final accounts = [_demo()];
+  late final accounts = [_demo(), _products.plant(), _products.mixed()];
+
+  late final _products = FakeProducts(this);
 
   FakeAccount _demo() {
     final account = FakeAccount(
@@ -349,21 +375,21 @@ class FakeSeed {
         phone: FakeBackend.demoPhone,
         email: FakeBackend.demoEmail,
         nickname: '小满妈妈',
-        createdAt: _ago(days: 53),
+        createdAt: ago(days: 53),
       ),
       password: FakeBackend.demoPassword,
       agents: [_explorer],
       clonedVoices: _clonedVoices,
       members: _members,
       devices: [
-        _device(
+        toy(
           id: bearId,
           name: '小满的熊',
           product: '会说话的小熊',
           number: 1,
           online: true,
           agent: templates[0],
-          createdAt: _ago(days: 53),
+          createdAt: ago(days: 53),
           update: const FirmwareRelease(
             version: '2.7.0',
             size: 2621440,
@@ -371,15 +397,15 @@ class FakeSeed {
             force: false,
           ),
         ),
-        _device(
+        toy(
           id: rocketId,
           name: '书房的火箭',
           product: '小火箭',
           number: 2,
           online: false,
           agent: _explorer,
-          createdAt: _ago(days: 12),
-          lastSeenAt: _ago(hours: 5),
+          createdAt: ago(days: 12),
+          lastSeenAt: ago(hours: 5),
           battery: 18,
         ),
       ],
@@ -389,7 +415,7 @@ class FakeSeed {
       1,
       bearId,
       templates[0],
-      _ago(hours: 16),
+      ago(hours: 16),
       '聊了恐龙为什么会灭绝，还讲了一个睡前故事。',
       [
         ('user', '恐龙为什么没有了？', null),
@@ -406,7 +432,7 @@ class FakeSeed {
       2,
       bearId,
       templates[0],
-      _ago(days: 1, hours: 20),
+      ago(days: 1, hours: 20),
       '说了幼儿园里和好朋友闹别扭的事。',
       [
         ('user', '今天乐乐不跟我玩', null),
@@ -415,7 +441,7 @@ class FakeSeed {
         ('assistant', '明天你可以问问她：“我们一起搭好不好？”', 'loving'),
       ],
     );
-    _chat(account, 3, rocketId, _explorer, _ago(hours: 5, minutes: 10), null, [
+    _chat(account, 3, rocketId, _explorer, ago(hours: 5, minutes: 10), null, [
       ('user', '蚂蚁为什么排队走', null),
       ('assistant', '因为它们会留下气味当路标！你在哪里看到蚂蚁啦？', 'happy'),
     ]);
@@ -426,7 +452,7 @@ class FakeSeed {
         day + 1,
         bearId,
         templates[0],
-        _ago(days: day),
+        ago(days: day),
         '听了一个睡前故事。',
         [
           ('user', '讲个故事吧', null),

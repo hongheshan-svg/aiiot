@@ -3,14 +3,16 @@
 import 'package:aiiot_app/app/router.dart';
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/errors/error_messages.dart';
+import 'package:aiiot_app/core/modules/device_strings.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/cards.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
 import 'package:aiiot_app/core/widgets/message_view.dart';
-import 'package:aiiot_app/features/chats/data/chats_repository_provider.dart';
 import 'package:aiiot_app/features/devices/data/devices_repository_provider.dart';
-import 'package:aiiot_app/features/devices/devices_strings.dart';
-import 'package:aiiot_app/features/members/members_strings.dart';
+import 'package:aiiot_app/modules/toy/chats/data/chats_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/members/members_strings.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
+import 'package:aiiot_app/modules/toy/toy_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,6 +59,9 @@ Future<void> addingToys(Robot r, Toys toys) async {
     await r.helper.startToy('open', openMac);
     await r.tapKey('devices.add');
     await r.at(AppPaths.bindDevice);
+    await r.shot('bind-any-code-empty');
+    // With no device yet, the toy's guide is one of the ways in.
+    await r.tapKey('bind.guide.ai_toy');
     await r.shot('bind-turn-on');
     await r.tapKey('bind.next');
     await r.shot('bind-wifi');
@@ -71,7 +76,7 @@ Future<void> addingToys(Robot r, Toys toys) async {
     r.expectVisible(byKey('bind.submit'), 'the button that adds the toy');
     await r.tapKey('bind.submit');
     await r.until('the refusal', () => r.formError != null);
-    expect(r.formError, DevicesStrings.of(r.context).codeInvalid);
+    expect(r.formError, ToyStrings.of(r.context).codeInvalid);
     await r.shot('bind-wrong-code');
     await r.type('bind.code', code);
     await r.type('bind.name', '小熊');
@@ -148,21 +153,15 @@ Future<List<int>> _volumesTold(Robot r, String mac) async => [
 Future<void> usingToys(Robot r, Toys toys) async {
   await r.flow('device page: online, rename', () async {
     await openToy(r, toys.open);
-    final strings = DevicesStrings.of(r.context);
+    final strings = _words(r.context);
     await r.seeText(strings.online);
     // Reported by the toy's tools.
     await r.until('the volume of the toy', () => _slider(r, 'volume') == 70);
     expect(find.textContaining('90%'), findsWidgets);
     await r.shot('device');
-    await r.expectedFailure(
-      'server: a property has no localised name, `name` is its id',
-      () async {
-        final detail = await r.app
-            .read(devicesRepositoryProvider)
-            .get(toys.open);
-        expect(detail.properties.map((p) => p.name), isNot(contains('volume')));
-      },
-    );
+    // Named by the server in the language of the app.
+    final detail = await r.app.read(devicesRepositoryProvider).get(toys.open);
+    expect(detail.properties.map((p) => p.name), isNot(contains('volume')));
     await r.tester.drag(
       find.byType(ListView).hitTestable().first,
       const Offset(0, -600),
@@ -214,7 +213,7 @@ Future<void> usingToys(Robot r, Toys toys) async {
           !shadow.desired.containsKey('volume');
     });
     await r.settle();
-    final strings = DevicesStrings.of(r.context);
+    final strings = _words(r.context);
     expect(_slider(r, 'volume'), asked);
     for (final note in [
       strings.sending,
@@ -228,7 +227,7 @@ Future<void> usingToys(Robot r, Toys toys) async {
 
   await r.flow('a change the link forbids is shown as not applied', () async {
     await openToy(r, toys.closed);
-    final strings = DevicesStrings.of(r.context);
+    final strings = _words(r.context);
     // Reading is refused too, so no value is known.
     expect(_slider(r, 'volume'), isNull);
     await _setSlider(r, 'volume', 0.5);
@@ -248,16 +247,13 @@ Future<void> usingToys(Robot r, Toys toys) async {
     await r.type('service.argument.volume', '55');
     await r.shot('service-form-keyboard');
     await r.tapKey('service.run');
+    final error = ApiException(
+      ErrorCode.deviceServiceFailed.toJson(),
+      detail: '(link_not_encrypted)',
+    );
     await r.see(
-      find.text(
-        errorMessage(
-          r.context,
-          ApiException(
-            ErrorCode.deviceServiceFailed.toJson(),
-            detail: '(link_not_encrypted)',
-          ),
-        ),
-      ),
+      // A toy says it in its own words.
+      find.text(strings.errorText(error) ?? errorMessage(r.context, error)),
       what: 'why the call was refused',
     );
     await r.shot('service-refused');
@@ -280,7 +276,7 @@ Future<void> usingToys(Robot r, Toys toys) async {
               .online,
     );
     await _pull(r);
-    final strings = DevicesStrings.of(r.context);
+    final strings = _words(r.context);
     await r.seeText(strings.offline);
     await _setSlider(r, 'volume', 0.6);
     await r.see(_inRow('volume', find.text(strings.appliesLater)));
@@ -324,11 +320,11 @@ Future<void> conversations(Robot r, Toys toys) async {
     );
     await openToy(r, toys.open);
     await r.tapKey('detail.conversations');
-    await r.at(AppPaths.deviceSessions(toys.open));
+    await r.at(ToyPaths.sessions(toys.open));
     await r.see(byKey(kept));
     await r.shot('conversations');
     await r.tapKey(kept);
-    await r.at(AppPaths.sessionMessages(toys.open, kept));
+    await r.at(ToyPaths.sessionMessages(toys.open, kept));
     final messages = (await r.app.read(chatsRepositoryProvider).messages(kept))
         .items;
     for (final message in messages.where(
@@ -341,7 +337,7 @@ Future<void> conversations(Robot r, Toys toys) async {
     await r.see(byKey('dialog.confirm'));
     await r.shot('messages-delete');
     await r.tapKey('dialog.confirm');
-    await r.at(AppPaths.deviceSessions(toys.open));
+    await r.at(ToyPaths.sessions(toys.open));
     await r.gone(byKey(kept));
     expect((await sessions()).map((s) => s.id), isNot(contains(kept)));
     await r.back();
@@ -352,7 +348,7 @@ Future<void> conversations(Robot r, Toys toys) async {
 Future<void> notOffered(Robot r, Toys toys) async {
   await r.flow('firmware, while the server does not offer it', () async {
     await openToy(r, toys.open);
-    final strings = DevicesStrings.of(r.context);
+    final strings = _words(r.context);
     // Reloading must not call the page stale because of the firmware.
     await _pull(r);
     await r.settle();
@@ -387,8 +383,8 @@ Future<void> notOffered(Robot r, Toys toys) async {
     expect(byKey('profile.members'), findsNothing);
     expect(byKey('profile.voices'), findsNothing);
     // No entry leads here; the address still does.
-    r.app.read(routerProvider).push<void>(AppPaths.members).ignore();
-    await r.at(AppPaths.members);
+    r.app.read(routerProvider).push<void>(ToyPaths.members).ignore();
+    await r.at(ToyPaths.members);
     await r.seeText(MembersStrings.of(r.context).off);
     await r.shot('members-off');
     await r.back();
@@ -403,7 +399,7 @@ Future<void> unbinding(Robot r, Toys toys) async {
     await r.tapKey('more');
     await r.tapKey('detail.deviceInfo');
     await r.tapKey('info.unbind');
-    final text = DevicesStrings.of(r.context).unbindOwner(toyName);
+    final text = _words(r.context).unbindOwner(toyName);
     await r.seeText(text);
     await r.shot('unbind-confirm');
     await r.tapKey('dialog.cancel');
@@ -424,7 +420,7 @@ Future<void> unbinding(Robot r, Toys toys) async {
     await r.at(AppPaths.device(toys.open));
     // The records went with the unbinding.
     await r.tapKey('detail.conversations');
-    await r.at(AppPaths.deviceSessions(toys.open));
+    await r.at(ToyPaths.sessions(toys.open));
     await r.until(
       'the list',
       () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
@@ -439,3 +435,11 @@ Future<void> unbinding(Robot r, Toys toys) async {
     await r.at(AppPaths.devices);
   });
 }
+
+/// The words of a toy's pages.
+DeviceStrings _words(BuildContext context) =>
+    Localizations.localeOf(context).languageCode == 'zh'
+    ? const ToyDeviceStringsZh(DeviceWords(thing: '玩具', unbind: '解绑玩具'))
+    : const ToyDeviceStringsEn(
+        DeviceWords(thing: 'Toy', unbind: 'Remove this toy'),
+      );

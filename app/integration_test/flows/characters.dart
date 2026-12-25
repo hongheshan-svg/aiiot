@@ -2,9 +2,9 @@
 
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
-import 'package:aiiot_app/features/agents/agents_strings.dart';
-import 'package:aiiot_app/features/agents/data/agents_repository_provider.dart';
 import 'package:aiiot_app/features/devices/data/devices_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/agents/agents_strings.dart';
+import 'package:aiiot_app/modules/toy/agents/data/agents_repository_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/robot.dart';

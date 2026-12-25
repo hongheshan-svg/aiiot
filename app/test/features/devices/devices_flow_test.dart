@@ -7,7 +7,7 @@ import 'package:aiiot_app/core/widgets/app_icons.dart';
 import 'package:aiiot_app/core/widgets/buttons.dart';
 import 'package:aiiot_app/core/widgets/code_input.dart';
 import 'package:aiiot_app/core/widgets/inputs.dart';
-import 'package:aiiot_app/features/devices/presentation/device_card.dart';
+import 'package:aiiot_app/modules/toy/toy_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -4,19 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
+import '../../../core/modules/device_strings.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/message_view.dart';
-import '../../../core/widgets/overlays.dart';
-import '../data/devices_repository_provider.dart';
-import '../devices_strings.dart';
 import 'device_controllers.dart';
-import 'property_rows.dart';
+import 'device_words.dart';
 import 'service_form.dart';
+import 'service_tile.dart';
 
-/// What the toy can be asked to do right now.
+/// What the device can be asked to do right now.
 class DeviceServicesPage extends ConsumerStatefulWidget {
   const DeviceServicesPage(this.deviceId, {super.key});
 
@@ -43,116 +42,28 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
     }
   }
 
-  Future<void> _start(ThingService service, DeviceDetail device) async {
-    final strings = DevicesStrings.of(context);
-    final wanted = ServiceArgument.parse(service.inputSchema)!;
-    Map<String, Object?>? arguments = const {};
-    if (wanted.isEmpty) {
-      if (!await showConfirmDialog(
-        context,
-        title: strings.runTitle(service.name),
-        message: service.description,
-        confirmLabel: strings.run,
-      )) {
-        return;
-      }
-    } else {
-      arguments = await showAppSheet<Map<String, Object?>>(
-        context,
-        title: service.name,
-        builder: (_) => ServiceForm(
-          arguments: wanted,
-          labels: {
-            for (final property in device.properties)
-              property.id: (
-                name: property.name,
-                choices: {
-                  for (final option
-                      in property.options ?? <ThingPropertyOption>[])
-                    option.value: option.name,
-                },
-              ),
-          },
-        ),
-      );
-    }
-    if (arguments == null || !mounted) return;
-    await _invoke(service, device, arguments);
-  }
-
-  Future<void> _invoke(
+  Future<void> _start(
     ThingService service,
     DeviceDetail device,
-    Map<String, Object?> arguments,
-  ) async {
-    final strings = DevicesStrings.of(context);
-    final repository = ref.read(devicesRepositoryProvider);
-    setState(() => _running = service.id);
-    try {
-      final result = await repository.invoke(_id, service.id, arguments);
-      if (!mounted) return;
-      // What the call changed shows on the toy's page.
-      ref.invalidate(shadowProvider(_id));
-      if (result == false) {
-        showMessage(context, strings.serviceRefused);
-      } else if (result == null || result == true) {
-        showMessage(context, strings.serviceDone);
-      } else {
-        unawaited(_showResult(service.name, result, device));
-      }
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      if (error.matches(ErrorCode.deviceTimeout) ||
-          error.code == ApiException.timeout ||
-          error.code == ApiException.network) {
-        showMessage(context, strings.serviceUncertain);
-      } else {
-        showError(context, error);
-        if (error.matches(ErrorCode.deviceOffline) ||
-            error.matches(ErrorCode.deviceDisabled)) {
-          await _refresh();
-        }
-      }
-    } finally {
-      if (mounted) setState(() => _running = null);
-    }
-  }
-
-  Future<void> _showResult(String title, Object result, DeviceDetail device) =>
-      showAppSheet<void>(
-        context,
-        title: title,
-        builder: (context) {
-          if (result is! Map) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-              child: Text('$result', style: context.text.regular),
-            );
-          }
-          return GroupCard(
-            dividerIndent: AppSpacing.ml,
-            children: [
-              for (final MapEntry(:key, :value) in result.entries)
-                if (device.properties
-                        .where((property) => property.id == key)
-                        .firstOrNull
-                    case final property?)
-                  ListRow(
-                    title: property.name,
-                    value: formatValue(context, property, value),
-                  )
-                else
-                  ListRow(title: '$key', value: '$value'),
-            ],
-          );
-        },
-      );
+    DeviceStrings strings,
+  ) => runService(
+    context,
+    ref,
+    device: device,
+    service: service,
+    strings: strings,
+    alwaysAsk: true,
+    onRunning: (running) {
+      if (mounted) setState(() => _running = running ? service.id : null);
+    },
+    onUnusable: _refresh,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final strings = DevicesStrings.of(context);
     final device = ref.watch(deviceProvider(_id));
     final services = ref.watch(servicesProvider(_id));
+    final strings = deviceStrings(context, ref, device.value);
     final error = device.error ?? services.error;
     return AppScaffold(
       header: SubPageBar(title: strings.servicesTitle),
@@ -169,13 +80,16 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
               },
             )
           : device.hasValue && services.hasValue
-          ? _content(device.requireValue, services.requireValue)
+          ? _content(device.requireValue, services.requireValue, strings)
           : const LoadingView(),
     );
   }
 
-  Widget _content(DeviceDetail device, List<ThingService> services) {
-    final strings = DevicesStrings.of(context);
+  Widget _content(
+    DeviceDetail device,
+    List<ThingService> services,
+    DeviceStrings strings,
+  ) {
     final disabled = device.status == DeviceStatus.disabled;
     final usable = device.online && !disabled && _running == null;
     final running = services
@@ -208,11 +122,34 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
                   ),
                 ),
               ),
-            GroupCard(
-              children: [
-                for (final service in services) _row(service, device, usable),
+            // Those nobody named are kept apart.
+            for (final (advanced, group) in [
+              (false, services.where((s) => s.named).toList()),
+              (true, services.where((s) => !s.named).toList()),
+            ])
+              if (group.isNotEmpty) ...[
+                if (advanced) ...[
+                  SectionHeader(strings.advanced),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.note,
+                      0,
+                      AppSpacing.note,
+                      AppSpacing.m,
+                    ),
+                    child: Text(
+                      strings.advancedNote,
+                      style: context.text.small,
+                    ),
+                  ),
+                ],
+                GroupCard(
+                  children: [
+                    for (final service in group)
+                      _row(service, device, usable, strings),
+                  ],
+                ),
               ],
-            ),
             if (running != null)
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.note),
@@ -231,16 +168,19 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
     );
   }
 
-  Widget _row(ThingService service, DeviceDetail device, bool usable) {
+  Widget _row(
+    ThingService service,
+    DeviceDetail device,
+    bool usable,
+    DeviceStrings strings,
+  ) {
     final supported = ServiceArgument.parse(service.inputSchema) != null;
     final running = service.id == _running;
     final enabled = usable && supported;
     return ListRow(
       key: ValueKey('service.${service.id}'),
       title: service.name,
-      subtitle: supported
-          ? service.description
-          : DevicesStrings.of(context).serviceUnsupported,
+      subtitle: supported ? service.description : strings.serviceUnsupported,
       icon: AppIcons.sparkle,
       tone: supported && device.online ? IconTone.blue : IconTone.gray,
       titleColor: enabled || running ? null : context.colors.faint,
@@ -250,7 +190,7 @@ class _DeviceServicesPageState extends ConsumerState<DeviceServicesPage> {
               child: CircularProgressIndicator(strokeWidth: 2.4),
             )
           : null,
-      onTap: enabled ? () => unawaited(_start(service, device)) : null,
+      onTap: enabled ? () => unawaited(_start(service, device, strings)) : null,
     );
   }
 }

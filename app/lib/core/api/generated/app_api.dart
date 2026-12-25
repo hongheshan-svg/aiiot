@@ -6,6 +6,7 @@ import 'exports.dart'
     as clients
     show
         AgentsClient,
+        AlarmsClient,
         AuthClient,
         BrandClient,
         ChatsClient,
@@ -30,6 +31,7 @@ final class AppApi {
   final transport.Dio _client;
 
   late final clients.AgentsClient agents = clients.AgentsClient(_client);
+  late final clients.AlarmsClient alarms = clients.AlarmsClient(_client);
   late final clients.AuthClient auth = clients.AuthClient(_client);
   late final clients.BrandClient brand = clients.BrandClient(_client);
   late final clients.ChatsClient chats = clients.ChatsClient(_client);

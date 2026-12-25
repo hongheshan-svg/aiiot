@@ -8,7 +8,10 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'agent_summary.dart';
 import 'binding_role.dart';
+import 'device_alarm_severity.dart';
 import 'device_status.dart';
+import 'latest_value.dart';
+import 'product_display.dart';
 import 'product_summary.dart';
 import 'thing_property.dart';
 import 'voice_lock.dart';
@@ -131,6 +134,53 @@ class const DeviceDetail({
   )
   required final DateTime createdAt,
 
+  /// The gateway the device is behind; null for a device that is not behind one.
+  @JsonKey(name: "parent_id", includeIfNull: false) final String? parentId,
+
+  /// Where the device is on its gateway, such as a Modbus station number.
+  @JsonKey(includeIfNull: false) final String? address,
+
+  /// How many devices are behind this one.
+  @JsonKey(
+    name: "child_count",
+    required: true,
+    disallowNullValue: true,
+    fromJson: DeviceDetail._read_childCount,
+    toJson: DeviceDetail._write_childCount,
+  )
+  required final int childCount,
+
+  /// How to show devices of the product. The server fills every member from the settings of
+  /// the product, the defaults of its category and the thing model, so that any product can
+  /// be shown. Texts are in the language of `Accept-Language`, else of the user, else of the
+  /// brand, else English, else any the vendor wrote.
+  @JsonKey(required: true, disallowNullValue: true)
+  required final ProductDisplay display,
+
+  /// The latest values of the properties of `display.card`, with their times; a property
+  /// without a recorded value is left out.
+  @JsonKey(required: true, disallowNullValue: true)
+  required final List<LatestValue> values,
+
+  /// Alarms going on, of this device and of those behind it.
+  @JsonKey(
+    name: "active_alarms",
+    required: true,
+    disallowNullValue: true,
+    fromJson: DeviceDetail._read_activeAlarms,
+    toJson: DeviceDetail._write_activeAlarms,
+  )
+  required final int activeAlarms,
+
+  /// The worst severity among them.
+  @JsonKey(
+    name: "alarm_severity",
+    includeIfNull: false,
+    fromJson: DeviceDetail._read_alarmSeverity,
+    toJson: DeviceDetail._write_alarmSeverity,
+  )
+  final DeviceAlarmSeverity? alarmSeverity,
+
   /// What can be shown and set. The current values are in the shadow, under the same ids.
   @JsonKey(required: true, disallowNullValue: true)
   required final List<ThingProperty> properties,
@@ -158,6 +208,13 @@ class const DeviceDetail({
     "board_type",
     "activated_at",
     "created_at",
+    "parent_id",
+    "address",
+    "child_count",
+    "display",
+    "values",
+    "active_alarms",
+    "alarm_severity",
     "properties",
   };
 
@@ -186,6 +243,14 @@ class const DeviceDetail({
       DateTime.parse(value as String).toUtc();
   static Object? _write_createdAt(DateTime value) =>
       value.toUtc().toIso8601String();
+  static int _read_childCount(Object? value) => value as int;
+  static Object? _write_childCount(int value) => value;
+  static int _read_activeAlarms(Object? value) => value as int;
+  static Object? _write_activeAlarms(int value) => value;
+  static DeviceAlarmSeverity? _read_alarmSeverity(Object? value) =>
+      value == null ? null : DeviceAlarmSeverity.fromJson(value);
+  static Object? _write_alarmSeverity(DeviceAlarmSeverity? value) =>
+      value?.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

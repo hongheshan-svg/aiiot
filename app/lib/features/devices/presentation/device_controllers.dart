@@ -1,14 +1,12 @@
-// What the pages about one toy load. All of it is dropped when they close.
+// What the pages about one device load. All of it is dropped when they close.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api.dart';
-import '../../../core/brand/brand_config.dart';
-import '../../../core/brand/brand_controller.dart';
-import '../../agents/data/agents_repository_provider.dart';
+import '../../../core/paging/paged_notifier.dart';
 import '../data/devices_repository_provider.dart';
 
-/// A toy and its property definitions.
+/// A device and its property definitions.
 class DeviceController extends AsyncNotifier<DeviceDetail> {
   DeviceController(this.id);
 
@@ -17,7 +15,7 @@ class DeviceController extends AsyncNotifier<DeviceDetail> {
   @override
   Future<DeviceDetail> build() => ref.watch(devicesRepositoryProvider).get(id);
 
-  /// Reloads, keeping what is shown and throwing when that fails. A toy that is
+  /// Reloads, keeping what is shown and throwing when that fails. A device that is
   /// gone replaces what is shown.
   Future<void> refresh() async {
     try {
@@ -42,7 +40,7 @@ class DeviceController extends AsyncNotifier<DeviceDetail> {
 final deviceProvider = AsyncNotifierProvider.autoDispose
     .family<DeviceController, DeviceDetail, String>(DeviceController.new);
 
-/// The property values of a toy.
+/// The property values of a device.
 class ShadowController extends AsyncNotifier<DeviceShadow> {
   ShadowController(this.id);
 
@@ -73,7 +71,7 @@ class ShadowController extends AsyncNotifier<DeviceShadow> {
 final shadowProvider = AsyncNotifierProvider.autoDispose
     .family<ShadowController, DeviceShadow, String>(ShadowController.new);
 
-/// The firmware of a toy.
+/// The firmware of a device.
 class FirmwareController extends AsyncNotifier<DeviceFirmware> {
   FirmwareController(this.id);
 
@@ -105,28 +103,22 @@ final servicesProvider = FutureProvider.autoDispose
       (ref, id) => ref.watch(devicesRepositoryProvider).services(id),
     );
 
-/// The name of the voice of an agent, or null when it is not among the voices
-/// that can be used. The device only carries the agent's name.
-final agentVoiceProvider = FutureProvider.autoDispose.family<String?, String>((
-  ref,
-  agentId,
-) async {
-  final agents = ref.watch(agentsRepositoryProvider);
-  final cloning = ref.watch(
-    brandProvider.select((brand) => brand.has(BrandFeature.voiceClone)),
-  );
-  final voiceId = (await agents.get(agentId)).voiceId;
-  if (voiceId == null) return null;
-  String? cursor;
-  do {
-    final page = await agents.voices(cursor: cursor);
-    for (final voice in page.items) {
-      if (voice.id == voiceId) {
-        // The toy speaks with the default voice while cloning is off.
-        return cloning || voice.kind != VoiceKind.cloned ? voice.name : null;
-      }
-    }
-    cursor = page.nextCursor.isEmpty ? null : page.nextCursor;
-  } while (cursor != null);
-  return null;
-});
+/// The devices behind a gateway.
+class ChildrenController extends PagedNotifier<Device> {
+  ChildrenController(this.id);
+
+  final String id;
+
+  @override
+  Future<Paged<Device>> build() {
+    ref.watch(devicesRepositoryProvider);
+    return super.build();
+  }
+
+  @override
+  Future<PageResult<Device>> fetch(String? cursor) =>
+      ref.read(devicesRepositoryProvider).children(id, cursor: cursor);
+}
+
+final childrenProvider = AsyncNotifierProvider.autoDispose
+    .family<ChildrenController, Paged<Device>, String>(ChildrenController.new);

@@ -11,9 +11,9 @@ import 'voice.dart';
 part 'voice_page.freezed.dart';
 part 'voice_page.g.dart';
 
-abstract final class _Scalar244 {
+abstract final class _Scalar326 {
   static mapped1.String read(Object? value) {
-    if (!_matches30(value) || value == null) {
+    if (!_matches33(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar244 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches30(wire)) {
+    if (!_matches33(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -61,9 +61,9 @@ class const VoicePage({
       _$VoicePageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar244.read(value);
+      _Scalar326.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar244.write(value);
+      _Scalar326.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -77,5 +77,5 @@ class const VoicePage({
   };
 }
 
-bool _matches30(Object? value) => (_matches16(value));
+bool _matches33(Object? value) => (_matches16(value));
 bool _matches16(Object? value) => ((value is String));

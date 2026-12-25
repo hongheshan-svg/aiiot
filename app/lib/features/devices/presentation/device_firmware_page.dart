@@ -13,8 +13,8 @@ import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/overlays.dart';
-import '../devices_strings.dart';
 import 'device_controllers.dart';
+import 'device_words.dart';
 
 /// The version a toy runs, the one waiting for it, and the button installing
 /// it.
@@ -81,7 +81,11 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   }
 
   Future<void> _upgrade() async {
-    final strings = DevicesStrings.of(context);
+    final strings = deviceStrings(
+      context,
+      ref,
+      ref.read(deviceProvider(_id)).value,
+    );
     final uncertain = CoreStrings.of(context).resultUncertain;
     final confirmed = await showConfirmDialog(
       context,
@@ -124,9 +128,9 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
 
   @override
   Widget build(BuildContext context) {
-    final strings = DevicesStrings.of(context);
     final firmware = ref.watch(firmwareProvider(_id));
     final device = ref.watch(deviceProvider(_id)).value;
+    final strings = deviceStrings(context, ref, device);
     _poll(firmware.value);
     final value = firmware.value;
     final status = value?.upgradeStatus;
@@ -180,7 +184,11 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
 
   /// What the toy itself said it runs, when that is all there is to know.
   Widget _reported(String? version) {
-    final strings = DevicesStrings.of(context);
+    final strings = deviceStrings(
+      context,
+      ref,
+      ref.watch(deviceProvider(_id)).value,
+    );
     if (version == null || version.isEmpty) {
       return MessageView(icon: AppIcons.chip, message: strings.firmwareNone);
     }
@@ -196,7 +204,11 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   }
 
   Widget _content(DeviceFirmware firmware) {
-    final strings = DevicesStrings.of(context);
+    final strings = deviceStrings(
+      context,
+      ref,
+      ref.watch(deviceProvider(_id)).value,
+    );
     final formats = AppFormats.of(context);
     final current = firmware.currentVersion ?? '';
     final release = firmware.available;

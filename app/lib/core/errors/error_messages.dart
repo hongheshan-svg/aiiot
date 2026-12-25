@@ -28,9 +28,8 @@ String errorMessageFor(Object error, {required String language}) {
 }
 
 const _linkNotEncrypted = {
-  'zh': '玩具的连接没有加密，所以控制功能已关闭',
-  'en':
-      "The connection to the toy isn't encrypted, so control is switched off.",
+  'zh': '设备的连接没有加密，所以控制功能已关闭',
+  'en': "The connection to the device isn't encrypted, so control is switched off.",
 };
 
 /// Codes with a text of their own. A test checks them against the contract.
@@ -67,11 +66,13 @@ const _zh = {
   'audio.too_noisy': '周围太吵了，请换个安静的地方重录',
   'device.not_found': '找不到这台设备，它可能已经解绑',
   'device.owner_required': '只有设备的主人可以这样做',
-  'device.activation_code_invalid': '没有找到对应的玩具，请核对激活码',
-  'device.activation_code_expired': '激活码已过期，请重启玩具获取新的',
+  'device.activation_code_invalid': '没有找到对应的设备，请核对激活码',
+  'device.activation_code_expired': '激活码已过期，请重启设备获取新的',
   'device.already_bound': '这台设备已经被别人绑定了',
   'device.disabled': '这台设备已被停用，请联系客服',
-  'device.proof_required': '这台玩具没有通过身份验证，暂时不能绑定，请联系客服',
+  'device.bound_through_gateway': '它接在网关后面，请从网关移除',
+  'alarm.not_found': '找不到这条告警，它可能已经删除',
+  'device.proof_required': '这台设备没有通过身份验证，暂时不能绑定，请联系客服',
   'device.offline': '设备不在线，请先唤醒它',
   'device.timeout': '设备没有回应，请稍后再试',
   'device.service_not_found': '这台设备不支持此操作',
@@ -135,13 +136,15 @@ const _en = {
   'audio.too_noisy': 'It was too noisy. Find a quiet place and record again.',
   'device.not_found': "This device can't be found. It may have been removed.",
   'device.owner_required': "Only the device's owner can do this.",
-  'device.activation_code_invalid':
-      'No toy matches this code. Check the digits.',
+  'device.activation_code_invalid': 'No device matches this code. Check it.',
   'device.activation_code_expired':
-      'This code has expired. Restart the toy to get a new one.',
+      'This code has expired. Restart the device to get a new one.',
   'device.already_bound': 'This device already belongs to someone else.',
   'device.disabled': 'This device is disabled. Contact support.',
-  'device.proof_required': "This toy hasn't proved it is genuine, so it can't be added. Contact support.",
+  'device.bound_through_gateway':
+      'It is connected through a gateway; remove the gateway instead.',
+  'alarm.not_found': "This alarm can't be found. It may have been deleted.",
+  'device.proof_required': "This device hasn't proved it is genuine, so it can't be added. Contact support.",
   'device.offline': 'The device is offline. Wake it up first.',
   'device.timeout': "The device didn't answer. Try again shortly.",
   'device.service_not_found': "This device can't do that.",

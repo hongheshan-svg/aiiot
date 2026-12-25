@@ -11,6 +11,7 @@ import 'package:aiiot_app/core/widgets/cards.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
 import 'package:aiiot_app/features/devices/devices_paths.dart';
 import 'package:aiiot_app/features/devices/presentation/device_firmware_page.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -396,6 +397,9 @@ void main() {
           ThingService(
             id: 'x',
             name: '复杂功能',
+            named: true,
+            widget: 'form',
+            confirm: false,
             inputSchema: {
               'properties': {
                 'list': {'type': 'array'},
@@ -586,7 +590,7 @@ void main() {
     Future<void> openLock(WidgetTester tester, {void Function()? before}) =>
         open(
           tester,
-          AppPaths.deviceVoiceLock(bear),
+          ToyPaths.voiceLock(bear),
           brand: voiceBrand(),
           before: before,
         );
@@ -601,7 +605,7 @@ void main() {
       expect(find.text('只回应登记过的人'), findsNothing);
       await open(tester, AppPaths.device(bear), brand: voiceBrand());
       await tap(tester, row('只回应登记过的人'));
-      expect(app.location, AppPaths.deviceVoiceLock(bear));
+      expect(app.location, ToyPaths.voiceLock(bear));
       expect(find.text('已录入 1 人'), findsOneWidget);
       expect(find.text('严格模式可能不理孩子'), findsOneWidget);
       await tap(tester, row('宽松'));
@@ -660,16 +664,16 @@ void main() {
     });
 
     testWidgets('switched off, the page says so', (tester) async {
-      await open(tester, AppPaths.deviceVoiceLock(bear));
+      await open(tester, ToyPaths.voiceLock(bear));
       expect(find.text('这项功能目前没有开放'), findsOneWidget);
     });
 
     testWidgets('links to the members and back', (tester) async {
       await openLock(tester);
       await tap(tester, row('家庭成员'));
-      expect(app.location, AppPaths.members);
+      expect(app.location, ToyPaths.members);
       await tap(tester, find.byType(BackCircleButton));
-      expect(app.location, AppPaths.deviceVoiceLock(bear));
+      expect(app.location, ToyPaths.voiceLock(bear));
     });
 
     testWidgets('a failed load can be retried', (tester) async {

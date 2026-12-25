@@ -27,20 +27,20 @@ $ThingServiceCopyWith<ThingService> get copyWith => _$ThingServiceCopyWithImpl<T
 @override
 bool operator ==(Object other) {
   final _this = this as ThingService;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ThingService&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.description, _this.description) || other.description == _this.description)&&const DeepCollectionEquality().equals(other.inputSchema, _this.inputSchema)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ThingService&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.named, _this.named) || other.named == _this.named)&&(identical(other.description, _this.description) || other.description == _this.description)&&const DeepCollectionEquality().equals(other.inputSchema, _this.inputSchema)&&(identical(other.widget, _this.widget) || other.widget == _this.widget)&&(identical(other.confirm, _this.confirm) || other.confirm == _this.confirm)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ThingService;
-  return Object.hash(runtimeType,_this.id,_this.name,_this.description,const DeepCollectionEquality().hash(_this.inputSchema),const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.name,_this.named,_this.description,const DeepCollectionEquality().hash(_this.inputSchema),_this.widget,_this.confirm,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as ThingService;
-  return 'ThingService(id: ${_this.id}, name: ${_this.name}, description: ${_this.description}, inputSchema: ${_this.inputSchema}, additionalProperties: ${_this.additionalProperties})';
+  return 'ThingService(id: ${_this.id}, name: ${_this.name}, named: ${_this.named}, description: ${_this.description}, inputSchema: ${_this.inputSchema}, widget: ${_this.widget}, confirm: ${_this.confirm}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $ThingServiceCopyWith<$Res>  {
   factory $ThingServiceCopyWith(ThingService value, $Res Function(ThingService) _then) = _$ThingServiceCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(includeIfNull: false) String? description,@JsonKey(name: "input_schema", required: true, disallowNullValue: true) Map<String, Object?> inputSchema,@JsonKey(readValue: ThingService._extras, fromJson: ThingService._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true) bool named,@JsonKey(includeIfNull: false) String? description,@JsonKey(name: "input_schema", required: true, disallowNullValue: true) Map<String, Object?> inputSchema,@JsonKey(required: true, disallowNullValue: true) String widget,@JsonKey(required: true, disallowNullValue: true) bool confirm,@JsonKey(readValue: ThingService._extras, fromJson: ThingService._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,13 +68,16 @@ class _$ThingServiceCopyWithImpl<$Res>
 
 /// Create a copy of ThingService
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? description = freezed,Object? inputSchema = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? named = null,Object? description = freezed,Object? inputSchema = null,Object? widget = null,Object? confirm = null,Object? additionalProperties = null,}) {
   return _then(ThingService(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
+as String,named: null == named ? _self.named : named // ignore: cast_nullable_to_non_nullable
+as bool,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,inputSchema: null == inputSchema ? _self.inputSchema : inputSchema // ignore: cast_nullable_to_non_nullable
-as Map<String, Object?>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as Map<String, Object?>,widget: null == widget ? _self.widget : widget // ignore: cast_nullable_to_non_nullable
+as String,confirm: null == confirm ? _self.confirm : confirm // ignore: cast_nullable_to_non_nullable
+as bool,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

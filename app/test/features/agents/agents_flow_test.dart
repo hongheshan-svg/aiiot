@@ -4,13 +4,13 @@ import 'package:aiiot_app/core/avatar/avatar_picker.dart';
 import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/brand/brand_controller.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
-import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_icons.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
 import 'package:aiiot_app/core/widgets/buttons.dart';
 import 'package:aiiot_app/core/widgets/cards.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
 import 'package:aiiot_app/core/widgets/inputs.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -64,7 +64,7 @@ void main() {
     );
     phone == null ? await app.signIn() : await app.signIn(phone: phone);
     before?.call();
-    await app.pumpApp(tester, at: at ?? AppPaths.agents);
+    await app.pumpApp(tester, at: at ?? ToyPaths.agents);
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -93,7 +93,7 @@ void main() {
   String? toyAgent() =>
       app.backend.accounts.values.first.devices.first.detail.agent?.name;
 
-  final forBear = AppPaths.agentsForDevice(FakeSeed.bearId);
+  final forBear = ToyPaths.agentsForDevice(FakeSeed.bearId);
 
   group('list', () {
     testWidgets('shows built-in and own characters', (tester) async {
@@ -164,7 +164,7 @@ void main() {
     });
 
     testWidgets('an unknown toy says so', (tester) async {
-      await open(tester, at: AppPaths.agentsForDevice('nope'));
+      await open(tester, at: ToyPaths.agentsForDevice('nope'));
       expect(find.text('找不到这台设备，它可能已经解绑'), findsOneWidget);
     });
 
@@ -183,7 +183,7 @@ void main() {
 
   group('detail', () {
     testWidgets('shows an own character with its personality', (tester) async {
-      await open(tester, at: AppPaths.agent(FakeSeed.explorerId));
+      await open(tester, at: ToyPaths.agent(FakeSeed.explorerId));
       expect(find.text('小小探险家'), findsOneWidget);
       expect(find.text('豆丁'), findsOneWidget);
       expect(find.textContaining('自然向导'), findsOneWidget);
@@ -191,14 +191,14 @@ void main() {
     });
 
     testWidgets('a missing character says so', (tester) async {
-      await open(tester, at: AppPaths.agent('nope'));
+      await open(tester, at: ToyPaths.agent('nope'));
       expect(find.text('找不到这个角色，它可能已被删除'), findsOneWidget);
     });
   });
 
   group('form', () {
     testWidgets('requires a name and a personality', (tester) async {
-      await open(tester, at: AppPaths.createAgent);
+      await open(tester, at: ToyPaths.createAgent);
       await tap(tester, button('保存'));
       expect(find.text('请填写名称'), findsOneWidget);
       expect(find.text('请填写人设'), findsOneWidget);
@@ -212,7 +212,7 @@ void main() {
       await enter(tester, '人设', '你爱做饭');
       await tap(tester, find.byType(AppSwitch));
       await tap(tester, button('保存'));
-      expect(app.location, AppPaths.agents);
+      expect(app.location, ToyPaths.agents);
       expect(own().first.name, '小厨师');
       expect(own().first.memoryEnabled, isFalse);
       expect(own().first.voiceId, isNull);
@@ -220,7 +220,7 @@ void main() {
     });
 
     testWidgets('limits the name to what the server takes', (tester) async {
-      await open(tester, at: AppPaths.createAgent);
+      await open(tester, at: ToyPaths.createAgent);
       await enter(tester, '名称', '长' * 40);
       expect(
         tester.widget<TextField>(field('名称')).controller!.text,
@@ -243,7 +243,7 @@ void main() {
     });
 
     testWidgets('shows why saving was refused', (tester) async {
-      await open(tester, at: AppPaths.createAgent);
+      await open(tester, at: ToyPaths.createAgent);
       await enter(tester, '名称', '违规');
       await enter(tester, '人设', 'x');
       await tap(tester, button('保存'));
@@ -253,7 +253,7 @@ void main() {
       await enter(tester, '名称', '好的');
       await tap(tester, button('保存'));
       expect(find.text('未收到保存结果，请刷新资料确认，勿重复提交'), findsOneWidget);
-      expect(app.location, AppPaths.createAgent);
+      expect(app.location, ToyPaths.createAgent);
     });
 
     testWidgets('leaving with changes asks first', (tester) async {
@@ -263,14 +263,14 @@ void main() {
       await tap(tester, back);
       expect(find.text('放弃修改？'), findsOneWidget);
       await tap(tester, textButton('取消'));
-      expect(app.location, AppPaths.createAgent);
+      expect(app.location, ToyPaths.createAgent);
       await tap(tester, back);
       await tap(tester, button('放弃'));
-      expect(app.location, AppPaths.agents);
+      expect(app.location, ToyPaths.agents);
     });
 
     testWidgets('edits only what changed', (tester) async {
-      await open(tester, at: AppPaths.editAgent(FakeSeed.explorerId));
+      await open(tester, at: ToyPaths.editAgent(FakeSeed.explorerId));
       await enter(tester, '开场白', '');
       await tap(tester, button('保存'));
       expect(own().single.greeting, isEmpty);
@@ -281,7 +281,7 @@ void main() {
     testWidgets('a voice that went away must be chosen again', (tester) async {
       await open(
         tester,
-        at: AppPaths.editAgent(FakeSeed.explorerId),
+        at: ToyPaths.editAgent(FakeSeed.explorerId),
         before: () => app.backend.voices.removeWhere((v) => v.name == '豆丁'),
       );
       expect(find.text('原来的声音现在不可用，请重新选择'), findsOneWidget);
@@ -294,14 +294,14 @@ void main() {
       await tap(tester, textButton('删除角色'));
       await tap(tester, button('删除'));
       expect(own(), isEmpty);
-      expect(app.location, AppPaths.agents);
+      expect(app.location, ToyPaths.agents);
       expect(find.text('小小探险家'), findsNothing);
       expect(find.text('已删除'), findsOneWidget);
     });
 
     testWidgets('a picture is cropped, uploaded and saved', (tester) async {
       photo = await samplePicture(tester);
-      await open(tester, at: AppPaths.editAgent(FakeSeed.explorerId));
+      await open(tester, at: ToyPaths.editAgent(FakeSeed.explorerId));
       await tap(tester, textButton('更换头像'));
       await tap(tester, find.text('从手机相册选择'));
       expect(find.textContaining('只读取你选中的'), findsOneWidget);
@@ -320,7 +320,7 @@ void main() {
 
   group('voices', () {
     Future<void> openPicker(WidgetTester tester) async {
-      await open(tester, at: AppPaths.editAgent(FakeSeed.explorerId));
+      await open(tester, at: ToyPaths.editAgent(FakeSeed.explorerId));
       await tap(tester, row('声音'));
     }
 
@@ -357,7 +357,7 @@ void main() {
     testWidgets('says when a language has none', (tester) async {
       await open(
         tester,
-        at: AppPaths.editAgent(FakeSeed.explorerId),
+        at: ToyPaths.editAgent(FakeSeed.explorerId),
         before: () => app.backend.voices.clear(),
       );
       await tap(tester, row('声音'));
@@ -413,11 +413,11 @@ void main() {
       await tap(tester, textButton('删除角色'));
       await tap(tester, button('删除'));
       expect(own(), isEmpty);
-      expect(app.location, AppPaths.agents);
+      expect(app.location, ToyPaths.agents);
     });
 
     testWidgets('a form reached by its address says so', (tester) async {
-      await open(tester, at: AppPaths.createAgent, brand: chooseOnly);
+      await open(tester, at: ToyPaths.createAgent, brand: chooseOnly);
       expect(find.text('这个功能暂未开放'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
     });
@@ -433,7 +433,7 @@ void main() {
       await enter(tester, '名称', '新名字');
       await tap(tester, button('保存'));
       expect(find.text('这个功能暂未开放'), findsOneWidget);
-      expect(app.location, AppPaths.agents);
+      expect(app.location, ToyPaths.agents);
       expect(own().single.name, '小小探险家');
       // The brand was asked again, so the entries are gone.
       expect(find.text('新建角色'), findsNothing);
@@ -464,8 +464,8 @@ void main() {
     await open(tester, locale: const Locale('en'), at: forBear);
     expect(tester.takeException(), isNull);
     for (final path in [
-      AppPaths.agent(FakeSeed.explorerId),
-      AppPaths.editAgent(FakeSeed.explorerId),
+      ToyPaths.agent(FakeSeed.explorerId),
+      ToyPaths.editAgent(FakeSeed.explorerId),
       '/agents/voices?language=en-US&voice=',
     ]) {
       await app.goTo(tester, path);

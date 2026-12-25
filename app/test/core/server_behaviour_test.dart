@@ -4,6 +4,7 @@ import 'package:aiiot_app/core/errors/api_exception.dart';
 import 'package:aiiot_app/core/errors/error_messages.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/features/auth/presentation/calling_codes.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -33,7 +34,7 @@ void main() {
   testWidgets('a new character follows the toy by default', (tester) async {
     final app = Harness();
     await app.signIn();
-    await app.pumpApp(tester, at: AppPaths.createAgent);
+    await app.pumpApp(tester, at: ToyPaths.createAgent);
     expect(find.text('跟随设备'), findsOneWidget);
   });
 

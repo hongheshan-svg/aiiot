@@ -2,9 +2,9 @@ import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
-import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,7 +24,7 @@ void main() {
 
   Future<void> open(
     WidgetTester tester, {
-    String at = AppPaths.members,
+    String at = ToyPaths.members,
     BrandConfig? brand,
     void Function()? before,
   }) async {
@@ -120,7 +120,7 @@ void main() {
     testWidgets('edits, and warns before a new role drops the voice', (
       tester,
     ) async {
-      await open(tester, at: AppPaths.member(child));
+      await open(tester, at: ToyPaths.member(child));
       expect(find.textContaining('同意并录入'), findsOneWidget);
       await tap(tester, link('修改'));
       await tap(tester, find.text('大人').last);
@@ -137,7 +137,7 @@ void main() {
     ) async {
       await open(
         tester,
-        at: AppPaths.member(child),
+        at: ToyPaths.member(child),
         before: () =>
             bear().detail = bear().detail.copyWith(voiceLock: VoiceLock.strict),
       );
@@ -156,14 +156,14 @@ void main() {
       await tap(tester, link('删除这个家庭成员'));
       expect(find.text('称呼和声纹会一起删除，不能恢复。'), findsOneWidget);
       await tap(tester, confirm('删除'));
-      expect(app.location, AppPaths.members);
+      expect(app.location, ToyPaths.members);
       expect(find.text('已删除'), findsOneWidget);
       expect(find.text('妈妈'), findsNothing);
       await expireMessages(tester);
     });
 
     testWidgets('one deleted elsewhere is reported', (tester) async {
-      await open(tester, at: AppPaths.member('gone'));
+      await open(tester, at: ToyPaths.member('gone'));
       expect(find.text('没有找到这个家庭成员'), findsOneWidget);
     });
 
@@ -183,7 +183,7 @@ void main() {
       expect(member(child).voiceprint.state, VoiceprintState.none);
       await tap(tester, link('删除这个家庭成员'));
       await tap(tester, confirm('删除'));
-      expect(app.location, AppPaths.members);
+      expect(app.location, ToyPaths.members);
       expect(find.text('小满'), findsNothing);
       await expireMessages(tester);
     });
@@ -191,9 +191,9 @@ void main() {
 
   group('enrolment', () {
     testWidgets('asks for consent, then reads three sentences', (tester) async {
-      await open(tester, at: AppPaths.member(adult));
+      await open(tester, at: ToyPaths.member(adult));
       await tap(tester, row('录入声音'));
-      expect(app.location, AppPaths.enrolMember(adult));
+      expect(app.location, ToyPaths.enrolMember(adult));
       expect(find.text('这份同意只针对：妈妈'), findsOneWidget);
       expect(enabled(tester, button('同意并继续')), isFalse);
       expect(kit.microphone.permissionRequests, 0);
@@ -201,19 +201,19 @@ void main() {
       expect(find.text('录入完成'), findsOneWidget);
       expect(member(adult).voiceprint.state, VoiceprintState.enrolled);
       await tap(tester, button('完成'));
-      expect(app.location, AppPaths.member(adult));
+      expect(app.location, ToyPaths.member(adult));
       expect(find.text('已录入'), findsOneWidget);
     });
 
     testWidgets('a child needs their guardian', (tester) async {
-      await open(tester, at: AppPaths.enrolMember(child));
+      await open(tester, at: ToyPaths.enrolMember(child));
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.textContaining('我是这个孩子的监护人'), findsOneWidget);
     });
 
     testWidgets('one sentence can be redone, and leaving asks', (tester) async {
-      await open(tester, at: AppPaths.enrolMember(adult));
+      await open(tester, at: ToyPaths.enrolMember(adult));
       await tap(tester, find.byType(RoundCheck));
       await tap(tester, button('同意并继续'));
       await tap(tester, button('开始录音'));
@@ -229,12 +229,12 @@ void main() {
       expect(find.text('第 2 / 3 句'), findsOneWidget);
       await tap(tester, find.byType(BackCircleButton));
       await tap(tester, confirm('退出'));
-      expect(app.location, AppPaths.member(adult));
+      expect(app.location, ToyPaths.member(adult));
       await expireMessages(tester);
     });
 
     testWidgets('a sentence too long is dropped', (tester) async {
-      await open(tester, at: AppPaths.enrolMember(adult));
+      await open(tester, at: ToyPaths.enrolMember(adult));
       await tap(tester, find.byType(RoundCheck));
       await tap(tester, button('同意并继续'));
       await tap(tester, button('开始录音'));
@@ -258,7 +258,7 @@ void main() {
       (ErrorCode.requestRateLimited, 429, '操作太频繁了，请稍等一会儿再试'),
     ]) {
       testWidgets('a refusal says why: ${code.toJson()}', (tester) async {
-        await open(tester, at: AppPaths.enrolMember(adult));
+        await open(tester, at: ToyPaths.enrolMember(adult));
         app.backend.enrolRefusal = ApiException.known(code, status);
         await enrol(tester);
         expect(find.text(text), findsOneWidget);
@@ -271,7 +271,7 @@ void main() {
     }
 
     testWidgets('no answer returns to the member', (tester) async {
-      await open(tester, at: AppPaths.member(adult));
+      await open(tester, at: ToyPaths.member(adult));
       await tap(tester, row('录入声音'));
       await tap(tester, find.byType(RoundCheck));
       await tap(tester, button('同意并继续'));
@@ -283,7 +283,7 @@ void main() {
         }
         await tap(tester, button('读完了'));
       }
-      expect(app.location, AppPaths.member(adult));
+      expect(app.location, ToyPaths.member(adult));
       expect(find.text('未收到保存结果，请刷新资料确认，勿重复提交'), findsOneWidget);
       await expireMessages(tester);
     });
@@ -291,7 +291,7 @@ void main() {
     testWidgets('switched off, it cannot start', (tester) async {
       await open(
         tester,
-        at: AppPaths.enrolMember(adult),
+        at: ToyPaths.enrolMember(adult),
         brand: voiceBrand(voiceprint: false),
       );
       expect(find.text('认人功能现在用不了，请稍后再试'), findsOneWidget);

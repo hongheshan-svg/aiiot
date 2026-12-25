@@ -142,7 +142,7 @@ class _AuthStringsZh extends AuthStrings {
   String resendIn(int seconds) => '${_number(seconds)}秒后重发';
   @override
   String smsDevHint(String code, String phone) =>
-      '验证码固定为 $code。$phone 已有两个玩具，其他手机号会创建空账号。';
+      '验证码固定为 $code。$phone 已有两台示例设备，其他手机号会创建空账号。';
   @override
   String emailDevHint(String email, String password) =>
       '演示账号 $email，密码 $password。';
@@ -240,7 +240,7 @@ class _AuthStringsEn extends AuthStrings {
   String resendIn(int seconds) => 'Resend in ${_number(seconds)} s';
   @override
   String smsDevHint(String code, String phone) =>
-      'The code is always $code. $phone has two toys; any other number starts empty.';
+      'The code is always $code. $phone has two sample devices; any other number starts empty.';
   @override
   String emailDevHint(String email, String password) =>
       'Demo account: $email, password $password.';

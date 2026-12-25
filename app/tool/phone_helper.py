@@ -291,7 +291,7 @@ def main():
     for name in ("apk", "sim", "run", "shots"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--port", required=True, type=int)
-    parser.add_argument("--timeout", type=int, default=1200)
+    parser.add_argument("--timeout", type=int, default=1600)
     args = parser.parse_args()
     args.shots.mkdir(parents=True, exist_ok=True)
     for old in args.shots.glob("[0-9][0-9]-*.png"):

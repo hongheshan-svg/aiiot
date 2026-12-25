@@ -109,15 +109,3 @@ class AgreementRow extends StatelessWidget {
     );
   }
 }
-
-/// The notice that answers come from a model. Shown wherever the toy talks.
-class AiNotice extends StatelessWidget {
-  const AiNotice({super.key});
-
-  @override
-  Widget build(BuildContext context) => Text(
-    CoreStrings.of(context).aiNotice,
-    style: context.text.tiny,
-    textAlign: TextAlign.center,
-  );
-}

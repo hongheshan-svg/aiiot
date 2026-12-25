@@ -15,15 +15,7 @@ abstract class ProfileStrings {
 
   String get title;
   String get accountInfo;
-  String get myVoices;
-  String get familyMembers;
 
-  /// [count] is formatted already.
-  String voiceCount(String count);
-  String memberCount(String count);
-
-  /// Added to what deleting the account removes.
-  String get voiceDataConsequence;
   String get settings;
   String get settingsValue;
   String get about;
@@ -78,8 +70,8 @@ class _ProfileStringsZh extends ProfileStrings {
   @override
   List<String> get consequences => const [
     '账号注销后无法恢复。',
-    '名下的玩具全部解绑；由你管理的玩具会恢复为未激活状态。',
-    '你创建的角色和玩具的对话记录会被删除。',
+    '名下的设备全部解绑；由你管理的设备会恢复为未激活状态。',
+    '你创建的内容和对话记录会被删除。',
     '手机号或邮箱以后可以重新注册，但不会找回任何内容。',
   ];
   @override
@@ -154,16 +146,6 @@ class _ProfileStringsZh extends ProfileStrings {
   String get privacy => '隐私政策';
   @override
   String get licenses => '开源许可';
-  @override
-  String get myVoices => '我的声音';
-  @override
-  String get familyMembers => '家庭成员';
-  @override
-  String voiceCount(String count) => '$count 个';
-  @override
-  String memberCount(String count) => '$count 人';
-  @override
-  String get voiceDataConsequence => '你录制的声音、家庭成员资料和声纹会一起删除';
 }
 
 class _ProfileStringsEn extends ProfileStrings {
@@ -182,8 +164,8 @@ class _ProfileStringsEn extends ProfileStrings {
   @override
   List<String> get consequences => const [
     'A deleted account cannot be recovered.',
-    'All your toys are unbound. Toys you own are reset to not set up.',
-    'Characters you created and conversation history are deleted.',
+    'All your devices are unbound. Devices you own are reset to not set up.',
+    'What you created and your conversation history are deleted.',
     'You can register the phone number or email again, but nothing comes back.',
   ];
   @override
@@ -261,16 +243,4 @@ class _ProfileStringsEn extends ProfileStrings {
   String get privacy => 'Privacy Policy';
   @override
   String get licenses => 'Open source licenses';
-  @override
-  String get myVoices => 'My voices';
-  @override
-  String get familyMembers => 'Family members';
-  @override
-  String voiceCount(String count) => count;
-  @override
-  String memberCount(String count) => count;
-  @override
-  String get voiceDataConsequence =>
-      'The voices you recorded, your family members and their voiceprints are '
-      'deleted too';
 }

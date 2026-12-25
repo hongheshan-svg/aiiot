@@ -6,7 +6,7 @@ import 'presentation/device_detail_page.dart';
 import 'presentation/device_firmware_page.dart';
 import 'presentation/device_info_page.dart';
 import 'presentation/device_services_page.dart';
-import 'presentation/voice_lock_page.dart';
+import 'presentation/trends_page.dart';
 
 class DevicesRoutes extends FeatureRoutes {
   const DevicesRoutes({required this.others});
@@ -20,6 +20,7 @@ class DevicesRoutes extends FeatureRoutes {
       'bind',
       (state) => BindDevicePage(
         startAtGuide: state.uri.queryParameters['step'] == 'guide',
+        module: state.uri.queryParameters['module'],
       ),
     ),
     fullPage(
@@ -39,8 +40,11 @@ class DevicesRoutes extends FeatureRoutes {
           (state) => DeviceFirmwarePage(state.pathParameters['deviceId']!),
         ),
         fullPage(
-          'voice-lock',
-          (state) => VoiceLockPage(state.pathParameters['deviceId']!),
+          'trends',
+          (state) => TrendsPage(
+            state.pathParameters['deviceId']!,
+            property: state.uri.queryParameters['property'],
+          ),
         ),
         for (final feature in others) ...feature.underDevice,
       ],

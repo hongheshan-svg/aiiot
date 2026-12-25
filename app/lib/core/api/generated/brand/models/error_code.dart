@@ -61,7 +61,9 @@ enum ErrorCodeValue {
   voiceprintSpeakerMismatch("voiceprint.speaker_mismatch"),
   voiceprintTooSimilar("voiceprint.too_similar"),
   voiceprintUnavailable("voiceprint.unavailable"),
-  chatSessionNotFound("chat.session_not_found");
+  chatSessionNotFound("chat.session_not_found"),
+  alarmNotFound("alarm.not_found"),
+  deviceBoundThroughGateway("device.bound_through_gateway");
 
   const ErrorCodeValue(this.value);
   final String value;
@@ -205,6 +207,10 @@ sealed class ErrorCode {
   );
   static const chatSessionNotFound = ErrorCodeKnown(
     ErrorCodeValue.chatSessionNotFound,
+  );
+  static const alarmNotFound = ErrorCodeKnown(ErrorCodeValue.alarmNotFound);
+  static const deviceBoundThroughGateway = ErrorCodeKnown(
+    ErrorCodeValue.deviceBoundThroughGateway,
   );
   factory ErrorCode.fromJson(Object? json) {
     if (!(json is String)) {

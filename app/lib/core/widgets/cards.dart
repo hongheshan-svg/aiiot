@@ -229,6 +229,10 @@ class ListRow extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width.clamp(0, AppSizes.content);
     final leading =
         this.leading ?? (icon == null ? null : IconCircle(icon!, tone: tone));
+    // With large text a slider or a value beside the title leaves no room for
+    // it: they go below.
+    final large = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final below = large && slider != null;
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppSizes.row),
       child: Padding(
@@ -261,10 +265,12 @@ class ListRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                  if (value case final value? when large)
+                    Text(value, style: text.rowValue),
                 ],
               ),
             ),
-            if (value case final value?) ...[
+            if (value case final value? when !large) ...[
               const SizedBox(width: AppSpacing.xs),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: width * 0.44),
@@ -277,7 +283,7 @@ class ListRow extends StatelessWidget {
                 ),
               ),
             ],
-            if (slider case final slider?)
+            if (slider case final slider? when !below)
               SizedBox(width: width * 0.385, child: slider),
             if (trailing case final trailing?) ...[
               const SizedBox(width: AppSpacing.xs),
@@ -302,11 +308,21 @@ class ListRow extends StatelessWidget {
         ),
       ),
     );
-    Widget result = row;
+    Widget result = below
+        ? Column(
+            children: [
+              row,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.ml),
+                child: slider,
+              ),
+            ],
+          )
+        : row;
     if (onTap != null || onLongPress != null) {
       result = Semantics(
         selected: selected,
-        child: InkWell(onTap: onTap, onLongPress: onLongPress, child: row),
+        child: InkWell(onTap: onTap, onLongPress: onLongPress, child: result),
       );
     }
     return trailingAction

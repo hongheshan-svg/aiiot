@@ -11,7 +11,7 @@ import 'voice_lock.dart';
 part 'device_update.freezed.dart';
 part 'device_update.g.dart';
 
-abstract final class _Scalar142 {
+abstract final class _Scalar177 {
   static mapped1.String read(Object? value) {
     if (!_matches19(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -28,7 +28,7 @@ abstract final class _Scalar142 {
   }
 }
 
-abstract final class _Scalar143 {
+abstract final class _Scalar178 {
   static mapped1.String read(Object? value) {
     if (!_matches20(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -94,16 +94,16 @@ class const DeviceUpdate({
       _$DeviceUpdateFromJson(json);
 
   static mapped1.String? _read_name(Object? value) =>
-      value == null ? null : _Scalar142.read(value);
+      value == null ? null : _Scalar177.read(value);
   static Object? _write_name(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar142.write(item),
+    final item => _Scalar177.write(item),
   };
   static mapped1.String? _read_agentId(Object? value) =>
-      value == null ? null : _Scalar143.read(value);
+      value == null ? null : _Scalar178.read(value);
   static Object? _write_agentId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar143.write(item),
+    final item => _Scalar178.write(item),
   };
   static VoiceLock? _read_voiceLock(Object? value) =>
       value == null ? null : VoiceLock.fromJson(value);

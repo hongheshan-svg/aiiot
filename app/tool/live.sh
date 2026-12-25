@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the app's data layer against a real server and a simulated toy on this
-# machine: test_live/. Needs flutter, Go, a C toolchain, libopus and python3.
+# Runs the app's data layer against a real server, a simulated toy and a
+# simulated gateway with a meter on this machine: test_live/. Needs flutter, Go, a C toolchain, libopus and python3.
 #
 # Usage: tool/live.sh [work-directory]
 # Binaries, data and logs go there (kept for a look afterwards); without an
@@ -31,4 +31,7 @@ AIIOT_LIVE_BASE_URL="$base" \
   AIIOT_LIVE_DIR="$run" \
   AIIOT_LIVE_OPEN_PRODUCT="$open_key" \
   AIIOT_LIVE_CLOSED_PRODUCT="$closed_key" \
+  AIIOT_LIVE_GATEWAY_CODE="$gateway_code" \
+  AIIOT_LIVE_OPEN_GATEWAY_CODE="$open_code" \
+  AIIOT_LIVE_BOX_CODE="$box_code" \
   flutter test test_live --reporter expanded

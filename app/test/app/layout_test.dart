@@ -4,6 +4,7 @@ import 'package:aiiot_app/core/i18n/locales.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
 import 'package:aiiot_app/core/widgets/language_switch.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,7 +32,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await app.signIn();
-    for (final path in [AppPaths.devices, AppPaths.profile, AppPaths.agents]) {
+    for (final path in [AppPaths.devices, AppPaths.profile, ToyPaths.agents]) {
       await app.goTo(tester, path);
       expect(tester.takeException(), isNull, reason: path);
     }

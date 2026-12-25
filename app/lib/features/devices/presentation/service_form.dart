@@ -3,12 +3,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/i18n/formats.dart';
+import '../../../core/modules/device_strings.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/controls.dart';
 import '../../../core/widgets/inputs.dart';
-import '../devices_strings.dart';
 
 /// One argument the app knows how to ask for.
 class ServiceArgument {
@@ -77,11 +77,13 @@ class ServiceArgument {
 class ServiceForm extends StatefulWidget {
   const ServiceForm({
     required this.arguments,
+    required this.strings,
     this.labels = const {},
     super.key,
   });
 
   final List<ServiceArgument> arguments;
+  final DeviceStrings strings;
 
   /// Better names by argument, from the thing model's properties.
   final Map<String, ({String name, Map<Object, String> choices})> labels;
@@ -132,7 +134,7 @@ class _ServiceFormState extends State<ServiceForm> {
             (value is num &&
                 (value < (argument.min ?? value) ||
                     value > (argument.max ?? value)))) {
-          errors[argument.name] = (c) => DevicesStrings.of(c).fieldInvalid;
+          errors[argument.name] = (_) => widget.strings.fieldInvalid;
         } else {
           values[argument.name] = value;
         }
@@ -140,7 +142,7 @@ class _ServiceFormState extends State<ServiceForm> {
       if (argument.required &&
           !values.containsKey(argument.name) &&
           !errors.containsKey(argument.name)) {
-        errors[argument.name] = (c) => DevicesStrings.of(c).fieldRequired;
+        errors[argument.name] = (_) => widget.strings.fieldRequired;
       }
     }
     if (errors.isNotEmpty) {
@@ -151,7 +153,7 @@ class _ServiceFormState extends State<ServiceForm> {
   }
 
   Widget _field(ServiceArgument argument) {
-    final strings = DevicesStrings.of(context);
+    final strings = widget.strings;
     final formats = AppFormats.of(context);
     final known = widget.labels[argument.name];
     final label = known?.name ?? argument.label;
@@ -234,7 +236,7 @@ class _ServiceFormState extends State<ServiceForm> {
         ),
         child: AppButton(
           key: const Key('service.run'),
-          label: DevicesStrings.of(context).run,
+          label: widget.strings.run,
           onPressed: _submit,
         ),
       ),

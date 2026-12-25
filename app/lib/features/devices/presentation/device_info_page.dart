@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api/api.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/i18n/formats.dart';
+import '../../../core/modules/device_strings.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -17,10 +18,11 @@ import '../../../core/widgets/inputs.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/overlays.dart';
 import '../data/devices_repository_provider.dart';
-import '../devices_strings.dart';
 import 'device_controllers.dart';
+import 'device_words.dart';
+import 'devices_controller.dart';
 
-/// Renaming, the identity of the toy, and removing it.
+/// Renaming, the identity of the device, and removing it.
 class DeviceInfoPage extends ConsumerStatefulWidget {
   const DeviceInfoPage(this.deviceId, {super.key});
 
@@ -49,10 +51,9 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
   bool _unsure(ApiException error) =>
       error.code == ApiException.timeout || error.code == ApiException.network;
 
-  Future<void> _save() async {
+  Future<void> _save(DeviceStrings strings) async {
     final name = _name.text.trim();
     if (_saving || name.isEmpty || name == _loaded) return;
-    final strings = DevicesStrings.of(context);
     final uncertain = CoreStrings.of(context).resultUncertain;
     final controller = ref.read(deviceProvider(_id).notifier);
     FocusScope.of(context).unfocus();
@@ -77,8 +78,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
     }
   }
 
-  Future<void> _unbind(DeviceDetail device) async {
-    final strings = DevicesStrings.of(context);
+  Future<void> _unbind(DeviceDetail device, DeviceStrings strings) async {
     final uncertain = CoreStrings.of(context).resultUncertain;
     final confirmed = await showConfirmDialog(
       context,
@@ -108,13 +108,14 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
     }
     if (!mounted) return;
     showMessageOn(overlay, strings.unbound);
+    ref.invalidate(devicesControllerProvider);
     context.go(AppPaths.devices);
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = DevicesStrings.of(context);
     final device = ref.watch(deviceProvider(_id));
+    final strings = deviceStrings(context, ref, device.value);
     return AppScaffold(
       header: SubPageBar(title: strings.deviceInfo),
       body: switch (device) {
@@ -125,14 +126,13 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
               : null,
           onRetry: () => ref.invalidate(deviceProvider(_id)),
         ),
-        AsyncValue(:final value?) => _content(value),
+        AsyncValue(:final value?) => _content(value, strings),
         _ => const LoadingView(),
       },
     );
   }
 
-  Widget _content(DeviceDetail device) {
-    final strings = DevicesStrings.of(context);
+  Widget _content(DeviceDetail device, DeviceStrings strings) {
     final formats = AppFormats.of(context);
     final owner = device.bindingRole == BindingRole.owner;
     if (_loaded != device.name) {
@@ -143,6 +143,8 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
     final facts = <(String, String?)>[
       (strings.model, device.product.name),
       (strings.hardwareAddress, device.deviceKey),
+      if (device.address case final address?)
+        (strings.childDevices, strings.address(address)),
       (strings.firmwareRow, device.firmwareVersion),
       (
         strings.activatedAt,
@@ -164,7 +166,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
             maxLength: 32,
             enabled: !_saving && !_removing,
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_save()),
+            onSubmitted: (_) => unawaited(_save(strings)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -183,7 +185,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
                   busy: _saving,
                   onPressed: name.isEmpty || name == _loaded || _removing
                       ? null
-                      : () => unawaited(_save()),
+                      : () => unawaited(_save(strings)),
                 );
               },
             ),
@@ -218,13 +220,26 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
           ],
         ),
         const SizedBox(height: AppSpacing.xxl),
-        AppButton(
-          key: const Key('info.unbind'),
-          label: strings.unbind,
-          kind: AppButtonKind.dangerText,
-          busy: _removing,
-          onPressed: _saving ? null : () => unawaited(_unbind(device)),
-        ),
+        // A device behind a gateway has no binding of its own to remove.
+        if (device.parentId != null)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.note),
+            child: Text(
+              strings.behindGateway,
+              style: context.text.small,
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          AppButton(
+            key: const Key('info.unbind'),
+            label: strings.unbind,
+            kind: AppButtonKind.dangerText,
+            busy: _removing,
+            onPressed: _saving
+                ? null
+                : () => unawaited(_unbind(device, strings)),
+          ),
       ],
     );
   }

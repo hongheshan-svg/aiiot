@@ -15,7 +15,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = CoreStrings.of(context);
-    final tabs = appSections.where((section) => section.isTab).toList();
+    final tabs = appSections;
     return Scaffold(
       body: shell,
       bottomNavigationBar: ColoredBox(

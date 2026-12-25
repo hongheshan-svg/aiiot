@@ -65,7 +65,8 @@ class SegmentedControl<T extends Object> extends StatelessWidget {
                       ),
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onChanged(key),
-                      child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
                         // Shrinks a long translation instead of cutting it.
                         child: FittedBox(
                           fit: BoxFit.scaleDown,

@@ -14,10 +14,9 @@ abstract class FeatureRoutes {
   /// Absolute locations outside the tabs.
   List<RouteBase> get root => const [];
 
-  /// Locations relative to `/devices`, `/agents` and `/profile`. Going to one
-  /// puts the tab's first page below it, so back always works.
+  /// Locations relative to `/devices` and `/profile`. Going to one puts the
+  /// tab's first page below it, so back always works.
   List<RouteBase> get devicesTab => const [];
-  List<RouteBase> get agentsTab => const [];
   List<RouteBase> get profileTab => const [];
 
   /// Locations relative to `/devices/:deviceId`, for features about one device.

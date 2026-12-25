@@ -1,6 +1,7 @@
 import 'package:aiiot_app/core/fake/fake_seed.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,13 +48,13 @@ void main() {
     }
 
     await visit(AppPaths.profile);
-    await visit(AppPaths.voices);
-    await visit(AppPaths.members);
-    await visit(AppPaths.member(FakeSeed.childMemberId));
-    await visit(AppPaths.deviceVoiceLock(FakeSeed.bearId));
+    await visit(ToyPaths.voices);
+    await visit(ToyPaths.members);
+    await visit(ToyPaths.member(FakeSeed.childMemberId));
+    await visit(ToyPaths.voiceLock(FakeSeed.bearId));
     await visit(AppPaths.deviceFirmware(FakeSeed.bearId));
     await visit(AppPaths.device(FakeSeed.bearId));
-    await app.goTo(tester, AppPaths.createAgent);
+    await app.goTo(tester, ToyPaths.createAgent);
     await tester.scrollUntilVisible(
       row('Voice'),
       200,
@@ -62,7 +63,7 @@ void main() {
     await tap(tester, row('Voice'));
     expect(tester.takeException(), isNull);
 
-    await visit(AppPaths.recordVoice);
+    await visit(ToyPaths.recordVoice);
     await tester.drag(find.byType(ListView).last, const Offset(0, 900));
     await tester.pumpAndSettle();
     await check();
@@ -73,7 +74,7 @@ void main() {
     await tap(tester, button("I've finished"));
     expect(tester.takeException(), isNull);
 
-    await visit(AppPaths.enrolMember(FakeSeed.adultMemberId));
+    await visit(ToyPaths.enrolMember(FakeSeed.adultMemberId));
     await tester.drag(find.byType(ListView).last, const Offset(0, 900));
     await tester.pumpAndSettle();
     await check();

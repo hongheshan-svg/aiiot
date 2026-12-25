@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the app's on-device suite (integration_test/) on an Android phone
-# connected by USB, against a real server and simulated toys on this machine.
+# connected by USB, against a real server, simulated toys and simulated gateways
+# with meters on this machine.
 # Needs flutter, adb, Go, a C toolchain, libopus and python3. Nobody has to
 # touch the phone; it must be unlocked, with USB debugging and installation
 # over USB allowed.
@@ -83,6 +84,9 @@ flutter build apk --debug --target-platform android-arm64 \
   --dart-define=AIIOT_API_BASE_URL="$base" \
   --dart-define=AIIOT_APP_KEY="$app_key" \
   --dart-define=AIIOT_AUTOFILL=false \
+  --dart-define=PHONE_GATEWAY_CODE="$gateway_code" \
+  --dart-define=PHONE_OPEN_GATEWAY_CODE="$open_code" \
+  --dart-define=PHONE_BOX_CODE="$box_code" \
   --dart-define=PHONE_HELPER="http://127.0.0.1:$helper_port" >"$run/build.log" 2>&1 ||
   { tail -40 "$run/build.log"; exit 1; }
 apk="$run/suite.apk"

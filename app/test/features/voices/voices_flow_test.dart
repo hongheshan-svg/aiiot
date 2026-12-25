@@ -8,7 +8,8 @@ import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
 import 'package:aiiot_app/core/widgets/cards.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
-import 'package:aiiot_app/features/voices/presentation/voices_page.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
+import 'package:aiiot_app/modules/toy/voices/presentation/voices_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,7 +25,7 @@ void main() {
 
   Future<void> open(
     WidgetTester tester, {
-    String at = AppPaths.voices,
+    String at = ToyPaths.voices,
     BrandConfig? brand,
     Locale locale = const Locale('zh', 'CN'),
     void Function()? before,
@@ -149,7 +150,7 @@ void main() {
       await open(tester);
       await toTaken(tester);
       await tap(tester, button('上传并制作'));
-      expect(app.location, AppPaths.voices);
+      expect(app.location, ToyPaths.voices);
       expect(find.text('正在制作，做好后才能使用'), findsOneWidget);
       expect(find.text('我的声音 3'), findsOneWidget);
 
@@ -164,7 +165,7 @@ void main() {
 
   group('recording', () {
     testWidgets('consent is needed, and the step can be left', (tester) async {
-      await open(tester, at: AppPaths.recordVoice);
+      await open(tester, at: ToyPaths.recordVoice);
       expect(find.text('录音说明'), findsOneWidget);
       expect(find.text('隐私政策'), findsOneWidget);
       expect(enabled(tester, button('下一步')), isFalse);
@@ -194,7 +195,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tap(tester, button('上传并制作'));
-      expect(app.location, AppPaths.voices);
+      expect(app.location, ToyPaths.voices);
       expect(find.text('已开始制作'), findsOneWidget);
       expect(kit.sources.single.disposed, isTrue);
       expect(account().clonedVoices.first.voice.language, 'zh-CN');
@@ -202,7 +203,7 @@ void main() {
     });
 
     testWidgets('reads the passage of the recording language', (tester) async {
-      await open(tester, at: AppPaths.recordVoice);
+      await open(tester, at: ToyPaths.recordVoice);
       await tap(tester, find.text('English'));
       await tap(tester, find.byType(RoundCheck));
       await tap(tester, button('下一步'));
@@ -297,7 +298,7 @@ void main() {
       await tap(tester, button('上传并制作'));
       expect(find.text('已达到上限，删除一个后可以再录。'), findsOneWidget);
       await tap(tester, button('知道了'));
-      expect(app.location, AppPaths.voices);
+      expect(app.location, ToyPaths.voices);
     });
 
     testWidgets('no answer goes back to the list', (tester) async {
@@ -305,7 +306,7 @@ void main() {
       await toTaken(tester);
       app.server.outage = const ApiException(ApiException.timeout);
       await tap(tester, button('上传并制作'));
-      expect(app.location, AppPaths.voices);
+      expect(app.location, ToyPaths.voices);
       expect(find.text('未收到保存结果，请刷新资料确认，勿重复提交'), findsOneWidget);
       await expireMessages(tester);
     });
@@ -323,18 +324,18 @@ void main() {
       expect(find.text('这段录音会丢弃。'), findsOneWidget);
       await tester.tap(confirm('退出'));
       await tester.pump(const Duration(seconds: 1));
-      expect(app.location, AppPaths.voices);
+      expect(app.location, ToyPaths.voices);
       answer.complete();
       await tester.pumpAndSettle();
     });
 
     testWidgets('full or switched off at the door', (tester) async {
-      await open(tester, at: AppPaths.recordVoice, brand: voiceBrand(limit: 1));
+      await open(tester, at: ToyPaths.recordVoice, brand: voiceBrand(limit: 1));
       expect(find.text('已达到上限，删除一个后可以再录。'), findsOneWidget);
 
       await open(
         tester,
-        at: AppPaths.recordVoice,
+        at: ToyPaths.recordVoice,
         brand: voiceBrand(clone: false),
       );
       expect(find.text('这项功能目前没有开放'), findsOneWidget);
@@ -346,7 +347,7 @@ void main() {
     testWidgets('own voices come first, and only ready ones are chosen', (
       tester,
     ) async {
-      await open(tester, at: AppPaths.createAgent);
+      await open(tester, at: ToyPaths.createAgent);
       await tap(tester, row('声音'));
       expect(find.text('爸爸的声音'), findsOneWidget);
       expect(find.text('制作失败'), findsOneWidget);
@@ -358,12 +359,12 @@ void main() {
       expect(tester.widget<ListRow>(row('爸爸的声音')).onTap, isNull);
       expect(app.location, startsWith('/agents/voices'));
       await tap(tester, row('妈妈的声音'));
-      expect(app.location, AppPaths.createAgent);
+      expect(app.location, ToyPaths.createAgent);
       expect(find.text('妈妈的声音'), findsOneWidget);
     });
 
     testWidgets('leads to my voices and back', (tester) async {
-      await open(tester, at: AppPaths.createAgent);
+      await open(tester, at: ToyPaths.createAgent);
       await tap(tester, row('声音'));
       await tap(tester, row('录制和管理我的声音'));
       expect(find.byType(VoicesPage), findsOneWidget);
@@ -378,7 +379,7 @@ void main() {
     testWidgets('switched off, the old voice is flagged', (tester) async {
       await open(
         tester,
-        at: AppPaths.editAgent(FakeSeed.explorerId),
+        at: ToyPaths.editAgent(FakeSeed.explorerId),
         brand: voiceBrand(clone: false),
         before: () {
           final agent = account().agents.first;
@@ -396,7 +397,7 @@ void main() {
     ) async {
       await open(
         tester,
-        at: AppPaths.agentsForDevice(FakeSeed.rocketId),
+        at: ToyPaths.agentsForDevice(FakeSeed.rocketId),
         before: () {
           final agent = account().agents.first;
           account().agents[0] = agent.copyWith(voiceId: FakeSeed.momVoiceId);

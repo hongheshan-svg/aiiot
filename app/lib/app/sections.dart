@@ -5,7 +5,6 @@ import '../core/i18n/core_strings.dart';
 import '../core/routing/app_paths.dart';
 import '../core/routing/feature_routes.dart';
 import '../core/widgets/app_icons.dart';
-import '../features/agents/presentation/agents_page.dart';
 import '../features/devices/presentation/devices_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 
@@ -17,7 +16,6 @@ class AppSection {
     required this.routesOf,
     required this.icon,
     required this.label,
-    this.isTab = true,
   });
 
   final String path;
@@ -27,10 +25,6 @@ class AppSection {
   final List<RouteBase> Function(FeatureRoutes feature) routesOf;
   final AppIcons icon;
   final String Function(CoreStrings strings) label;
-
-  /// False takes the section out of the bottom bar. Its locations keep working
-  /// and open full-screen.
-  final bool isTab;
 }
 
 /// The one place that decides which tabs there are, and in what order.
@@ -41,15 +35,6 @@ final appSections = [
     routesOf: (feature) => feature.devicesTab,
     icon: AppIcons.home,
     label: (strings) => strings.tabHome,
-  ),
-  AppSection(
-    path: AppPaths.agents,
-    page: const AgentsPage(),
-    routesOf: (feature) => feature.agentsTab,
-    icon: AppIcons.sparkle,
-    label: (strings) => strings.tabAgents,
-    // Reached from a device, not from the bottom bar.
-    isTab: false,
   ),
   AppSection(
     path: AppPaths.profile,

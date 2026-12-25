@@ -3,14 +3,15 @@
 // tool/phone.sh; later flows build on what earlier ones did.
 
 import 'package:aiiot_app/app/bootstrap.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'flows/account.dart';
 import 'flows/characters.dart';
+import 'flows/products.dart';
 import 'flows/toys.dart';
 import 'support/helper.dart';
 import 'support/robot.dart';
@@ -34,6 +35,8 @@ void main() {
     }
     final robot = Robot(tester, helper);
     final report = FlutterError.onError;
+    // The app replaces it for its modules; the framework wants it back.
+    final errorWidget = ErrorWidget.builder;
     FlutterError.onError = (details) {
       debugPrint('$details');
       robot.errors.add(
@@ -64,11 +67,15 @@ void main() {
       await notOffered(robot, toys);
       await settings(robot);
       await unbinding(robot, toys);
+      final plant = Plant();
+      await claiming(robot, plant);
+      await industrial(robot, plant);
       await deletingAccount(robot);
       await helper.done();
     } finally {
       tester.platformDispatcher.clearPlatformBrightnessTestValue();
       FlutterError.onError = report;
+      ErrorWidget.builder = errorWidget;
     }
-  }, timeout: const Timeout(Duration(minutes: 18)));
+  }, timeout: const Timeout(Duration(minutes: 25)));
 }

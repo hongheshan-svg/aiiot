@@ -5,10 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
-import '../../../core/brand/brand_config.dart';
 import '../../../core/brand/brand_controller.dart';
 import '../../../core/i18n/core_strings.dart';
-import '../../../core/i18n/formats.dart';
+import '../../../core/modules/module_registry.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/session/session_store.dart';
 import '../../../core/theme/tokens.dart';
@@ -18,8 +17,7 @@ import '../../../core/widgets/cards.dart';
 import '../../../core/widgets/external_link.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/refresh_on_return.dart';
-import '../../members/data/members_repository_provider.dart';
-import '../../voices/data/voices_repository_provider.dart';
+import '../../devices/data/owned_devices.dart';
 import '../domain/account.dart';
 import '../profile_strings.dart';
 import 'profile_providers.dart';
@@ -29,9 +27,10 @@ class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
-    ref.invalidate(deviceCountProvider);
-    ref.invalidate(clonedVoicesProvider);
-    ref.invalidate(membersProvider);
+    ref.invalidate(ownedDevicesProvider);
+    for (final module in ref.read(moduleRegistryProvider).all) {
+      module.refreshAccount(ref);
+    }
     try {
       final _ = await ref.refresh(profileProvider.future);
     } on ApiException catch (error) {
@@ -44,24 +43,27 @@ class ProfilePage extends ConsumerWidget {
     final strings = ProfileStrings.of(context);
     final user = ref.watch(currentUserProvider);
     final profile = ref.watch(profileProvider);
-    final devices = ref.watch(deviceCountProvider).value;
+    final owned = ref.watch(ownedDevicesProvider).value;
+    final devices = owned?.count;
+    final registry = ref.watch(moduleRegistryProvider);
     final version = ref.watch(appVersionProvider).value;
     final brand = ref.watch(brandProvider);
     final support = brand.supportUrl;
-    // An entry stays while there is something to delete.
-    final voices = ref.watch(clonedVoicesProvider).value?.length;
-    final members = ref.watch(membersProvider).value?.length;
-    final formats = AppFormats.of(context);
-    final showVoices = brand.has(BrandFeature.voiceClone) || (voices ?? 0) > 0;
-    final showMembers =
-        brand.has(BrandFeature.voiceprint) || (members ?? 0) > 0;
+    final rows = registry.gather(
+      (module) => module.accountRows(
+        context,
+        ref,
+        owned: owned?.modules.contains(module) ?? false,
+      ),
+    );
     return RefreshOnReturn(
       path: AppPaths.profile,
       onReturn: () {
         ref.invalidate(profileProvider);
-        ref.invalidate(deviceCountProvider);
-        ref.invalidate(clonedVoicesProvider);
-        ref.invalidate(membersProvider);
+        ref.invalidate(ownedDevicesProvider);
+        for (final module in registry.all) {
+          module.refreshAccount(ref);
+        }
       },
       child: AppScaffold(
         header: TabHeader(title: strings.title),
@@ -94,27 +96,7 @@ class ProfilePage extends ConsumerWidget {
                     const SizedBox(height: AppSpacing.l),
                     GroupCard(
                       children: [
-                        if (showVoices)
-                          ListRow(
-                            key: const Key('profile.voices'),
-                            icon: AppIcons.mic,
-                            tone: IconTone.green,
-                            title: strings.myVoices,
-                            value: (voices ?? 0) == 0
-                                ? null
-                                : strings.voiceCount(formats.number(voices!)),
-                            onTap: () => context.push(AppPaths.voices),
-                          ),
-                        if (showMembers)
-                          ListRow(
-                            key: const Key('profile.members'),
-                            icon: AppIcons.user,
-                            title: strings.familyMembers,
-                            value: (members ?? 0) == 0
-                                ? null
-                                : strings.memberCount(formats.number(members!)),
-                            onTap: () => context.push(AppPaths.members),
-                          ),
+                        ...rows,
                         ListRow(
                           key: const Key('profile.settings'),
                           icon: AppIcons.gear,

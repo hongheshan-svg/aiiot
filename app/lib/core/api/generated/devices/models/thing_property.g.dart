@@ -24,6 +24,8 @@ ThingProperty _$ThingPropertyFromJson(Map<String, dynamic> json) {
     options: (json['options'] as List<dynamic>?)
         ?.map((e) => ThingPropertyOption.fromJson(e as Map<String, dynamic>))
         .toList(),
+    widget: json['widget'] as String?,
+    confirm: json['confirm'] as bool?,
     additionalProperties:
         ThingProperty._extras(json, 'additionalProperties') == null
         ? const {}
@@ -44,4 +46,6 @@ Map<String, dynamic> _$ThingPropertyToJson(ThingProperty instance) =>
       'step': ?instance.step,
       'unit': ?instance.unit,
       'options': ?instance.options?.map((e) => e.toJson()).toList(),
+      'widget': ?instance.widget,
+      'confirm': ?instance.confirm,
     };

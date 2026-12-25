@@ -1,0 +1,295 @@
+import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/i18n/strings.dart';
+
+abstract class VoicesStrings {
+  const VoicesStrings();
+
+  static const all = Strings<VoicesStrings>({
+    'zh': _VoicesStringsZh(),
+    'en': _VoicesStringsEn(),
+  });
+
+  static VoicesStrings of(BuildContext context) => all.of(context);
+
+  // My voices
+  String get title;
+  String get intro;
+  String get off;
+  String get training;
+  String get ready;
+  String get failedUnusable;
+  String get failedRejected;
+  String get failedProvider;
+  String get failedTimeout;
+  String get failedOther;
+  String remaining(int left, int limit);
+  String get record;
+  String get full;
+  String get empty;
+  String get cannotRecord;
+  String deleteTitle(String name);
+  String get deleteMessage;
+  String get deleted;
+  String get play;
+  String get stop;
+  String get cannotPlay;
+
+  // Recording a voice
+  String get recordTitle;
+  String get noticeTitle;
+  String get notice;
+  String get name;
+  String defaultName(int number);
+  String get language;
+  String get consent;
+  String get next;
+  String get howTitle;
+  String get how;
+  String get microphoneTitle;
+  String get microphone;
+  String get readAloud;
+
+  /// What is read aloud, in the language of the recording.
+  String get passage;
+  String recorded(int seconds);
+  String get listen;
+  String get upload;
+  String get uploading;
+  String get exitTitle;
+  String get exitMessage;
+  String get exit;
+  String get started;
+  String get failedTitle;
+  String get later;
+  String get understood;
+}
+
+class _VoicesStringsZh extends VoicesStrings {
+  const _VoicesStringsZh();
+
+  static String _number(int value) =>
+      NumberFormat.decimalPattern('zh').format(value);
+
+  @override
+  String get title => '我的声音';
+  @override
+  String get intro => '录一段自己的声音，做成角色的声音。只有你能看到和使用。玩具用它说话时，内容是人工智能生成的。';
+  @override
+  String get off => '这项功能目前没有开放';
+  @override
+  String get training => '正在制作，做好后才能使用';
+  @override
+  String get ready => '可以使用';
+  @override
+  String get failedUnusable => '没有做成：这段录音学不出声音。删除后可以重录';
+  @override
+  String get failedRejected => '没有做成：语音服务没有接受这段录音。删除后可以重录';
+  @override
+  String get failedProvider => '没有做成：语音服务出错了。删除后可以重录';
+  @override
+  String get failedTimeout => '没有做成：制作超时了。删除后可以重录';
+  @override
+  String get failedOther => '制作没有成功，删除后可以重录';
+  @override
+  String remaining(int left, int limit) =>
+      '还可以录制 ${_number(left)} 个（最多 ${_number(limit)} 个）';
+  @override
+  String get record => '录制我的声音';
+  @override
+  String get full => '已达到上限，删除一个后可以再录。';
+  @override
+  String get empty => '还没有录制过声音';
+  @override
+  String get cannotRecord => '暂时不能录制新的声音';
+  @override
+  String deleteTitle(String name) => '删除“$name”？';
+  @override
+  String get deleteMessage => '删除后不能恢复。正在使用它的角色会改用默认声音。';
+  @override
+  String get deleted => '已删除';
+  @override
+  String get play => '试听';
+  @override
+  String get stop => '停止';
+  @override
+  String get cannotPlay => '暂时无法播放';
+  @override
+  String get recordTitle => '录制声音';
+  @override
+  String get noticeTitle => '录音说明';
+  @override
+  String get notice => '我们会用这段录音制作一个合成声音，录音和声音特征会交给语音合成服务商处理。你可以随时在“我的声音”里删除。';
+  @override
+  String get name => '声音名称';
+  @override
+  String defaultName(int number) => '我的声音 ${_number(number)}';
+  @override
+  String get language => '录音语言';
+  @override
+  String get consent => '我确认这是我本人的声音，或已征得声音主人的同意，并同意用于制作合成声音';
+  @override
+  String get next => '下一步';
+  @override
+  String get howTitle => '怎么读';
+  @override
+  String get how => '找个安静的地方，手机离嘴约 20 厘米，用平常说话的语气读完屏幕上的文字，大约 20–30 秒。';
+  @override
+  String get microphoneTitle => '需要用到麦克风';
+  @override
+  String get microphone => '只在你朗读时录音。录音不保存在手机上，离开页面就停止。';
+  @override
+  String get readAloud => '请读出下面这段话';
+  @override
+  String get passage =>
+      '今天天气真好，阳光照在窗台上，小猫趴在那里打着哈欠。'
+      '我们一起去公园走走吧，看看树上的叶子是不是变黄了，听听小鸟在唱什么歌。'
+      '回家以后，我给你讲一个关于小熊和月亮的故事。'
+      '讲完了，你就闭上眼睛，做一个甜甜的梦。';
+  @override
+  String recorded(int seconds) => '录好了（${_number(seconds)} 秒）';
+  @override
+  String get listen => '听一听';
+  @override
+  String get upload => '上传并制作';
+  @override
+  String get uploading => '正在上传…';
+  @override
+  String get exitTitle => '要退出吗？';
+  @override
+  String get exitMessage => '这段录音会丢弃。';
+  @override
+  String get exit => '退出';
+  @override
+  String get started => '已开始制作';
+  @override
+  String get failedTitle => '这次没有成功';
+  @override
+  String get later => '以后再说';
+  @override
+  String get understood => '知道了';
+}
+
+class _VoicesStringsEn extends VoicesStrings {
+  const _VoicesStringsEn();
+
+  static String _number(int value) =>
+      NumberFormat.decimalPattern('en').format(value);
+
+  @override
+  String get title => 'My voices';
+  @override
+  String get intro =>
+      'Record your own voice and give it to a character. Only you can see and use it. '
+      'What the toy says with it is generated by AI.';
+  @override
+  String get off => "This feature isn't available right now";
+  @override
+  String get training => "Being made. You can use it once it's done";
+  @override
+  String get ready => 'Ready to use';
+  @override
+  String get failedUnusable =>
+      'Failed: no voice could be learned from the recording. Delete it and record again';
+  @override
+  String get failedRejected =>
+      "Failed: the voice service didn't accept the recording. Delete it and record again";
+  @override
+  String get failedProvider =>
+      'Failed: the voice service had a problem. Delete it and record again';
+  @override
+  String get failedTimeout =>
+      'Failed: it took too long. Delete it and record again';
+  @override
+  String get failedOther => 'Failed. Delete it and record again';
+  @override
+  String remaining(int left, int limit) =>
+      '${_number(left)} more can be recorded (${_number(limit)} at most)';
+  @override
+  String get record => 'Record my voice';
+  @override
+  String get full =>
+      "You've reached the limit. Delete a voice to record another.";
+  @override
+  String get empty => "You haven't recorded a voice yet";
+  @override
+  String get cannotRecord => "New voices can't be recorded right now";
+  @override
+  String deleteTitle(String name) => 'Delete “$name”?';
+  @override
+  String get deleteMessage =>
+      "This can't be undone. Characters using it will speak with the default voice.";
+  @override
+  String get deleted => 'Deleted';
+  @override
+  String get play => 'Play';
+  @override
+  String get stop => 'Stop';
+  @override
+  String get cannotPlay => "Can't play this right now";
+  @override
+  String get recordTitle => 'Record a voice';
+  @override
+  String get noticeTitle => 'About the recording';
+  @override
+  String get notice =>
+      'We use this recording to make a synthetic voice. The recording and the '
+      'features of the voice are processed by a speech synthesis provider. You '
+      'can delete it at any time under “My voices”.';
+  @override
+  String get name => 'Name of the voice';
+  @override
+  String defaultName(int number) => 'My voice ${_number(number)}';
+  @override
+  String get language => 'Recording language';
+  @override
+  String get consent =>
+      'This is my own voice, or its owner has agreed, and I agree to it being '
+      'used to make a synthetic voice';
+  @override
+  String get next => 'Next';
+  @override
+  String get howTitle => 'How to read';
+  @override
+  String get how =>
+      'Find a quiet place, hold the phone about 20 cm from your mouth and read '
+      'the text on screen in your everyday voice. It takes 20 to 30 seconds.';
+  @override
+  String get microphoneTitle => 'The microphone is needed';
+  @override
+  String get microphone =>
+      'It records only while you read. The recording is not kept on your phone, '
+      'and it stops when you leave the page.';
+  @override
+  String get readAloud => 'Please read this aloud';
+  @override
+  String get passage =>
+      'What a lovely day. The sun is warm on the windowsill and the cat is '
+      "yawning there. Let's take a walk in the park, see whether the leaves "
+      'have turned yellow and listen to what the birds are singing. When we get '
+      "home, I'll tell you a story about a little bear and the moon. Then you "
+      'can close your eyes and have a sweet dream.';
+  @override
+  String recorded(int seconds) => 'Recorded (${_number(seconds)} s)';
+  @override
+  String get listen => 'Listen';
+  @override
+  String get upload => 'Upload and make the voice';
+  @override
+  String get uploading => 'Uploading…';
+  @override
+  String get exitTitle => 'Leave?';
+  @override
+  String get exitMessage => 'This recording will be discarded.';
+  @override
+  String get exit => 'Leave';
+  @override
+  String get started => 'Your voice is being made';
+  @override
+  String get failedTitle => "That didn't work";
+  @override
+  String get later => 'Maybe later';
+  @override
+  String get understood => 'Got it';
+}

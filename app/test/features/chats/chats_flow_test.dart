@@ -2,8 +2,8 @@ import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
-import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,8 +13,8 @@ void main() {
   const bear = FakeSeed.bearId;
   const first = '0193f9a0-2000-7000-8000-000000000001';
   const summary = '聊了恐龙为什么会灭绝，还讲了一个睡前故事。';
-  final list = AppPaths.deviceSessions(bear);
-  final detail = AppPaths.sessionMessages(bear, first);
+  final list = ToyPaths.sessions(bear);
+  final detail = ToyPaths.sessionMessages(bear, first);
   late Harness app;
 
   FakeAccount account() => app.backend.accounts.values.first;
@@ -119,7 +119,7 @@ void main() {
     const id = 'old';
     await open(
       tester,
-      AppPaths.sessionMessages(bear, id),
+      ToyPaths.sessionMessages(bear, id),
       before: () {
         final sessions = account().sessions;
         final old = sessions.firstWhere((session) => session.id == first);
@@ -154,7 +154,7 @@ void main() {
   });
 
   testWidgets('a missing conversation says so', (tester) async {
-    await open(tester, AppPaths.sessionMessages(bear, 'nope'));
+    await open(tester, ToyPaths.sessionMessages(bear, 'nope'));
     expect(find.text('这段对话已经不在了'), findsOneWidget);
   });
 

@@ -1,4 +1,5 @@
 import 'package:aiiot_app/app/app.dart';
+import 'package:aiiot_app/app/modules.dart';
 import 'package:aiiot_app/app/router.dart';
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/api/api_providers.dart';
@@ -8,6 +9,7 @@ import 'package:aiiot_app/core/config/app_config.dart';
 import 'package:aiiot_app/core/consent/consent_store.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_client.dart';
+import 'package:aiiot_app/core/modules/module_registry.dart';
 import 'package:aiiot_app/core/preferences/app_preferences.dart';
 import 'package:aiiot_app/core/session/session_store.dart';
 import 'package:aiiot_app/core/storage/key_value_store.dart';
@@ -59,6 +61,7 @@ class Harness {
     MemoryKeyValueStore? secureStore,
     HttpClientAdapter? http,
     List<Override> overrides = const [],
+    ModuleRegistry? modules,
   }) : secureStore = secureStore ?? MemoryKeyValueStore(),
        plainStore = plainStore ?? MemoryKeyValueStore() {
     server = FakeServer(FakeBackend(now: () => now), latency: Duration.zero);
@@ -72,6 +75,10 @@ class Harness {
           ),
         ),
         httpClientAdapterProvider.overrideWithValue(http),
+        if (modules == null)
+          modulesOverride()
+        else
+          moduleRegistryProvider.overrideWithValue(modules),
         secureStoreProvider.overrideWithValue(this.secureStore),
         plainStoreProvider.overrideWithValue(this.plainStore),
         consentStoreProvider.overrideWith(

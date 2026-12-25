@@ -5,36 +5,31 @@ import 'package:material_ui/material_ui.dart';
 import '../core/brand/brand_controller.dart';
 import '../core/consent/consent_store.dart';
 import '../core/i18n/core_strings.dart';
+import '../core/modules/module_registry.dart';
 import '../core/routing/app_paths.dart';
 import '../core/routing/feature_routes.dart';
 import '../core/session/session_store.dart';
 import '../core/widgets/app_icons.dart';
 import '../core/widgets/app_scaffold.dart';
 import '../core/widgets/message_view.dart';
-import '../features/agents/agents_routes.dart';
+import '../features/alarms/alarms_routes.dart';
 import '../features/auth/auth_routes.dart';
-import '../features/chats/chats_routes.dart';
 import '../features/consent/consent_routes.dart';
 import '../features/devices/devices_routes.dart';
-import '../features/members/members_routes.dart';
 import '../features/profile/profile_routes.dart';
-import '../features/provisioning/provisioning_routes.dart';
-import '../features/voices/voices_routes.dart';
 import 'sections.dart';
 import 'shell.dart';
 
-/// Features register their routes in their own `<feature>_routes.dart`; this
-/// list changes only when a feature is added or removed.
-const _features = <FeatureRoutes>[
-  ConsentRoutes(),
-  AuthRoutes(),
-  DevicesRoutes(others: [ChatsRoutes()]),
-  ChatsRoutes(),
-  AgentsRoutes(),
-  ProfileRoutes(),
-  VoicesRoutes(),
-  MembersRoutes(),
-  ProvisioningRoutes(),
+/// Features register their routes in their own `<feature>_routes.dart`, modules
+/// in their module; this list changes only when a feature is added or removed.
+/// Alarms come before devices: `/devices/alarms` is not a device.
+List<FeatureRoutes> _features(ModuleRegistry modules) => [
+  const ConsentRoutes(),
+  const AuthRoutes(),
+  const AlarmsRoutes(),
+  DevicesRoutes(others: [const AlarmsRoutes(), ...modules.all]),
+  ...modules.all,
+  const ProfileRoutes(),
 ];
 
 /// The locations that need no session.
@@ -80,6 +75,7 @@ String? _redirect(SessionStore store, bool consented, GoRouterState state) {
 final routerProvider = Provider<GoRouter>((ref) {
   final store = ref.watch(sessionStoreProvider);
   final consent = ref.watch(consentStoreProvider);
+  final features = _features(ref.watch(moduleRegistryProvider));
   late final GoRouter router;
   router = GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -93,16 +89,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, state) => const _NotFoundPage(),
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppPaths.devices),
-      for (final feature in _features) ...feature.root,
-      for (final section in appSections)
-        if (!section.isTab) _sectionRoute(section),
+      for (final feature in features) ...feature.root,
       StatefulShellRoute.indexedStack(
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [
           for (final section in appSections)
-            if (section.isTab)
-              StatefulShellBranch(routes: [_sectionRoute(section)]),
+            StatefulShellBranch(routes: [_sectionRoute(section, features)]),
         ],
       ),
     ],
@@ -113,11 +106,12 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-GoRoute _sectionRoute(AppSection section) => GoRoute(
-  path: section.path,
-  builder: (_, _) => section.page,
-  routes: [for (final feature in _features) ...section.routesOf(feature)],
-);
+GoRoute _sectionRoute(AppSection section, List<FeatureRoutes> features) =>
+    GoRoute(
+      path: section.path,
+      builder: (_, _) => section.page,
+      routes: [for (final feature in features) ...section.routesOf(feature)],
+    );
 
 class _NotFoundPage extends StatelessWidget {
   const _NotFoundPage();

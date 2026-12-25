@@ -1,9 +1,9 @@
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/fake/fake_seed.dart';
-import 'package:aiiot_app/features/agents/data/agents_repository_provider.dart';
-import 'package:aiiot_app/features/chats/data/chats_repository_provider.dart';
 import 'package:aiiot_app/features/devices/data/devices_repository_provider.dart';
 import 'package:aiiot_app/features/profile/data/profile_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/agents/data/agents_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/chats/data/chats_repository_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';

@@ -8,21 +8,31 @@ import 'fake_recordings.dart';
 import 'fake_samples.dart';
 import 'fake_seed.dart';
 
-/// One toy and everything the server knows about it.
+/// One device and everything the server knows about it.
 class FakeDevice {
   FakeDevice({
     required this.detail,
     required this.shadow,
     required this.services,
     required this.firmware,
+    this.behind = const [],
+    this.quality = const {},
   });
 
+  /// Its values, alarms and children are filled in when it is read, see
+  /// `fake_devices.dart`.
   DeviceDetail detail;
   DeviceShadow shadow;
   List<ThingService> services;
   DeviceFirmware firmware;
 
-  /// Control over this toy fails: what is written is withdrawn again, with
+  /// The devices behind a gateway that waits to be claimed.
+  final List<FakeDevice> behind;
+
+  /// Readings that are doubtful, by property.
+  final Map<String, String> quality;
+
+  /// Control over this device fails: what is written is withdrawn again, with
   /// [refusalCode] as the reason.
   bool refusesControl = false;
   String refusalCode = 'refused';
@@ -35,25 +45,6 @@ class FakeDevice {
 
   /// When the app started an upgrade, which the fake then carries out.
   DateTime? upgradeStarted;
-
-  /// The list form of [detail].
-  Device get summary => Device(
-    id: detail.id,
-    name: detail.name,
-    status: detail.status,
-    online: detail.online,
-    lastSeenAt: detail.lastSeenAt,
-    bindingRole: detail.bindingRole,
-    product: detail.product,
-    agent: detail.agent,
-    voiceLock: detail.voiceLock,
-    deviceKey: detail.deviceKey,
-    serialNumber: detail.serialNumber,
-    firmwareVersion: detail.firmwareVersion,
-    boardType: detail.boardType,
-    activatedAt: detail.activatedAt,
-    createdAt: detail.createdAt,
-  );
 }
 
 /// A cloned voice and, while it trains, how that will end.
@@ -76,7 +67,9 @@ class FakeAccount {
     Map<String, List<ChatMessage>>? messages,
     List<FakeClonedVoice>? clonedVoices,
     List<Member>? members,
-  }) : clonedVoices = clonedVoices ?? [],
+    List<Alarm>? alarms,
+  }) : alarms = alarms ?? [],
+       clonedVoices = clonedVoices ?? [],
        members = members ?? [],
        devices = devices ?? [],
        agents = agents ?? [],
@@ -85,6 +78,9 @@ class FakeAccount {
 
   User user;
   final String? password;
+
+  /// Newest first.
+  final List<Alarm> alarms;
   final List<FakeDevice> devices;
 
   /// The user's own agents; templates are in [FakeBackend.templates].
@@ -126,6 +122,15 @@ class FakeBackend {
   static const demoPhone = '+8613800138000';
   static const demoEmail = 'demo@example.com';
   static const demoPassword = 'demo1234';
+
+  /// A customer with gateways and meters.
+  static const plantPhone = '+8613800138001';
+
+  /// One device of each kind.
+  static const mixedPhone = '+8613800138002';
+
+  /// The language of the latest request, for the names the server localises.
+  String language = 'zh';
 
   /// Entering this code reports that it has expired.
   static const expiredActivationCode = '000000';

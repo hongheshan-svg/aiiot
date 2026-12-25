@@ -14,7 +14,7 @@ enum AppHalo {
   /// The default.
   home,
 
-  /// Adding a toy and the toy's own page.
+  /// Adding a device, and the pages of some products.
   violet,
 
   /// An offline device.

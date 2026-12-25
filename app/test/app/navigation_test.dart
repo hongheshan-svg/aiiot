@@ -1,6 +1,7 @@
 import 'package:aiiot_app/core/fake/fake_seed.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/widgets/app_scaffold.dart';
+import 'package:aiiot_app/modules/toy/toy_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +11,7 @@ void main() {
   final bear = AppPaths.device(FakeSeed.bearId);
 
   // How each page is reached by tapping is tested by the feature owning it.
-  final session = AppPaths.sessionMessages(
+  final session = ToyPaths.sessionMessages(
     FakeSeed.bearId,
     '0193f9a0-2000-7000-8000-000000000001',
   );
@@ -20,13 +21,13 @@ void main() {
     bear,
     AppPaths.deviceServices(FakeSeed.bearId),
     AppPaths.deviceFirmware(FakeSeed.bearId),
-    AppPaths.deviceSessions(FakeSeed.bearId),
+    ToyPaths.sessions(FakeSeed.bearId),
     session,
-    AppPaths.agents,
-    AppPaths.createAgent,
-    AppPaths.pickVoice,
-    AppPaths.agent(FakeSeed.explorerId),
-    AppPaths.editAgent(FakeSeed.explorerId),
+    ToyPaths.agents,
+    ToyPaths.createAgent,
+    ToyPaths.pickVoice,
+    ToyPaths.agent(FakeSeed.explorerId),
+    ToyPaths.editAgent(FakeSeed.explorerId),
     AppPaths.profile,
     AppPaths.editProfile,
     AppPaths.settings,
@@ -46,7 +47,7 @@ void main() {
   testWidgets('the Wi-Fi setup address opens the guide', (tester) async {
     final app = Harness();
     await app.signIn();
-    await app.pumpApp(tester, at: AppPaths.provisioning);
+    await app.pumpApp(tester, at: ToyPaths.provisioning);
     expect(app.location, '${AppPaths.bindDevice}?step=guide');
     expect(find.text('用玩具热点连 WiFi'), findsOneWidget);
   });
@@ -66,7 +67,7 @@ void main() {
   testWidgets('a section outside the tabs covers the bar', (tester) async {
     final app = Harness();
     await app.signIn();
-    await app.pumpApp(tester, at: AppPaths.agents);
+    await app.pumpApp(tester, at: ToyPaths.agents);
     expect(find.text('我的'), findsNothing);
     await tester.tap(find.byType(BackCircleButton));
     await tester.pumpAndSettle();
@@ -76,7 +77,7 @@ void main() {
   testWidgets('back from a deep link climbs to the tab', (tester) async {
     final app = Harness();
     await app.signIn();
-    await app.pumpApp(tester, at: AppPaths.deviceSessions(FakeSeed.bearId));
+    await app.pumpApp(tester, at: ToyPaths.sessions(FakeSeed.bearId));
     await tester.tap(find.byType(BackCircleButton));
     await tester.pumpAndSettle();
     expect(app.location, bear);

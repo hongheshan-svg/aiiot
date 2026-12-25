@@ -3,29 +3,32 @@
 
 import 'dart:io';
 
+import 'package:aiiot_app/app/modules.dart';
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/brand/brand_config.dart';
 import 'package:aiiot_app/core/brand/brand_controller.dart';
 import 'package:aiiot_app/core/config/app_config.dart';
 import 'package:aiiot_app/core/errors/error_messages.dart';
+import 'package:aiiot_app/core/modules/module_registry.dart';
 import 'package:aiiot_app/core/preferences/app_preferences.dart';
 import 'package:aiiot_app/core/session/session_store.dart';
 import 'package:aiiot_app/core/storage/key_value_store.dart';
 import 'package:aiiot_app/core/uploads/image_uploader.dart';
-import 'package:aiiot_app/features/agents/data/agents_repository_provider.dart';
-import 'package:aiiot_app/features/agents/presentation/agents_providers.dart';
+import 'package:aiiot_app/features/alarms/data/alarms_repository_provider.dart';
 import 'package:aiiot_app/features/auth/data/auth_repository_provider.dart';
 import 'package:aiiot_app/features/auth/data/auth_service.dart';
 import 'package:aiiot_app/features/auth/presentation/auth_widgets.dart';
-import 'package:aiiot_app/features/chats/data/chats_repository_provider.dart';
-import 'package:aiiot_app/features/chats/presentation/chats_controllers.dart';
 import 'package:aiiot_app/features/devices/data/devices_repository_provider.dart';
 import 'package:aiiot_app/features/devices/presentation/device_controllers.dart';
 import 'package:aiiot_app/features/devices/presentation/devices_controller.dart';
 import 'package:aiiot_app/features/devices/presentation/service_form.dart';
-import 'package:aiiot_app/features/members/data/members_repository_provider.dart';
 import 'package:aiiot_app/features/profile/data/profile_repository_provider.dart';
-import 'package:aiiot_app/features/voices/data/voices_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/agents/data/agents_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/agents/presentation/agents_providers.dart';
+import 'package:aiiot_app/modules/toy/chats/data/chats_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/chats/presentation/chats_controllers.dart';
+import 'package:aiiot_app/modules/toy/members/data/members_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/voices/data/voices_repository_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show Color, Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +70,7 @@ void main() {
   setUpAll(() {
     app = ProviderContainer(
       overrides: [
+        modulesOverride(),
         appConfigProvider.overrideWithValue(
           AppConfig(
             backend: Backend.http,
@@ -376,7 +380,7 @@ void main() {
         expect(error.code, ErrorCode.deviceServiceFailed.toJson());
         expect(
           errorMessageFor(error, language: 'en'),
-          "The connection to the toy isn't encrypted, so control is switched "
+          "The connection to the device isn't encrypted, so control is switched "
           'off.',
         );
       }
@@ -586,6 +590,143 @@ void main() {
       expect(again.id, openToy);
       expect((await chats.sessions(openToy)).items, isEmpty);
       expect((await devices.shadow(openToy)).desired, isEmpty);
+    });
+  });
+
+  group('a gateway and a product without a module', () {
+    late String gateway;
+    late String meter;
+
+    test('claims the gateway with its code', () async {
+      final devices = app.read(devicesControllerProvider.notifier);
+      await expectLater(
+        devices.bind(activationCode: '00000-00000-00000-00000'),
+        throwsCode(ErrorCode.deviceActivationCodeInvalid),
+      );
+      final device = await devices.bind(
+        activationCode: env('AIIOT_LIVE_GATEWAY_CODE').toLowerCase(),
+      );
+      gateway = device.id;
+      expect(device.display.module, 'industrial_gateway');
+      expect(device.childCount, 1);
+      // Listed once, its meter behind it.
+      final home = await app.read(devicesRepositoryProvider).list();
+      expect(home.items.map((d) => d.id), contains(gateway));
+      final children = await app
+          .read(devicesRepositoryProvider)
+          .children(gateway);
+      final pump = children.items.single;
+      meter = pump.id;
+      expect(pump.parentId, gateway);
+      expect(home.items.map((d) => d.id), isNot(contains(meter)));
+      // Its binding is the gateway's.
+      await expectLater(
+        app.read(devicesRepositoryProvider).unbind(meter),
+        throwsCode(ErrorCode.deviceBoundThroughGateway),
+      );
+    });
+
+    test('reads the meter and its history', () async {
+      final devices = app.read(devicesRepositoryProvider);
+      await eventually(
+        () async => (await devices.shadow(meter)).reported['voltage'],
+        what: 'the voltage of the meter',
+      );
+      final from = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+      await eventually(() async {
+        final history = await devices.history(
+          meter,
+          property: 'voltage',
+          from: from,
+        );
+        return history.points.isEmpty ? null : true;
+      }, what: 'a sample in the history');
+      final bucketed = await devices.history(
+        meter,
+        property: 'voltage',
+        from: from,
+        width: 900,
+      );
+      expect(bucketed.widthSeconds, 900);
+      expect(bucketed.buckets, isNotEmpty);
+      final detail = await devices.get(meter);
+      expect(detail.display.module, 'modbus_meter');
+      expect(detail.display.sections, isNotEmpty);
+    });
+
+    test('shows the alarm and acknowledges it', () async {
+      final alarms = app.read(alarmsRepositoryProvider);
+      final alarm = await eventually(
+        () async => (await alarms.list(active: true)).items.firstOrNull,
+        what: 'the alarm',
+      );
+      expect(alarm.deviceId, meter);
+      expect(alarm.property, 'voltage');
+      expect(alarm.threshold, 250);
+      expect(alarm.severity.toJson(), 'critical');
+      expect(
+        (await alarms.list(active: true, deviceId: gateway)).items,
+        isNotEmpty,
+      );
+      final answered = await alarms.acknowledge(alarm.id);
+      expect(answered.acknowledgedBy, AlarmAcknowledgedBy.user);
+      final listed = await app.read(devicesRepositoryProvider).get(gateway);
+      expect(listed.activeAlarms, 1);
+    });
+
+    test('a control over the unencrypted link is refused', () async {
+      final provider = shadowProvider(meter);
+      final subscription = app.listen(provider, (_, _) {});
+      await app.read(provider.future);
+      await app.read(provider.notifier).set('setpoint', 23.5);
+      final failure = await eventually(() async {
+        final now = await app.read(devicesRepositoryProvider).shadow(meter);
+        return now.desired.containsKey('setpoint')
+            ? null
+            : now.failed?['setpoint'];
+      }, what: 'the value to be withdrawn, with the reason');
+      expect(failure.code, 'link_not_encrypted');
+      subscription.close();
+    });
+
+    test('a control the product lets pass reaches the meter', () async {
+      final devices = app.read(devicesRepositoryProvider);
+      final pond = await app
+          .read(devicesControllerProvider.notifier)
+          .bind(activationCode: env('AIIOT_LIVE_OPEN_GATEWAY_CODE'));
+      final aerator = (await devices.children(pond.id)).items.single.id;
+      await eventually(
+        () async => (await devices.shadow(aerator)).reported['voltage'],
+        what: 'the meter to report',
+      );
+      final provider = shadowProvider(aerator);
+      final subscription = app.listen(provider, (_, _) {});
+      await app.read(provider.future);
+      await app.read(provider.notifier).set('setpoint', 23.5);
+      await eventually(() async {
+        final now = await devices.shadow(aerator);
+        return now.reported['setpoint'] == 23.5 ? true : null;
+      }, what: 'the meter to confirm the setpoint');
+      subscription.close();
+    });
+
+    test('draws a product without a module from what is sent', () async {
+      final devices = app.read(devicesControllerProvider.notifier);
+      final box = await devices.bind(
+        activationCode: env('AIIOT_LIVE_BOX_CODE'),
+      );
+      expect(box.display.module, 'generic');
+      expect(app.read(moduleRegistryProvider).of(box.display.module).names, {
+        'generic',
+      });
+      expect(box.display.words.bind, isNotEmpty);
+      expect(box.display.card.map((p) => p.id), ['level', 'open']);
+      final detail = await app.read(devicesRepositoryProvider).get(box.id);
+      expect(detail.display.sections, isNotEmpty);
+      final services = await app
+          .read(devicesRepositoryProvider)
+          .services(box.id);
+      expect(services.single.named, isFalse);
     });
   });
 

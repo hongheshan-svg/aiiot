@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/i18n/core_strings.dart';
+import '../../../core/modules/module_registry.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/session/session_store.dart';
 import '../../../core/theme/tokens.dart';
@@ -16,8 +17,6 @@ import '../../../core/widgets/controls.dart';
 import '../../../core/widgets/inputs.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/overlays.dart';
-import '../../members/data/members_repository_provider.dart';
-import '../../voices/data/voices_repository_provider.dart';
 import '../data/profile_repository_provider.dart';
 import '../domain/account.dart';
 import '../profile_strings.dart';
@@ -109,10 +108,9 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
   Widget build(BuildContext context) {
     final strings = ProfileStrings.of(context);
     final user = ref.watch(currentUserProvider);
-    // Said only when there is something of the kind.
-    final voiceData =
-        (ref.watch(clonedVoicesProvider).value?.isNotEmpty ?? false) ||
-        (ref.watch(membersProvider).value?.isNotEmpty ?? false);
+    final notes = ref
+        .watch(moduleRegistryProvider)
+        .gather((module) => module.deletionNotes(context, ref));
     final matches = user != null && isAccountName(user, _account.text);
     final ready = matches && _understood && !_uncertain;
     return PopScope(
@@ -146,7 +144,7 @@ class _DeleteAccountPageState extends ConsumerState<DeleteAccountPage> {
                         const SizedBox(height: AppSpacing.m),
                         NumberedList([
                           ...strings.consequences,
-                          if (voiceData) strings.voiceDataConsequence,
+                          ...notes,
                         ], tone: IconTone.red),
                       ],
                     ),
