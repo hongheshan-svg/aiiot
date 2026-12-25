@@ -112,7 +112,7 @@ func SweepCommands(ctx context.Context, s *store.Store) (int, error) {
 	}
 	abandoned, err := s.Client(ctx).PendingCommand.Update().
 		Where(pendingcommand.StatusEQ(pendingcommand.StatusDelivered), pendingcommand.DeliveredAtLTE(now.Add(-abandonedAfter))).
-		SetStatus(pendingcommand.StatusFailed).SetError(ReasonLost).SetFinishedAt(now).Save(ctx)
+		SetStatus(pendingcommand.StatusFailed).SetErrorCode(core.CodeConnectionLost).SetError(ReasonLost).SetFinishedAt(now).Save(ctx)
 	if err != nil {
 		return expired, fmt.Errorf("downlink: sweep commands: %w", err)
 	}

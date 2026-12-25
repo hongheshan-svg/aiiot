@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -119,4 +120,27 @@ func TestPaginate(t *testing.T) {
 	// Not with other filters.
 	require.Equal(t, 422, get(s, "/things?kind=b&cursor="+out.NextCursor).Code)
 	require.Equal(t, 422, get(s, "/things?limit=x").Code)
+}
+
+// A request whose answer cannot be written has still been carried out: its
+// repetition must not carry it out again.
+func TestIdempotentAnswerThatCannotBeWritten(t *testing.T) {
+	var log bytes.Buffer
+	s := newServer(t, &log)
+	done := 0
+	s.Handle(http.MethodPost, "/things", func(r *Request) (Response, error) {
+		return r.Idempotent("caller", func() (Response, error) {
+			done++
+			return OK(map[string]any{"value": func() {}})
+		})
+	})
+	for range 2 {
+		q := httptest.NewRequest(http.MethodPost, "/things", strings.NewReader(`{}`))
+		q.Header.Set("Idempotency-Key", "once-only-1")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, q)
+		require.Equal(t, 500, w.Code)
+		require.Contains(t, w.Body.String(), `"code":"server.internal"`)
+	}
+	require.Equal(t, 1, done)
 }

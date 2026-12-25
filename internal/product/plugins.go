@@ -1,8 +1,8 @@
-package main
+package product
 
 // The checks of the device registry that need the protocol adapters and the
-// capabilities. The operator commands and the server roles (app.Host) pass them
-// to device.Options.
+// capabilities. The server roles (app.Host) and the operator commands pass the
+// same implementation to device.Options.
 
 import (
 	"encoding/json"
@@ -17,27 +17,34 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 )
 
-// devicePlugins implements device.Plugins with adapters and capabilities that
-// serve nobody.
-type devicePlugins struct {
-	infra *infra.Infra
+// plugins implements device.Plugins with adapters and capabilities that serve
+// nobody.
+type plugins struct {
+	checker Checker
 	// serves remembers, by capability, whether it serves sub-devices, so that
 	// a long-running server does not build one for every registration.
 	serves sync.Map
 }
 
-var _ device.Plugins = (*devicePlugins)(nil)
+var _ device.Plugins = (*plugins)(nil)
 
-func newDevicePlugins(inf *infra.Infra) *devicePlugins { return &devicePlugins{infra: inf} }
+// NewPlugins returns what the device registry asks of the adapters and
+// capabilities of this server.
+func NewPlugins(c Checker) device.Plugins { return &plugins{checker: c} }
 
-// devicePlugins checks what an operator command enters.
-func (o *operator) devicePlugins() device.Plugins {
-	return newDevicePlugins(&infra.Infra{Config: o.cfg, Store: o.store, Log: o.log()})
+// ask builds the adapter of the named protocol. A failure is not a refusal of
+// what was entered.
+func (p *plugins) ask(name string) (protocol.Adapter, error) {
+	a, err := p.checker.adapter(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", device.ErrUnchecked, err)
+	}
+	return a, nil
 }
 
 // NormalizeKey implements device.Plugins.
-func (p *devicePlugins) NormalizeKey(name, key string) (string, error) {
-	a, err := buildAdapter(p.infra, name)
+func (p *plugins) NormalizeKey(name, key string) (string, error) {
+	a, err := p.ask(name)
 	if err != nil {
 		return "", err
 	}
@@ -48,8 +55,8 @@ func (p *devicePlugins) NormalizeKey(name, key string) (string, error) {
 }
 
 // ValidateDeviceConfig implements device.Plugins.
-func (p *devicePlugins) ValidateDeviceConfig(name string, product, config json.RawMessage) error {
-	a, err := buildAdapter(p.infra, name)
+func (p *plugins) ValidateDeviceConfig(name string, product, config json.RawMessage) error {
+	a, err := p.ask(name)
 	if err != nil {
 		return err
 	}
@@ -60,8 +67,8 @@ func (p *devicePlugins) ValidateDeviceConfig(name string, product, config json.R
 }
 
 // ValidateAddress implements device.Plugins.
-func (p *devicePlugins) ValidateAddress(name, address string) error {
-	a, err := buildAdapter(p.infra, name)
+func (p *plugins) ValidateAddress(name, address string) error {
+	a, err := p.ask(name)
 	if err != nil {
 		return err
 	}
@@ -72,15 +79,17 @@ func (p *devicePlugins) ValidateAddress(name, address string) error {
 }
 
 // ServesSubDevices implements device.Plugins.
-func (p *devicePlugins) ServesSubDevices(name string) (bool, error) {
+func (p *plugins) ServesSubDevices(name string) (bool, error) {
 	if v, ok := p.serves.Load(name); ok {
 		return v.(bool), nil
 	}
+	log := p.checker.log()
 	c, err := capability.Registered().BuildOne(name, capability.Env{
-		Infra: p.infra, Metrics: prometheus.NewRegistry(), Log: p.infra.Log,
+		Infra:   &infra.Infra{Config: p.checker.Config, Store: p.checker.Store, Log: log},
+		Metrics: prometheus.NewRegistry(), Log: log,
 	})
 	if err != nil {
-		return false, fmt.Errorf("ask the capability: %w", err)
+		return false, fmt.Errorf("%w: ask the capability: %w", device.ErrUnchecked, err)
 	}
 	serves := capability.ServesSubDevices(c)
 	p.serves.Store(name, serves)

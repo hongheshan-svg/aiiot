@@ -31,6 +31,9 @@ type FieldError struct {
 	Field   string `json:"field"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// Detail is technical text from whatever checked the value, such as a
+	// protocol adapter. It is in English and is not translated.
+	Detail string `json:"detail,omitempty"`
 }
 
 // E returns a refusal. Handlers return it, or one of the errors below, as their

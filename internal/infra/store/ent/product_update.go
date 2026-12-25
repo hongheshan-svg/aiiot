@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 // ProductUpdate is the builder for updating Product entities.
@@ -196,6 +197,12 @@ func (_u *ProductUpdate) SetNillableAllowPlaintextControl(v *bool) *ProductUpdat
 	return _u
 }
 
+// SetPresentation sets the "presentation" field.
+func (_u *ProductUpdate) SetPresentation(v map[string]schema.PropertyHint) *ProductUpdate {
+	_u.mutation.SetPresentation(v)
+	return _u
+}
+
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdate) Mutation() *ProductMutation {
 	return _u.mutation
@@ -346,6 +353,9 @@ func (_u *ProductUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AllowPlaintextControl(); ok {
 		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Presentation(); ok {
+		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -533,6 +543,12 @@ func (_u *ProductUpdateOne) SetNillableAllowPlaintextControl(v *bool) *ProductUp
 	return _u
 }
 
+// SetPresentation sets the "presentation" field.
+func (_u *ProductUpdateOne) SetPresentation(v map[string]schema.PropertyHint) *ProductUpdateOne {
+	_u.mutation.SetPresentation(v)
+	return _u
+}
+
 // Mutation returns the ProductMutation object of the builder.
 func (_u *ProductUpdateOne) Mutation() *ProductMutation {
 	return _u.mutation
@@ -713,6 +729,9 @@ func (_u *ProductUpdateOne) sqlSave(ctx context.Context) (_node *Product, err er
 	}
 	if value, ok := _u.mutation.AllowPlaintextControl(); ok {
 		_spec.SetField(product.FieldAllowPlaintextControl, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Presentation(); ok {
+		_spec.SetField(product.FieldPresentation, field.TypeJSON, value)
 	}
 	_node = &Product{config: _u.config}
 	_spec.Assign = _node.assignValues

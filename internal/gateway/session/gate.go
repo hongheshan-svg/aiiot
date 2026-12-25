@@ -40,8 +40,12 @@ func (s *session) permit(ctx context.Context, m core.Message) error {
 	}
 	s.r.metrics.controlRefused.WithLabelValues(s.adapter.Name(), string(s.conn.Kind())).Inc()
 	if s.refusalLogged.CompareAndSwap(false, true) {
-		s.log.Warn("refused to control the device over an unencrypted link; further refusals are not logged",
-			"code", core.CodeLinkNotEncrypted, "message_type", m.MessageType())
+		args := []any{"code", core.CodeLinkNotEncrypted, "message_type", m.MessageType()}
+		if s.conn.ForwardedProtoIgnored() {
+			args = append(args, "hint", "the handshake carried X-Forwarded-Proto, which was ignored because the peer "+
+				"is not a trusted proxy; if it is your reverse proxy, list it in xiaozhi.trusted_proxies")
+		}
+		s.log.Warn("refused to control the device over an unencrypted link; further refusals are not logged", args...)
 	}
 	return core.ErrLinkNotEncrypted
 }

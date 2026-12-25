@@ -132,6 +132,20 @@ func (_c *PendingCommandCreate) SetNillableError(v *string) *PendingCommandCreat
 	return _c
 }
 
+// SetErrorCode sets the "error_code" field.
+func (_c *PendingCommandCreate) SetErrorCode(v string) *PendingCommandCreate {
+	_c.mutation.SetErrorCode(v)
+	return _c
+}
+
+// SetNillableErrorCode sets the "error_code" field if the given value is not nil.
+func (_c *PendingCommandCreate) SetNillableErrorCode(v *string) *PendingCommandCreate {
+	if v != nil {
+		_c.SetErrorCode(*v)
+	}
+	return _c
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (_c *PendingCommandCreate) SetExpiresAt(v time.Time) *PendingCommandCreate {
 	_c.mutation.SetExpiresAt(v)
@@ -275,6 +289,10 @@ func (_c *PendingCommandCreate) defaults() error {
 		v := pendingcommand.DefaultError
 		_c.mutation.SetError(v)
 	}
+	if _, ok := _c.mutation.ErrorCode(); !ok {
+		v := pendingcommand.DefaultErrorCode
+		_c.mutation.SetErrorCode(v)
+	}
 	if _, ok := _c.mutation.CreatedBy(); !ok {
 		v := pendingcommand.DefaultCreatedBy
 		_c.mutation.SetCreatedBy(v)
@@ -327,6 +345,14 @@ func (_c *PendingCommandCreate) check() error {
 	}
 	if _, ok := _c.mutation.Error(); !ok {
 		return &ValidationError{Name: "error", err: errors.New(`ent: missing required field "PendingCommand.error"`)}
+	}
+	if _, ok := _c.mutation.ErrorCode(); !ok {
+		return &ValidationError{Name: "error_code", err: errors.New(`ent: missing required field "PendingCommand.error_code"`)}
+	}
+	if v, ok := _c.mutation.ErrorCode(); ok {
+		if err := pendingcommand.ErrorCodeValidator(v); err != nil {
+			return &ValidationError{Name: "error_code", err: fmt.Errorf(`ent: validator failed for field "PendingCommand.error_code": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.ExpiresAt(); !ok {
 		return &ValidationError{Name: "expires_at", err: errors.New(`ent: missing required field "PendingCommand.expires_at"`)}
@@ -406,6 +432,10 @@ func (_c *PendingCommandCreate) createSpec() (*PendingCommand, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Error(); ok {
 		_spec.SetField(pendingcommand.FieldError, field.TypeString, value)
 		_node.Error = value
+	}
+	if value, ok := _c.mutation.ErrorCode(); ok {
+		_spec.SetField(pendingcommand.FieldErrorCode, field.TypeString, value)
+		_node.ErrorCode = value
 	}
 	if value, ok := _c.mutation.ExpiresAt(); ok {
 		_spec.SetField(pendingcommand.FieldExpiresAt, field.TypeTime, value)

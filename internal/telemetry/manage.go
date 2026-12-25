@@ -17,7 +17,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
@@ -55,6 +57,38 @@ func Latest(ctx context.Context, s *store.Store, device uuid.UUID) ([]LatestValu
 		}
 	}
 	slices.SortFunc(out, func(a, b LatestValue) int { return strings.Compare(a.Property, b.Property) })
+	return out, nil
+}
+
+// LatestOf is Latest for several devices at once. A device without recorded
+// values is not in the result.
+func LatestOf(ctx context.Context, s *store.Store, devices []uuid.UUID) (map[uuid.UUID]map[string]LatestValue, error) {
+	out := map[uuid.UUID]map[string]LatestValue{}
+	if len(devices) == 0 {
+		return out, nil
+	}
+	c := s.Client(ctx)
+	states, err := c.TelemetryState.Query().Where(telemetrystate.DeviceIDIn(devices...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("telemetry: latest values: %w", err)
+	}
+	shadows, err := c.DeviceShadow.Query().Where(deviceshadow.DeviceIDIn(devices...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("telemetry: latest values: %w", err)
+	}
+	reported := map[uuid.UUID]map[string]json.RawMessage{}
+	for _, sh := range shadows {
+		reported[sh.DeviceID] = sh.Reported
+	}
+	for _, state := range states {
+		values := map[string]LatestValue{}
+		for id, p := range state.Properties {
+			if v, ok := reported[state.DeviceID][id]; ok {
+				values[id] = LatestValue{Property: id, Value: compact(v), At: time.UnixMilli(p.AtMs).UTC(), Quality: core.Quality(p.Quality)}
+			}
+		}
+		out[state.DeviceID] = values
+	}
 	return out, nil
 }
 
@@ -124,6 +158,23 @@ func Summary(ctx context.Context, db tsdb.Store, series tsdb.Series, r tsdb.Rang
 // ErrInvalidRule reports a rule that cannot work.
 var ErrInvalidRule = errors.New("telemetry: invalid alarm rule")
 
+// RuleError says which value of a rule is refused and why. It matches
+// ErrInvalidRule.
+type RuleError struct {
+	// Field is the name in the API and Reason the code of a FieldError of it.
+	Field, Reason string
+	text          string
+}
+
+func (e *RuleError) Error() string { return ErrInvalidRule.Error() + ": " + e.text }
+
+// Unwrap makes errors.Is find ErrInvalidRule.
+func (e *RuleError) Unwrap() error { return ErrInvalidRule }
+
+func invalidRule(field, reason, format string, a ...any) error {
+	return &RuleError{field, reason, fmt.Sprintf(format, a...)}
+}
+
 // comparisons maps the signs to the stored names.
 var comparisons = []struct {
 	sign string
@@ -160,38 +211,54 @@ type Rule struct {
 	Disabled bool
 }
 
+// condition is the part of a rule that can be changed.
+type condition struct {
+	comparison       alarmrule.Comparison
+	threshold, clear float64
+	severity         alarmrule.Severity
+}
+
+func checkCondition(sign string, threshold float64, clearThreshold *float64, severity string) (condition, error) {
+	out := condition{threshold: threshold, clear: threshold}
+	for _, x := range comparisons {
+		if x.sign == sign {
+			out.comparison = x.name
+		}
+	}
+	if out.comparison == "" {
+		return out, invalidRule("comparison", "not_allowed", "%q is not one of >, >=, <, <=", sign)
+	}
+	if clearThreshold != nil {
+		out.clear = *clearThreshold
+	}
+	for _, f := range []struct {
+		name  string
+		value float64
+	}{{"threshold", threshold}, {"clear_threshold", out.clear}} {
+		if math.IsNaN(f.value) || math.IsInf(f.value, 0) {
+			return out, invalidRule(f.name, "out_of_range", "a threshold must be a finite number")
+		}
+	}
+	high := out.comparison == alarmrule.ComparisonGt || out.comparison == alarmrule.ComparisonGte
+	if high && out.clear > threshold || !high && out.clear < threshold {
+		return out, invalidRule("clear_threshold", "out_of_range",
+			"the clear threshold %v is on the wrong side of %v", out.clear, threshold)
+	}
+	if severity == "" {
+		severity = string(alarmrule.SeverityWarning)
+	}
+	out.severity = alarmrule.Severity(severity)
+	if err := alarmrule.SeverityValidator(out.severity); err != nil {
+		return out, invalidRule("severity", "not_allowed", "severity %q is not info, warning or critical", severity)
+	}
+	return out, nil
+}
+
 // CreateRule checks a rule against the thing model of its product and stores it.
 func CreateRule(ctx context.Context, s *store.Store, in Rule) (*ent.AlarmRule, error) {
-	invalid := func(format string, a ...any) error {
-		return fmt.Errorf("%w: "+format, append([]any{ErrInvalidRule}, a...)...)
-	}
-	var comparison alarmrule.Comparison
-	for _, x := range comparisons {
-		if x.sign == in.Comparison {
-			comparison = x.name
-		}
-	}
-	if comparison == "" {
-		return nil, invalid("%q is not one of >, >=, <, <=", in.Comparison)
-	}
-	clear := in.Threshold
-	if in.ClearThreshold != nil {
-		clear = *in.ClearThreshold
-	}
-	for _, f := range []float64{in.Threshold, clear} {
-		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil, invalid("a threshold must be a finite number")
-		}
-	}
-	high := comparison == alarmrule.ComparisonGt || comparison == alarmrule.ComparisonGte
-	if high && clear > in.Threshold || !high && clear < in.Threshold {
-		return nil, invalid("the clear threshold %v is on the wrong side of %v", clear, in.Threshold)
-	}
-	if in.Severity == "" {
-		in.Severity = string(alarmrule.SeverityWarning)
-	}
-	if err := alarmrule.SeverityValidator(alarmrule.Severity(in.Severity)); err != nil {
-		return nil, invalid("severity %q is not info, warning or critical", in.Severity)
+	cond, err := checkCondition(in.Comparison, in.Threshold, in.ClearThreshold, in.Severity)
+	if err != nil {
+		return nil, err
 	}
 
 	c := s.Client(ctx)
@@ -205,10 +272,10 @@ func CreateRule(ctx context.Context, s *store.Store, in Rule) (*ent.AlarmRule, e
 	}
 	prop, ok := model.Property(in.Property)
 	if !ok {
-		return nil, invalid("the product has no property %q", in.Property)
+		return nil, invalidRule("property", "unknown", "the product has no property %q", in.Property)
 	}
 	if prop.Type != core.TypeInt && prop.Type != core.TypeFloat && prop.Type != core.TypeBool {
-		return nil, invalid("property %q is not a number", in.Property)
+		return nil, invalidRule("property", "not_allowed", "property %q is not a number", in.Property)
 	}
 	if in.DeviceID != nil {
 		d, err := c.Device.Get(ctx, *in.DeviceID)
@@ -216,12 +283,63 @@ func CreateRule(ctx context.Context, s *store.Store, in Rule) (*ent.AlarmRule, e
 			return nil, fmt.Errorf("telemetry: find the device: %w", err)
 		}
 		if d.ProductID != p.ID {
-			return nil, invalid("the device is of another product")
+			return nil, invalidRule("device_id", "not_allowed", "the device is of another product")
 		}
 	}
 	return c.AlarmRule.Create().SetProductID(p.ID).SetNillableDeviceID(in.DeviceID).SetProperty(in.Property).
-		SetComparison(comparison).SetThreshold(in.Threshold).SetClearThreshold(clear).
-		SetSeverity(alarmrule.Severity(in.Severity)).SetEnabled(!in.Disabled).Save(ctx)
+		SetComparison(cond.comparison).SetThreshold(cond.threshold).SetClearThreshold(cond.clear).
+		SetSeverity(cond.severity).SetEnabled(!in.Disabled).Save(ctx)
+}
+
+// RuleChange is what can be changed about a rule; nil leaves it. A rule keeps
+// its product, device and property.
+type RuleChange struct {
+	Comparison                *string
+	Threshold, ClearThreshold *float64
+	Severity                  *string
+	Enabled                   *bool
+}
+
+// UpdateRule changes a rule. A clear threshold that is left stays as it is,
+// unless it was equal to the threshold, which it then follows. Sessions see the
+// change within the age of their cache; an active alarm keeps its severity and
+// ends by the new condition. A rule that does not exist is an ent.NotFoundError.
+func UpdateRule(ctx context.Context, s *store.Store, id uuid.UUID, in RuleChange) (out *ent.AlarmRule, err error) {
+	err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		r, err := c.AlarmRule.Query().Where(alarmrule.ID(id)).Only(ctx)
+		if err != nil {
+			return err
+		}
+		sign, threshold, severity := Sign(r.Comparison), r.Threshold, string(r.Severity)
+		if in.Comparison != nil {
+			sign = *in.Comparison
+		}
+		if in.Threshold != nil {
+			threshold = *in.Threshold
+		}
+		if in.Severity != nil {
+			if *in.Severity == "" {
+				return invalidRule("severity", "not_allowed", "severity is info, warning or critical")
+			}
+			severity = *in.Severity
+		}
+		clearThreshold := in.ClearThreshold
+		if clearThreshold == nil && r.ClearThreshold != r.Threshold {
+			clearThreshold = &r.ClearThreshold
+		}
+		cond, err := checkCondition(sign, threshold, clearThreshold, severity)
+		if err != nil {
+			return err
+		}
+		u := c.AlarmRule.UpdateOneID(id).SetComparison(cond.comparison).SetThreshold(cond.threshold).
+			SetClearThreshold(cond.clear).SetSeverity(cond.severity)
+		if in.Enabled != nil {
+			u.SetEnabled(*in.Enabled)
+		}
+		out, err = u.Save(ctx)
+		return err
+	})
+	return out, err
 }
 
 // Rules returns up to limit rules with ids after after, in order of id.
@@ -231,8 +349,10 @@ func Rules(ctx context.Context, s *store.Store, after uuid.UUID, limit int) ([]*
 }
 
 // DeleteRule removes a rule. Its alarms stay as history; those still active are
-// cleared, since nothing would ever do it.
-func DeleteRule(ctx context.Context, s *store.Store, id uuid.UUID) error {
+// cleared, since nothing would ever do it. also runs in the transaction of the
+// deletion, for what must be stored with it. Do not call it inside a
+// transaction, which could not be repeated.
+func DeleteRule(ctx context.Context, s *store.Store, id uuid.UUID, also ...func(context.Context) error) error {
 	var err error
 	for range applyAttempts {
 		err = s.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
@@ -244,7 +364,15 @@ func DeleteRule(ctx context.Context, s *store.Store, id uuid.UUID) error {
 			if err := c.Alarm.Update().Where(alarm.RuleID(id)).ClearRuleID().Exec(ctx); err != nil {
 				return err
 			}
-			return c.AlarmRule.DeleteOneID(id).Exec(ctx)
+			if err := c.AlarmRule.DeleteOneID(id).Exec(ctx); err != nil {
+				return err
+			}
+			for _, f := range also {
+				if err := f(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		// A session may have raised an alarm in between.
 		if !store.IsBadReference(err) {
@@ -254,17 +382,60 @@ func DeleteRule(ctx context.Context, s *store.Store, id uuid.UUID) error {
 	return err
 }
 
-// Alarms returns up to limit alarms, newest first, with ids before before
-// unless that is zero.
-func Alarms(ctx context.Context, s *store.Store, activeOnly bool, before uuid.UUID, limit int) ([]*ent.Alarm, error) {
-	q := s.Client(ctx).Alarm.Query().Order(ent.Desc(alarm.FieldID)).Limit(limit)
-	if activeOnly {
-		q.Where(alarm.Active(true))
+// AlarmFilter narrows a list of alarms; nil and zero fields take everything.
+type AlarmFilter struct {
+	Active, Acknowledged *bool
+	Severity             string
+	Device, Product      uuid.UUID
+}
+
+func (f AlarmFilter) predicates() []predicate.Alarm {
+	var out []predicate.Alarm
+	if f.Active != nil {
+		out = append(out, alarm.Active(*f.Active))
 	}
+	if f.Acknowledged != nil {
+		if *f.Acknowledged {
+			out = append(out, alarm.AcknowledgedAtNotNil())
+		} else {
+			out = append(out, alarm.AcknowledgedAtIsNil())
+		}
+	}
+	if f.Severity != "" {
+		out = append(out, alarm.SeverityEQ(alarm.Severity(f.Severity)))
+	}
+	if f.Device != uuid.Nil {
+		out = append(out, alarm.DeviceID(f.Device))
+	}
+	if f.Product != uuid.Nil {
+		out = append(out, alarm.HasDeviceWith(device.ProductID(f.Product)))
+	}
+	return out
+}
+
+// FindAlarms returns up to limit alarms that pass the filter, newest first, with
+// ids before before unless that is zero.
+func FindAlarms(ctx context.Context, s *store.Store, f AlarmFilter, before uuid.UUID, limit int) ([]*ent.Alarm, error) {
+	q := s.Client(ctx).Alarm.Query().Where(f.predicates()...).Order(ent.Desc(alarm.FieldID)).Limit(limit)
 	if before != uuid.Nil {
 		q.Where(alarm.IDLT(before))
 	}
 	return q.All(ctx)
+}
+
+// CountAlarms counts the alarms that pass the filter.
+func CountAlarms(ctx context.Context, s *store.Store, f AlarmFilter) (int, error) {
+	return s.Client(ctx).Alarm.Query().Where(f.predicates()...).Count(ctx)
+}
+
+// Alarms returns up to limit alarms, newest first, with ids before before
+// unless that is zero.
+func Alarms(ctx context.Context, s *store.Store, activeOnly bool, before uuid.UUID, limit int) ([]*ent.Alarm, error) {
+	var f AlarmFilter
+	if activeOnly {
+		f.Active = &activeOnly
+	}
+	return FindAlarms(ctx, s, f, before, limit)
 }
 
 // Acknowledge records that somebody has seen an alarm, active or not. The first

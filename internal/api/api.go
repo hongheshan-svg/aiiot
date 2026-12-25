@@ -14,10 +14,14 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/appapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // Where the two APIs are mounted.
@@ -26,24 +30,39 @@ const (
 	AdminPath = "/api/admin/v1"
 )
 
-type role struct{ log *slog.Logger }
+type role struct {
+	log   *slog.Logger
+	admin Server
+}
 
-// Option sets what the app API needs from outside its imports.
-type Option func(*appapi.Deps)
+// adminServer is the admin API with what it holds open.
+type adminServer struct {
+	Server
+	series tsdb.Store
+}
+
+// Option sets what the two APIs need from outside their imports.
+type Option func(*appapi.Deps, *adminapi.Deps)
+
+// WithDevicePlugins sets the checks of the protocol adapters and capabilities,
+// with which the console registers devices and moves them behind a gateway.
+func WithDevicePlugins(p device.Plugins) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.DevicePlugins = p }
+}
 
 // WithModerator sets the content moderation of texts that a child will meet.
 func WithModerator(m func(ctx context.Context, text, language string) (blocked bool, err error)) Option {
-	return func(d *appapi.Deps) { d.Moderator = m }
+	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Moderator = m }
 }
 
 // WithProvided names optional features that the server can provide.
 func WithProvided(features ...string) Option {
-	return func(d *appapi.Deps) { d.Provided = append(d.Provided, features...) }
+	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Provided = append(d.Provided, features...) }
 }
 
 // WithCallTimeout bounds service calls of devices.
 func WithCallTimeout(timeout time.Duration) Option {
-	return func(d *appapi.Deps) { d.CallTimeout = timeout }
+	return func(d *appapi.Deps, _ *adminapi.Deps) { d.CallTimeout = timeout }
 }
 
 // New builds the api role and mounts its routes.
@@ -68,13 +87,13 @@ func newRole(h app.Host, opts ...Option) (app.Component, error) {
 	if sms == nil {
 		inf.Log.Warn("no sms.driver is configured: no verification codes can be sent, so sms_login is not offered")
 	}
-	appHandler, adminHandler, err := Build(inf, sms, nil, opts...)
+	appHandler, adminHandler, err := Build(inf, sms, nil, append([]Option{WithDevicePlugins(h.DevicePlugins)}, opts...)...)
 	if err != nil {
 		return nil, err
 	}
 	h.Router.Mount(AppPath, appHandler)
 	h.Router.Mount(AdminPath, adminHandler)
-	return &role{log: inf.Log}, nil
+	return &role{log: inf.Log, admin: adminHandler}, nil
 }
 
 // Server is one of the two APIs.
@@ -119,12 +138,21 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
-	deps := &appapi.Deps{Infra: inf, IAM: accounts, Now: now}
-	for _, o := range opts {
-		o(deps)
+	// The role closes it when it stops.
+	series, err := tsdb.Open(context.Background(), inf.Config.TSDB, tsdb.Env{
+		Env:   driver.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "tsdb")},
+		Store: inf.Store,
+	})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
-	return appapi.New(a, deps),
-		adminapi.New(b, &adminapi.Deps{Infra: inf, IAM: accounts}), accounts, nil
+	app := &appapi.Deps{Infra: inf, IAM: accounts, Now: now}
+	admin := &adminapi.Deps{Infra: inf, IAM: accounts, TSDB: series,
+		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store))}
+	for _, o := range opts {
+		o(app, admin)
+	}
+	return appapi.New(a, app), adminServer{adminapi.New(b, admin), series}, accounts, nil
 }
 
 func (r *role) Name() string { return config.RoleAPI }
@@ -134,4 +162,9 @@ func (r *role) Start(context.Context) error {
 	return nil
 }
 
-func (r *role) Stop(context.Context) error { return nil }
+func (r *role) Stop(context.Context) error {
+	if a, ok := r.admin.(adminServer); ok {
+		return a.series.Close()
+	}
+	return nil
+}

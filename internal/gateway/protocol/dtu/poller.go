@@ -43,7 +43,7 @@ const (
 	codeInvalidValue    = "invalid_value"
 	codeOutOfRange      = "out_of_range"
 	codeException       = "exception"
-	codeNoAnswer        = "no_answer"
+	codeNoAnswer        = core.CodeNoAnswer
 	codeMismatch        = "mismatch"
 	codeBusBusy         = "bus_busy"
 )

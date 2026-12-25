@@ -21,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -108,7 +109,7 @@ func view(row *ent.DeviceShadow) Shadow {
 		Version: row.Version, UpdatedAt: row.UpdatedAt}
 	maps.Copy(s.Reported, row.Reported)
 	for id, v := range row.Desired {
-		if confirmed, ok := row.Reported[id]; !ok || !sameValue(confirmed, v) {
+		if confirmed, ok := row.Reported[id]; !ok || !device.SameValue(confirmed, v) {
 			s.Desired[id] = v
 		}
 	}
@@ -127,9 +128,13 @@ func (c *Control) SetProperties(ctx context.Context, userID uuid.UUID, d *ent.De
 	if err != nil {
 		return Shadow{}, err
 	}
-	values, err = checkValues(model, values)
-	if err != nil {
-		return Shadow{}, err
+	values, refused := device.CheckPropertyWrite(model, values)
+	if len(refused) > 0 {
+		errs := make([]error, len(refused))
+		for i, r := range refused {
+			errs[i] = &iam.Invalid{Field: r.Property, Reason: r.Reason}
+		}
+		return Shadow{}, errors.Join(errs...)
 	}
 	// The shadow and the command are written together, one writer of a device
 	// at a time, so that they agree.
@@ -236,7 +241,13 @@ func (c *Control) Invoke(ctx context.Context, d *ent.Device, service string, arg
 	if !ok {
 		return nil, ErrServiceNotFound
 	}
-	if err := c.checkArguments(spec, arguments); err != nil {
+	if err := device.CheckServiceArguments(spec, arguments); err != nil {
+		if e, ok := errors.AsType[*device.ArgumentError](err); ok {
+			if e.SchemaUnusable {
+				c.log.Warn("cannot read the input schema of a service", "service", spec.ID, "error", e.Err)
+			}
+			return nil, &iam.Invalid{Field: e.Field, Reason: e.Reason}
+		}
 		return nil, err
 	}
 	if d.Status == entdevice.StatusDisabled {
@@ -253,7 +264,9 @@ func (c *Control) Invoke(ctx context.Context, d *ent.Device, service string, arg
 	case errors.Is(err, downlink.ErrBusy):
 		return nil, ErrBusy
 	case errors.Is(err, core.ErrUnsupported):
-		return nil, &Failed{Code: "unsupported"}
+		return nil, &Failed{Code: core.CodeUnsupported}
+	case errors.Is(err, core.ErrLinkNotEncrypted):
+		return nil, &Failed{Code: core.CodeLinkNotEncrypted}
 	case err != nil:
 		return nil, fmt.Errorf("devicecontrol: call: %w", err)
 	case reply.Error != nil:

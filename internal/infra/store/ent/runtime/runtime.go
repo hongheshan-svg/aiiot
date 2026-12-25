@@ -972,8 +972,14 @@ func init() {
 	pendingcommandDescError := pendingcommandFields[6].Descriptor()
 	// pendingcommand.DefaultError holds the default value on creation for the error field.
 	pendingcommand.DefaultError = pendingcommandDescError.Default.(string)
+	// pendingcommandDescErrorCode is the schema descriptor for error_code field.
+	pendingcommandDescErrorCode := pendingcommandFields[7].Descriptor()
+	// pendingcommand.DefaultErrorCode holds the default value on creation for the error_code field.
+	pendingcommand.DefaultErrorCode = pendingcommandDescErrorCode.Default.(string)
+	// pendingcommand.ErrorCodeValidator is a validator for the "error_code" field. It is called by the builders before save.
+	pendingcommand.ErrorCodeValidator = pendingcommandDescErrorCode.Validators[0].(func(string) error)
 	// pendingcommandDescCreatedBy is the schema descriptor for created_by field.
-	pendingcommandDescCreatedBy := pendingcommandFields[10].Descriptor()
+	pendingcommandDescCreatedBy := pendingcommandFields[11].Descriptor()
 	// pendingcommand.DefaultCreatedBy holds the default value on creation for the created_by field.
 	pendingcommand.DefaultCreatedBy = pendingcommandDescCreatedBy.Default.(string)
 	// pendingcommandDescID is the schema descriptor for id field.
@@ -1051,6 +1057,10 @@ func init() {
 	productDescAllowPlaintextControl := productFields[12].Descriptor()
 	// product.DefaultAllowPlaintextControl holds the default value on creation for the allow_plaintext_control field.
 	product.DefaultAllowPlaintextControl = productDescAllowPlaintextControl.Default.(bool)
+	// productDescPresentation is the schema descriptor for presentation field.
+	productDescPresentation := productFields[13].Descriptor()
+	// product.DefaultPresentation holds the default value on creation for the presentation field.
+	product.DefaultPresentation = productDescPresentation.Default.(map[string]schema.PropertyHint)
 	// productDescID is the schema descriptor for id field.
 	productDescID := productMixinFields0[0].Descriptor()
 	// product.DefaultID holds the default value on creation for the id field.

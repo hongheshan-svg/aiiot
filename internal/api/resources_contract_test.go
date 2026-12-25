@@ -1,0 +1,109 @@
+package api_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
+)
+
+type operation = struct{ method, path, body string }
+
+// The operations on resources, for the answers every operation has in common.
+// The ids lead nowhere.
+var consoleResources = func() []operation {
+	id := uuid.NewString()
+	device := "/devices/" + id
+	return []operation{
+		{"GET", "/catalog", ""},
+		{"GET", "/products", ""}, {"POST", "/products", `{}`}, {"GET", "/products/" + id, ""}, {"PATCH", "/products/" + id, `{}`},
+		{"GET", "/devices", ""}, {"POST", "/devices", `{}`}, {"GET", device, ""}, {"PATCH", device, `{}`},
+		{"PUT", device + "/parent", `{}`}, {"GET", device + "/data", ""}, {"GET", device + "/history", ""},
+		{"GET", device + "/history/buckets", ""}, {"POST", device + "/properties", `{}`},
+		{"POST", device + "/services/reboot", `{}`}, {"GET", device + "/commands", ""}, {"DELETE", device + "/commands/" + id, ""},
+		{"GET", "/alarms", ""}, {"POST", "/alarms/" + id + "/acknowledge", ""}, {"GET", "/alarm-rules", ""},
+		{"POST", "/alarm-rules", `{}`}, {"PATCH", "/alarm-rules/" + id, `{}`}, {"DELETE", "/alarm-rules/" + id, ""},
+		{"GET", "/groups", ""}, {"POST", "/groups", `{}`}, {"GET", "/groups/" + id, ""}, {"PATCH", "/groups/" + id, `{}`},
+		{"DELETE", "/groups/" + id, ""}, {"POST", "/groups/" + id + "/devices", `{}`},
+	}
+}()
+
+func consoleOperations() []operation { return consoleResources }
+
+// provokeConsole provokes what the scenarios of the resources do not: the
+// answers of their own tests count here too, since the contract records them.
+func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
+	t.Helper()
+	expect(t, inAcme.do("GET", "/catalog", nil), 200, "")
+	// A query that no list understands.
+	for _, path := range []string{"/products?limit=0", "/devices?limit=0", "/alarms?limit=0", "/alarm-rules?limit=0",
+		"/groups?limit=0", "/devices/" + uuid.NewString() + "/commands?waiting=maybe"} {
+		expect(t, inAcme.do("GET", path, nil), 422, "request.validation_failed")
+	}
+	for name, scenario := range map[string]func(*testing.T){
+		"products": func(t *testing.T) { productScenario(t, storetest.New(t)) },
+		"devices":  func(t *testing.T) { deviceScenario(t, storetest.New(t)) },
+		"alarms":   func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
+		"commands": func(t *testing.T) { commandScenario(t, storetest.New(t)) },
+		"repeated": func(t *testing.T) { repeatedScenario(t) },
+	} {
+		t.Run(name, scenario)
+	}
+}
+
+// Every operation that creates something refuses a key that was used for
+// another request, and waits for the same request that is still running.
+func repeatedScenario(t *testing.T) {
+	w := newConsole(t, storetest.New(t))
+	_, device := w.thing("thing")
+	meter := w.product(body{"name": "Meter", "category": "modbus_meter",
+		"thing_model": body{"properties": []any{body{"id": "volts", "type": "float", "access": "r"}}}})
+	for _, q := range []struct {
+		path      string
+		first     body
+		different body
+		status    int
+	}{
+		{"/products", body{"name": "A", "category": "ai_toy", "protocol": "xiaozhi", "capabilities": []string{}},
+			body{"name": "B", "category": "ai_toy"}, 201},
+		{"/devices", body{"product_id": meter, "device_key": "a"}, body{"product_id": meter, "device_key": "b"}, 201},
+		{"/alarm-rules", body{"product_id": meter, "property": "volts", "comparison": ">", "threshold": 1},
+			body{"product_id": meter, "property": "volts", "comparison": "<", "threshold": 1}, 201},
+		{"/groups", body{"name": "A"}, body{"name": "B"}, 201},
+		{"/devices/" + device + "/properties", body{"values": body{"limit": 1}}, body{"values": body{"limit": 2}}, 200},
+		{"/devices/" + device + "/services/reboot", body{}, body{"wait_seconds": 1}, 200},
+	} {
+		release := w.e.KV.Hold()
+		done := make(chan apitest.Response)
+		go func() { done <- w.boss.do("POST", q.path, q.first, "Idempotency-Key", "running-0001") }()
+		release.Wait()
+		expect(t, w.boss.do("POST", q.path, q.first, "Idempotency-Key", "running-0001"), 503, "server.unavailable")
+		release.Release()
+		expect(t, <-done, q.status, "")
+		expect(t, w.boss.do("POST", q.path, q.different, "Idempotency-Key", "running-0001"), 409, "request.idempotency_conflict")
+	}
+}
+
+// The viewer reads everything and changes nothing; the other roles of a tenant
+// may do all of it.
+func TestResourcePermissions(t *testing.T) {
+	w := newConsole(t, storetest.New(t))
+	for _, q := range consoleOperations() {
+		var in any
+		if q.body != "" {
+			in = q.body
+		}
+		r := w.eye.do(q.method, q.path, in)
+		if q.method == "GET" {
+			require.NotEqual(t, 403, r.Status, "%s %s", q.method, q.path)
+		} else {
+			expect(t, r, 403, "admin.permission_denied")
+		}
+		for _, who := range []admin{w.ops, w.boss} {
+			require.NotEqual(t, 403, who.do(q.method, q.path, in).Status, "%s %s", q.method, q.path)
+		}
+	}
+}
