@@ -1,0 +1,45 @@
+# Standalone node: one process, no external services.
+# Any key can be overridden by an environment variable: AIIOT_ plus the path in
+# upper case, "__" between levels, e.g. AIIOT_HTTP__LISTEN=":9090". Lists are
+# comma-separated. An empty variable counts as unset.
+mode: standalone
+roles: [all]
+
+node:
+  id: ""                # empty: hostname plus a random suffix, kept in <data_dir>/node_id
+  advertise_host: ""    # host devices use to reach this node directly (UDP audio, later)
+
+data_dir: ./data        # relative to the working directory
+
+http:
+  listen: ":8080"
+  # Base of the URLs given to devices. Real devices need an address they can
+  # reach, such as http://192.0.2.10:8080.
+  public_url: "http://127.0.0.1:8080"
+
+store:
+  driver: sqlite        # sqlite | postgres
+  dsn: ""               # empty: <data_dir>/aiiot.db
+
+bus:
+  driver: embedded      # embedded | nats
+  embedded:
+    store_dir: ""       # empty: <data_dir>/nats
+
+kv:
+  driver: memory        # memory | redis
+
+blob:
+  driver: local         # local | s3
+  local:
+    dir: ""             # empty: <data_dir>/blobs
+
+security:
+  # Empty: generated on first start and kept in <data_dir>/secrets.json. Back
+  # that file up: without the master key, stored credentials are unreadable.
+  master_key: ""        # base64 of 32 bytes (openssl rand -base64 32)
+  jwt_secret: ""        # base64 of at least 32 bytes
+
+log:
+  level: info           # debug | info | warn | error
+  format: text          # text | json

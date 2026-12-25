@@ -1,0 +1,17 @@
+bin/
+/data/
+*.db
+*.db-shm
+*.db-wal
+.env*
+!.env.example
+node_modules/
+dist/
+.remember/
+.DS_Store
+
+# coverage output
+coverage/
+coverage.*
+*.coverprofile
+*.cov

@@ -1,0 +1,283 @@
+package config
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// testKey builds a valid 32-byte key at run time; it protects nothing.
+func testKey(fill byte) string {
+	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{fill}, 32))
+}
+
+func writeConfig(t *testing.T, yaml string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "aiiot.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(yaml), 0o600))
+	return path
+}
+
+func load(t *testing.T, yaml string, environ ...string) (*Config, error) {
+	t.Helper()
+	return Load(writeConfig(t, yaml), WithEnviron(environ))
+}
+
+// clusterEnv is a complete, valid cluster configuration.
+func clusterEnv(extra ...string) []string {
+	return append([]string{
+		"AIIOT_MODE=cluster",
+		"AIIOT_STORE__DSN=postgres://u@db/aiiot",
+		"AIIOT_BUS__URLS=nats://a:4222, nats://b:4222",
+		"AIIOT_KV__REDIS__ADDR=redis:6379",
+		"AIIOT_BLOB__S3__ENDPOINT=minio:9000",
+		"AIIOT_BLOB__S3__BUCKET=aiiot",
+		"AIIOT_SECURITY__MASTER_KEY=" + testKey(1),
+		"AIIOT_SECURITY__JWT_SECRET=" + testKey(2),
+	}, extra...)
+}
+
+func TestDefaultsStandalone(t *testing.T) {
+	c, err := Load("", WithEnviron(nil))
+	require.NoError(t, err)
+	require.Equal(t, ModeStandalone, c.Mode)
+	require.Equal(t, []string{RoleAll}, c.Roles)
+	require.Equal(t, ":8080", c.HTTP.Listen)
+	require.Equal(t, StoreSQLite, c.Store.Driver)
+	require.Equal(t, BusEmbedded, c.Bus.Driver)
+	require.Equal(t, KVMemory, c.KV.Driver)
+	require.Equal(t, BlobLocal, c.Blob.Driver)
+	require.Equal(t, filepath.Join("data", "aiiot.db"), c.Store.DSN.Reveal())
+	require.Equal(t, filepath.Join("data", "nats"), c.Bus.Embedded.StoreDir)
+	require.Equal(t, filepath.Join("data", "blobs"), c.Blob.Local.Dir)
+	require.True(t, c.Blob.S3.UseSSL)
+	require.True(t, c.Blob.S3.PathStyle)
+}
+
+func TestDefaultsCluster(t *testing.T) {
+	c, err := Load("", WithEnviron(clusterEnv()))
+	require.NoError(t, err)
+	require.Equal(t, StorePostgres, c.Store.Driver)
+	require.Equal(t, BusNATS, c.Bus.Driver)
+	require.Equal(t, KVRedis, c.KV.Driver)
+	require.Equal(t, BlobS3, c.Blob.Driver)
+	require.Equal(t, []DSN{"nats://a:4222", "nats://b:4222"}, c.Bus.URLs)
+}
+
+func TestFileAndEnvPrecedence(t *testing.T) {
+	const file = `
+http: { listen: ":1" }
+log: { level: warn }
+roles:
+blob:
+  s3:
+kv: { redis: { db: 2 } }
+`
+	c, err := load(t, file,
+		"AIIOT_HTTP__LISTEN=:2",
+		"AIIOT_KV__REDIS__DB=3",
+		"AIIOT_KV__REDIS__TLS=true",
+		"AIIOT_DATA_DIR=/tmp/x",
+		"AIIOT_LOG__LEVEL=",             // empty counts as unset
+		"AIIOT_TEST_POSTGRES_DSN=other", // not a setting, ignored
+	)
+	require.NoError(t, err)
+	require.Equal(t, ":2", c.HTTP.Listen)
+	require.Equal(t, 3, c.KV.Redis.DB)
+	require.True(t, c.KV.Redis.TLS)
+	require.Equal(t, "/tmp/x", c.DataDir)
+	require.Equal(t, "warn", c.Log.Level)
+	require.Equal(t, []string{RoleAll}, c.Roles)
+	require.True(t, c.Blob.S3.UseSSL, "a key without value keeps its defaults")
+}
+
+func TestLoadRejects(t *testing.T) {
+	for name, tc := range map[string]struct {
+		yaml, env, want string
+	}{
+		"unknown key":      {yaml: "store: { dns: x }", want: "dns"},
+		"unknown env":      {env: "AIIOT_STORE__DNS=x", want: "AIIOT_STORE__DNS"},
+		"bad mode":         {yaml: "mode: swarm", want: "mode:"},
+		"bad role":         {yaml: "roles: [chef]", want: "roles:"},
+		"all plus another": {yaml: "roles: [all, api]", want: "roles:"},
+		"bad driver":       {yaml: "kv: { driver: etcd }", want: "kv.driver:"},
+		"bad listen":       {yaml: "http: { listen: nope }", want: "http.listen:"},
+		"bad public url":   {yaml: "http: { public_url: 'ftp://x' }", want: "http.public_url:"},
+		"bad node id":      {yaml: "node: { id: a.b }", want: "node.id:"},
+		"bad log level":    {yaml: "log: { level: loud }", want: "log.level:"},
+		"bad log format":   {yaml: "log: { format: xml }", want: "log.format:"},
+		"postgres dsn":     {yaml: "store: { driver: postgres }", want: "store.dsn:"},
+		"nats urls":        {yaml: "bus: { driver: nats }", want: "bus.urls:"},
+		"redis addr":       {yaml: "kv: { driver: redis }", want: "kv.redis.addr:"},
+		"s3 bucket":        {yaml: "blob: { driver: s3 }", want: "blob.s3.bucket:"},
+		"s3 endpoint":      {yaml: "blob: { driver: s3, s3: { endpoint: 'http://x' } }", want: "blob.s3.endpoint:"},
+		"short master key": {yaml: "security: { master_key: c2hvcnQ= }", want: "security.master_key"},
+		"short jwt secret": {yaml: "security: { jwt_secret: c2hvcnQ= }", want: "security.jwt_secret"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := load(t, tc.yaml, tc.env)
+			require.ErrorContains(t, err, tc.want)
+			require.NotContains(t, err.Error(), "c2hvcnQ=")
+		})
+	}
+	_, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestInProcessDriversRejectedWhenDistributed(t *testing.T) {
+	drivers := map[string]string{
+		"store.driver": StoreSQLite,
+		"bus.driver":   BusEmbedded,
+		"kv.driver":    KVMemory,
+		"blob.driver":  BlobLocal,
+	}
+	for field, value := range drivers {
+		envName := "AIIOT_" + strings.ToUpper(strings.ReplaceAll(field, ".", "__"))
+		t.Run("cluster "+field, func(t *testing.T) {
+			_, err := Load("", WithEnviron(clusterEnv(envName+"="+value)))
+			require.ErrorContains(t, err, fmt.Sprintf("%s: %q is not allowed in cluster mode", field, value))
+			require.ErrorContains(t, err, "inside one process")
+		})
+	}
+	t.Run("split roles in standalone", func(t *testing.T) {
+		_, err := Load("", WithEnviron(nil), WithRoles([]string{"gateway"}))
+		for field := range drivers {
+			require.ErrorContains(t, err, field+":")
+		}
+		require.ErrorContains(t, err, "with roles [gateway]")
+		require.ErrorContains(t, err, "security.master_key: required")
+	})
+	t.Run("split roles in cluster", func(t *testing.T) {
+		c, err := Load("", WithEnviron(clusterEnv()), WithRoles([]string{"API", "worker", "api"}))
+		require.NoError(t, err)
+		require.Equal(t, []string{"api", "worker"}, c.Roles)
+	})
+	t.Run("cluster secrets", func(t *testing.T) {
+		_, err := Load("", WithEnviron([]string{"AIIOT_MODE=cluster"}))
+		require.ErrorContains(t, err, "security.master_key: required in cluster mode")
+		require.ErrorContains(t, err, "security.jwt_secret: required in cluster mode")
+	})
+}
+
+func TestPrepareGeneratesPersistsAndReuses(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	start := func(extra ...string) *Config {
+		c, err := Load("", WithEnviron(append([]string{"AIIOT_DATA_DIR=" + dir}, extra...)))
+		require.NoError(t, err)
+		require.NoError(t, c.Prepare())
+		return c
+	}
+
+	_, err := Load("", WithEnviron([]string{"AIIOT_DATA_DIR=" + dir}))
+	require.NoError(t, err)
+	require.NoDirExists(t, dir, "Load must not write")
+
+	first := start()
+	require.NotEmpty(t, first.Node.ID)
+	master, err := first.Security.MasterKeyBytes()
+	require.NoError(t, err)
+	require.Len(t, master, 32)
+	_, err = first.Security.JWTSecretBytes()
+	require.NoError(t, err)
+	require.NotEqual(t, first.Security.MasterKey, first.Security.JWTSecret)
+
+	path := filepath.Join(dir, "secrets.json")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	require.Equal(t, first, start())
+
+	configured := start("AIIOT_SECURITY__MASTER_KEY=" + testKey(7))
+	require.Equal(t, testKey(7), configured.Security.MasterKey.Reveal(), "configuration wins")
+	require.Equal(t, first.Security.JWTSecret, configured.Security.JWTSecret)
+	require.Equal(t, first, start(), "and does not alter the file")
+
+	require.NoError(t, os.WriteFile(path, []byte("{broken"), 0o600))
+	c, err := Load("", WithEnviron([]string{"AIIOT_DATA_DIR=" + dir}))
+	require.NoError(t, err)
+	require.ErrorContains(t, c.Prepare(), "secrets.json")
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "{broken", string(b), "a damaged file is never overwritten")
+}
+
+func TestPrepareClusterPersistsNothing(t *testing.T) {
+	dir := t.TempDir()
+	c, err := Load("", WithEnviron(clusterEnv("AIIOT_DATA_DIR="+dir)))
+	require.NoError(t, err)
+	require.NoError(t, c.Prepare())
+	require.NotEmpty(t, c.Node.ID)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+}
+
+func TestRedaction(t *testing.T) {
+	const marker = "hunter2"
+	c, err := Load("", WithEnviron(clusterEnv(
+		"AIIOT_STORE__DSN=postgres://admin:"+marker+"@db:5432/aiiot?password="+marker,
+		"AIIOT_BUS__URLS=nats://"+marker+"@nats:4222",
+		"AIIOT_KV__REDIS__PASSWORD="+marker,
+		"AIIOT_BLOB__S3__ACCESS_KEY="+marker,
+		"AIIOT_BLOB__S3__SECRET_KEY="+marker,
+	)))
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	for _, v := range []any{c, *c, c.Store, c.Bus, c.KV, c.Blob, c.Security} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+			fmt.Fprintf(&out, verb+"\n", v)
+		}
+		slog.New(slog.NewTextHandler(&out, nil)).Info("x", "cfg", v)
+		slog.New(slog.NewJSONHandler(&out, nil)).Info("x", "cfg", v)
+		require.NoError(t, json.NewEncoder(&out).Encode(v))
+	}
+	y, err := c.RedactedYAML()
+	require.NoError(t, err)
+	out.Write(y)
+
+	require.NotContains(t, out.String(), marker)
+	require.NotContains(t, out.String(), fmt.Sprintf("%x", marker))
+	require.NotContains(t, out.String(), testKey(1))
+	require.NotContains(t, out.String(), testKey(2))
+	require.Contains(t, string(y), "dsn: postgres://REDACTED@db:5432/aiiot")
+	require.Contains(t, string(y), "driver: postgres")
+	require.Equal(t, marker, c.KV.Redis.Password.Reveal())
+}
+
+func TestDSNString(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                               "",
+		"data/aiiot.db":                  "data/aiiot.db",
+		"file:a.db?_pragma=key(x)":       "file:a.db",
+		"redis:6379":                     "redis:6379",
+		"host=db password=x":             redacted,
+		"u:p@host:1":                     redacted,
+		"postgres://u:p%zz@h/db":         redacted,
+		"nats://nats:4222":               "nats://nats:4222",
+		"postgres://h/db?sslpassword=pw": "postgres://h/db",
+	} {
+		require.Equal(t, want, DSN(in).String(), in)
+	}
+}
+
+func TestExampleConfigs(t *testing.T) {
+	deploy := filepath.Join("..", "..", "..", "deploy")
+	_, err := Load(filepath.Join(deploy, "standalone", "aiiot.yaml"), WithEnviron(nil))
+	require.NoError(t, err)
+	_, err = Load(filepath.Join(deploy, "cluster", "aiiot.yaml"), WithEnviron([]string{
+		"AIIOT_STORE__DSN=postgres://u@db/aiiot",
+		"AIIOT_SECURITY__MASTER_KEY=" + testKey(1),
+		"AIIOT_SECURITY__JWT_SECRET=" + testKey(2),
+	}))
+	require.NoError(t, err)
+}

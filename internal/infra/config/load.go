@@ -1,0 +1,174 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/go-viper/mapstructure/v2"
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/confmap"
+	"github.com/knadh/koanf/providers/env/v2"
+	"github.com/knadh/koanf/v2"
+)
+
+const envPrefix = "AIIOT_"
+
+// defaults lists every configuration key; it doubles as the set of keys that
+// environment variables may name. Drivers are empty here because their default
+// depends on the mode (see normalize).
+func defaults() map[string]any {
+	return map[string]any{
+		"mode":                   ModeStandalone,
+		"roles":                  []string{RoleAll},
+		"node.id":                "",
+		"node.advertise_host":    "",
+		"data_dir":               "./data",
+		"http.listen":            ":8080",
+		"http.public_url":        "http://127.0.0.1:8080",
+		"store.driver":           "",
+		"store.dsn":              "",
+		"bus.driver":             "",
+		"bus.urls":               []string{},
+		"bus.embedded.store_dir": "",
+		"kv.driver":              "",
+		"kv.redis.addr":          "",
+		"kv.redis.username":      "",
+		"kv.redis.password":      "",
+		"kv.redis.db":            0,
+		"kv.redis.tls":           false,
+		"blob.driver":            "",
+		"blob.local.dir":         "",
+		"blob.s3.endpoint":       "",
+		"blob.s3.region":         "",
+		"blob.s3.bucket":         "",
+		"blob.s3.access_key":     "",
+		"blob.s3.secret_key":     "",
+		"blob.s3.use_ssl":        true,
+		"blob.s3.path_style":     true,
+		"security.master_key":    "",
+		"security.jwt_secret":    "",
+		"log.level":              "info",
+		"log.format":             "text",
+	}
+}
+
+type loadOptions struct {
+	environ func() []string
+	roles   []string
+}
+
+// Option customizes Load.
+type Option func(*loadOptions)
+
+// WithEnviron replaces os.Environ as the source of environment variables.
+func WithEnviron(environ []string) Option {
+	return func(o *loadOptions) { o.environ = func() []string { return environ } }
+}
+
+// WithRoles overrides the configured roles, for the --roles flag.
+func WithRoles(roles []string) Option {
+	return func(o *loadOptions) { o.roles = roles }
+}
+
+// Load reads the YAML file at path (empty means no file), applies environment
+// and option overrides, fills defaults and validates the result. It does not
+// write anything; call Prepare before starting a node.
+func Load(path string, opts ...Option) (*Config, error) {
+	o := loadOptions{environ: os.Environ}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	def := defaults()
+	k := koanf.New(".")
+	if err := k.Load(confmap.Provider(def, "."), nil); err != nil {
+		return nil, fmt.Errorf("config: defaults: %w", err)
+	}
+
+	if path != "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("config: %w", err)
+		}
+		m, err := yaml.Parser().Unmarshal(raw)
+		if err != nil {
+			return nil, fmt.Errorf("config: parse %s: %w", path, err)
+		}
+		dropNulls(m)
+		if err := k.Load(confmap.Provider(m, ""), nil); err != nil {
+			return nil, fmt.Errorf("config: load %s: %w", path, err)
+		}
+	}
+
+	var unknown []string
+	err := k.Load(env.Provider(".", env.Opt{
+		Prefix:      envPrefix,
+		EnvironFunc: o.environ,
+		TransformFunc: func(name, v string) (string, any) {
+			key := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(name, envPrefix), "__", "."))
+			d, ok := def[key]
+			if !ok {
+				// A nested name can only be meant for us, so it is a typo. Flat
+				// ones such as AIIOT_TEST_REDIS_ADDR belong to other tools.
+				if strings.Contains(key, ".") {
+					unknown = append(unknown, name)
+				}
+				return "", nil
+			}
+			if v == "" { // compose files pass undefined variables as empty
+				return "", nil
+			}
+			if _, isList := d.([]string); isList {
+				return key, splitList(v)
+			}
+			return key, v
+		},
+	}), nil)
+	if err != nil {
+		return nil, fmt.Errorf("config: environment: %w", err)
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("config: environment variables name no known setting: %s", strings.Join(unknown, ", "))
+	}
+
+	var c Config
+	err = k.UnmarshalWithConf("", &c, koanf.UnmarshalConf{DecoderConfig: &mapstructure.DecoderConfig{
+		TagName:          "yaml",
+		WeaklyTypedInput: true,
+		ErrorUnused:      true, // a misspelled key must not be ignored silently
+	}})
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	if o.roles != nil {
+		c.Roles = o.roles
+	}
+	c.normalize()
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("config: invalid:\n%w", err)
+	}
+	return &c, nil
+}
+
+// dropNulls removes keys without a value ("store:"), so they keep defaults.
+func dropNulls(m map[string]any) {
+	for k, v := range m {
+		switch v := v.(type) {
+		case nil:
+			delete(m, k)
+		case map[string]any:
+			dropNulls(v)
+		}
+	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for p := range strings.SplitSeq(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

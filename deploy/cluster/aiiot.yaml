@@ -1,0 +1,54 @@
+# Cluster node: state lives in PostgreSQL, NATS, Redis and S3-compatible storage.
+# The drivers that keep state in one process (sqlite, embedded, memory, local)
+# are rejected in this mode.
+#
+# Pass secrets through the environment, identical on every node:
+#   AIIOT_SECURITY__MASTER_KEY   base64 of 32 bytes (openssl rand -base64 32)
+#   AIIOT_SECURITY__JWT_SECRET   base64 of at least 32 bytes
+#   AIIOT_STORE__DSN             postgres://user:password@postgres:5432/aiiot?sslmode=require
+#   AIIOT_KV__REDIS__PASSWORD
+#   AIIOT_BLOB__S3__ACCESS_KEY, AIIOT_BLOB__S3__SECRET_KEY
+mode: cluster
+roles: [all]            # or split: [gateway], [api], [worker]
+
+node:
+  id: ""                # must be unique per node; empty: new on every start
+  advertise_host: ""    # public address of this node (UDP audio, later)
+
+data_dir: ./data
+
+http:
+  listen: ":8080"
+  public_url: "https://iot.example.com"   # the load balancer
+
+store:
+  driver: postgres
+  dsn: ""               # required: set AIIOT_STORE__DSN
+
+bus:
+  driver: nats
+  urls:
+    - nats://nats-1:4222
+    - nats://nats-2:4222
+    - nats://nats-3:4222
+
+kv:
+  driver: redis
+  redis:
+    addr: redis:6379
+    db: 0
+    tls: false
+
+blob:
+  driver: s3
+  s3:
+    # Signed URLs point here, so devices must be able to reach it.
+    endpoint: s3.example.com
+    region: us-east-1
+    bucket: aiiot
+    use_ssl: true
+    path_style: true    # MinIO: true; Alibaba Cloud OSS: false
+
+log:
+  level: info
+  format: json

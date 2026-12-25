@@ -1,0 +1,28 @@
+# aiiot
+
+通用 AI IoT 平台：同一个二进制 `aiiotd` 既能单机零依赖运行，也能按角色（`gateway` / `api` / `worker`）组成集群。首期打通兼容小智（xiaozhi-esp32）协议的 AI 玩具：设备接入、语音对话、管理后台与 App。
+
+当前进度：M0 基础骨架。基础设施驱动尚未实现，`make run` 会以 “not implemented” 退出。
+
+## 构建前提
+
+- Go 1.27
+- C 工具链（构建启用 CGO）
+- libopus，并能被 pkg-config 找到（从 M1 起需要），macOS：`brew install opus pkg-config`
+
+## 常用命令
+
+```sh
+make check    # 格式、vet、staticcheck、测试
+make build    # 生成 bin/aiiotd
+make run      # 以 deploy/standalone/aiiot.yaml 单机启动
+
+bin/aiiotd version
+bin/aiiotd config check --config deploy/standalone/aiiot.yaml   # 校验并打印脱敏后的配置
+```
+
+配置示例：[单机](deploy/standalone/aiiot.yaml)、[集群](deploy/cluster/aiiot.yaml)。任何配置项都能用环境变量覆盖，例如 `AIIOT_STORE__DSN`。
+
+## 文档
+
+架构、接口与里程碑见 [docs/plan-phase1.md](docs/plan-phase1.md)。

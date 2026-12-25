@@ -1,0 +1,349 @@
+// Package config loads, validates and redacts the aiiotd configuration.
+//
+// Sources, later ones win: built-in defaults, the YAML file, environment
+// variables, command-line overrides. An environment variable is named
+// AIIOT_ plus the key path in upper case with "__" between levels, for example
+// AIIOT_STORE__DSN for store.dsn.
+package config
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	yamlv3 "go.yaml.in/yaml/v3"
+)
+
+// Deployment modes.
+const (
+	ModeStandalone = "standalone"
+	ModeCluster    = "cluster"
+)
+
+// Roles a process can take. RoleAll stands for every other role.
+const (
+	RoleAll     = "all"
+	RoleGateway = "gateway"
+	RoleAPI     = "api"
+	RoleWorker  = "worker"
+)
+
+// Driver names.
+const (
+	StoreSQLite   = "sqlite"
+	StorePostgres = "postgres"
+	BusEmbedded   = "embedded"
+	BusNATS       = "nats"
+	KVMemory      = "memory"
+	KVRedis       = "redis"
+	BlobLocal     = "local"
+	BlobS3        = "s3"
+)
+
+// Config is the effective configuration of one aiiotd process. Credentials are
+// held in Secret and DSN fields, so printing or logging a Config, or any part
+// of it, is safe.
+type Config struct {
+	Mode     string   `yaml:"mode"`
+	Roles    []string `yaml:"roles"`
+	Node     Node     `yaml:"node"`
+	DataDir  string   `yaml:"data_dir"`
+	HTTP     HTTP     `yaml:"http"`
+	Store    Store    `yaml:"store"`
+	Bus      Bus      `yaml:"bus"`
+	KV       KV       `yaml:"kv"`
+	Blob     Blob     `yaml:"blob"`
+	Security Security `yaml:"security"`
+	Log      Log      `yaml:"log"`
+}
+
+// Node identifies this process.
+type Node struct {
+	// ID is unique per process and safe to use as a NATS subject token.
+	ID string `yaml:"id"`
+	// AdvertiseHost is the host devices use to reach this node directly.
+	AdvertiseHost string `yaml:"advertise_host"`
+}
+
+// HTTP configures the listener.
+type HTTP struct {
+	Listen string `yaml:"listen"`
+	// PublicURL is the base of every URL handed to devices and apps.
+	PublicURL string `yaml:"public_url"`
+}
+
+// Store selects the relational database.
+type Store struct {
+	Driver string `yaml:"driver"`
+	DSN    DSN    `yaml:"dsn"`
+}
+
+// Bus selects the message bus.
+type Bus struct {
+	Driver string `yaml:"driver"`
+	// URLs are the NATS servers; credentials go in the user info part.
+	URLs     []DSN       `yaml:"urls"`
+	Embedded BusEmbedCfg `yaml:"embedded"`
+}
+
+// BusEmbedCfg configures the in-process NATS server.
+type BusEmbedCfg struct {
+	StoreDir string `yaml:"store_dir"`
+}
+
+// KV selects the key-value store.
+type KV struct {
+	Driver string `yaml:"driver"`
+	Redis  Redis  `yaml:"redis"`
+}
+
+// Redis configures the redis kv driver.
+type Redis struct {
+	Addr     string `yaml:"addr"`
+	Username string `yaml:"username"`
+	Password Secret `yaml:"password"`
+	DB       int    `yaml:"db"`
+	TLS      bool   `yaml:"tls"`
+}
+
+// Blob selects the object store.
+type Blob struct {
+	Driver string       `yaml:"driver"`
+	Local  BlobLocalCfg `yaml:"local"`
+	S3     S3           `yaml:"s3"`
+}
+
+// BlobLocalCfg configures the local directory blob driver.
+type BlobLocalCfg struct {
+	Dir string `yaml:"dir"`
+}
+
+// S3 configures the S3-compatible blob driver.
+type S3 struct {
+	// Endpoint is host[:port] without a scheme; UseSSL picks http or https.
+	Endpoint  string `yaml:"endpoint"`
+	Region    string `yaml:"region"`
+	Bucket    string `yaml:"bucket"`
+	AccessKey Secret `yaml:"access_key"`
+	SecretKey Secret `yaml:"secret_key"`
+	UseSSL    bool   `yaml:"use_ssl"`
+	PathStyle bool   `yaml:"path_style"`
+}
+
+// Security holds the root secrets.
+type Security struct {
+	MasterKey Secret `yaml:"master_key"`
+	JWTSecret Secret `yaml:"jwt_secret"`
+}
+
+// MasterKeyBytes decodes master_key, which must be 32 bytes.
+func (s Security) MasterKeyBytes() ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(s.MasterKey.Reveal())
+	if err != nil || len(b) != 32 { // do not wrap err: keep key material out of messages
+		return nil, errors.New("security.master_key must be the base64 encoding of exactly 32 bytes")
+	}
+	return b, nil
+}
+
+// JWTSecretBytes decodes jwt_secret, which must be at least 32 bytes.
+func (s Security) JWTSecretBytes() ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(s.JWTSecret.Reveal())
+	if err != nil || len(b) < 32 {
+		return nil, errors.New("security.jwt_secret must be the base64 encoding of at least 32 bytes")
+	}
+	return b, nil
+}
+
+// Log configures logging.
+type Log struct {
+	Level  string `yaml:"level"`
+	Format string `yaml:"format"`
+}
+
+// SlogLevel parses Level.
+func (l Log) SlogLevel() (slog.Level, error) {
+	var lv slog.Level
+	if err := lv.UnmarshalText([]byte(l.Level)); err != nil {
+		return 0, fmt.Errorf("log.level: %q is not one of debug, info, warn, error", l.Level)
+	}
+	return lv, nil
+}
+
+// RedactedYAML renders the configuration with credentials removed.
+func (c *Config) RedactedYAML() ([]byte, error) { return yamlv3.Marshal(c) }
+
+// LogValue implements slog.LogValuer with a redacted, config-shaped value.
+func (c *Config) LogValue() slog.Value {
+	b, err := c.RedactedYAML()
+	if err != nil {
+		return slog.StringValue("config: " + err.Error())
+	}
+	var m map[string]any
+	if err := yamlv3.Unmarshal(b, &m); err != nil {
+		return slog.StringValue("config: " + err.Error())
+	}
+	return slog.AnyValue(m)
+}
+
+// normalize cleans up lists and fills defaults that depend on other values.
+func (c *Config) normalize() {
+	c.Mode = strings.ToLower(strings.TrimSpace(c.Mode))
+	roles := make([]string, 0, len(c.Roles))
+	for _, r := range c.Roles {
+		if r = strings.ToLower(strings.TrimSpace(r)); r != "" && !slices.Contains(roles, r) {
+			roles = append(roles, r)
+		}
+	}
+	if len(roles) == 0 {
+		roles = []string{RoleAll}
+	}
+	c.Roles = roles
+
+	def := func(p *string, v string) {
+		if *p == "" {
+			*p = v
+		}
+	}
+	if c.Mode == ModeCluster {
+		def(&c.Store.Driver, StorePostgres)
+		def(&c.Bus.Driver, BusNATS)
+		def(&c.KV.Driver, KVRedis)
+		def(&c.Blob.Driver, BlobS3)
+	} else {
+		def(&c.Store.Driver, StoreSQLite)
+		def(&c.Bus.Driver, BusEmbedded)
+		def(&c.KV.Driver, KVMemory)
+		def(&c.Blob.Driver, BlobLocal)
+	}
+
+	if c.DataDir == "" {
+		return // reported by Validate
+	}
+	if c.Store.Driver == StoreSQLite && c.Store.DSN == "" {
+		c.Store.DSN = DSN(filepath.Join(c.DataDir, "aiiot.db"))
+	}
+	if c.Bus.Driver == BusEmbedded {
+		def(&c.Bus.Embedded.StoreDir, filepath.Join(c.DataDir, "nats"))
+	}
+	if c.Blob.Driver == BlobLocal {
+		def(&c.Blob.Local.Dir, filepath.Join(c.DataDir, "blobs"))
+	}
+}
+
+// Distributed reports whether this process shares its state with other
+// processes: cluster mode, or any role list other than [all].
+func (c *Config) Distributed() bool {
+	return c.Mode == ModeCluster || !slices.Equal(c.Roles, []string{RoleAll})
+}
+
+var nodeIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// Validate checks the configuration and reports every problem it finds, each
+// one starting with the offending field.
+func (c *Config) Validate() error {
+	var errs []error
+	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	oneOf := func(field, v string, allowed ...string) {
+		if !slices.Contains(allowed, v) {
+			fail("%s: %q is not one of %s", field, v, strings.Join(allowed, ", "))
+		}
+	}
+
+	oneOf("mode", c.Mode, ModeStandalone, ModeCluster)
+	if len(c.Roles) == 0 {
+		fail("roles: at least one role is required")
+	}
+	for _, r := range c.Roles {
+		oneOf("roles", r, RoleAll, RoleGateway, RoleAPI, RoleWorker)
+	}
+	if len(c.Roles) > 1 && slices.Contains(c.Roles, RoleAll) {
+		fail("roles: %q cannot be combined with other roles", RoleAll)
+	}
+	if c.Node.ID != "" && !nodeIDPattern.MatchString(c.Node.ID) {
+		fail("node.id: %q must be 1-64 letters, digits, '-' or '_'", c.Node.ID)
+	}
+	if c.DataDir == "" {
+		fail("data_dir: must not be empty")
+	}
+	if _, _, err := net.SplitHostPort(c.HTTP.Listen); err != nil {
+		fail("http.listen: %q is not host:port", c.HTTP.Listen)
+	}
+	if u, err := url.Parse(c.HTTP.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		fail("http.public_url: must be a plain http(s)://host[:port][/path] URL")
+	}
+
+	oneOf("store.driver", c.Store.Driver, StoreSQLite, StorePostgres)
+	oneOf("bus.driver", c.Bus.Driver, BusEmbedded, BusNATS)
+	oneOf("kv.driver", c.KV.Driver, KVMemory, KVRedis)
+	oneOf("blob.driver", c.Blob.Driver, BlobLocal, BlobS3)
+
+	if c.Store.Driver == StorePostgres && c.Store.DSN == "" {
+		fail("store.dsn: required by the postgres driver")
+	}
+	if c.Bus.Driver == BusNATS && (len(c.Bus.URLs) == 0 || slices.Contains(c.Bus.URLs, "")) {
+		fail("bus.urls: the nats driver needs at least one server URL and no empty entries")
+	}
+	if c.KV.Driver == KVRedis {
+		if c.KV.Redis.Addr == "" {
+			fail("kv.redis.addr: required by the redis driver")
+		}
+		if c.KV.Redis.DB < 0 {
+			fail("kv.redis.db: must not be negative")
+		}
+	}
+	if c.Blob.Driver == BlobS3 {
+		if c.Blob.S3.Endpoint == "" || strings.Contains(c.Blob.S3.Endpoint, "/") {
+			fail("blob.s3.endpoint: required by the s3 driver, as host[:port] without a scheme (see use_ssl)")
+		}
+		if c.Blob.S3.Bucket == "" {
+			fail("blob.s3.bucket: required by the s3 driver")
+		}
+	}
+
+	if c.Distributed() {
+		where := "in cluster mode"
+		if c.Mode != ModeCluster {
+			where = fmt.Sprintf("with roles [%s]", strings.Join(c.Roles, ", "))
+		}
+		reject := func(field, got, local, use string) {
+			if got == local {
+				fail("%s: %q is not allowed %s: it keeps state inside one process, which other processes cannot see and which breaks a cluster; use %q",
+					field, got, where, use)
+			}
+		}
+		reject("store.driver", c.Store.Driver, StoreSQLite, StorePostgres)
+		reject("bus.driver", c.Bus.Driver, BusEmbedded, BusNATS)
+		reject("kv.driver", c.KV.Driver, KVMemory, KVRedis)
+		reject("blob.driver", c.Blob.Driver, BlobLocal, BlobS3)
+		if c.Security.MasterKey == "" {
+			fail("security.master_key: required %s: every process must use the same key", where)
+		}
+		if c.Security.JWTSecret == "" {
+			fail("security.jwt_secret: required %s: every process must use the same secret", where)
+		}
+	}
+	if c.Security.MasterKey != "" {
+		if _, err := c.Security.MasterKeyBytes(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.Security.JWTSecret != "" {
+		if _, err := c.Security.JWTSecretBytes(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	if _, err := c.Log.SlogLevel(); err != nil {
+		errs = append(errs, err)
+	}
+	oneOf("log.format", c.Log.Format, "text", "json")
+	return errors.Join(errs...)
+}

@@ -1,0 +1,137 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hongheshan-svg/aiiot/internal/api"
+	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/gateway"
+	"github.com/hongheshan-svg/aiiot/internal/httpserver"
+	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/version"
+	"github.com/hongheshan-svg/aiiot/internal/worker"
+)
+
+const configUsage = "path of the YAML config file; without it only defaults and AIIOT_* variables apply"
+
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "aiiotd",
+		Short:         "AIIoT platform server",
+		SilenceUsage:  true,
+		SilenceErrors: true, // main prints them
+	}
+	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd())
+	return root
+}
+
+func newServeCmd() *cobra.Command {
+	var path string
+	var roles []string
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Run a node",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var opts []config.Option
+			if cmd.Flags().Changed("roles") {
+				opts = append(opts, config.WithRoles(roles))
+			}
+			cfg, err := config.Load(path, opts...)
+			if err != nil {
+				return err
+			}
+			return serve(cmd.Context(), cfg)
+		},
+	}
+	cmd.Flags().StringVar(&path, "config", "", configUsage)
+	cmd.Flags().StringSliceVar(&roles, "roles", nil, "roles to run, overriding the config: all, or a list of gateway, api, worker")
+	return cmd
+}
+
+func serve(ctx context.Context, cfg *config.Config) (err error) {
+	if err := cfg.Prepare(); err != nil {
+		return err
+	}
+	inf, err := infra.Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, inf.Close()) }()
+	slog.SetDefault(inf.Log)
+	inf.Log.Info("starting aiiotd", "version", version.Version, "commit", version.Commit, "config", cfg)
+	return runNode(ctx, inf)
+}
+
+// runNode runs the configured roles on an opened infrastructure until shutdown.
+func runNode(ctx context.Context, inf *infra.Infra) error {
+	srv, err := httpserver.New(inf)
+	if err != nil {
+		return err
+	}
+	roles := app.RoleRegistry{
+		config.RoleGateway: gateway.New,
+		config.RoleAPI:     api.New,
+		config.RoleWorker:  worker.New,
+	}
+	components, err := roles.Build(inf.Config.Roles, app.Host{
+		Infra:   inf,
+		Router:  srv.Router(),
+		API:     srv.API(),
+		Metrics: srv.Metrics(),
+	})
+	if err != nil {
+		return err
+	}
+	// Last to start and first to stop, so requests only arrive while roles run.
+	components = append(components, srv)
+	return app.New(inf.Log, app.DefaultShutdownTimeout, components...).Run(ctx)
+}
+
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print version information",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Fprintf(cmd.OutOrStdout(), "aiiotd %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
+		},
+	}
+}
+
+func newConfigCmd() *cobra.Command {
+	var path string
+	check := &cobra.Command{
+		Use:   "check",
+		Short: "Validate the configuration and print it with secrets redacted",
+		Long:  "Validate the configuration and print it with secrets redacted. Nothing is written to disk.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(path)
+			if err != nil {
+				return err
+			}
+			out, err := cfg.RedactedYAML()
+			if err != nil {
+				return err
+			}
+			w := cmd.OutOrStdout()
+			fmt.Fprintln(w, "# configuration is valid")
+			if cfg.Node.ID == "" || cfg.Security.MasterKey == "" || cfg.Security.JWTSecret == "" {
+				fmt.Fprintln(w, "# an empty node.id or security value is filled in by serve (standalone reuses the ones under data_dir)")
+			}
+			_, err = w.Write(out)
+			return err
+		},
+	}
+	check.Flags().StringVar(&path, "config", "", configUsage)
+	cmd := &cobra.Command{Use: "config", Short: "Work with the configuration"}
+	cmd.AddCommand(check)
+	return cmd
+}
