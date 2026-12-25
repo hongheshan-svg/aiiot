@@ -12,6 +12,8 @@ export interface MenuEntry {
   /** `dashboard`, `devices` and `products` are pages of every line. */
   page?: Loader
   visible?: (line: Line) => boolean
+  /** Offered only with this permission; the server checks again. */
+  permission?: string
 }
 
 export interface FilterOption {

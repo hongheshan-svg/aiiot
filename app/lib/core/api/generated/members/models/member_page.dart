@@ -11,7 +11,7 @@ import 'member.dart';
 part 'member_page.freezed.dart';
 part 'member_page.g.dart';
 
-abstract final class _Scalar257 {
+abstract final class _Scalar262 {
   static mapped1.String read(Object? value) {
     if (!_matches33(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -61,9 +61,9 @@ class const MemberPage({
       _$MemberPageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar257.read(value);
+      _Scalar262.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar257.write(value);
+      _Scalar262.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

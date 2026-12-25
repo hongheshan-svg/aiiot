@@ -1,4 +1,4 @@
-import { appUsersEntry, charactersEntry, dashboardEntry, devicesEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
+import { appUsersEntry, charactersEntry, conversationsEntry, dashboardEntry, devicesEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
 import type { Workspace } from '../types'
 import ListCell from './ListCell.vue'
 
@@ -16,7 +16,7 @@ const toys: Workspace = {
     screensEntry,
     productsEntry,
     charactersEntry,
-    { id: 'conversations', icon: 'chat' },
+    conversationsEntry,
     appUsersEntry,
     firmwareEntry,
   ],

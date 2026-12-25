@@ -75,6 +75,12 @@ abstract class DevicesStrings {
   String get disabledNote;
   String get appliesLater;
   String get waitingToConfirm;
+  String get sending;
+  String get notApplied;
+
+  /// Why a change was given up, by the code of the contract; [notApplied] for a
+  /// code this version does not know.
+  String failure(String code);
   String get unknownValue;
   String get switchOn;
   String get switchOff;
@@ -292,6 +298,24 @@ class _DevicesStringsZh extends DevicesStrings {
   String get appliesLater => '下次说话时生效';
   @override
   String get waitingToConfirm => '等玩具确认';
+  @override
+  String get sending => '正在发送…';
+  @override
+  String get notApplied => '玩具没有执行这次改动';
+  @override
+  String failure(String code) => switch (code) {
+    'link_not_encrypted' => '连接没有加密，改动没有发送',
+    'unsupported' => '这台玩具不支持这项改动',
+    'invalid_arguments' || 'tool_failed' => '玩具拒绝了这次改动',
+    'mismatch' => '玩具显示的是另一个值',
+    'no_reply' ||
+    'no_answer' ||
+    'connection_lost' ||
+    'platform_error' => '没有收到玩具的回应，改动可能没有生效',
+    'expired' => '玩具太久没上线，改动已作废',
+    'cancelled' => '改动已被客服撤回',
+    _ => notApplied,
+  };
   @override
   String get unknownValue => '—';
   @override
@@ -586,6 +610,23 @@ class _DevicesStringsEn extends DevicesStrings {
   String get appliesLater => 'Applies next time it talks';
   @override
   String get waitingToConfirm => 'Waiting for the toy';
+  @override
+  String get sending => 'Sending…';
+  @override
+  String get notApplied => "The toy didn't apply the change";
+  @override
+  String failure(String code) => switch (code) {
+    'link_not_encrypted' =>
+      "The connection isn't encrypted, so nothing was sent",
+    'unsupported' => "This toy can't make that change",
+    'invalid_arguments' || 'tool_failed' => 'The toy refused the change',
+    'mismatch' => 'The toy shows a different value',
+    'no_reply' || 'no_answer' || 'connection_lost' || 'platform_error' =>
+      'No answer from the toy; the change may not have happened',
+    'expired' => 'The toy stayed offline too long; the change was dropped',
+    'cancelled' => 'Support took the change back',
+    _ => notApplied,
+  };
   @override
   String get unknownValue => '—';
   @override

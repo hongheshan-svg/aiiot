@@ -178,6 +178,7 @@ class _SessionMessagesPageState extends ConsumerState<SessionMessagesPage> {
           if (owner) ...[
             const SizedBox(height: AppSpacing.l),
             AppButton(
+              key: const Key('session.delete'),
               label: strings.delete,
               kind: AppButtonKind.dangerText,
               busy: _deleting,

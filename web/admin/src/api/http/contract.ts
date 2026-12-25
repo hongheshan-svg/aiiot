@@ -5,16 +5,17 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
   LoginRequest: { username: string; password: string }
   RefreshRequest: { refresh_token: string }
   TokenPair: { access_token: string; refresh_token: string; expires_in: number; account: Schemas['Account'] }
-  Account: { id: Schemas['Id']; tenant_id?: Schemas['Id'] | null; username: Schemas['Username']; email?: string | null; role: Schemas['Role']; status: 'active' | 'disabled'; locale?: string | null; last_login_at?: string | null; created_at: string }
+  Account: { id: Schemas['Id']; tenant_id?: Schemas['Id'] | null; username: Schemas['Username']; email?: string | null; role: Schemas['Role']; status: 'active' | 'disabled'; locale?: string | null; last_login_at?: string | null; created_at: string; grants: Array<Schemas['GrantablePermission']>; permissions: Array<string> }
   NewAccount: { username: Schemas['Username']; password: Schemas['Password']; role: Schemas['Role']; email?: string }
-  AccountUpdate: { role?: Schemas['Role']; status?: 'active' | 'disabled' }
+  AccountUpdate: { role?: Schemas['Role']; status?: 'active' | 'disabled'; grants?: Array<Schemas['GrantablePermission']> }
+  GrantablePermission: 'conversation.read'
   AccountList: { items: Array<Schemas['Account']>; next_cursor: string }
   ProfileUpdate: { locale?: string }
   PasswordChange: { old_password: string; new_password: Schemas['Password'] }
@@ -28,10 +29,14 @@ export type Schemas = {
   Brand: { id: Schemas['Id']; name: string; app_key: string }
   Category: { name: string; protocol?: string | null; capabilities: Array<string>; provisioning: string }
   ThingModel: { properties: Array<Schemas['Property']>; events: Array<Schemas['Event']>; services: Array<Schemas['Service']> }
-  Property: { id: string; name?: string; type: 'bool' | 'int' | 'float' | 'string' | 'enum' | 'json'; access: 'r' | 'rw'; min?: number; max?: number; step?: number; unit?: string; options?: Array<Schemas['Option']> }
+  Property: { id: string; name?: string; type: 'bool' | 'int' | 'float' | 'string' | 'enum' | 'json'; access: 'r' | 'rw'; min?: number; max?: number; step?: number; unit?: string; options?: Array<Schemas['Option']>; read?: Schemas['PropertyRead']; write?: Schemas['PropertyWriteMapping'] }
+  PropertyRead: { service: string; path?: string }
+  PropertyWriteMapping: { service: string; argument: string }
   Option: { value: string; name?: string }
   Event: { id: string; name?: string; params?: unknown }
-  Service: { id: string; name?: string; source?: string; description?: string; input_schema?: Record<string, unknown> }
+  Service: { id: string; name?: string; source?: string; description?: string; input_schema?: Record<string, unknown>; hidden?: boolean; user_only?: boolean }
+  DeviceService: { id: string; name?: string; source?: string; description?: string; input_schema?: Record<string, unknown>; hidden?: boolean; user_only?: boolean; origin: 'declared' | 'discovered' | 'both' }
+  Failure: { code: string; at: string }
   ThingModelInput: Record<string, unknown>
   PropertyHint: { list?: boolean; key?: boolean; widget?: '' | 'number' | 'gauge' | 'switch' | 'state' }
   Presentation: Record<string, Schemas['PropertyHint']>
@@ -42,17 +47,19 @@ export type Schemas = {
   ConnectionInfo: { name: string; value: string }
   Product: { id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
   ProductList: { items: Array<Schemas['Product']>; next_cursor: string }
+  AppliedDefaults: { product: Schemas['Product']; added: Schemas['AddedDefaults'] }
+  AddedDefaults: { capabilities: Array<string>; properties: Array<string>; reads: Array<string>; writes: Array<string>; services: Array<string> }
   NewProduct: { name: string; category: string; key?: string; protocol?: string; capabilities?: Array<string>; provisioning?: string; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation']; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean }
   ProductUpdate: { name?: string; status?: 'active' | 'disabled'; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation'] }
   Device: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string }
-  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown> }
+  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown>; services?: Array<Schemas['DeviceService']>; tools_discovered_at?: string | null }
   DeviceRef: { id: Schemas['Id']; name: string; device_key: string; online: boolean }
   DeviceList: { items: Array<Schemas['Device']>; next_cursor: string; total: number }
   NewDevice: { product_id: Schemas['Id']; device_key: string; serial_number?: string; name?: string; group_id?: Schemas['Id']; parent_id?: Schemas['Id']; address?: string; protocol_config?: Record<string, unknown> }
   DeviceUpdate: { name?: string; status?: 'active' | 'disabled'; group_id?: string; protocol_config?: Record<string, unknown> }
   DeviceMove: { parent_id: string; address: string }
   Value: { property: string; value: unknown; at: string; quality: string }
-  LatestValues: { items: Array<Schemas['Value']> }
+  LatestValues: { items: Array<Schemas['Value']>; failed?: Record<string, Schemas['Failure']> }
   Point: { at: string; value: unknown; quality: string }
   History: { property: string; from: string; to: string; points: Array<Schemas['Point']>; truncated: boolean }
   Bucket: { start: string; count: number; bad: number; min: number | null; max: number | null; avg: number | null; first: number | null; last: number | null }
@@ -74,6 +81,42 @@ export type Schemas = {
   NewGroup: { name: string; kind?: string; parent_id?: Schemas['Id'] }
   GroupUpdate: { name?: string; kind?: string; parent_id?: string }
   GroupAssignment: { device_ids: Array<Schemas['Id']> }
+  DeviceCounts: { total: number; activated: number; online: number; added_last_7_days: number }
+  AlarmCounts: { info: number; warning: number; critical: number }
+  CategoryFigures: { category: string; devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts'] }
+  ProductFigures: { product_id: Schemas['Id']; name: string; category: string; devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts'] }
+  Overview: { devices: Schemas['DeviceCounts']; active_alarms: Schemas['AlarmCounts']; categories: Array<Schemas['CategoryFigures']>; products: Array<Schemas['ProductFigures']> }
+  AuditEntry: { id: Schemas['Id']; created_at: string; actor_type: 'admin' | 'user' | 'system'; actor_id: string; actor_name: string; action: string; target_type: string; target_id: string; outcome: 'success' | 'failure'; ip: string; detail: Record<string, unknown> }
+  AuditList: { items: Array<Schemas['AuditEntry']>; next_cursor: string }
+  AppUser: { id: Schemas['Id']; nickname: string; phone: string | null; email: string | null; status: 'active' | 'disabled'; locale: string; country: string; device_count: number; disabled_at: string | null; last_login_at: string | null; created_at: string }
+  AppUserList: { items: Array<Schemas['AppUser']>; next_cursor: string }
+  AppUserUpdate: { status: 'active' | 'disabled' }
+  AppUserLookup: { phone?: string; email?: string }
+  AppUserErasure: { confirm_user_id: string }
+  AppUserDevice: { role: 'owner' | 'member'; device: Schemas['Device'] }
+  AppUserDeviceList: { items: Array<Schemas['AppUserDevice']>; next_cursor: string }
+  Conversation: { id: Schemas['Id']; device_id: Schemas['Id']; device_name: string; device_key: string; user_id: Schemas['Id'] | null; agent_id: Schemas['Id'] | null; agent_name: string; started_at: string; ended_at: string | null; turn_count: number }
+  ConversationList: { items: Array<Schemas['Conversation']>; next_cursor: string }
+  Transcript: { id: Schemas['Id']; role: 'user' | 'assistant' | 'tool'; text: string; emotion: string; tool_name: string; created_at: string }
+  TranscriptList: { items: Array<Schemas['Transcript']>; next_cursor: string }
+  BrandText: { name?: string; activation_message?: string; terms_url?: string; privacy_url?: string; support_url?: string }
+  Region: { code: string; name: string; api_base_url: string }
+  BrandSettings: { id: Schemas['Id']; app_key: string; logo_url: string; custom_domain: string | null; name: string; primary_color: string; secondary_color: string; dark_mode: 'system' | 'light' | 'dark'; activation_message: string; support_url: string; privacy_url: string; terms_url: string; terms_version: string; features: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods: Array<'sms' | 'email'>; default_locale: string; supported_locales: Array<string>; localized: Record<string, Schemas['BrandText']>; phone_calling_codes: Array<string>; regions: Array<Schemas['Region']>; updated_at: string }
+  BrandSettingsList: { items: Array<Schemas['BrandSettings']>; next_cursor: string }
+  BrandUpdate: { name?: string; primary_color?: string; secondary_color?: string; dark_mode?: 'system' | 'light' | 'dark'; activation_message?: string; support_url?: string; privacy_url?: string; terms_url?: string; terms_version?: string; features?: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods?: Array<'sms' | 'email'>; default_locale?: string; supported_locales?: Array<string>; localized?: Record<string, Schemas['BrandText']>; phone_calling_codes?: Array<string>; regions?: Array<Schemas['Region']> }
+  Credential: { id: Schemas['Id']; kind: 'asr' | 'llm' | 'tts'; provider: string; name: string; enabled: boolean; is_default: boolean; languages: Array<string>; secret_set: boolean; config_fields: Array<string>; created_at: string; updated_at: string }
+  CredentialList: { items: Array<Schemas['Credential']>; next_cursor: string }
+  NewCredential: { kind: 'asr' | 'llm' | 'tts'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
+  CredentialUpdate: { name?: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
+  AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string }
+  AgentTemplateList: { items: Array<Schemas['AgentTemplate']>; next_cursor: string }
+  NewAgentTemplate: { name: string; avatar_url?: string; description?: string; persona_prompt: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string }
+  AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string }
+  PresetVoice: { id: Schemas['Id']; name: string; gender: 'female' | 'male' | 'child' | 'neutral'; language: string; sample_url: string; tags: Array<string> }
+  PresetVoiceList: { items: Array<Schemas['PresetVoice']>; next_cursor: string }
+  UsageAmount: { kind: string; quantity: number }
+  UsageDay: { day: string; usage: Array<Schemas['UsageAmount']> }
+  Usage: { from: string; to: string; timezone: string; days: Array<Schemas['UsageDay']>; totals: Array<Schemas['UsageAmount']> }
 }
 
 export type Operations = {
@@ -171,6 +214,11 @@ export type Operations = {
     query: never
     body: Schemas['ProductUpdate']
     response: Schemas['Product']
+  }
+  'POST /products/{product_id}/apply-category-defaults': {
+    query: never
+    body: never
+    response: Schemas['AppliedDefaults']
   }
   'GET /devices': {
     query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; category?: string; status?: 'inactive' | 'active' | 'disabled'; online?: boolean; parent_id?: Schemas['Id']; behind_gateway?: boolean; group_id?: Schemas['Id']; q?: string; sort?: 'created' | 'name' | 'address' | 'last_seen'; order?: 'asc' | 'desc' }
@@ -292,6 +340,131 @@ export type Operations = {
     body: Schemas['GroupAssignment']
     response: void
   }
+  'GET /overview': {
+    query: never
+    body: never
+    response: Schemas['Overview']
+  }
+  'GET /audit-logs': {
+    query: { limit?: number; cursor?: string; actor_type?: 'admin' | 'user' | 'system'; actor_id?: Schemas['Id']; action?: string; target_type?: string; target_id?: string; outcome?: 'success' | 'failure'; from?: string; to?: string }
+    body: never
+    response: Schemas['AuditList']
+  }
+  'GET /app-users': {
+    query: { limit?: number; cursor?: string; status?: 'active' | 'disabled' }
+    body: never
+    response: Schemas['AppUserList']
+  }
+  'POST /app-users/lookup': {
+    query: never
+    body: Schemas['AppUserLookup']
+    response: Schemas['AppUserList']
+  }
+  'GET /app-users/{user_id}': {
+    query: never
+    body: never
+    response: Schemas['AppUser']
+  }
+  'PATCH /app-users/{user_id}': {
+    query: never
+    body: Schemas['AppUserUpdate']
+    response: Schemas['AppUser']
+  }
+  'POST /app-users/{user_id}/erase': {
+    query: never
+    body: Schemas['AppUserErasure']
+    response: void
+  }
+  'GET /app-users/{user_id}/devices': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['AppUserDeviceList']
+  }
+  'GET /conversations': {
+    query: { limit?: number; cursor?: string; device_id?: Schemas['Id']; user_id?: Schemas['Id'] }
+    body: never
+    response: Schemas['ConversationList']
+  }
+  'GET /conversations/{session_id}': {
+    query: never
+    body: never
+    response: Schemas['Conversation']
+  }
+  'GET /conversations/{session_id}/messages': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['TranscriptList']
+  }
+  'GET /brands': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['BrandSettingsList']
+  }
+  'GET /brands/{brand_id}': {
+    query: never
+    body: never
+    response: Schemas['BrandSettings']
+  }
+  'PATCH /brands/{brand_id}': {
+    query: never
+    body: Schemas['BrandUpdate']
+    response: Schemas['BrandSettings']
+  }
+  'GET /provider-credentials': {
+    query: { limit?: number; cursor?: string; kind?: 'asr' | 'llm' | 'tts' }
+    body: never
+    response: Schemas['CredentialList']
+  }
+  'POST /provider-credentials': {
+    query: never
+    body: Schemas['NewCredential']
+    response: Schemas['Credential']
+  }
+  'PATCH /provider-credentials/{credential_id}': {
+    query: never
+    body: Schemas['CredentialUpdate']
+    response: Schemas['Credential']
+  }
+  'DELETE /provider-credentials/{credential_id}': {
+    query: never
+    body: never
+    response: void
+  }
+  'GET /agent-templates': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['AgentTemplateList']
+  }
+  'POST /agent-templates': {
+    query: never
+    body: Schemas['NewAgentTemplate']
+    response: Schemas['AgentTemplate']
+  }
+  'GET /agent-templates/{agent_id}': {
+    query: never
+    body: never
+    response: Schemas['AgentTemplate']
+  }
+  'PATCH /agent-templates/{agent_id}': {
+    query: never
+    body: Schemas['AgentTemplateUpdate']
+    response: Schemas['AgentTemplate']
+  }
+  'DELETE /agent-templates/{agent_id}': {
+    query: never
+    body: never
+    response: void
+  }
+  'GET /voices': {
+    query: { limit?: number; cursor?: string; language?: string }
+    body: never
+    response: Schemas['PresetVoiceList']
+  }
+  'GET /usage': {
+    query: { from?: string; to?: string }
+    body: never
+    response: Schemas['Usage']
+  }
 }
 
 export const errorCodes = [
@@ -341,4 +514,13 @@ export const errorCodes = [
   'alarm_rule.not_found',
   'command.not_found',
   'command.not_cancellable',
+  'app_user.not_found',
+  'chat.session_not_found',
+  'brand.not_found',
+  'brand.content_rejected',
+  'credential.not_found',
+  'credential.name_taken',
+  'agent.not_found',
+  'agent.content_rejected',
+  'agent.voice_unavailable',
 ] as const

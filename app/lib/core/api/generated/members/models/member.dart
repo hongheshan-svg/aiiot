@@ -12,7 +12,7 @@ import 'voiceprint.dart';
 part 'member.freezed.dart';
 part 'member.g.dart';
 
-abstract final class _Scalar247 {
+abstract final class _Scalar252 {
   static mapped1.String read(Object? value) {
     if (!_matches32(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -97,8 +97,8 @@ class const Member({
 
   factory Member.fromJson(Map<String, Object?> json) => _$MemberFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar247.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar247.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar252.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar252.write(value);
   static MemberRole _read_role(Object? value) => MemberRole.fromJson(value);
   static Object? _write_role(MemberRole value) => value.toJson();
   static DateTime _read_createdAt(Object? value) =>

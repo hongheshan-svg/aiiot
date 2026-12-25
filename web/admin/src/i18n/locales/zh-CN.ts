@@ -8,9 +8,9 @@ const zh = {
     loadMore: '加载更多',
   },
   nav: {
-    group: { hardware: '硬件', settings: '品牌与配置', system: '系统' },
+    group: { hardware: '硬件', users: '用户', settings: '品牌与配置', system: '系统' },
     overview: '总览', products: '产品', characters: '角色', onboarding: '接入新硬件', catalog: '协议与能力目录', search: '查找设备', brand: '品牌配置', credentials: '厂商凭据',
-    usage: '用量统计', admins: '账号与权限', audit: '审计日志', tenants: '租户',
+    'app-users': 'App 用户', conversations: '对话记录', agents: '角色与音色', usage: '用量统计', admins: '账号与权限', audit: '审计日志', tenants: '租户',
   },
   switcher: { label: '切换产品线', all: '全部产品线', line: '产品线', platform: '平台视图', none: '还没有产品线' },
   header: { tenant: '切换租户', language: '界面语言', theme: '外观', signOut: '退出登录' },
@@ -28,12 +28,6 @@ const zh = {
   },
   placeholder: {
     title: '这一页还没有做', back: '回到首页',
-    brand: '这里将配置品牌名称、Logo、主题色、协议链接和功能开关。',
-    credentials: '这里将配置语音识别、大模型和语音合成的密钥，并测试连通性。',
-    usage: '这里将按天和按设备查看识别时长、合成字数和模型用量。',
-    admins: '这里将管理后台账号和角色权限。',
-    audit: '这里将查询谁在什么时间做了什么。',
-    tenants: '这里将开通和停用租户。右上角已经可以在演示租户之间切换。',
   },
   platform: {
     title: '全部产品线', subtitle: '每条产品线的要紧数字，和跨产品线需要处理的事', find: '按名称或序列号查找设备', tailored: '专属控制台',
@@ -205,6 +199,12 @@ const zh = {
       no_reply: '没有收到回复',
       connection_lost: '连接中断',
       platform_error: '平台内部错误',
+      invalid_arguments: '设备不接受这些参数',
+      tool_failed: '设备执行失败',
+      expired: '等待设备太久，已过期',
+      cancelled: '已取消',
+      refused: '被拒绝',
+      unknown: '结果未知',
       mismatch: '回读的值不一致',
       other: '错误代码 {code}',
     },
@@ -260,7 +260,7 @@ const zh = {
     presentationNote: '“显示为”“关键”“列表”是产品的展示设置，和物模型分开保存。', widget: '显示为', widgets: { number: '数值', gauge: '仪表盘', switch: '开关', state: '状态' }, key: '关键', inList: '列表', keyLong: '关键数据（上看板和详情页头）', listLong: '在设备列表里显示', options: '可选值（逗号分隔）', addService: '添加服务', takesArguments: '需要参数', confirmDeleteService: '删除服务“{name}”？',
     view: '显示方式', table: '表格', properties: '属性', events: '事件', services: '服务', addProperty: '添加属性',
     editProperty: '编辑属性', none: '暂无', id: '标识', name: '名称', type: '类型', unit: '单位', range: '范围', access: '读写',
-    min: '最小值', max: '最大值', source: '来源', from: { mcp: '设备上报', model: '后台定义' },
+    min: '最小值', max: '最大值', source: '来源', from: { mcp: '设备工具', model: '后台定义' },
     idRequired: '请输入标识', idPattern: '以小写字母开头，只用小写字母、数字和下划线', idTaken: '这个标识已经用过',
     nameRequired: '请输入名称', notNumber: '请输入数字', minMax: '最大值要大于最小值', confirmDelete: '删除属性“{name}”？已有数据不再显示。',
   },
@@ -365,6 +365,20 @@ const zh = {
       not_found: '指令不存在',
       not_cancellable: '这条指令已经不能取消',
     },
+    app_user: {
+      not_found: '没有这个 App 用户',
+    },
+    chat: {
+      session_not_found: '没有可以显示的这段对话',
+    },
+    brand: {
+      not_found: '没有这个品牌',
+      content_rejected: '这段文字没有通过内容审核',
+    },
+    credential: {
+      not_found: '没有这条凭据',
+      name_taken: '同类凭据里已有这个名称',
+    },
     field: {
       required: '必填',
       too_short: '太短',
@@ -374,6 +388,7 @@ const zh = {
       not_allowed: '不允许的值',
       read_only: '只读，不能修改',
       unknown: '不符合要求',
+      set_by_platform: '只能由平台管理员设置',
     },
     console: {
       network: '连不上服务器，请检查网络',
@@ -383,6 +398,9 @@ const zh = {
       not_found: '找不到这个内容，可能已经删除',
     },
     agent: {
+      not_found: '没有这个角色',
+      content_rejected: '文字没有通过内容审核',
+      voice_unavailable: '这个音色不能使用',
       name_taken: '已有同名角色',
     },
     unknown: '出了点问题，请稍后再试',

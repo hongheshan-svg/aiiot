@@ -74,7 +74,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
   bool _submitted = false;
   bool _saving = false;
   bool _deleting = false;
-  String? _error;
+  FormError? _error;
 
   bool get _editing => widget.agentId != null;
   bool get _busy => _saving || _deleting;
@@ -199,6 +199,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
         children: [
           for (final language in languages)
             ListRow(
+              key: ValueKey(
+                'language.${language.isEmpty ? 'follow' : language}',
+              ),
               title: language.isEmpty
                   ? strings.followsToy
                   : languageName(language),
@@ -267,7 +270,6 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     final strings = AgentsStrings.of(context);
-    final core = CoreStrings.of(context);
     final overlay = Overlay.of(context, rootOverlay: true);
     try {
       final picked = _newAvatar;
@@ -324,9 +326,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
       }
       setState(() {
         _saving = false;
-        _error = error.code == ApiException.timeout
-            ? core.resultUncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       });
     }
   }
@@ -356,9 +358,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
       if (!mounted) return;
       setState(() {
         _deleting = false;
-        _error = error.code == ApiException.timeout
-            ? core.resultUncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       });
     }
   }
@@ -406,6 +408,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
               ),
         bottom: _ready
             ? AppButton(
+                key: const Key('agent.save'),
                 label: CoreStrings.of(context).save,
                 busy: _saving,
                 onPressed: _deleting ? null : () => unawaited(_save()),
@@ -455,6 +458,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             ),
           ),
           LabeledField(
+            key: const Key('agent.name'),
             label: strings.name,
             hint: strings.nameHint,
             controller: _name,
@@ -466,6 +470,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
           if (_submitted && _name.text.trim().isEmpty)
             FormErrorText(strings.nameRequired),
           LabeledField(
+            key: const Key('agent.description'),
             label: strings.description,
             hint: strings.descriptionHint,
             controller: _description,
@@ -475,6 +480,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             onChanged: _changed,
           ),
           LabeledField(
+            key: const Key('agent.persona'),
             label: strings.persona,
             hint: strings.personaHint,
             controller: _persona,
@@ -498,6 +504,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
               child: Text(strings.templatePersona, style: context.text.small),
             ),
           LabeledField(
+            key: const Key('agent.greeting'),
             label: strings.greeting,
             hint: strings.greetingHint,
             controller: _greeting,
@@ -513,6 +520,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             dividerIndent: AppSpacing.ml,
             children: [
               ListRow(
+                key: const Key('agent.language'),
                 title: strings.language,
                 value: _language.isEmpty
                     ? strings.followsToy
@@ -544,11 +552,12 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             ],
           ),
           if (gone) FormErrorText(strings.voiceGone),
-          FormErrorText(_error),
+          FormErrorText(_error?.call(context)),
           if (_editing)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: AppButton(
+                key: const Key('agent.delete'),
                 label: strings.delete,
                 kind: AppButtonKind.dangerText,
                 busy: _deleting,

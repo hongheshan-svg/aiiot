@@ -114,11 +114,13 @@ class _ConsentPageState extends ConsumerState<ConsentPage> {
                   ),
                   const SizedBox(height: AppSpacing.l),
                   AppButton(
+                    key: const Key('consent.agree'),
                     label: _declined ? strings.agreeAndContinue : strings.agree,
                     onPressed: _accept,
                   ),
                   if (!_declined)
                     AppButton(
+                      key: const Key('consent.decline'),
                       label: strings.decline,
                       kind: AppButtonKind.quiet,
                       onPressed: () => setState(() => _declined = true),

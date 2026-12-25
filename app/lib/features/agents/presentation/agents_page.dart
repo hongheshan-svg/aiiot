@@ -255,6 +255,7 @@ class _AgentsPageState extends ConsumerState<AgentsPage> {
                     templates.items.length + index,
                     custom
                         ? RoundIconButton(
+                            key: ValueKey('agent.edit.${agent.id}'),
                             icon: AppIcons.gear,
                             label: '${strings.edit} ${agent.name}',
                             size: 32,
@@ -278,6 +279,7 @@ class _AgentsPageState extends ConsumerState<AgentsPage> {
                 0,
               ),
               child: AppButton(
+                key: const Key('agents.create'),
                 label: strings.create,
                 onPressed: () => unawaited(_open(AppPaths.createAgent)),
               ),

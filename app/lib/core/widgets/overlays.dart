@@ -162,11 +162,13 @@ Future<bool> showConfirmDialog(
               _DialogButtons(
                 stacked: stacked,
                 cancel: AppButton(
+                  key: const Key('dialog.cancel'),
                   label: cancelLabel ?? strings.cancel,
                   kind: AppButtonKind.quiet,
                   onPressed: () => Navigator.of(context).pop(false),
                 ),
                 confirm: AppButton(
+                  key: const Key('dialog.confirm'),
                   label: confirmLabel ?? strings.confirm,
                   kind: destructive
                       ? AppButtonKind.danger

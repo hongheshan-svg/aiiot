@@ -3,6 +3,7 @@ import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
 import 'package:aiiot_app/core/session/session_store.dart';
 import 'package:aiiot_app/core/widgets/controls.dart';
+import 'package:aiiot_app/features/auth/auth_strings.dart';
 import 'package:aiiot_app/features/auth/data/auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -101,6 +102,20 @@ void main() {
     expect(find.text('请输入6位短信验证码'), findsWidgets);
     expect(find.text('请输入正确的手机号码'), findsNothing);
     expect(app.session.current, isNull);
+  });
+
+  testWidgets('a form error follows a change of language', (tester) async {
+    final app = Harness();
+    await app.pumpApp(tester);
+    await tapButton(tester, '短信登录');
+    expect(find.text('请阅读并勾选协议'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('请阅读并勾选协议'), findsNothing);
+    expect(
+      find.text(AuthStrings.all.resolve(const Locale('en')).agreeRequired),
+      findsOneWidget,
+    );
   });
 
   testWidgets('registers with email, signs out and back in', (tester) async {

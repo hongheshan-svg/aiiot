@@ -14,7 +14,7 @@ import 'voice_status.dart';
 part 'voice.freezed.dart';
 part 'voice.g.dart';
 
-abstract final class _Scalar221 {
+abstract final class _Scalar226 {
   static mapped1.String read(Object? value) {
     if (!_matches29(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -127,8 +127,8 @@ class const Voice({
 
   factory Voice.fromJson(Map<String, Object?> json) => _$VoiceFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar221.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar221.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar226.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar226.write(value);
   static VoiceGender _read_gender(Object? value) => VoiceGender.fromJson(value);
   static Object? _write_gender(VoiceGender value) => value.toJson();
   static VoiceKind _read_kind(Object? value) => VoiceKind.fromJson(value);

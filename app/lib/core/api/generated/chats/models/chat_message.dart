@@ -11,7 +11,7 @@ import 'chat_role.dart';
 part 'chat_message.freezed.dart';
 part 'chat_message.g.dart';
 
-abstract final class _Scalar281 {
+abstract final class _Scalar286 {
   static mapped1.String read(Object? value) {
     if (!_matches39(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -28,7 +28,7 @@ abstract final class _Scalar281 {
   }
 }
 
-abstract final class _Scalar282 {
+abstract final class _Scalar287 {
   static mapped1.String read(Object? value) {
     if (!_matches40(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -45,7 +45,7 @@ abstract final class _Scalar282 {
   }
 }
 
-abstract final class _Scalar289 {
+abstract final class _Scalar294 {
   static mapped1.String read(Object? value) {
     if (!_matches41(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -156,23 +156,23 @@ class const ChatMessage({
   factory ChatMessage.fromJson(Map<String, Object?> json) =>
       _$ChatMessageFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar281.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar281.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar286.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar286.write(value);
   static mapped1.String _read_sessionId(Object? value) =>
-      _Scalar282.read(value);
+      _Scalar287.read(value);
   static Object? _write_sessionId(mapped1.String value) =>
-      _Scalar282.write(value);
+      _Scalar287.write(value);
   static ChatRole _read_role(Object? value) => ChatRole.fromJson(value);
   static Object? _write_role(ChatRole value) => value.toJson();
   static mapped1.String? _read_speakerMemberId(Object? value) =>
       switch (value) {
         null => null,
-        final item => _Scalar289.read(item),
+        final item => _Scalar294.read(item),
       };
   static Object? _write_speakerMemberId(mapped1.String? value) =>
       switch (value) {
         null => null,
-        final item => _Scalar289.write(item),
+        final item => _Scalar294.write(item),
       };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();

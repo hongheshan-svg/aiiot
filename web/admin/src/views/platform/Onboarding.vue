@@ -2,7 +2,7 @@
 // Adding hardware: what it is, how it connects, what it can do, what it has,
 // how it is enrolled, and what the console will look like.
 import { ElMessage } from 'element-plus'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
@@ -20,6 +20,7 @@ import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import { resolveLines, workspaces } from '@/workspaces/registry'
 import ProtocolCard from './ProtocolCard.vue'
+import '@/i18n/admin'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -125,7 +126,9 @@ function chooseProtocol(a: ProtocolAdapter) {
   form.provisioning = a.details.provisioning.length === 1 ? a.details.provisioning[0]! : ''
 }
 
-// Step 4: a model from a template, from another product, or empty.
+// Step 4: the category's own model, one from a template or another product, or empty.
+const suggested = computed(() => data.value?.catalog.suggested?.[category.value])
+const offersDefault = computed(() => !!suggested.value && !!(suggested.value.properties.length || suggested.value.services.length))
 function template(id: string): { model: ThingModel; presentation: Presentation } {
   const name = (key: string) => t(`wizard.templates.fields.${key}`)
   if (id === 'switch') {
@@ -156,6 +159,7 @@ function template(id: string): { model: ThingModel; presentation: Presentation }
       presentation: { temperature: { key: true, list: true }, humidity: { key: true, list: true, widget: 'gauge' } },
     }
   }
+  if (id === 'suggested' && suggested.value) return { model: structuredClone(toRaw(suggested.value)), presentation: {} }
   const source = data.value?.products.find((p) => p.id === id)
   if (source) return { model: structuredClone(source.thing_model), presentation: structuredClone(source.presentation) }
   return { model: { properties: [], events: [], services: [] }, presentation: {} }
@@ -167,9 +171,12 @@ function applyTemplate(id: string) {
   model.value = next.model
   presentation.value = next.presentation
 }
-watch(category, () => {
-  if (!['empty', 'switch', 'sensor'].includes(form.template)) applyTemplate('empty')
+watch([category, offersDefault], ([now], [before]) => {
+  const kept = now === before ? form.template !== 'empty' : ['switch', 'sensor'].includes(form.template)
+  if (!kept) applyTemplate(offersDefault.value ? 'suggested' : 'empty')
 })
+/** Left as suggested, the model is not sent: the server applies the category's own. */
+const untouched = computed(() => form.template === 'suggested' && JSON.stringify(model.value) === JSON.stringify(suggested.value))
 
 const categoryInfo = computed<CategoryInfo>(() => {
   const own = session.context?.categories.find((c) => c.key === category.value)
@@ -224,7 +231,7 @@ async function finish() {
       protocol: form.protocol,
       capabilities: form.capabilities,
       provisioning: form.provisioning as ProvisioningMode,
-      thing_model: model.value,
+      thing_model: untouched.value ? undefined : model.value,
       presentation: presentation.value,
     })
     await session.refresh()
@@ -315,6 +322,7 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
         <section class="card">
           <p class="muted lead">{{ t('wizard.modelNote') }}</p>
           <el-radio-group :model-value="form.template" :aria-label="t('wizard.template')" @change="(v: unknown) => applyTemplate(String(v))">
+            <el-radio-button v-if="offersDefault" value="suggested">{{ t('adm.defaults.suggested') }}</el-radio-button>
             <el-radio-button value="empty">{{ t('wizard.templates.empty') }}</el-radio-button>
             <el-radio-button value="switch">{{ t('wizard.templates.switch') }}</el-radio-button>
             <el-radio-button value="sensor">{{ t('wizard.templates.sensor') }}</el-radio-button>

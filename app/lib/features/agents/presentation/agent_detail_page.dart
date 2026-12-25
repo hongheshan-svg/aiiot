@@ -121,12 +121,14 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
               children: [
                 if (device != null && owner)
                   AppButton(
+                    key: const Key('agent.use'),
                     label: inUse ? strings.inUse : strings.use,
                     busy: _busy,
                     onPressed: inUse ? null : () => unawaited(_use(device.id)),
                   ),
                 if (custom)
                   AppButton(
+                    key: const Key('agent.editOrCopy'),
                     label: value.isTemplate ? strings.copy : strings.editAction,
                     kind: device != null && owner
                         ? AppButtonKind.quiet

@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'agent.freezed.dart';
 part 'agent.g.dart';
 
-abstract final class _Scalar184 {
+abstract final class _Scalar189 {
   static mapped1.String read(Object? value) {
     if (!_matches23(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -26,7 +26,7 @@ abstract final class _Scalar184 {
   }
 }
 
-abstract final class _Scalar192 {
+abstract final class _Scalar197 {
   static mapped1.String read(Object? value) {
     if (!_matches24(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -139,15 +139,15 @@ class const Agent({
 
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar184.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar184.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar189.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar189.write(value);
   static mapped1.String? _read_voiceId(Object? value) => switch (value) {
     null => null,
-    final item => _Scalar192.read(item),
+    final item => _Scalar197.read(item),
   };
   static Object? _write_voiceId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar192.write(item),
+    final item => _Scalar197.write(item),
   };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();

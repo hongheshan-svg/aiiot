@@ -79,6 +79,7 @@ const _zh = {
   'device.voice_lock_requires_voiceprint': '请先录入至少一位家庭成员的声音',
   'firmware.nothing_to_upgrade': '现在没有可以升级的版本',
   'firmware.upgrade_in_progress': '正在升级中，请稍等',
+  'firmware.unavailable': '暂时还不能查看或升级固件',
   'agent.not_found': '找不到这个角色，它可能已被删除',
   'agent.template_read_only': '官方角色不能修改',
   'agent.limit_reached': '自建角色已达上限，请先删除一个',
@@ -149,6 +150,7 @@ const _en = {
       "Record at least one family member's voice first.",
   'firmware.nothing_to_upgrade': 'There is no update to install.',
   'firmware.upgrade_in_progress': 'An update is already under way.',
+  'firmware.unavailable': "Firmware can't be checked or updated yet.",
   'agent.not_found': "This character can't be found. It may have been deleted.",
   'agent.template_read_only': "Built-in characters can't be changed.",
   'agent.limit_reached':

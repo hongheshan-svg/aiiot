@@ -11,7 +11,7 @@ import 'chat_message.dart';
 part 'chat_message_page.freezed.dart';
 part 'chat_message_page.g.dart';
 
-abstract final class _Scalar295 {
+abstract final class _Scalar300 {
   static mapped1.String read(Object? value) {
     if (!_matches42(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -61,9 +61,9 @@ class const ChatMessagePage({
       _$ChatMessagePageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar295.read(value);
+      _Scalar300.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar295.write(value);
+      _Scalar300.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

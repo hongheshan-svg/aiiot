@@ -32,14 +32,14 @@ const groups = computed<{ id: string; title: string; items: Entry[] }[]>(() => {
   const current = line.value
   if (current) {
     const page = String(route.meta.page ?? route.params.page)
-    const items = menuFor(current).map((e) => ({
+    const items = menuFor(current).filter((e) => !e.permission || session.can(e.permission)).map((e) => ({
       id: e.id, icon: e.icon, to: linePath(current.id, e.id), label: t(`ws.${current.module.id}.menu.${e.id}`), active: e.id === page,
     }))
     return [{ id: current.id, title: '', items }]
   }
   if (!session.user) return []
   const here = String(route.meta.nav ?? route.params.page)
-  return visibleNavigation(session.user).map((g) => ({
+  return visibleNavigation(session.can).map((g) => ({
     id: g.id,
     title: g.id === 'home' ? '' : t(`nav.group.${g.id}`),
     items: g.items.map((i) => ({ id: i.id, icon: i.icon, to: `/platform/${i.id}`, label: t(`nav.${i.id}`), active: i.id === here })),

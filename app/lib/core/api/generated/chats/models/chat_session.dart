@@ -11,7 +11,7 @@ import '../../devices/models/agent_summary.dart';
 part 'chat_session.freezed.dart';
 part 'chat_session.g.dart';
 
-abstract final class _Scalar267 {
+abstract final class _Scalar272 {
   static mapped1.String read(Object? value) {
     if (!_matches36(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -28,7 +28,7 @@ abstract final class _Scalar267 {
   }
 }
 
-abstract final class _Scalar268 {
+abstract final class _Scalar273 {
   static mapped1.String read(Object? value) {
     if (!_matches37(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -125,11 +125,11 @@ class const ChatSession({
   factory ChatSession.fromJson(Map<String, Object?> json) =>
       _$ChatSessionFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar267.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar267.write(value);
-  static mapped1.String _read_deviceId(Object? value) => _Scalar268.read(value);
+  static mapped1.String _read_id(Object? value) => _Scalar272.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar272.write(value);
+  static mapped1.String _read_deviceId(Object? value) => _Scalar273.read(value);
   static Object? _write_deviceId(mapped1.String value) =>
-      _Scalar268.write(value);
+      _Scalar273.write(value);
   static DateTime _read_startedAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
   static Object? _write_startedAt(DateTime value) =>

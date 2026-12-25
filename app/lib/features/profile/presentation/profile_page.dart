@@ -96,6 +96,7 @@ class ProfilePage extends ConsumerWidget {
                       children: [
                         if (showVoices)
                           ListRow(
+                            key: const Key('profile.voices'),
                             icon: AppIcons.mic,
                             tone: IconTone.green,
                             title: strings.myVoices,
@@ -106,6 +107,7 @@ class ProfilePage extends ConsumerWidget {
                           ),
                         if (showMembers)
                           ListRow(
+                            key: const Key('profile.members'),
                             icon: AppIcons.user,
                             title: strings.familyMembers,
                             value: (members ?? 0) == 0
@@ -114,6 +116,7 @@ class ProfilePage extends ConsumerWidget {
                             onTap: () => context.push(AppPaths.members),
                           ),
                         ListRow(
+                          key: const Key('profile.settings'),
                           icon: AppIcons.gear,
                           tone: IconTone.gray,
                           title: strings.settings,
@@ -154,6 +157,7 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
+    key: const Key('profile.account'),
     padding: const EdgeInsets.symmetric(
       horizontal: AppSpacing.l,
       vertical: AppSpacing.ml,

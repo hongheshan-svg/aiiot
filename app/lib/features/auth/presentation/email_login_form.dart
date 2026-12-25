@@ -32,7 +32,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
-  String? _error;
+  FormError? _error;
 
   @override
   void dispose() {
@@ -42,16 +42,22 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
   }
 
   /// The first thing wrong, in the order the specification lists them.
-  String? _problem(AuthStrings strings) {
-    if (!widget.agreed) return strings.agreeRequired;
-    if (!isEmail(_email.text)) return strings.emailInvalid;
-    if (_password.text.isEmpty) return strings.passwordRequired;
+  FormError? _problem() {
+    if (!widget.agreed) {
+      return (c) => AuthStrings.of(c).agreeRequired;
+    }
+    if (!isEmail(_email.text)) {
+      return (c) => AuthStrings.of(c).emailInvalid;
+    }
+    if (_password.text.isEmpty) {
+      return (c) => AuthStrings.of(c).passwordRequired;
+    }
     return null;
   }
 
   Future<void> _login() async {
     if (_busy) return;
-    final problem = _problem(AuthStrings.of(context));
+    final problem = _problem();
     setState(() {
       _error = problem;
       _busy = problem == null;
@@ -63,7 +69,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
           .loginWithEmail(email: _email.text.trim(), password: _password.text);
       TextInput.finishAutofillContext();
     } on ApiException catch (error) {
-      if (mounted) _error = errorMessage(context, error);
+      if (mounted) _error = (c) => errorMessage(c, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,6 +85,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
           FormCard(
             children: [
               FormInputRow(
+                key: const Key('login.email'),
                 controller: _email,
                 hint: strings.email,
                 icon: AppIcons.user,
@@ -88,6 +95,7 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
                 inputFormatters: emailFormatters,
               ),
               PasswordInputRow(
+                key: const Key('login.password'),
                 controller: _password,
                 hint: strings.password,
                 icon: AppIcons.shield,
@@ -95,10 +103,11 @@ class _EmailLoginFormState extends ConsumerState<EmailLoginForm> {
               ),
             ],
           ),
-          FormErrorText(_error),
+          FormErrorText(_error?.call(context)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(
+              key: const Key('login.submit'),
               label: strings.login,
               busy: _busy,
               onPressed: _login,

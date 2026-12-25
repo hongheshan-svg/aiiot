@@ -34,13 +34,29 @@ class DeviceDetailPage extends ConsumerStatefulWidget {
 }
 
 class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
+  /// How long after a change the toy's answer is looked for.
+  static const _followInterval = Duration(seconds: 3);
+  static const _followTimes = 10;
+
   /// The values being sent, shown until the answer is in.
   final Map<String, Object> _sending = {};
+
+  /// Values the toy did not take, until the property changes again.
+  final Map<String, Object> _refused = {};
+
+  Timer? _follow;
+  int _followed = 0;
 
   /// What is shown is from before a reload that failed.
   bool _stale = false;
 
   String get _id => widget.deviceId;
+
+  @override
+  void dispose() {
+    _follow?.cancel();
+    super.dispose();
+  }
 
   Future<void> _refresh({bool quiet = false}) async {
     try {
@@ -48,7 +64,12 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
       await Future.wait([
         ref.read(deviceProvider(_id).notifier).refresh(),
         ref.read(shadowProvider(_id).notifier).refresh(),
-        ref.read(firmwareProvider(_id).notifier).refresh(),
+        // Only adds a word to one row, which has the version to fall back on:
+        // its failure does not make the page stale.
+        ref
+            .read(firmwareProvider(_id).notifier)
+            .refresh()
+            .onError<ApiException>((_, _) {}),
       ]);
       if (mounted) setState(() => _stale = false);
     } on ApiException catch (error) {
@@ -62,9 +83,23 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
     final overlay = Overlay.of(context, rootOverlay: true);
     final uncertain = CoreStrings.of(context).resultUncertain;
     final shadow = ref.read(shadowProvider(_id).notifier);
-    setState(() => _sending[property] = value);
+    setState(() {
+      _sending[property] = value;
+      _refused.remove(property);
+    });
+    _followed = 0;
     try {
       await shadow.set(property, value);
+      if (mounted) {
+        final answer = ref.read(shadowProvider(_id)).value;
+        // Given up, or neither on its way nor there: the toy did not take it.
+        if (answer != null &&
+            !answer.desired.containsKey(property) &&
+            (answer.failed?.containsKey(property) == true ||
+                answer.reported[property] != value)) {
+          _notApplied(property, value);
+        }
+      }
     } on ApiException catch (error) {
       if (mounted) {
         final unsure =
@@ -79,6 +114,71 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
     }
   }
 
+  void _notApplied(String property, Object value) {
+    setState(() => _refused[property] = value);
+    showMessage(
+      context,
+      _reason(ref.read(shadowProvider(_id)).value, property),
+    );
+  }
+
+  /// Why [property] was not applied, as far as the server says.
+  String _reason(DeviceShadow? shadow, String property) {
+    final strings = DevicesStrings.of(context);
+    final code = shadow?.failed?[property]?.code;
+    return code == null ? strings.notApplied : strings.failure(code);
+  }
+
+  /// A value that was on its way and is gone without the toy reporting it.
+  void _onShadow(
+    AsyncValue<DeviceShadow>? previous,
+    AsyncValue<DeviceShadow> next,
+  ) {
+    final before = previous?.value;
+    final now = next.value;
+    if (now == null) return;
+    _refused.removeWhere(
+      (key, value) =>
+          now.reported[key] == value || now.desired.containsKey(key),
+    );
+    for (final MapEntry(:key, :value)
+        in before?.desired.entries ?? const <MapEntry<String, Object?>>[]) {
+      if (value != null &&
+          !_sending.containsKey(key) &&
+          !now.desired.containsKey(key) &&
+          (now.failed?.containsKey(key) == true ||
+              now.reported[key] != value)) {
+        _notApplied(key, value);
+      }
+    }
+  }
+
+  /// Looks again for a while when something is still to come from an online toy:
+  /// a value on its way, or the first report after it connected.
+  void _followUp(DeviceShadow? shadow, {required bool awake}) {
+    final waiting =
+        awake &&
+        shadow != null &&
+        (shadow.desired.isNotEmpty || shadow.reported.isEmpty);
+    if (!waiting) {
+      _follow?.cancel();
+      _follow = null;
+    } else if (_follow == null && _followed < _followTimes) {
+      _follow = Timer.periodic(_followInterval, (timer) {
+        if (++_followed >= _followTimes) {
+          timer.cancel();
+          _follow = null;
+        }
+        unawaited(
+          ref
+              .read(shadowProvider(_id).notifier)
+              .refresh()
+              .onError<ApiException>((_, _) {}),
+        );
+      });
+    }
+  }
+
   void _more() {
     final strings = DevicesStrings.of(context);
     final router = GoRouter.of(context);
@@ -87,6 +187,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
         context,
         title: strings.more,
         builder: (context) => ListRow(
+          key: const Key('detail.deviceInfo'),
           title: strings.deviceInfo,
           icon: AppIcons.info,
           tone: IconTone.gray,
@@ -108,6 +209,8 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
     final detail = device.hasError ? null : device.value;
     final awake =
         detail != null && detail.online && detail.status == DeviceStatus.active;
+    ref.listen(shadowProvider(_id), _onShadow);
+    _followUp(shadow.value, awake: awake);
     return RefreshOnReturn(
       path: AppPaths.device(_id),
       onReturn: () {
@@ -182,10 +285,16 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
       final desired = values?.desired[property.id];
       final sending = _sending[property.id];
       return PropertyRow(
+        key: ValueKey('property.${property.id}'),
         property: property,
         value: sending ?? desired ?? values?.reported[property.id],
-        note: sending == null && desired != null
+        note: sending != null
+            ? strings.sending
+            : desired != null
             ? (device.online ? strings.waitingToConfirm : strings.appliesLater)
+            : values?.failed?.containsKey(property.id) == true ||
+                  _refused.containsKey(property.id)
+            ? _reason(values, property.id)
             : null,
         onChanged: disabled || values == null || sending != null
             ? null
@@ -227,6 +336,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
             children: [
               for (final property in volume) row(property),
               ListRow(
+                key: const Key('detail.conversations'),
                 title: strings.conversations,
                 icon: AppIcons.chat,
                 tone: IconTone.purple,
@@ -235,6 +345,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
               _CharacterRow(device),
               if (ref.watch(brandProvider).has(BrandFeature.voiceprint))
                 ListRow(
+                  key: const Key('detail.voiceLock'),
                   title: strings.voiceLock,
                   icon: AppIcons.shield,
                   tone: IconTone.red,
@@ -248,6 +359,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                 ),
               _FirmwareRow(device),
               ListRow(
+                key: const Key('detail.services'),
                 title: strings.servicesTitle,
                 icon: AppIcons.grid,
                 tone: IconTone.green,
@@ -315,6 +427,7 @@ class _CharacterRow extends ConsumerWidget {
       }
     }
     return ListRow(
+      key: const Key('detail.character'),
       title: strings.character,
       icon: AppIcons.user,
       tone: IconTone.orange,
@@ -351,6 +464,7 @@ class _FirmwareRow extends ConsumerWidget {
       _ => firmware?.currentVersion ?? device.firmwareVersion,
     };
     return ListRow(
+      key: const Key('detail.firmware'),
       title: strings.firmwareTitle,
       icon: AppIcons.chip,
       value: value,
