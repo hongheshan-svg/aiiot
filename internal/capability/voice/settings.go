@@ -1,0 +1,301 @@
+package voice
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"golang.org/x/text/language"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+)
+
+// errNotConfigured: the tenant has no usable vendor for a kind of work.
+var errNotConfigured = errors.New("voice: no provider configured")
+
+// Vendor is a provider ready for use, or the reason why there is none.
+type Vendor[T any] struct {
+	Name     string // of the provider, for metrics
+	Provider T
+	Err      error
+}
+
+// SettingsValue is all that a conversation needs to know about its device. It
+// is read-only.
+type SettingsValue struct {
+	AgentID uuid.UUID // zero: no agent, only defaults
+	UserID  uuid.UUID // owner of the device; zero: none
+
+	AgentName string
+	Persona   string
+	Greeting  string
+	// Remember says whether anything is kept beyond the connection's own turns.
+	Remember bool
+	// Language of the conversation, a canonical BCP 47 tag.
+	Language string
+	Zone     *time.Location // of the tenant
+
+	ASR Vendor[asr.Provider]
+	LLM Vendor[llm.Provider]
+	TTS Vendor[tts.Provider]
+	// Voice is the vendor's id of the voice.
+	Voice string
+	// VoiceKey identifies the voice and the vendor account behind it.
+	VoiceKey string
+}
+
+// Settings finds the settings of a device.
+type Settings interface {
+	// Load reads them. deviceLanguage is what the device reports; it may be
+	// empty. A missing vendor is reported in the Vendor, not as an error.
+	Load(ctx context.Context, d core.DeviceRef, deviceLanguage string) (*SettingsValue, error)
+}
+
+// settings reads from the database. Opened providers are shared by all
+// conversations of the node and replaced when their credential changes.
+type settings struct {
+	store  *store.Store
+	sealer *crypto.Sealer
+	env    provider.Env
+
+	mu     sync.Mutex
+	opened map[uuid.UUID]opened
+}
+
+type opened struct {
+	fingerprint string
+	provider    any
+	used        time.Time
+}
+
+// maxOpened bounds the providers kept open.
+const maxOpened = 1024
+
+// NewSettings returns the Settings that uses the stored agents, voices and
+// credentials.
+func NewSettings(i *infra.Infra) Settings {
+	s := &settings{store: i.Store, sealer: i.Sealer, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
+	if i.Config != nil {
+		s.env.NodeID, s.env.DataDir = i.Config.Node.ID, i.Config.DataDir
+	}
+	return s
+}
+
+func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage string) (*SettingsValue, error) {
+	c := s.store.Client(ctx)
+	d, err := c.Device.Query().Where(device.ID(ref.DeviceID)).
+		WithAgent(func(q *ent.AgentQuery) { q.WithVoice().WithLlmProfile() }).
+		WithProduct(func(q *ent.ProductQuery) {
+			q.WithDefaultAgent(func(q *ent.AgentQuery) { q.WithVoice().WithLlmProfile() })
+		}).
+		WithBindings(func(q *ent.DeviceBindingQuery) { q.Where(devicebinding.RoleEQ(devicebinding.RoleOwner)) }).
+		Only(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load device: %w", err)
+	}
+	t, err := c.Tenant.Query().Only(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load tenant: %w", err)
+	}
+	credentials, err := c.ProviderCredential.Query().Where(providercredential.Enabled(true)).
+		Order(providercredential.ByID()).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load credentials: %w", err)
+	}
+
+	v := &SettingsValue{Remember: true}
+	if v.Zone, err = time.LoadLocation(t.Timezone); err != nil {
+		v.Zone = time.UTC
+	}
+	if len(d.Edges.Bindings) > 0 {
+		v.UserID = d.Edges.Bindings[0].UserID
+	}
+	agent := d.Edges.Agent
+	if agent == nil && d.Edges.Product != nil {
+		agent = d.Edges.Product.Edges.DefaultAgent
+	}
+	var preferred *ent.Voice
+	var profile *ent.ProviderCredential
+	if agent != nil {
+		v.AgentID, v.AgentName, v.Persona, v.Greeting = agent.ID, agent.Name, agent.PersonaPrompt, agent.Greeting
+		v.Remember = agent.MemoryEnabled
+		v.Language = core.ParseLanguage(agent.Language)
+		preferred, profile = agent.Edges.Voice, agent.Edges.LlmProfile
+	}
+	v.Language = cmp.Or(v.Language, deviceLanguage, t.DefaultLocale)
+
+	v.ASR = vendor(ctx, s, asr.Open, pick(credentials, providercredential.KindAsr, "", v.Language))
+	if profile == nil || !profile.Enabled || profile.Kind != providercredential.KindLlm {
+		profile = pick(credentials, providercredential.KindLlm, "", v.Language)
+	}
+	v.LLM = vendor(ctx, s, llm.Open, profile)
+
+	chosen, account, err := s.voice(ctx, preferred, credentials, v.Language)
+	if err != nil {
+		return nil, err
+	}
+	v.TTS = vendor(ctx, s, tts.Open, account)
+	if chosen != nil && account != nil {
+		v.Voice = chosen.ProviderVoiceID
+		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
+	}
+	return v, nil
+}
+
+// voice returns the agent's voice, or if it is not usable another one that
+// speaks the language, with the account that provides it.
+func (s *settings) voice(ctx context.Context, preferred *ent.Voice, credentials []*ent.ProviderCredential, lang string) (*ent.Voice, *ent.ProviderCredential, error) {
+	account := func(v *ent.Voice) *ent.ProviderCredential {
+		return pick(credentials, providercredential.KindTts, v.Provider, lang)
+	}
+	if preferred != nil && preferred.Enabled {
+		if a := account(preferred); a != nil {
+			return preferred, a, nil
+		}
+	}
+	// Once voices can belong to a user (M2), this must leave those out: nobody
+	// may end up with somebody else's cloned voice.
+	voices, err := s.store.Client(ctx).Voice.Query().Where(voice.Enabled(true)).Order(voice.ByID()).All(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("voice: load voices: %w", err)
+	}
+	var best *ent.Voice
+	var bestAccount *ent.ProviderCredential
+	score := 0
+	for _, v := range voices {
+		if n := matches(v.Language, lang); n > score {
+			if a := account(v); a != nil {
+				best, bestAccount, score = v, a, n
+			}
+		}
+	}
+	return best, bestAccount, nil
+}
+
+// matches compares two tags: 2 for the same, 1 for the same language elsewhere,
+// 0 for another language.
+func matches(a, b string) int {
+	ta, errA := language.Parse(a)
+	tb, errB := language.Parse(b)
+	if errA != nil || errB != nil {
+		return 0
+	}
+	if ta == tb {
+		return 2
+	}
+	x, _ := ta.Base()
+	y, _ := tb.Base()
+	if x == y {
+		return 1
+	}
+	return 0
+}
+
+// pick chooses the credential for a language: one for exactly this tag, then
+// one for the language, then the tenant's default, then any without languages.
+// With a provider name, only that provider's count. The list is ordered by age.
+func pick(list []*ent.ProviderCredential, kind providercredential.Kind, name, lang string) *ent.ProviderCredential {
+	var best *ent.ProviderCredential
+	score := 0
+	for _, c := range list {
+		if c.Kind != kind || name != "" && c.Provider != name {
+			continue
+		}
+		n := 0
+		for _, l := range c.Languages {
+			n = max(n, 10*matches(l, lang))
+		}
+		if c.IsDefault {
+			n += 5
+		}
+		if len(c.Languages) == 0 {
+			n++
+		}
+		if name != "" && n == 0 {
+			n = 1 // the voice needs this provider, whatever its languages
+		}
+		if n > score {
+			best, score = c, n
+		}
+	}
+	return best
+}
+
+func fingerprint(c *ent.ProviderCredential) string {
+	h := sha256.New()
+	b, _ := json.Marshal(c.Config) // came from JSON
+	fmt.Fprintf(h, "%s\n%s\n%s\n", c.ID, c.Provider, b)
+	h.Write(c.Secret)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func vendor[T any](ctx context.Context, s *settings, open func(context.Context, string, provider.Config, provider.Env) (T, error), c *ent.ProviderCredential) Vendor[T] {
+	if c == nil {
+		return Vendor[T]{Err: errNotConfigured}
+	}
+	v := Vendor[T]{Name: c.Provider}
+	current := fingerprint(c)
+	s.mu.Lock()
+	o, ok := s.opened[c.ID]
+	if ok && o.fingerprint == current {
+		o.used = time.Now()
+		s.opened[c.ID] = o
+		s.mu.Unlock()
+		v.Provider = o.provider.(T)
+		return v
+	}
+	s.mu.Unlock()
+
+	secret, err := credential.Open(s.sealer, c.TenantID, c.ID, c.Secret)
+	if err != nil {
+		v.Err = err
+		return v
+	}
+	raw, err := json.Marshal(c.Config)
+	if err != nil {
+		v.Err = err
+		return v
+	}
+	// Two conversations may open the same one at the same time; either will do.
+	if v.Provider, v.Err = open(ctx, c.Provider, provider.Config{Settings: raw, Secret: secret}, s.env); v.Err != nil {
+		return v
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.opened) >= maxOpened {
+		oldest := slices.MinFunc(keys(s.opened), func(a, b uuid.UUID) int { return s.opened[a].used.Compare(s.opened[b].used) })
+		delete(s.opened, oldest)
+	}
+	s.opened[c.ID] = opened{current, v.Provider, time.Now()}
+	return v
+}
+
+func keys[K comparable, V any](m map[K]V) []K {
+	out := make([]K, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

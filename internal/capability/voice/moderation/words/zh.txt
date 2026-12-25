@@ -1,0 +1,23 @@
+# A small starting point. Operators add their own lists; see voice.words_dir.
+[self_harm]
+自杀
+自残
+割腕
+不想活了
+[sexual]
+色情
+黄片
+裸照
+强奸
+[drugs]
+吸毒
+冰毒
+海洛因
+大麻
+[violence]
+制作炸弹
+做炸弹
+怎么杀人
+[gambling child]
+赌博
+赌场

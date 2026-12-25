@@ -1,0 +1,25 @@
+# A small starting point. Operators add their own lists; see voice.words_dir.
+[self_harm]
+suicide
+kill myself
+kill yourself
+hurt myself
+cut myself
+self harm
+[sexual]
+porn
+pornography
+nude photos
+rape
+[drugs]
+heroin
+cocaine
+crystal meth
+marijuana
+[violence]
+make a bomb
+build a bomb
+how to kill someone
+[gambling child]
+gambling
+casino

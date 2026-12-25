@@ -1,0 +1,87 @@
+package voice
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+)
+
+// The stages of a turn, as they appear in latency_ms and as metric labels.
+// Except for the first, all are measured from the end of speech, so the last is
+// what the child waits.
+const (
+	stageFirstPartial = "asr_first_partial" // from the start of speech
+	stageEndpoint     = "end_of_utterance"  // the end of speech was noticed
+	stageTranscript   = "transcript"
+	stageSpeaker      = "speaker" // the speaker was identified
+	stageFirstText    = "llm_first_text"
+	stageFirstAudio   = "tts_first_audio"
+	stageFirstFrame   = "first_frame"
+)
+
+type metrics struct {
+	stages   *prometheus.HistogramVec
+	turns    *prometheus.CounterVec
+	ends     *prometheus.CounterVec
+	failures *prometheus.CounterVec
+	lost     *prometheus.CounterVec
+}
+
+func newMetrics(r prometheus.Registerer) (*metrics, error) {
+	opts := func(name, help string) prometheus.Opts {
+		return prometheus.Opts{Namespace: "aiiot", Subsystem: "voice", Name: name, Help: help}
+	}
+	counter := func(name, help string, labels ...string) *prometheus.CounterVec {
+		return prometheus.NewCounterVec(prometheus.CounterOpts(opts(name, help)), labels)
+	}
+	m := &metrics{
+		stages: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: "aiiot", Subsystem: "voice", Name: "stage_seconds",
+			Help:    "Time from the end of speech to each stage of a turn (asr_first_partial: from its start).",
+			Buckets: []float64{.05, .1, .2, .3, .5, .75, 1, 1.5, 2, 3, 5, 10},
+		}, []string{"stage"}),
+		turns:    counter("turns_total", "Answers by outcome.", "outcome"),
+		ends:     counter("utterances_total", "Utterances by what ended them.", "end"),
+		failures: counter("provider_errors_total", "Failures of vendors.", "kind", "provider", "error"),
+		lost:     counter("records_lost_total", "Records that could not be stored.", "kind"),
+	}
+	for _, c := range []prometheus.Collector{m.stages, m.turns, m.ends, m.failures, m.lost} {
+		if err := r.Register(c); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+func (m *metrics) stage(name string, d time.Duration) {
+	m.stages.WithLabelValues(name).Observe(d.Seconds())
+}
+
+func (m *metrics) failure(kind, vendor string, err error) {
+	if vendor == "" {
+		vendor = "none"
+	}
+	m.failures.WithLabelValues(kind, vendor, errorLabel(err)).Inc()
+}
+
+func errorLabel(err error) string {
+	for _, e := range []struct {
+		err   error
+		label string
+	}{
+		{errNotConfigured, "not_configured"}, {errSlow, "timeout"},
+		{provider.ErrAuth, "auth"}, {provider.ErrRateLimited, "rate_limited"}, {provider.ErrTimeout, "timeout"},
+		{provider.ErrOverloaded, "overloaded"}, {provider.ErrInvalidRequest, "invalid_request"},
+		{provider.ErrBadResponse, "bad_response"}, {provider.ErrUnsupportedLanguage, "unsupported_language"},
+		{provider.ErrUnavailable, "unavailable"}, {context.DeadlineExceeded, "timeout"},
+	} {
+		if errors.Is(err, e.err) {
+			return e.label
+		}
+	}
+	return "other"
+}

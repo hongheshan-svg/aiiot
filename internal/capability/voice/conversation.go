@@ -1,0 +1,580 @@
+package voice
+
+import (
+	"context"
+	"log/slog"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/hongheshan-svg/aiiot/internal/audio/opus"
+	"github.com/hongheshan-svg/aiiot/internal/capability"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+)
+
+const (
+	// maxFrames bounds the audio waiting for the loop, which normally takes it
+	// at once.
+	maxFrames = 256
+	// bargeInVoice is how much uninterrupted voice counts as talking over the
+	// toy when the vendor sends no text before the end.
+	bargeInVoice = 800 * time.Millisecond
+	// bargeInWidth is how much recognised text does (text.Width): two Chinese
+	// characters or a short English word. Less may be a cough.
+	bargeInWidth = 4
+	// maxFailures is how often in a row recognition may fail before the
+	// connection is given up, so that a broken vendor does not make the toy
+	// apologise forever.
+	maxFailures = 3
+)
+
+// conversation is the capability at work for one device. Everything below
+// "owned by the loop" is touched by the loop goroutine only. Other goroutines
+// pass it functions with post.
+//
+// The state follows from what exists:
+//
+//	idle       neither an utterance nor a turn
+//	listening  an utterance that has not ended
+//	thinking   an utterance that has ended, or a turn without sound yet
+//	speaking   a turn that has begun to play
+//
+// In realtime mode a new utterance runs alongside the turn, to notice when the
+// user talks over the toy.
+type conversation struct {
+	*Capability
+	s   capability.Session
+	cfg config.Voice
+	log *slog.Logger
+	ctx context.Context
+
+	loader   *loader
+	recorder *recorder
+	speakers *speaker.Recognizer // nil if the feature is off
+	wg       sync.WaitGroup
+
+	mu     sync.Mutex
+	queue  []func()
+	frames int // media frames in queue
+	over   bool
+	wake   chan struct{}
+
+	// Owned by the loop.
+	mode       core.ListenMode
+	micOpen    bool // the device sends audio that is meant for us
+	media      core.MediaParams
+	decoder    *opus.Decoder
+	utterance  *utterance
+	turn       *turn
+	line       *line
+	vendorLive bool // the recogniser sends text before the end
+	failures   int  // of recognition, in a row
+	activity   time.Time
+	greetAt    time.Time // zero when there is nothing to greet
+	greeted    bool
+	hangupAt   time.Time // zero unless the connection is to be ended
+}
+
+func newConversation(ctx context.Context, cp *Capability, s capability.Session) *conversation {
+	c := &conversation{
+		Capability: cp, s: s, cfg: cp.d.Config, ctx: ctx, log: s.Log().With("capability", Name),
+		recorder: newRecorder(ctx, cp.d.Archive, s.Device().DeviceID, s.Log(), cp.metrics),
+		wake:     make(chan struct{}, 1),
+	}
+	if cp.d.recognizesSpeakers() {
+		c.speakers = speaker.NewRecognizer(cp.d.Embedder, cp.d.SpeakerOptions)
+	}
+	c.loader = &loader{d: &cp.d, s: s, ctx: ctx, run: c.run}
+	c.loader.refresh()
+	c.run(c.loop)
+	return c
+}
+
+// run starts a goroutine that Close waits for. A panic in it ends the session,
+// not the node.
+func (c *conversation) run(f func()) { c.wg.Go(func() { c.guard(f) }) }
+
+func (c *conversation) guard(f func()) {
+	defer func() {
+		if v := recover(); v != nil {
+			c.log.Error("panic in conversation", "panic", v, "stack", string(debug.Stack()))
+			c.s.Close(core.ReasonInternal)
+		}
+	}()
+	f()
+}
+
+// post hands a function to the loop. It never blocks, so it may be called with
+// locks held. The order is kept.
+func (c *conversation) post(f func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.over {
+		c.queue = append(c.queue, f)
+		signal(c.wake)
+	}
+}
+
+// Handle implements capability.Handler.
+func (c *conversation) Handle(_ context.Context, m core.Message) {
+	switch m := m.(type) {
+	case core.MediaFrame:
+		c.mu.Lock()
+		full := c.frames >= maxFrames
+		if !full {
+			c.frames++
+		}
+		c.mu.Unlock()
+		if full {
+			return // the loop hangs; it must not take the memory with it
+		}
+		c.post(func() {
+			c.mu.Lock()
+			c.frames--
+			c.mu.Unlock()
+			c.onFrame(m)
+		})
+	case core.MediaOpen:
+		if m.Direction == core.Up {
+			c.post(func() { c.onOpen(m.Mode) })
+		}
+	case core.MediaClose:
+		if m.Direction == core.Up {
+			c.post(c.onClose)
+		}
+	case core.MediaAbort:
+		c.post(c.onAbort)
+	}
+}
+
+// Close implements capability.Handler. The session's context has ended.
+func (c *conversation) Close() {
+	c.wg.Wait()
+	c.recorder.close()
+}
+
+func (c *conversation) loop() {
+	defer c.finish()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		c.mu.Lock()
+		queue := c.queue
+		c.queue = nil
+		c.mu.Unlock()
+		for _, f := range queue {
+			if c.ctx.Err() != nil {
+				return
+			}
+			f()
+		}
+		var due <-chan time.Time
+		if at := c.tick(time.Now()); !at.IsZero() {
+			timer.Reset(time.Until(at))
+			due = timer.C
+		}
+		select {
+		case <-c.wake:
+		case <-due:
+		case <-c.ctx.Done():
+			return
+		}
+	}
+}
+
+// finish ends whatever is going on when the session has closed.
+func (c *conversation) finish() {
+	c.mu.Lock()
+	c.over = true
+	c.queue = nil
+	c.mu.Unlock()
+	c.dropUtterance()
+	if t := c.turn; t != nil {
+		c.turn = nil
+		t.out.stop()
+		t.cancel()
+		t.settle(true)
+	}
+	if c.decoder != nil {
+		_ = c.decoder.Close()
+	}
+}
+
+// tick does what is due and returns when to look again; zero means never.
+func (c *conversation) tick(now time.Time) time.Time {
+	var next time.Time
+	// earliest reports whether t has come and otherwise remembers it.
+	earliest := func(t time.Time) bool {
+		if !now.Before(t) {
+			return true
+		}
+		if next.IsZero() || t.Before(next) {
+			next = t
+		}
+		return false
+	}
+	if !c.hangupAt.IsZero() && earliest(c.hangupAt) {
+		c.hangupAt = time.Time{}
+		c.s.Close(core.ReasonFinished)
+		return time.Time{}
+	}
+	if u := c.utterance; u != nil {
+		switch {
+		case !u.ended.IsZero():
+			if earliest(u.ended.Add(c.cfg.RecognitionTimeout)) {
+				c.log.Warn("no recognition result in time")
+				c.metrics.failure("asr", "", errSlow)
+				if u.text == "" && u.voice.Voiced() >= realVoice {
+					c.trouble(u)
+				} else {
+					c.accept(u, u.text)
+				}
+				return now // look again at once
+			}
+		default:
+			reason, at := u.over(now)
+			if reason != "" {
+				c.endUtterance(u, reason)
+				return now
+			}
+			earliest(at)
+		}
+	}
+	if !c.greetAt.IsZero() && c.turn == nil {
+		if u := c.utterance; u == nil || u.heard() {
+			c.greetAt = time.Time{}
+		} else if earliest(c.greetAt) {
+			c.greet()
+			return now
+		}
+	}
+	if c.cfg.IdleHangup > 0 && c.micOpen && c.turn == nil && earliest(c.activity.Add(c.cfg.IdleHangup)) {
+		c.log.Info("nobody is talking")
+		c.s.Close(core.ReasonFinished)
+		return time.Time{}
+	}
+	return next
+}
+
+// Messages from the device.
+
+func (c *conversation) onOpen(mode core.ListenMode) {
+	media, ok := c.s.Media()
+	if !ok || media.Down.FrameDuration <= 0 || media.Down.SampleRate <= 0 {
+		c.log.Warn("the device listens without audio parameters")
+		return
+	}
+	// A device that starts to listen has stopped playing.
+	c.interrupt()
+	c.dropUtterance()
+	if mode == "" {
+		mode = core.ListenAuto
+	}
+	c.media, c.mode, c.micOpen = media, mode, true
+	c.activity = time.Now()
+	if c.decoder != nil {
+		_ = c.decoder.Reset()
+	}
+	if !c.greeted && mode != core.ListenManual {
+		c.greetAt = c.activity.Add(c.cfg.GreetingDelay)
+	}
+	c.greeted = true
+	c.listen(nil)
+}
+
+func (c *conversation) onFrame(f core.MediaFrame) {
+	u := c.utterance
+	if !c.micOpen || u == nil {
+		return
+	}
+	pcm := c.decode(f)
+	if len(pcm) == 0 {
+		return
+	}
+	u.hear(pcm, time.Now())
+	if c.turn != nil && u.ended.IsZero() && (!c.vendorLive || u.err != nil) && u.voice.Run() >= bargeInVoice {
+		c.interrupt()
+	}
+}
+
+func (c *conversation) onClose() {
+	c.micOpen = false
+	c.greetAt = time.Time{}
+	if u := c.utterance; u != nil && u.ended.IsZero() {
+		c.endUtterance(u, "device")
+	}
+}
+
+func (c *conversation) onAbort() {
+	c.greetAt = time.Time{}
+	c.interrupt()
+	c.dropUtterance()
+	// A realtime device goes on sending without announcing it again. The others
+	// do if they were still listening.
+	if c.micOpen {
+		c.listen(nil)
+	}
+}
+
+// Listening.
+
+// listen starts an utterance, which begins with the audio in head.
+func (c *conversation) listen(head []int16) {
+	c.dropUtterance()
+	c.loader.refresh()
+	c.utterance = c.newUtterance()
+	if len(head) > 0 {
+		c.utterance.hear(head, time.Now())
+	}
+}
+
+// dropUtterance forgets what is being heard, and what was prepared for it.
+func (c *conversation) dropUtterance() {
+	if u := c.utterance; u != nil {
+		c.utterance = nil
+		u.cancel()
+	}
+	c.line.release(c)
+	c.line = nil
+}
+
+func (c *conversation) onRecognised(u *utterance, ev asr.Event) {
+	if c.utterance != u {
+		return
+	}
+	said := strings.TrimSpace(ev.Text)
+	now := time.Now()
+	if said != "" && said != u.text {
+		u.text, u.textAt = said, now
+		if u.partialAt.IsZero() {
+			u.partialAt = now
+		}
+		c.activity = now
+	}
+	switch ev.Type {
+	case asr.Partial:
+		c.vendorLive = true
+		if c.turn != nil && c.clearly(said) {
+			c.interrupt()
+		}
+	case asr.EndOfUtterance:
+		c.vendorLive = true
+		// With push-to-talk, only the button ends an utterance.
+		if u.mode == core.ListenManual || !u.ended.IsZero() || said == "" {
+			return
+		}
+		u.ended = now
+		c.metrics.ends.WithLabelValues("vendor").Inc()
+		c.accept(u, said)
+	case asr.Final:
+		if u.ended.IsZero() { // the vendor gave up early
+			u.ended = now
+			c.metrics.ends.WithLabelValues("vendor").Inc()
+		}
+		c.accept(u, said)
+	}
+}
+
+func (c *conversation) onRecognitionFailed(u *utterance, err error) {
+	if c.utterance != u {
+		return
+	}
+	u.err = err
+	if u.ended.IsZero() {
+		return // apologise when the child has finished, not in the middle
+	}
+	if u.text != "" {
+		c.accept(u, u.text)
+		return
+	}
+	c.trouble(u)
+}
+
+// endUtterance ends an utterance without the vendor and waits for its text.
+func (c *conversation) endUtterance(u *utterance, reason string) {
+	u.ended = time.Now()
+	c.metrics.ends.WithLabelValues(reason).Inc()
+	u.queue.finish()
+	switch {
+	case u.err != nil && u.text == "":
+		c.trouble(u)
+	case u.err != nil:
+		c.accept(u, u.text)
+	case u.heard() && c.turn == nil:
+		u.speaker()
+		c.prepare()
+	}
+}
+
+// clearly reports whether text heard during a reply means that the user wants
+// to be heard, and is not the toy's own voice.
+func (c *conversation) clearly(heard string) bool {
+	if text.Width(heard) < bargeInWidth {
+		return false
+	}
+	return !strings.Contains(text.Normalize(c.turn.out.showing()), text.Normalize(heard))
+}
+
+// accept takes the final text of an utterance and answers it.
+func (c *conversation) accept(u *utterance, said string) {
+	c.utterance = nil
+	u.cancel()
+	c.failures = 0
+	ignored := said == "" || !text.Speakable(said)
+	if !ignored && c.turn != nil {
+		if ignored = !c.clearly(said); !ignored {
+			c.interrupt()
+		}
+	}
+	if ignored {
+		if c.micOpen && c.mode != core.ListenManual {
+			c.listen(u.tail)
+		}
+		return
+	}
+	c.greetAt = time.Time{}
+	u.speaker()
+	c.prepare()
+	now := time.Now()
+	t := c.newTurn(turnAnswer, said, u.speechEnd(), u.who)
+	if !u.partialAt.IsZero() && !u.speech.IsZero() {
+		t.measure(stageFirstPartial, u.partialAt.Sub(u.speech))
+	}
+	t.stage(stageEndpoint, u.ended)
+	t.stage(stageTranscript, now)
+	_ = c.s.Send(core.Transcript{Role: core.RoleUser, Text: said})
+	_ = c.s.Send(core.Emotion{Name: text.Thinking, Text: text.Emoji(text.Thinking)})
+	c.start(t)
+	if c.micOpen && c.mode == core.ListenRealtime {
+		c.listen(u.tail)
+	}
+}
+
+// trouble apologises for an utterance that could not be recognised, if there
+// was one.
+func (c *conversation) trouble(u *utterance) {
+	c.utterance = nil
+	u.cancel()
+	if u.voice.Voiced() < realVoice || c.turn != nil {
+		if c.micOpen && c.mode != core.ListenManual {
+			c.listen(u.tail)
+		}
+		return
+	}
+	c.failures++
+	c.greetAt = time.Time{}
+	c.start(c.newTurn(turnTrouble, "", u.speechEnd(), nil))
+	if c.micOpen && c.mode == core.ListenRealtime {
+		c.listen(u.tail)
+	}
+}
+
+// Answering.
+
+func (c *conversation) start(t *turn) {
+	c.turn = t
+	c.run(t.run)
+}
+
+func (c *conversation) greet() {
+	c.greetAt = time.Time{}
+	if p := c.loader.peek(); p != nil && text.Speakable(p.Greeting) {
+		c.start(c.newTurn(turnGreeting, "", time.Time{}, nil))
+	}
+}
+
+// interrupt stops the current turn, if any. When it returns, nothing of it can
+// reach the device any more.
+func (c *conversation) interrupt() {
+	t := c.turn
+	if t == nil {
+		return
+	}
+	c.turn = nil
+	opened := t.out.stop()
+	t.cancel()
+	t.settle(true)
+	c.observe(t.who)
+	if opened {
+		_ = c.s.Send(core.MediaClose{Direction: core.Down})
+	}
+	c.activity = time.Now()
+}
+
+// onSpeaking: the device was told to play.
+func (c *conversation) onSpeaking(t *turn) {
+	if c.turn == t {
+		c.closeMic()
+	}
+}
+
+// closeMic follows the device, which stops recording when it plays, except in
+// realtime mode.
+func (c *conversation) closeMic() {
+	if c.mode != core.ListenRealtime {
+		c.micOpen = false
+		c.dropUtterance()
+	}
+}
+
+func (c *conversation) onTurnDone(t *turn) {
+	if c.turn != t {
+		return // interrupted and settled
+	}
+	c.turn = nil
+	opened := t.out.close()
+	t.settle(false)
+	c.observe(t.who)
+	c.activity = time.Now()
+	if opened {
+		_ = c.s.Send(core.MediaClose{Direction: core.Down})
+		c.closeMic()
+	}
+	if c.failures >= maxFailures {
+		c.log.Error("giving up: speech recognition keeps failing", "times", c.failures)
+		c.hangupAt = c.activity.Add(c.cfg.PlayoutLead + 500*time.Millisecond) // let it play
+		return
+	}
+	// After a turn without sound the device is still listening.
+	if c.micOpen && c.utterance == nil {
+		c.listen(nil)
+	}
+	if opened && t.kind == turnAnswer {
+		c.keepApology()
+	}
+}
+
+// keepApology synthesises the apology once per voice, in the background, for
+// the day when the synthesiser fails.
+func (c *conversation) keepApology() {
+	p := c.loader.peek()
+	if p == nil {
+		return
+	}
+	k := phraseKey{voice: p.VoiceKey, rate: c.media.Down.SampleRate, text: phraseTrouble.say(p.Language)}
+	if !c.phrases.claim(k) {
+		return
+	}
+	c.run(func() {
+		defer c.phrases.release(k)
+		ctx, cancel := context.WithTimeout(c.ctx, c.cfg.ReplyTimeout)
+		defer cancel()
+		s, err := c.openTTS(ctx, p, k.rate)
+		if err != nil {
+			return
+		}
+		defer func() {
+			_ = s.Close()
+			c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(s.Usage().Characters)})
+		}()
+		if s.Write(k.text) != nil || s.Finish() != nil {
+			return
+		}
+		c.phrases.put(k, readAll(s))
+	})
+}
