@@ -34,7 +34,7 @@
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（`ai_toy` / `generic`，以后扩展）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`default_agent_id`、`status`（`active` / `disabled`）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（`ai_toy` / `generic`，以后扩展）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`default_agent_id`、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
 
 `thing_model` 的结构：
 ```json
@@ -50,6 +50,8 @@
 ### Device 设备
 `id`、`product_id`、`device_key`（小智设备为小写、冒号分隔的 MAC；产品内唯一）、`client_id`、`serial_number`、`name`、`status`（`inactive` 未激活 / `active` / `disabled`）、`online`（只读，由在线状态推导）、`last_seen_at`、`firmware_version`、`board_type`、`ip`、`activated_at`、`agent_id`（当前使用的角色）、`language`（固件最近一次签到时上报的语言；可空串）、`credential_epoch`（设备令牌的代号，默认 0；见“存储层规则”）、`metadata`（JSON）。
 
+设备在注册表里的状态（签到和绑定接口据此应答，不入库）：`active` 已激活；`pending` 等待确认激活码；`unproven` 产品要求出示证明而设备还没有通过；`foreign` 设备号已被另一个客户端标识占用；`disabled` 已停用。产品要求证明而设备未通过时，确认激活码会被拒绝，App 的绑定接口实现时要给它一个专门的错误码。
+
 ### DeviceBinding 设备绑定
 `id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。
 
@@ -60,7 +62,7 @@
 `device_id`、`reported`（JSON）、`desired`（JSON）、`version`（每次变更加一）。
 
 ### Agent 角色（智能体）
-`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
+`id`、`owner_user_id`（为空表示租户提供的模板，非空表示用户自建）、`name`、`avatar_url`、`description`、`persona_prompt`（人设）、`greeting`（开场白）、`language`（如 `zh-CN`；默认为空，表示跟随设备上报的语言，设备没有上报时用租户的默认语言）、`voice_id`、`llm_profile_id`、`memory_enabled`、`is_template`。
 
 ### Voice 音色
 `id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`、`sample_url`、`tags`、`enabled`。

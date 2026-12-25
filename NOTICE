@@ -1,0 +1,32 @@
+aiiot
+Copyright (c) 2026 hongheshan-svg
+
+This repository is published under the Business Source License 1.1; see the
+LICENSE file. It is source-available, not open source.
+
+Third-party material in this repository
+---------------------------------------
+
+The material below belongs to others and stays under its own licence. It is not
+part of the Licensed Work.
+
+docs/reference/xiaozhi-esp32/
+    A pinned copy of the protocol documents and parts of the firmware source of
+    the xiaozhi-esp32 project (https://github.com/78/xiaozhi-esp32), kept as the
+    reference for the device protocol. MIT License, Copyright (c) 2025 Shenzhen
+    Xinzhi Future Technology Co., Ltd. and Project Contributors. The licence
+    text is in docs/reference/xiaozhi-esp32/LICENSE.
+
+app/android, app/ios, app/web (launcher icons, launch images, favicon and other
+files created by the Flutter project template)
+    BSD 3-Clause License, Copyright 2014 The Flutter Authors. They are
+    placeholders and are replaced before a release.
+
+Third-party components in built programs
+----------------------------------------
+
+Programs built from this repository contain open-source components, among them
+the Go standard library, the Flutter framework and engine, and libopus. Each of
+them stays under its own licence (MIT, BSD, ISC, Apache-2.0, MPL-2.0 and the
+like); the Business Source License does not apply to them. Whoever distributes
+a built program must include their licence notices.
