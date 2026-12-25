@@ -12,21 +12,32 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/doubao"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // TestLive speaks two sentences with the real service and recognises the result.
 func TestLive(t *testing.T) {
+	// The address is the vendor's own and the key the caller's, so nothing is
+	// guarded: this also works behind a proxy.
+	cred := volc.Config{Egress: egress.AllowingPrivate()}
 	appID, token := os.Getenv("AIIOT_TEST_DOUBAO_APP_ID"), os.Getenv("AIIOT_TEST_DOUBAO_ACCESS_TOKEN")
-	if appID == "" || token == "" {
-		t.Skip("AIIOT_TEST_DOUBAO_APP_ID and AIIOT_TEST_DOUBAO_ACCESS_TOKEN are not set")
+	switch key := os.Getenv("AIIOT_TEST_DOUBAO_API_KEY"); {
+	case key != "":
+		cred.Secret = volc.Secret(key)
+		t.Log("credentials: API key of the new console")
+	case appID != "" && token != "":
+		cred.AppID, cred.Secret = appID, volc.Secret(token)
+		t.Log("credentials: app id and access token of the old console")
+	default:
+		t.Skip("set AIIOT_TEST_DOUBAO_API_KEY, or AIIOT_TEST_DOUBAO_APP_ID and AIIOT_TEST_DOUBAO_ACCESS_TOKEN")
 	}
 	voice := os.Getenv("AIIOT_TEST_DOUBAO_VOICE")
 	if voice == "" {
 		voice = "zh_female_vv_uranus_bigtts" // a 2.0 voice named in the documents
 	}
-	p, err := doubao.New(doubao.Config{Config: volc.Config{
-		AppID: appID, Secret: volc.Secret(token), ResourceID: os.Getenv("AIIOT_TEST_DOUBAO_TTS_RESOURCE_ID"),
-	}}, nil)
+	speaking := cred
+	speaking.ResourceID = os.Getenv("AIIOT_TEST_DOUBAO_TTS_RESOURCE_ID")
+	p, err := doubao.New(doubao.Config{Config: speaking}, nil)
 	require.NoError(t, err)
 	s, err := p.Open(t.Context(), tts.Options{Voice: voice, SampleRate: asr.SampleRate, Language: "zh-CN"})
 	require.NoError(t, err)
@@ -51,9 +62,9 @@ func TestLive(t *testing.T) {
 	require.Greater(t, len(pcm), asr.SampleRate)
 	require.Positive(t, s.Usage().Characters)
 
-	ap, err := asrdoubao.New(asrdoubao.Config{Config: volc.Config{
-		AppID: appID, Secret: volc.Secret(token), ResourceID: os.Getenv("AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID"),
-	}}, nil)
+	hearing := cred
+	hearing.ResourceID = os.Getenv("AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID")
+	ap, err := asrdoubao.New(asrdoubao.Config{Config: hearing}, nil)
 	require.NoError(t, err)
 	rs, err := ap.Open(t.Context(), asr.Options{Language: "zh-CN"})
 	require.NoError(t, err)

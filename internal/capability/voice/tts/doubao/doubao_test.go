@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/internal/volc"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 const testToken = "test-token-value"
@@ -130,7 +131,7 @@ func (s *server) accept() {
 
 func newProvider(t *testing.T, url string) *Provider {
 	t.Helper()
-	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: testToken, Endpoint: url}}, nil)
+	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: testToken, Endpoint: url, Egress: egress.AllowingPrivate()}}, nil)
 	require.NoError(t, err)
 	return p
 }
@@ -165,7 +166,7 @@ func TestSession(t *testing.T) {
 	url, closed := serve(t, func(s *server, h http.Header) {
 		require.Equal(t, "app-1", h.Get("X-Api-App-Id"))
 		require.Equal(t, "seed-tts-2.0", h.Get("X-Api-Resource-Id"))
-		require.Equal(t, "text_words", h.Get("X-Control-Require-Usage-Tokens-Return"))
+		require.Equal(t, "*", h.Get("X-Control-Require-Usage-Tokens-Return"))
 		require.NotEmpty(t, h.Get("X-Api-Connect-Id"))
 		s.accept()
 
@@ -341,7 +342,7 @@ func TestSilentServer(t *testing.T) {
 		s.drain()
 	})
 	p, err := New(Config{Config: volc.Config{
-		AppID: "app-1", Secret: testToken, Endpoint: url, ResponseTimeoutMS: 100,
+		AppID: "app-1", Secret: testToken, Endpoint: url, ResponseTimeoutMS: 100, Egress: egress.AllowingPrivate(),
 	}}, nil)
 	require.NoError(t, err)
 	s, err := p.Open(t.Context(), options)
@@ -356,7 +357,7 @@ func TestSilentServer(t *testing.T) {
 
 func TestBadCredentials(t *testing.T) {
 	url, _ := serve(t, func(*server, http.Header) {})
-	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: "wrong-secret", Endpoint: url}}, nil)
+	p, err := New(Config{Config: volc.Config{AppID: "app-1", Secret: "wrong-secret", Endpoint: url, Egress: egress.AllowingPrivate()}}, nil)
 	require.NoError(t, err)
 	_, err = p.Open(t.Context(), options)
 	require.ErrorIs(t, err, provider.ErrAuth)

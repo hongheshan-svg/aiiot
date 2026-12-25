@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // DefaultIdleTimeout bounds the silence tolerated from a vendor.
@@ -88,6 +89,8 @@ func (w *Watch) Transport(err error) error {
 	var syntax *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	switch {
+	case egress.Refused(err):
+		kind = provider.KindInvalidRequest
 	case errors.As(err, &netErr) && netErr.Timeout():
 		kind = provider.KindTimeout
 	case errors.As(err, &syntax), errors.As(err, &typ):

@@ -62,6 +62,11 @@ voice:                  # conversations; vendors, voices and personas are in the
   max_utterance: 30s
   recognition_timeout: 3s # wait for the text after the end of speech
   reply_timeout: 10s    # silence of the model or synthesiser before an apology
+  thinking_timeout: 20s # the same for a model that shows it is reasoning
+  # Vendor addresses must be public. true also allows private ones, for a model
+  # server of your own, and uses HTTPS_PROXY; only if you trust every tenant
+  # administrator with your network.
+  allow_private_vendor_addresses: false
   tool_timeout: 10s
   speaker_timeout: 1500ms # wait for who is speaking, only where the answer depends on it
   playout_lead: 240ms   # audio sent ahead; also what a device may still play when interrupted

@@ -240,7 +240,7 @@ func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, err
 	}
 	h := http.Header{}
 	h.Set("X-Api-Connect-Id", uuid.NewString())
-	h.Set("X-Control-Require-Usage-Tokens-Return", "text_words")
+	h.Set("X-Control-Require-Usage-Tokens-Return", "*")
 	conn, logID, err := p.cfg.Dial(ctx, "X-Api-App-Id", h)
 	if err != nil {
 		return nil, err
