@@ -63,6 +63,7 @@ type infoBody struct {
 	Mode    string   `json:"mode"`
 	Roles   []string `json:"roles"`
 	NodeID  string   `json:"node_id"`
+	Region  string   `json:"region"`
 }
 
 func info(inf *infra.Infra) http.HandlerFunc {
@@ -74,6 +75,7 @@ func info(inf *infra.Infra) http.HandlerFunc {
 			Mode:    c.Mode,
 			Roles:   c.Roles,
 			NodeID:  c.Node.ID,
+			Region:  c.Node.Region,
 		})
 	}
 }

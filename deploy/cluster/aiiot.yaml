@@ -14,6 +14,7 @@ roles: [all]            # or split: [gateway], [api], [worker]
 node:
   id: ""                # must be unique per node; empty: new on every start
   advertise_host: ""    # public address of this node (UDP audio, later)
+  region: ""            # label of this deployment, such as cn or eu; shown in /info
 
 data_dir: ./data
 
@@ -70,6 +71,17 @@ blob:
     bucket: aiiot
     use_ssl: false      # for endpoint only
     path_style: true    # MinIO: true; Alibaba Cloud OSS: false
+
+gateway:                # limits of device connections, per node
+  max_connections: 20000
+  handshake_timeout: 10s
+  idle_timeout: 2m      # no message in either direction; pings do not count
+  ping_interval: 30s
+  write_timeout: 10s    # a device this slow is disconnected
+  max_message_bytes: 65536
+  control_queue: 64     # waiting messages before a slow device is disconnected
+  media_queue: 64       # waiting audio frames before the oldest is dropped
+  presence_interval: 3m # how often last_seen_at is written
 
 log:
   level: info

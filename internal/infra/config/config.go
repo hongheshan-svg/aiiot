@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -61,6 +62,7 @@ type Config struct {
 	Bus      Bus      `yaml:"bus"`
 	KV       KV       `yaml:"kv"`
 	Blob     Blob     `yaml:"blob"`
+	Gateway  Gateway  `yaml:"gateway"`
 	Security Security `yaml:"security"`
 	Log      Log      `yaml:"log"`
 }
@@ -71,6 +73,10 @@ type Node struct {
 	ID string `yaml:"id"`
 	// AdvertiseHost is the host devices use to reach this node directly.
 	AdvertiseHost string `yaml:"advertise_host"`
+	// Region labels the deployment this node belongs to, such as "cn" or "eu".
+	// Regions are separate deployments: the label is only shown, never used for
+	// routing.
+	Region string `yaml:"region"`
 }
 
 // HTTP configures the listener.
@@ -174,6 +180,59 @@ type S3 struct {
 	SecretKey      Secret `yaml:"secret_key"`
 	UseSSL         bool   `yaml:"use_ssl"`
 	PathStyle      bool   `yaml:"path_style"`
+}
+
+// Gateway sets the limits of device connections, per node. Durations are
+// written like "30s".
+type Gateway struct {
+	// MaxConnections is how many devices may be connected at once.
+	MaxConnections int `yaml:"max_connections"`
+	// HandshakeTimeout bounds authentication, and then the opening exchange.
+	HandshakeTimeout time.Duration `yaml:"handshake_timeout"`
+	// IdleTimeout closes a connection without messages in either direction.
+	// Keep-alive pings do not count.
+	IdleTimeout time.Duration `yaml:"idle_timeout"`
+	// PingInterval is how often a WebSocket is probed, and how long the answer
+	// may take.
+	PingInterval time.Duration `yaml:"ping_interval"`
+	// WriteTimeout closes a connection that does not take a message in time.
+	WriteTimeout time.Duration `yaml:"write_timeout"`
+	// MaxMessageBytes limits one message in either direction.
+	MaxMessageBytes int `yaml:"max_message_bytes"`
+	// ControlQueue is how many control messages may wait for a slow device
+	// before it is disconnected.
+	ControlQueue int `yaml:"control_queue"`
+	// MediaQueue is how many audio frames may wait before the oldest is dropped.
+	MediaQueue int `yaml:"media_queue"`
+	// PresenceInterval is how often last_seen_at of a connected device is
+	// written.
+	PresenceInterval time.Duration `yaml:"presence_interval"`
+}
+
+func (g Gateway) validate(fail func(format string, a ...any)) {
+	for _, d := range []struct {
+		key string
+		v   time.Duration
+	}{
+		{"handshake_timeout", g.HandshakeTimeout}, {"idle_timeout", g.IdleTimeout},
+		{"ping_interval", g.PingInterval}, {"write_timeout", g.WriteTimeout},
+		{"presence_interval", g.PresenceInterval},
+	} {
+		if d.v < time.Second { // a bare number would be nanoseconds
+			fail("gateway.%s: %s is too short; use at least 1s, with a unit", d.key, d.v)
+		}
+	}
+	for _, n := range []struct {
+		key    string
+		v, min int
+	}{
+		{"max_connections", g.MaxConnections, 1}, {"max_message_bytes", g.MaxMessageBytes, 1024},
+		{"control_queue", g.ControlQueue, 1}, {"media_queue", g.MediaQueue, 1},
+	} {
+		if n.v < n.min {
+			fail("gateway.%s: %d is less than %d", n.key, n.v, n.min)
+		}
+	}
 }
 
 // Security holds the root secrets.
@@ -402,6 +461,8 @@ func (c *Config) Validate() error {
 			}
 		}
 	}
+
+	c.Gateway.validate(fail)
 
 	if c.Distributed() {
 		where := "in cluster mode"

@@ -1,0 +1,107 @@
+// Package protocol is the contract between the gateway and its protocol
+// adapters. An adapter translates one device protocol into the messages of
+// package core. It lives in a subpackage, registers itself, and is imported in
+// cmd/aiiotd/plugins.go.
+package protocol
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/core/plugin"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
+	"github.com/hongheshan-svg/aiiot/internal/infra"
+)
+
+// Adapter serves the devices of all products whose protocol is its name. Its
+// methods are called concurrently, except Mount.
+//
+// A connection passes through it in two steps, so that a device is refused
+// before the transport commits resources, and so that everything after
+// Authenticate runs with the product loaded and the tenant bound:
+//
+//	Authenticate -> (runtime loads device and product) -> Open -> Session
+type Adapter interface {
+	Name() string
+	// Mount adds the adapter's routes to the public router: device-facing HTTP
+	// such as OTA and activation, and the endpoints its devices connect to. It
+	// is called once, before the server starts. Handlers bind the tenant
+	// themselves.
+	Mount(r chi.Router, e Endpoints)
+	// Authenticate identifies the device from what it presents. The result needs
+	// TenantID and DeviceID. A set ProductID must match the device's, ClientID
+	// and Language are kept, and the runtime fills in the rest. The runtime checks that the device
+	// exists, is active and belongs to a product of this adapter. Refuse with an
+	// error that wraps transport.ErrUnauthenticated or transport.ErrForbidden.
+	Authenticate(ctx context.Context, h transport.Handshake) (core.DeviceRef, error)
+	// Open runs the opening exchange, such as a hello, and returns the session.
+	// ctx is bound to the tenant and lives as long as the session, so the
+	// session may keep it. If Open takes longer than the handshake timeout, the
+	// runtime closes c, which makes c.Recv and Open fail.
+	Open(ctx context.Context, c *transport.Conn, p Peer) (Session, error)
+}
+
+// Peer is who is at the other end of a connection.
+type Peer struct {
+	Device  core.DeviceRef
+	Product *core.Product
+}
+
+// Session translates for one connection. The runtime calls Recv from a single
+// goroutine and the other methods from any.
+type Session interface {
+	// Media returns the negotiated audio parameters. It is false while there is
+	// no media lane. Protocols that open the lane later, such as MQTT with UDP,
+	// must have it ready before they report core.MediaOpen.
+	Media() (core.MediaParams, bool)
+	// Language is what the device speaks, as a BCP 47 tag; empty means unknown.
+	// Return Peer.Device.Language unless the opening exchange said otherwise. The
+	// runtime reads it once, after Open.
+	Language() string
+	// Recv returns the next message from the device, never nil. Frames that are
+	// no message, or malformed but harmless, are skipped. It returns the error of
+	// transport.Conn.Recv when the connection ends; any other error ends the
+	// session as a protocol error.
+	Recv() (core.Message, error)
+	// Send encodes m and queues it with transport.Conn.Send, so it does not
+	// block. It returns core.ErrUnsupported for a message the protocol cannot
+	// express, and takes over the payload of a core.MediaFrame.
+	Send(m core.Message) error
+	// Close says goodbye, if the protocol can, and closes the connection with
+	// the reason. It does not block, may be called repeatedly, and is also called
+	// after the connection was lost.
+	Close(reason core.CloseReason)
+}
+
+// Endpoints is what an adapter can mount to receive connections. More fields
+// follow with more transports; an adapter ignores those it has no use for.
+type Endpoints struct {
+	// WebSocket accepts connections for the adapter. Mount it with GET on any
+	// number of paths.
+	WebSocket http.Handler
+	// Acceptor admits connections of a transport the adapter runs itself.
+	Acceptor transport.Acceptor
+}
+
+// Env is what an adapter is built from.
+type Env struct {
+	Infra  *infra.Infra
+	Tokens *token.Signer
+	Log    *slog.Logger
+}
+
+// Factory builds an adapter.
+type Factory = func(env Env) (Adapter, error)
+
+var registry = plugin.NewRegistry[Env, Adapter]("protocol")
+
+// Register makes an adapter part of the gateway. It panics on a duplicate name.
+func Register(name string, f Factory) { registry.Register(name, f) }
+
+// Registered returns the registry behind Register.
+func Registered() *plugin.Registry[Env, Adapter] { return registry }

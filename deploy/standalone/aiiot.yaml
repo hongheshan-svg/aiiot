@@ -8,6 +8,7 @@ roles: [all]
 node:
   id: ""                # empty: hostname plus a random suffix, kept in <data_dir>/node_id
   advertise_host: ""    # host devices use to reach this node directly (UDP audio, later)
+  region: ""            # label of this deployment, such as cn or eu; shown in /info
 
 data_dir: ./data        # relative to the working directory
 
@@ -38,6 +39,17 @@ blob:
   driver: local         # local | s3
   local:
     dir: ""             # empty: <data_dir>/blobs
+
+gateway:                # limits of device connections, per node
+  max_connections: 20000
+  handshake_timeout: 10s
+  idle_timeout: 2m      # no message in either direction; pings do not count
+  ping_interval: 30s
+  write_timeout: 10s    # a device this slow is disconnected
+  max_message_bytes: 65536
+  control_queue: 64     # waiting messages before a slow device is disconnected
+  media_queue: 64       # waiting audio frames before the oldest is dropped
+  presence_interval: 3m # how often last_seen_at is written
 
 security:
   # Empty: generated on first start and kept in <data_dir>/secrets.json. Back

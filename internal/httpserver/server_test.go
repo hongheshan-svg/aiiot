@@ -28,7 +28,7 @@ func (brokenKV) Ping(context.Context) error { return errors.New("dial 192.0.2.1:
 
 func newTestServer(t *testing.T, logs io.Writer) (*Server, *infra.Infra) {
 	t.Helper()
-	cfg, err := config.Load("", config.WithEnviron([]string{"AIIOT_NODE__ID=n1", "AIIOT_HTTP__LISTEN=127.0.0.1:0"}))
+	cfg, err := config.Load("", config.WithEnviron([]string{"AIIOT_NODE__ID=n1", "AIIOT_NODE__REGION=eu", "AIIOT_HTTP__LISTEN=127.0.0.1:0"}))
 	require.NoError(t, err)
 	inf := &infra.Infra{
 		Config: cfg,
@@ -85,7 +85,7 @@ func TestOpsInfoAndMetrics(t *testing.T) {
 	o := NewOps(inf, NewMetrics())
 	w := get(o, "/info")
 	require.Equal(t, http.StatusOK, w.Code)
-	require.JSONEq(t, `{"version":"dev","commit":"unknown","mode":"standalone","roles":["all"],"node_id":"n1"}`, w.Body.String())
+	require.JSONEq(t, `{"version":"dev","commit":"unknown","mode":"standalone","roles":["all"],"node_id":"n1","region":"eu"}`, w.Body.String())
 	w = get(o, "/metrics")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), "go_goroutines")

@@ -1,0 +1,272 @@
+// Package session runs device connections: it admits them, joins a transport
+// connection, a protocol session and the capabilities of the product, keeps the
+// device's presence, serves requests from other nodes, and tears everything
+// down again.
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability"
+	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
+	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+)
+
+// Limits are the operating limits of a node. All must be positive.
+type Limits struct {
+	// MaxConnections counts connections from the start of their handshake.
+	MaxConnections int
+	// HandshakeTimeout bounds Admit, and then once more everything up to the
+	// point where the session is ready.
+	HandshakeTimeout time.Duration
+	// IdleTimeout ends a session without frames in either direction.
+	IdleTimeout time.Duration
+	// PresenceInterval is how often last_seen_at is refreshed.
+	PresenceInterval time.Duration
+	MaxFrameBytes    int
+	ControlQueue     int
+	MediaQueue       int
+	WriteTimeout     time.Duration
+}
+
+// Deps is what a Runtime works with.
+type Deps struct {
+	Store   *store.Store
+	Bus     bus.Bus
+	Metrics prometheus.Registerer
+	Log     *slog.Logger
+	Limits  Limits
+	// Capabilities that products can name. A product may list others; those are
+	// skipped with a warning.
+	Capabilities []capability.Capability
+}
+
+// Runtime runs the sessions of one node.
+type Runtime struct {
+	store   *store.Store
+	bus     bus.Bus
+	log     *slog.Logger
+	limits  Limits
+	caps    map[string]capability.Capability
+	metrics *metrics
+
+	mu       sync.Mutex
+	draining bool
+	places   int // admitted connections
+	sessions map[*session]struct{}
+	empty    chan struct{} // closed when draining and the last place is free
+}
+
+// New returns a Runtime.
+func New(d Deps) (*Runtime, error) {
+	m, err := newMetrics(d.Metrics)
+	if err != nil {
+		return nil, fmt.Errorf("session: metrics: %w", err)
+	}
+	r := &Runtime{
+		store: d.Store, bus: d.Bus, log: d.Log, limits: d.Limits,
+		caps: map[string]capability.Capability{}, metrics: m,
+		sessions: map[*session]struct{}{}, empty: make(chan struct{}),
+	}
+	for _, c := range d.Capabilities {
+		r.caps[c.Name()] = c
+	}
+	return r, nil
+}
+
+// Acceptor returns the entry point for the connections of one adapter.
+func (r *Runtime) Acceptor(a protocol.Adapter) transport.Acceptor { return acceptor{r, a} }
+
+// Drain refuses new connections, closes all sessions and waits for their
+// teardown until ctx ends.
+func (r *Runtime) Drain(ctx context.Context) error {
+	r.mu.Lock()
+	if !r.draining {
+		r.draining = true
+		if r.places == 0 {
+			close(r.empty)
+		}
+	}
+	open := make([]*session, 0, len(r.sessions))
+	for s := range r.sessions {
+		open = append(open, s)
+	}
+	r.mu.Unlock()
+	for _, s := range open {
+		s.Close(core.ReasonShutdown)
+	}
+	select {
+	case <-r.empty:
+		return nil
+	case <-ctx.Done():
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return fmt.Errorf("session: %d connections still open: %w", r.places, ctx.Err())
+	}
+}
+
+func (r *Runtime) reserve() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.draining {
+		return fmt.Errorf("%w: shutting down", transport.ErrUnavailable)
+	}
+	if r.places >= r.limits.MaxConnections {
+		return fmt.Errorf("%w: connection limit reached", transport.ErrUnavailable)
+	}
+	r.places++
+	return nil
+}
+
+func (r *Runtime) release() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.places--
+	if r.draining && r.places == 0 {
+		close(r.empty)
+	}
+}
+
+// add registers a session for Drain. It is false when draining has begun.
+func (r *Runtime) add(s *session) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.draining {
+		r.sessions[s] = struct{}{}
+	}
+	return !r.draining
+}
+
+func (r *Runtime) remove(s *session) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.sessions, s)
+}
+
+type acceptor struct {
+	r       *Runtime
+	adapter protocol.Adapter
+}
+
+// Admit implements transport.Acceptor.
+func (a acceptor) Admit(ctx context.Context, h transport.Handshake) (_ transport.Ticket, err error) {
+	defer func() {
+		if err != nil {
+			why := rejection(err)
+			a.r.metrics.rejected.WithLabelValues(a.adapter.Name(), string(h.Kind), why).Inc()
+			level := slog.LevelInfo
+			if why == "error" {
+				level = slog.LevelError
+			}
+			a.r.log.Log(ctx, level, "connection refused", "adapter", a.adapter.Name(), "handshake", h, "error", err)
+		}
+	}()
+	if err := a.r.reserve(); err != nil {
+		return nil, err
+	}
+	t := &ticket{r: a.r, adapter: a.adapter, handshake: h}
+	admitted := false
+	defer func() {
+		if !admitted { // also after a panic
+			t.Cancel()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, a.r.limits.HandshakeTimeout)
+	defer cancel()
+	ref, err := a.adapter.Authenticate(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	if t.peer, err = a.r.load(ctx, a.adapter.Name(), ref); err != nil {
+		return nil, err
+	}
+	admitted = true
+	return t, nil
+}
+
+// load reads the device and its product and checks that it may connect.
+func (r *Runtime) load(ctx context.Context, adapter string, ref core.DeviceRef) (protocol.Peer, error) {
+	if ref.TenantID == uuid.Nil || ref.DeviceID == uuid.Nil {
+		return protocol.Peer{}, errors.New("session: adapter returned no tenant or device id")
+	}
+	ctx = tenancy.WithTenant(ctx, ref.TenantID)
+	c := r.store.Client(ctx)
+	d, err := c.Device.Query().Where(device.ID(ref.DeviceID)).WithProduct().Only(ctx)
+	if ent.IsNotFound(err) {
+		return protocol.Peer{}, fmt.Errorf("%w: no such device", transport.ErrUnauthenticated)
+	}
+	if err != nil {
+		return protocol.Peer{}, fmt.Errorf("session: load device: %w", err)
+	}
+	active, err := c.Tenant.Query().Where(tenant.StatusEQ(tenant.StatusActive)).Exist(ctx)
+	if err != nil {
+		return protocol.Peer{}, fmt.Errorf("session: load tenant: %w", err)
+	}
+	p := d.Edges.Product
+	switch {
+	case ref.ProductID != uuid.Nil && ref.ProductID != p.ID:
+		return protocol.Peer{}, fmt.Errorf("%w: device belongs to another product", transport.ErrUnauthenticated)
+	case !active:
+		return protocol.Peer{}, fmt.Errorf("%w: tenant is not active", transport.ErrForbidden)
+	case p.Status != product.StatusActive:
+		return protocol.Peer{}, fmt.Errorf("%w: product is %s", transport.ErrForbidden, p.Status)
+	case string(p.Protocol) != adapter:
+		return protocol.Peer{}, fmt.Errorf("%w: product uses protocol %s", transport.ErrForbidden, p.Protocol)
+	case d.Status != device.StatusActive:
+		return protocol.Peer{}, fmt.Errorf("%w: device is %s", transport.ErrForbidden, d.Status)
+	}
+	model, err := core.ParseThingModel(p.ThingModel)
+	if err != nil {
+		return protocol.Peer{}, fmt.Errorf("session: product %s: %w", p.ID, err)
+	}
+	ref.ProductID, ref.ProductKey, ref.DeviceKey = p.ID, p.Key, d.DeviceKey
+	return protocol.Peer{
+		Device: ref,
+		Product: &core.Product{
+			ID: p.ID, TenantID: ref.TenantID, Key: p.Key, Name: p.Name, Category: string(p.Category),
+			Protocol: adapter, Capabilities: p.Capabilities, Model: model,
+		},
+	}, nil
+}
+
+type ticket struct {
+	r         *Runtime
+	adapter   protocol.Adapter
+	handshake transport.Handshake
+	peer      protocol.Peer
+	used      atomic.Bool
+}
+
+// Cancel implements transport.Ticket.
+func (t *ticket) Cancel() {
+	if t.used.CompareAndSwap(false, true) {
+		t.r.release()
+	}
+}
+
+// Serve implements transport.Ticket.
+func (t *ticket) Serve(l transport.Link) {
+	if !t.used.CompareAndSwap(false, true) {
+		l.Close(core.ReasonInternal)
+		return
+	}
+	defer t.r.release()
+	newSession(t, l).run()
+}

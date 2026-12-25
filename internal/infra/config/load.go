@@ -23,6 +23,7 @@ func defaults() map[string]any {
 		"roles":                      []string{RoleAll},
 		"node.id":                    "",
 		"node.advertise_host":        "",
+		"node.region":                "",
 		"data_dir":                   "./data",
 		"http.listen":                ":8080",
 		"http.public_url":            "http://127.0.0.1:8080",
@@ -56,6 +57,15 @@ func defaults() map[string]any {
 		"blob.s3.secret_key":         "",
 		"blob.s3.use_ssl":            true,
 		"blob.s3.path_style":         true,
+		"gateway.max_connections":    20000,
+		"gateway.handshake_timeout":  "10s",
+		"gateway.idle_timeout":       "2m",
+		"gateway.ping_interval":      "30s",
+		"gateway.write_timeout":      "10s",
+		"gateway.max_message_bytes":  64 << 10,
+		"gateway.control_queue":      64,
+		"gateway.media_queue":        64,
+		"gateway.presence_interval":  "3m",
 		"security.master_key":        "",
 		"security.jwt_secret":        "",
 		"log.level":                  "info",
@@ -146,6 +156,7 @@ func Load(path string, opts ...Option) (*Config, error) {
 	err = k.UnmarshalWithConf("", &c, koanf.UnmarshalConf{DecoderConfig: &mapstructure.DecoderConfig{
 		TagName:          "yaml",
 		WeaklyTypedInput: true,
+		DecodeHook:       mapstructure.StringToTimeDurationHookFunc(),
 		ErrorUnused:      true, // a misspelled key must not be ignored silently
 	}})
 	if err != nil {

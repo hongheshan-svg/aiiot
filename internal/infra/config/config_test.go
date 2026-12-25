@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -298,6 +299,39 @@ func TestDSNString(t *testing.T) {
 		"postgres://h/db?sslpassword=pw": "postgres://h/db",
 	} {
 		require.Equal(t, want, DSN(in).String(), in)
+	}
+}
+
+func TestRegion(t *testing.T) {
+	c, err := Load("", WithEnviron(nil))
+	require.NoError(t, err)
+	require.Empty(t, c.Node.Region)
+	c, err = load(t, "node: { region: cn }", "AIIOT_NODE__REGION=eu")
+	require.NoError(t, err)
+	require.Equal(t, "eu", c.Node.Region)
+}
+
+func TestGateway(t *testing.T) {
+	c, err := load(t, "gateway: { idle_timeout: 90s, media_queue: 5 }", "AIIOT_GATEWAY__PING_INTERVAL=1m30s")
+	require.NoError(t, err)
+	require.Equal(t, 90*time.Second, c.Gateway.IdleTimeout)
+	require.Equal(t, 90*time.Second, c.Gateway.PingInterval)
+	require.Equal(t, 10*time.Second, c.Gateway.HandshakeTimeout)
+	require.Equal(t, 5, c.Gateway.MediaQueue)
+	require.Equal(t, 65536, c.Gateway.MaxMessageBytes)
+	out, err := c.RedactedYAML()
+	require.NoError(t, err)
+	require.Contains(t, string(out), "idle_timeout: 1m30s", "printed as it is written")
+
+	for yaml, want := range map[string]string{
+		"idle_timeout: 30":     "gateway.idle_timeout:", // nanoseconds
+		"write_timeout: 0s":    "gateway.write_timeout:",
+		"max_connections: 0":   "gateway.max_connections:",
+		"max_message_bytes: 9": "gateway.max_message_bytes:",
+		"ping_interval: soon":  "ping_interval",
+	} {
+		_, err := load(t, "gateway: { "+yaml+" }")
+		require.ErrorContains(t, err, want, yaml)
 	}
 }
 
