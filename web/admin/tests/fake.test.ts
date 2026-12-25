@@ -86,6 +86,6 @@ describe('commands and imports', () => {
     const api = create()
     setScenario({ fail: 'once' })
     await expect(api.products.list()).rejects.toMatchObject({ code: 'server.unavailable' })
-    await expect(api.products.list()).resolves.toHaveLength(7)
+    await expect(api.products.list()).resolves.toHaveLength(10)
   })
 })

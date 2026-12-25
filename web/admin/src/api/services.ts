@@ -33,6 +33,7 @@ import type {
   UpgradeStatus,
   Voice,
 } from './types'
+import type { ScadaService } from '@/scada/model/service'
 
 export interface AuthService {
   login(username: string, password: string): Promise<Session>
@@ -113,6 +114,7 @@ export interface Services {
   devices: DeviceService
   products: ProductService
   agents: AgentService
+  scada: ScadaService
 }
 
 /** A failed request: `code` is stable, the console maps it to its own copy. */

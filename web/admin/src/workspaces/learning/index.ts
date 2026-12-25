@@ -1,4 +1,4 @@
-import { appUsersEntry, charactersEntry, dashboardEntry, devicesEntry, firmwareEntry, productsEntry } from '../menu'
+import { appUsersEntry, charactersEntry, dashboardEntry, devicesEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
 import type { Workspace } from '../types'
 import ListCell from './ListCell.vue'
 
@@ -13,6 +13,7 @@ const learning: Workspace = {
   menu: [
     dashboardEntry,
     devicesEntry('camera'),
+    screensEntry,
     productsEntry,
     { id: 'collection', icon: 'bulb' },
     charactersEntry,

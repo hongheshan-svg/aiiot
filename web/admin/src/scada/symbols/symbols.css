@@ -1,0 +1,96 @@
+/*
+ * Equipment is grey and colour is for state. The state colours come from the
+ * console's tokens, so a tenant's brand cannot change what an alarm looks like.
+ */
+.scada {
+  --sc-ink: #5d6675;
+  --sc-body: #e9ebf0;
+  --sc-panel: var(--c-surface);
+  --sc-on: #2f3948;
+  --sc-on-text: #ffffff;
+  --sc-live: #b4560f;
+  --sc-liquid: #9fc0e8;
+  --sc-bg: #f7f8fa;
+}
+html.dark .scada {
+  --sc-ink: #9aa3b4;
+  --sc-body: #2a2f3a;
+  --sc-on: #dfe3ea;
+  --sc-on-text: #171a20;
+  --sc-live: #e39a4c;
+  --sc-liquid: #33527c;
+  --sc-bg: #14161c;
+}
+.scada text {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  stroke: none;
+}
+.scada .s-line { fill: none; stroke: var(--sc-ink); stroke-width: 2; }
+.scada .s-blade { fill: none; stroke: var(--sc-ink); stroke-width: 4; stroke-linecap: round; }
+.scada .s-body { fill: var(--sc-body); stroke: var(--sc-ink); stroke-width: 2; }
+.scada .s-panel { fill: var(--sc-panel); stroke: var(--c-hairline); stroke-width: 1.5; }
+.scada .s-button { fill: var(--sc-panel); stroke: var(--sc-ink); stroke-width: 1.5; }
+.scada .s-solid { fill: var(--sc-ink); }
+.scada .s-bus { fill: var(--sc-ink); }
+.scada .s-rotor { fill: var(--sc-ink); }
+.scada .s-ghost { fill: none; stroke: none; }
+.scada .s-ghostbar { fill: var(--sc-body); }
+.scada .s-hit { fill: transparent; }
+.scada .s-chip { fill: var(--sc-panel); opacity: 0.92; }
+.scada .s-pipe { fill: var(--sc-body); stroke: var(--sc-ink); stroke-width: 1.5; }
+.scada .s-dash { fill: none; stroke: transparent; stroke-width: 4; stroke-dasharray: 8 8; }
+.scada .s-liquid { fill: var(--sc-liquid); }
+.scada .s-arc { fill: none; stroke: var(--sc-body); stroke-width: 9; stroke-linecap: round; }
+.scada .s-needle { stroke: var(--sc-on); stroke-width: 3; stroke-linecap: round; }
+.scada .s-lamp { fill: var(--sc-body); }
+.scada .s-lamp.is-lit { fill: var(--c-success); }
+.scada .s-lamp.is-alarm.is-lit { fill: var(--c-danger); animation: sc-blink 1s steps(2, start) infinite; }
+.scada .s-text { fill: var(--c-ink); }
+.scada .s-title { fill: var(--c-ink); font-weight: 600; }
+.scada .s-caption { fill: var(--c-regular); }
+.scada .s-muted { fill: var(--c-secondary); }
+.scada .s-value { fill: var(--c-ink); font-weight: 600; }
+.scada .s-body.is-on { fill: var(--sc-on); stroke: var(--sc-on); }
+.scada .s-body.is-on ~ g .s-rotor { fill: var(--sc-on-text); }
+.scada .s-mark-on { fill: var(--sc-on-text); font-weight: 700; }
+.scada .s-body.is-hot { stroke: var(--c-danger); stroke-width: 4; }
+.scada .is-live { stroke: var(--sc-live); }
+.scada .s-bus.is-live { fill: var(--sc-live); stroke: none; }
+.scada .is-knob { transition: transform 0.2s; }
+.scada .s-body.is-on ~ .is-knob { fill: var(--sc-on-text); }
+.scada .is-slid { transform: translateX(20px); }
+.scada .is-hidden { display: none; }
+.scada .is-hidden.is-shown,
+.scada .is-shown { display: inline; }
+.scada .is-spin { animation: sc-spin 1.6s linear infinite; transform-box: fill-box; transform-origin: center; }
+.scada .s-dash.is-flow { stroke: var(--sc-liquid); animation: sc-flow 0.8s linear infinite; }
+
+/* Lines between ports. */
+.scada .s-link-pipe { fill: none; stroke: var(--sc-ink); stroke-width: 7; stroke-linejoin: round; opacity: 0.55; }
+.scada .s-link-wire { fill: none; stroke: var(--sc-ink); stroke-width: 2.5; stroke-linejoin: round; }
+.scada .s-link-wire.is-live { stroke: var(--sc-live); }
+.scada .s-link-flow { fill: none; stroke: var(--sc-liquid); stroke-width: 4; stroke-dasharray: 8 8; animation: sc-flow 0.8s linear infinite; }
+
+/* Quality and alarm: the same for every symbol, so none can get it wrong. */
+.scada .q-stale .s-value { fill: var(--c-muted); font-style: italic; }
+.scada .q-uncertain .s-value { fill: var(--c-warning); }
+.scada .q-bad .s-value { fill: var(--c-muted); }
+.scada .q-offline .sc-drawing,
+.scada .q-unbound .sc-drawing { opacity: 0.4; filter: grayscale(1); }
+.scada .sc-outline { fill: none; stroke-width: 2.5; }
+.scada .sc-outline.o-stale { stroke: var(--c-muted); stroke-dasharray: 5 4; }
+.scada .sc-outline.o-uncertain { stroke: var(--c-warning); stroke-dasharray: 2 3; }
+.scada .sc-outline.o-bad { stroke: var(--c-muted); }
+.scada .sc-outline.o-warning { stroke: var(--c-warning); }
+.scada .sc-outline.o-critical { stroke: var(--c-danger); animation: sc-blink 1s steps(2, start) infinite; }
+.scada .sc-badge rect { fill: var(--c-surface); stroke: var(--c-secondary); }
+.scada .sc-badge text { fill: var(--c-regular); font-size: 11px; }
+.scada .sc-badge.b-alarm rect { stroke: var(--c-danger); fill: var(--c-alert-tint); }
+.scada .sc-badge.b-alarm text { fill: var(--c-alert-text); }
+.scada.no-motion * { animation: none !important; }
+
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+@keyframes sc-flow { to { stroke-dashoffset: -16; } }
+@keyframes sc-blink { to { opacity: 0.25; } }

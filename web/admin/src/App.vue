@@ -10,6 +10,9 @@ const elementLocale = computed(() => (locale.value === 'zh-CN' ? zhCn : en))
 
 <template>
   <el-config-provider :locale="elementLocale">
-    <router-view />
+    <!-- Full-window pages have no shell to reread them after a language change. -->
+    <router-view v-slot="{ Component, route }">
+      <component :is="Component" :key="route.meta.full ? `${locale}:${route.path}` : undefined" />
+    </router-view>
   </el-config-provider>
 </template>

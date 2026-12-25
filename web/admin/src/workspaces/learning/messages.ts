@@ -1,7 +1,7 @@
 const zh = {
   name: '拍学机', device: '拍学机', devices: '拍学机', tagline: '拍照认物的学习机：学习时间和图鉴',
   category: { learning_device: '拍学机' },
-  menu: { dashboard: '看板', devices: '设备', products: '产品', collection: '图鉴内容', characters: '角色', 'app-users': 'App 用户', firmware: '固件与升级' },
+  menu: { screens: '组态画面', dashboard: '看板', devices: '设备', products: '产品', collection: '图鉴内容', characters: '角色', 'app-users': 'App 用户', firmware: '固件与升级' },
   placeholder: {
     collection: '这里将跨设备管理图鉴内容：分类、内容复核、按保留期限清理。单台设备的图鉴已经可以在设备页里看。',
     'app-users': '这里将查看家长账号、他们绑定的拍学机和学习报告。',
@@ -26,7 +26,7 @@ const zh = {
 const en: typeof zh = {
   name: 'Learning cameras', device: 'Learning camera', devices: 'Learning cameras', tagline: 'Cameras that teach: learning time and collections',
   category: { learning_device: 'Learning camera' },
-  menu: { dashboard: 'Dashboard', devices: 'Devices', products: 'Products', collection: 'Collection content', characters: 'Characters', 'app-users': 'App users', firmware: 'Firmware' },
+  menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Devices', products: 'Products', collection: 'Collection content', characters: 'Characters', 'app-users': 'App users', firmware: 'Firmware' },
   placeholder: {
     collection: 'Collection content across devices will be managed here: categories, review and retention. A single device’s collection is already on its page.',
     'app-users': 'Parent accounts, their cameras and learning reports will be listed here.',

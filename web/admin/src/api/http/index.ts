@@ -20,5 +20,6 @@ export function createHttpServices(): Services {
     devices: stub(),
     products: stub(),
     agents: stub(),
+    scada: stub(),
   }
 }

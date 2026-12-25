@@ -1,4 +1,4 @@
-import { dashboardEntry, firmwareEntry, productsEntry } from '../menu'
+import { dashboardEntry, firmwareEntry, productsEntry, screensEntry } from '../menu'
 import type { Workspace } from '../types'
 import ListCell from './ListCell.vue'
 
@@ -15,6 +15,7 @@ const industrial: Workspace = {
     dashboardEntry,
     { id: 'devices', icon: 'share' },
     { id: 'alarms', icon: 'bell', page: () => import('./Alarms.vue') },
+    screensEntry,
     productsEntry,
     firmwareEntry,
   ],

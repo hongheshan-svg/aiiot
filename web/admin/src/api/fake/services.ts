@@ -15,6 +15,7 @@ import type {
   UpgradeStatus,
 } from '../types'
 import { catalog } from './catalog'
+import { lazyScada } from '../lazyScada'
 import { metrics, reportsOf, siteTree, summarise, summaryMap } from './insight'
 import { scenario } from './scenario'
 import { ago, random, seed, users, type TenantData } from './seed'
@@ -170,6 +171,8 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
   })
 
   return {
+    // Loaded when a screen page first asks, to keep the rest of the console small.
+    scada: lazyScada(async () => (await import('./scada')).createFakeScada(tenants)),
     auth: {
       async login(username, password) {
         await new Promise((resolve) => setTimeout(resolve, delay))
