@@ -10,6 +10,7 @@
 |---|---|
 | 后端 | Go（本机 1.27.5） |
 | 设备协议 | 兼容开源固件 xiaozhi-esp32 |
+| 连接方式 | WebSocket 与 WebRTC 两种都支持；WebRTC 用标准协议、平台自建，不依赖厂商 RTC 云。小智的 MQTT+UDP 保留，排在两者之后 |
 | 单机形态 | 单二进制、零外部依赖 |
 | 集群规模 | 按百万级在线设计，首期 3 节点验证 |
 | 首期范围 | Web 管理后台、OTA 固件管理、Flutter App（iOS/Android）、多租户与 OEM |
@@ -30,6 +31,7 @@
 | `ThingsPanel/thingspanel-backend-community` | Apache-2.0 | Go 平台的插件化协议接入 |
 | `thingsboard/thingsboard` | GitHub 显示非标准 | 只借设计：传输层与核心分离、设备 Profile、集群分区 |
 | `mochi-mqtt/server` | MIT | 作为内嵌 MQTT Broker 直接依赖 |
+| `pion/webrtc` | MIT | 作为网关内置的 WebRTC 服务端直接依赖（纯 Go） |
 
 ## 架构
 
@@ -37,7 +39,7 @@
 
 `aiiotd --roles=all|gateway|api|worker`。单机用 `all`；集群按角色分开部署、各自横向扩展。
 
-- **gateway**：设备接入（OTA HTTP、WebSocket、MQTT、UDP）和语音会话。音频不过消息总线，会话就跑在持有连接的节点上。
+- **gateway**：设备接入（OTA HTTP、WebSocket、WebRTC、MQTT、UDP）和语音会话。音频不过消息总线，会话就跑在持有连接的节点上。
 - **api**：管理后台与 App 的 REST 接口，并托管内嵌的后台静态资源。
 - **worker**：异步任务，包括对话落库、OTA 批量任务、用量统计、定时调度。
 
@@ -84,7 +86,7 @@ type Capability interface {
 }
 ```
 
-1. **传输层** `gateway/transport`：WebSocket、MQTT、UDP、HTTP，只管连接和收发字节。
+1. **传输层** `gateway/transport`：WebSocket、WebRTC、MQTT、UDP、HTTP，只管连接和收发字节。每种传输向上暴露同一组东西：一条控制消息通道、一条音频帧通道，以及本连接的音频参数（采样率、帧长），上层不关心底下是哪一种。
 2. **协议适配器** `gateway/protocol/<name>`：注册表式插件，产出统一消息——属性上报、事件、服务调用与应答、媒体流开/帧/关、上下线、OTA 状态。
 3. **统一设备模型** `core`：租户 → 产品 → 设备；产品带物模型（属性 / 事件 / 服务）；设备影子保存上报值与期望值。
 4. **能力插件** `capability`：语音对话、OTA、设备端 MCP 工具、遥测。**产品品类 = 协议适配器 + 一组能力 + 默认物模型**。
@@ -102,6 +104,13 @@ type Capability interface {
 - **OTA 与激活**：`POST /xiaozhi/ota/` 返回 `websocket{url,token}` 或 `mqtt{endpoint,client_id,username,password,publish_topic}`、`server_time`、`firmware`、未绑定时的 `activation{code,message,challenge}`；`POST /xiaozhi/ota/activate` 返回 202（等待）或 200（已绑定）。请求头 `Device-Id`（MAC）、`Client-Id`（UUID）、`User-Agent`（板型/版本）、`Activation-Version`、`Serial-Number`。支持 v1（查询绑定）与 v2（序列号 + HMAC-SHA256）。
 - **多租户归属**：设备首次出现时按 OTA 路径里的产品标识归属，`/d/{productKey}/xiaozhi/ota/`（固件的 OTA 地址可配）；不带标识的落到按域名解析出的租户默认产品。
 - **WebSocket**：握手头 `Authorization: Bearer`、`Protocol-Version`、`Device-Id`、`Client-Id`；`hello` 互换；文本帧 `listen / abort / mcp / stt / llm / tts / system / custom`；二进制帧为 Opus（16 kHz 单声道 60 ms），支持二进制封装版本 1、2、3。
+- **WebRTC**（标准协议，网关内置服务端，用纯 Go 的 `pion/webrtc`，单二进制不变）：
+  - 信令：一次 HTTP 往返。客户端 `POST` SDP offer（`Authorization: Bearer`），网关回 SDP answer 和会话地址，`DELETE` 该地址结束会话。网关有公网地址，候选在 answer 里一次给全，不做逐条协商。
+  - 设备从哪知道信令地址：OTA 应答里加一个 `webrtc{url,token}` 对象，与 `websocket`、`mqtt` 并列。原版固件只读它认识的键（已对照 `main/ota.cc` 核实），多出的键不影响。
+  - 音频：一条双向 Opus 音轨，自带 DTLS-SRTP 加密。帧长按 WebRTC 惯例是 20 ms，而 WebSocket 是 60 ms，所以语音管线的编码帧长取自传输层给的音频参数，不写死。上行加小抖动缓冲，丢包用 Opus 自带的补偿。
+  - 控制：一条可靠有序的数据通道，承载和 WebSocket 文本帧完全相同的 JSON 消息（`hello / listen / abort / mcp / stt / llm / tts …`）。适配器因此分两层：各传输各自的封装，和共用的消息语义与会话状态机。
+  - 网络：每个网关节点只开一个 UDP 端口承载全部 WebRTC 会话，对外通告 `node.advertise_host`；UDP 被封的网络可选开一个 TCP 端口兜底。服务端有公网地址，首期不需要 TURN。
+  - 客户端：带 WebRTC 的设备固件、浏览器（后台“在线调试”里直接和角色对话）、模拟器。小智原版固件没有 WebRTC（已核实），设备端见“风险”。
 - **MQTT + UDP**：控制走 MQTT，`hello` 应答里下发本节点的 UDP 地址、AES 密钥和随机数；音频为 AES-CTR 加密的 Opus，16 字节包头（类型、长度、ssrc、时间戳、序号）。
 - **设备端 MCP**：平台作为 MCP 客户端，经 `type:"mcp"` 消息做 `initialize / tools/list / tools/call`。设备上报的工具自动映射为物模型的“服务”，同一份定义既给大模型做工具调用，也给后台和 App 做远程控制。
 - **凭据**：WebSocket token 和 MQTT 用户名密码都是平台签发的短期签名令牌，握手与 Broker 鉴权钩子各自校验。
@@ -140,9 +149,9 @@ type Capability interface {
 ### 7. 集群运行方式
 
 - **下行路由**：设备连上哪个 gateway，该节点就订阅 NATS 主题 `dev.<tenant>.<device>.down`。任何节点要下发消息或调用设备工具，向该主题发布（请求应答）即可，不维护路由表。
-- **音频粘性**：WebSocket 音频本来就在同一连接上；UDP 地址由处理 `hello` 的节点下发自己的公网地址，天然粘到本节点。
+- **音频粘性**：WebSocket 音频本来就在同一连接上；UDP 地址由处理 `hello` 的节点下发自己的公网地址，天然粘到本节点。WebRTC 同理：信令请求落到哪个节点，那个节点就在 answer 里给出自己的公网 UDP 地址，媒体直连它。
 - **节点故障**：设备重连到其他节点，会话上下文从数据库和 Redis 恢复。
-- **入口**：四层负载均衡转发 TCP（HTTP/WS、MQTT）；UDP 直达各节点公网地址。
+- **入口**：四层负载均衡转发 TCP（HTTP/WS、WebRTC 信令、MQTT）；UDP（WebRTC 媒体、小智 UDP 音频）直达各节点公网地址，所以每个 gateway 节点要有可达的公网 UDP 端口。
 
 ## 目录结构
 
@@ -176,11 +185,12 @@ aiiot/
 - 配置、角色开关、`infra` 四类接口与全部驱动、ent 表结构与迁移、健康检查与指标。
 - 先做一次验证性构建：静态链接 libopus，产出 linux/amd64、linux/arm64、darwin/arm64 的单文件。
 
-**M1 小智设备打通（WebSocket）**
-- `xiaozhi` 适配器的 OTA、激活、WebSocket 部分；`audio` 包；`voice` 管线；豆包 ASR/TTS；两个大模型适配器；打断。
-- `aiiot-sim`：走完 OTA → 激活 → hello → 上传音频 → 收 TTS。
+**M1 设备打通（WebSocket 与 WebRTC）**
+- `xiaozhi` 适配器的 OTA、激活、消息语义与会话状态机；`audio` 包；`voice` 管线；豆包 ASR/TTS；两个大模型适配器；打断。
+- 两种传输接到同一个适配器和同一条语音管线：先 WebSocket，再 WebRTC（信令、Opus 音轨、数据通道、单 UDP 端口）。
+- `aiiot-sim --transport=ws|webrtc`：走完 OTA → 激活 → hello → 上传音频 → 收 TTS。另带一个浏览器测试页，用麦克风经 WebRTC 直接对话。
 - 最小引导：命令行创建租户、产品、角色，命令行确认激活码。
-- 验收：真机能对话、能打断。
+- 验收：原版固件真机经 WebSocket 能对话、能打断；模拟器和浏览器经 WebRTC 走同一流程。WebRTC 真机验收取决于带 WebRTC 的固件，见“风险”。
 
 **M2 平台核心与管理后台**
 - 多租户与权限；产品、物模型、设备、影子；角色（人设、模型、音色）；厂商密钥配置与连通性测试；对话记录；用量统计。
@@ -210,6 +220,7 @@ aiiot/
 - **端到端，无需密钥**：`test/e2e` 启动单机实例，配假的 ASR/LLM/TTS，由 `aiiot-sim` 走完整流程并断言消息顺序与音频帧格式。
 - **真实厂商冒烟**：配置豆包与大模型密钥后，`aiiot-sim --wav sample.wav`，检查识别文本、回复文本与回放音频，记录各环节延迟。
 - **真机**：ESP32-S3 开发板刷 xiaozhi 固件，OTA 地址指向本机服务；在后台或 App 输入激活码；做唤醒、对话、打断、音量工具调用、固件升级。
+- **WebRTC**：模拟器走完整流程并断言与 WebSocket 路径相同的消息顺序；浏览器测试页用麦克风实际对话并打断；丢包和乱序用模拟器注入后仍能识别。
 - **MQTT+UDP**：模拟器与真机各验证一次；断网重连后音频通道能重新协商。
 - **通用性**：`mqtt-thing` 模拟设备上报属性、接收服务调用，后台可见。
 - **集群**：compose 起 3 节点，模拟器并发在线；对话中杀掉一个 gateway，设备重连后继续；从 api 节点向连在另一节点的设备调用工具成功。
@@ -225,11 +236,14 @@ aiiot/
 - **新版设备 MCP**（能力位 `mcp_20260728`）与 UDP 探测扩展：实现时以锁定提交的文档为准，先做基础版。
 - **豆包接口细节**（鉴权、帧格式、端点检测参数）：以火山引擎官方文档为准，参考 Go 版开源实现。
 - **WebSocket 模式不常在线**：设备只在对话时连接，M3 之前后台看到的“在线”来自最近一次 OTA 签到。
+- **WebRTC 的设备端固件不在原版小智里（已核实）**：锁定版本的固件只有 WebSocket 和 MQTT+UDP 两个协议类。平台侧先用模拟器和浏览器验收；真机要给固件加一个 WebRTC 协议实现（可基于乐鑫的 esp-webrtc-solution，其信令方式与许可待核对），由谁做、何时做待定。
+- **WebRTC 需要公网 UDP**：每个 gateway 节点要有可达的 UDP 端口；云上要放行安全组，家用或办公网络做演示时可能要端口映射。
 - **首期范围大**：六个里程碑，M0–M1 是其余全部的前提，M4 工作量最大。
 
 ## 前置准备（需要你提供或安装）
 
 - 火山引擎豆包的 ASR、TTS 凭据；至少一个大模型的密钥。
 - 一块能刷 xiaozhi 固件的 ESP32-S3 开发板，以及烧录工具（本机未装 esptool / ESP-IDF）。
-- Flutter SDK（本机 PATH 里没有），M4 开始前装好；iOS 构建需要 Xcode。
+- Flutter 本机已装（不在 PATH 里），Android 与浏览器预览可用；iOS 构建还缺 CocoaPods。
+- WebRTC 真机验收用的固件或开发板（原版小智固件不带 WebRTC）。
 - 本机已具备：Go 1.27.5、Node 26 + pnpm、Docker、libopus 1.6.1。

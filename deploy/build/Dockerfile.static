@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+#
+# Proves that the Opus binding links into a fully static Linux binary.
+# Build from the repository root, one platform at a time (see build-static.sh).
+# Compilation runs on the target platform, so no cross C toolchain is needed.
+
+ARG GO_VERSION=1.27
+ARG OPUS_VERSION=1.6.1
+ARG OPUS_SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+
+# libopus, built from the official release as a static library only.
+FROM golang:${GO_VERSION}-alpine AS libopus
+ARG OPUS_VERSION
+ARG OPUS_SHA256
+RUN apk add --no-cache gcc make musl-dev pkgconf
+ADD --checksum=sha256:${OPUS_SHA256} https://downloads.xiph.org/releases/opus/opus-${OPUS_VERSION}.tar.gz /tmp/opus.tar.gz
+RUN mkdir /tmp/opus && tar -xzf /tmp/opus.tar.gz -C /tmp/opus --strip-components=1 \
+ && cd /tmp/opus \
+ && ./configure --prefix=/opt/opus --disable-shared --enable-static --disable-doc --disable-extra-programs \
+ && make -j"$(nproc)" \
+ && make install
+
+FROM libopus AS build
+RUN apk add --no-cache file binutils
+ENV CGO_ENABLED=1 PKG_CONFIG_PATH=/opt/opus/lib/pkgconfig
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY internal/audio internal/audio
+RUN for pkg in opus:./internal/audio/opus audio:./internal/audio; do \
+      go test -c -trimpath -tags netgo,osusergo \
+        -ldflags '-linkmode external -extldflags "-static"' \
+        -o "/out/${pkg%%:*}.test" "${pkg#*:}" || exit 1; \
+    done
+# Fail the build unless every binary is statically linked.
+RUN cd /out && for bin in *.test; do \
+      file "$bin"; \
+      echo "ldd $bin: $(ldd "$bin" 2>&1)"; \
+      file "$bin" | grep -q 'statically linked' || exit 1; \
+      if readelf -d "$bin" | grep -q NEEDED; then exit 1; fi; \
+      echo "$bin: no NEEDED entries"; \
+    done
+
+# An empty image: no libc, no libopus, nothing but the binaries.
+FROM scratch
+COPY --from=build /out/ /
+ENTRYPOINT ["/opus.test"]

@@ -1,0 +1,5 @@
+# Keep the build context to what the static build copies.
+*
+!go.mod
+!go.sum
+!internal/audio
