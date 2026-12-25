@@ -216,13 +216,21 @@ func (r *reader) say(ctx context.Context, pieces []string) error {
 
 // ask runs one turn of the model. It tries once more if the vendor fails before
 // saying anything.
+//
+// The model may stay silent for ReplyTimeout. Once it shows that it is thinking
+// it may stay silent, towards the child, for ThinkingTimeout in all, counted
+// from its last words or else from the question.
 func (t *turn) ask(ctx context.Context, p *profile, req llm.Request, r *reader) (*llm.Response, error) {
+	silent := time.Now() // since when the child has heard nothing
+	limit := max(t.c.cfg.ThinkingTimeout, t.c.cfg.ReplyTimeout)
 	for attempt := 0; ; attempt++ {
 		sctx, cancel := context.WithCancelCause(ctx)
 		watch := time.AfterFunc(t.c.cfg.ReplyTimeout, func() { cancel(errSlow) })
 		began := false
+		req.OnThinking = func() { watch.Reset(limit - time.Since(silent)) }
 		resp, err := p.LLM.Provider.Stream(sctx, req, func(delta string) error {
 			watch.Reset(t.c.cfg.ReplyTimeout)
+			defer func() { silent = time.Now() }()
 			began = true
 			return r.write(sctx, delta)
 		})

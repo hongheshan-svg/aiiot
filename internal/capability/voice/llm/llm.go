@@ -88,6 +88,11 @@ type Request struct {
 	// MaxTokens caps the generated tokens, reasoning included. Zero means the
 	// provider's configured default.
 	MaxTokens int
+	// OnThinking, which may be nil, is called on the calling goroutine of
+	// Stream when the model shows that it is reasoning before or between its
+	// text. A model may report this often, or only once. The reasoning itself
+	// is deliberately not passed on.
+	OnThinking func()
 }
 
 // StopReason says why a turn ended.

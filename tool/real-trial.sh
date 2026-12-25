@@ -23,6 +23,8 @@ $HOME/.config/aiiot/real.env. It must not be readable by others (chmod 600).
   --lang TAG          language of the toy and tenant (default: from the sample)
   --mode MODE         listening mode: auto (default) or manual
   --keep-running      leave the server up, for a real device
+  --strict-egress     fail if a vendor resolves to a non-public address,
+                      instead of allowing private addresses for the trial
   --device-host ADDR  with --keep-running: address the device reaches this
                       machine at (default: detected)
   -h, --help          this text
@@ -39,11 +41,12 @@ die() {
 
 # ---- arguments -----------------------------------------------------------
 
-fake=0 keep=0 wav_in="" lang="" mode=auto device_host="" env_file=""
+fake=0 keep=0 strict=0 wav_in="" lang="" mode=auto device_host="" env_file=""
 while [ $# -gt 0 ]; do
 	case $1 in
 	--fake) fake=1 ;;
 	--keep-running) keep=1 ;;
+	--strict-egress) strict=1 ;;
 	--wav | --lang | --mode | --device-host)
 		[ $# -ge 2 ] || die "$1 needs a value"
 		case $1 in
@@ -318,17 +321,26 @@ live() {
 if [ "$fake" = 1 ]; then
 	report skipped "live tests" "--fake: there is no vendor to call"
 else
-	if [ -n "$doubao_app" ] && [ -n "$doubao_token" ]; then
+	# The API key of the new console comes first, as in the setup below.
+	variant=""
+	if [ -n "$doubao_key" ]; then
+		variant="API key of the new console"
+		export AIIOT_TEST_DOUBAO_API_KEY="$doubao_key"
+	elif [ -n "$doubao_app" ] && [ -n "$doubao_token" ]; then
+		variant="app id and access token of the old console"
 		export AIIOT_TEST_DOUBAO_APP_ID="$doubao_app" AIIOT_TEST_DOUBAO_ACCESS_TOKEN="$doubao_token"
+	fi
+	if [ -n "$variant" ]; then
+		printf '\nDoubao live tests use the %s.\n' "$variant"
 		export AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID="$asr_resource" AIIOT_TEST_DOUBAO_TTS_RESOURCE_ID="$tts_resource"
 		export AIIOT_TEST_DOUBAO_VOICE="$voice"
 		live recognition ./internal/capability/voice/asr/doubao
 		live synthesis ./internal/capability/voice/tts/doubao
-		unset AIIOT_TEST_DOUBAO_APP_ID AIIOT_TEST_DOUBAO_ACCESS_TOKEN AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID \
-			AIIOT_TEST_DOUBAO_TTS_RESOURCE_ID AIIOT_TEST_DOUBAO_VOICE
+		unset AIIOT_TEST_DOUBAO_API_KEY AIIOT_TEST_DOUBAO_APP_ID AIIOT_TEST_DOUBAO_ACCESS_TOKEN \
+			AIIOT_TEST_DOUBAO_ASR_RESOURCE_ID AIIOT_TEST_DOUBAO_TTS_RESOURCE_ID AIIOT_TEST_DOUBAO_VOICE
 	else
 		report skipped "live tests recognition and synthesis" \
-			"they read an old-console APP_ID and ACCESS_TOKEN only"
+			"an API key, or app id and access token, is needed"
 	fi
 	if [ "$llm_ok" = 1 ]; then
 		export AIIOT_TEST_OPENAI_BASE_URL="$llm_url" AIIOT_TEST_OPENAI_API_KEY="$llm_key"
@@ -352,8 +364,11 @@ finish() {
 	verdict synthesis "$v_tts" "$note_tts" "$live_tts"
 	if [ "$v_llm" = failed ] || [ "$live_llm" = failed ]; then
 		cat <<'EOF'
-Hint for the model: a model that thinks before it answers can exceed the reply
-time-out, and the toy then only apologises. AIIOT_REAL_LLM_EXTRA_BODY in the
+Hint for the model: once a model shows that it is thinking, the toy waits for its
+words up to voice.thinking_timeout (20 s; without such a sign voice.reply_timeout,
+10 s), then only apologises. Reasoning also uses up the answer's token allowance,
+so a model can end without a word: max_tokens in the settings of the model
+credential (default 1024, which the trial uses). AIIOT_REAL_LLM_EXTRA_BODY in the
 credentials file (one JSON object) adds vendor fields to the request, for example
 to switch thinking off; see docs/quickstart.md. The live test does not use it.
 EOF
@@ -379,6 +394,32 @@ verdict() {
 if [ "$speech_ok" = 0 ] || [ "$llm_ok" = 0 ]; then
 	report skipped "conversation turns" "they need the speech and the model credentials, see the missing values"
 	finish
+fi
+
+# The server calls vendors at public addresses only. A development machine whose
+# proxy answers with fake addresses could not run the trial under that rule, so
+# the trial then allows private addresses, and says so.
+if [ "$fake" = 0 ]; then
+	heading "vendor addresses"
+	# The Doubao host is the default of both speech adapters.
+	if ! hosts=$(cd "$root" && EGRESS_URLS="wss://openspeech.bytedance.com $llm_url" \
+		go run ./tool/egresscheck 2>"$run/egresscheck.log"); then
+		report FAILED "vendor addresses" "the check could not run"
+		excerpt "$run/egresscheck.log"
+		finish
+	fi
+	if [ -z "$hosts" ]; then
+		report passed "vendor addresses" "none is non-public; the server guards its calls"
+	else
+		why="not public: $(printf '%s' "$hosts" | tr '\n' ';'). Typical of a local proxy in fake-IP mode on a development machine."
+		advice="A production server must resolve vendors to public addresses, or set voice.allow_private_vendor_addresses deliberately."
+		if [ "$strict" = 1 ]; then
+			report FAILED "vendor addresses" "$why Refused because of --strict-egress. $advice"
+			finish
+		fi
+		export AIIOT_VOICE__ALLOW_PRIVATE_VENDOR_ADDRESSES=true
+		report note "vendor addresses" "$why This trial therefore runs with private vendor addresses allowed (and the environment's proxy): a pass here does not show that the address guard and the vendors work together. $advice"
+	fi
 fi
 
 heading "1. build and set up"

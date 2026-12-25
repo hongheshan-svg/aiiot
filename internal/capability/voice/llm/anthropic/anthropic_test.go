@@ -19,6 +19,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 const testKey = "test-key-not-real"
@@ -66,7 +67,7 @@ func (s *server) request(i int) seen {
 
 func newProvider(t *testing.T, s *server, edit ...func(*Config)) *Provider {
 	t.Helper()
-	cfg := Config{APIKey: testKey, BaseURL: s.URL}
+	cfg := Config{APIKey: testKey, BaseURL: s.URL, Egress: egress.AllowingPrivate()}
 	for _, f := range edit {
 		f(&cfg)
 	}
@@ -466,7 +467,7 @@ func TestLive(t *testing.T) {
 	if os.Getenv("AIIOT_TEST_ANTHROPIC") != "1" {
 		t.Skip("set AIIOT_TEST_ANTHROPIC=1 to call the Claude API")
 	}
-	p, err := New(Config{UseEnvironmentCredentials: true}, nil)
+	p, err := New(Config{UseEnvironmentCredentials: true, Egress: egress.AllowingPrivate()}, nil)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

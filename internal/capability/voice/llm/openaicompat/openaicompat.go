@@ -27,6 +27,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 )
 
 // Name is the registry name of this provider.
@@ -66,8 +67,8 @@ type Config struct {
 	// APIKey comes from the credential's secret. Empty sends no Authorization
 	// header, for self-hosted servers.
 	APIKey string `json:"-"`
-	// HTTPClient defaults to http.DefaultClient.
-	HTTPClient *http.Client `json:"-"`
+	// Egress guards the connection; nil means egress.Default.
+	Egress *egress.Guard `json:"-"`
 }
 
 // String implements fmt.Stringer without the key.
@@ -128,14 +129,11 @@ func New(cfg Config, logger *slog.Logger) (*Provider, error) {
 		cfg:      cfg,
 		endpoint: strings.TrimRight(cfg.BaseURL, "/") + "/chat/completions",
 		idle:     wire.DefaultIdleTimeout,
-		client:   cfg.HTTPClient,
+		client:   cfg.Egress.Or().Client(),
 		log:      logger,
 	}
 	if cfg.IdleTimeoutMS > 0 {
 		p.idle = time.Duration(cfg.IdleTimeoutMS) * time.Millisecond
-	}
-	if p.client == nil {
-		p.client = http.DefaultClient
 	}
 	return p, nil
 }
@@ -412,6 +410,11 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 				continue
 			}
 			d := choice.Delta
+			// Reasoning is a sign of life, and nothing else: it is kept in
+			// memory for the tool loop, never spoken, stored or logged.
+			if d.ReasoningContent != "" && req.OnThinking != nil {
+				req.OnThinking()
+			}
 			t.reasoning.WriteString(d.ReasoningContent)
 			t.refused = t.refused || d.Refusal != ""
 			for _, call := range d.ToolCalls {
