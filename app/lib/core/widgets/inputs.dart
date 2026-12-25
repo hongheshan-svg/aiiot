@@ -317,6 +317,10 @@ class LabeledField extends StatelessWidget {
   );
 }
 
+/// What is wrong with a form, worded when it is drawn, so that it follows a
+/// change of language.
+typedef FormError = String Function(BuildContext context);
+
 /// A form's error line, announced by screen readers when it appears. Takes no
 /// room while there is none.
 class FormErrorText extends StatelessWidget {

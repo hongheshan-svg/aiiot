@@ -93,7 +93,7 @@ class ServiceForm extends StatefulWidget {
 class _ServiceFormState extends State<ServiceForm> {
   final Map<String, Object> _values = {};
   final Map<String, TextEditingController> _inputs = {};
-  Map<String, String> _errors = const {};
+  Map<String, FormError> _errors = const {};
 
   @override
   void initState() {
@@ -117,9 +117,8 @@ class _ServiceFormState extends State<ServiceForm> {
   }
 
   void _submit() {
-    final strings = DevicesStrings.of(context);
     final values = <String, Object?>{..._values};
-    final errors = <String, String>{};
+    final errors = <String, FormError>{};
     for (final argument in widget.arguments) {
       final input = _inputs[argument.name];
       final text = input?.text.trim() ?? '';
@@ -133,7 +132,7 @@ class _ServiceFormState extends State<ServiceForm> {
             (value is num &&
                 (value < (argument.min ?? value) ||
                     value > (argument.max ?? value)))) {
-          errors[argument.name] = strings.fieldInvalid;
+          errors[argument.name] = (c) => DevicesStrings.of(c).fieldInvalid;
         } else {
           values[argument.name] = value;
         }
@@ -141,7 +140,7 @@ class _ServiceFormState extends State<ServiceForm> {
       if (argument.required &&
           !values.containsKey(argument.name) &&
           !errors.containsKey(argument.name)) {
-        errors[argument.name] = strings.fieldRequired;
+        errors[argument.name] = (c) => DevicesStrings.of(c).fieldRequired;
       }
     }
     if (errors.isNotEmpty) {
@@ -223,7 +222,8 @@ class _ServiceFormState extends State<ServiceForm> {
     children: [
       for (final argument in widget.arguments) ...[
         _field(argument),
-        if (_errors[argument.name] case final message?) FormErrorText(message),
+        if (_errors[argument.name] case final message?)
+          FormErrorText(message(context)),
       ],
       Padding(
         padding: const EdgeInsets.fromLTRB(

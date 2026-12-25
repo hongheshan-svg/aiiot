@@ -92,10 +92,11 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
       await shadow.set(property, value);
       if (mounted) {
         final answer = ref.read(shadowProvider(_id)).value;
-        // Neither on its way nor there: the toy did not take it.
+        // Given up, or neither on its way nor there: the toy did not take it.
         if (answer != null &&
             !answer.desired.containsKey(property) &&
-            answer.reported[property] != value) {
+            (answer.failed?.containsKey(property) == true ||
+                answer.reported[property] != value)) {
           _notApplied(property, value);
         }
       }
@@ -115,7 +116,17 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
 
   void _notApplied(String property, Object value) {
     setState(() => _refused[property] = value);
-    showMessage(context, DevicesStrings.of(context).notApplied);
+    showMessage(
+      context,
+      _reason(ref.read(shadowProvider(_id)).value, property),
+    );
+  }
+
+  /// Why [property] was not applied, as far as the server says.
+  String _reason(DeviceShadow? shadow, String property) {
+    final strings = DevicesStrings.of(context);
+    final code = shadow?.failed?[property]?.code;
+    return code == null ? strings.notApplied : strings.failure(code);
   }
 
   /// A value that was on its way and is gone without the toy reporting it.
@@ -135,7 +146,8 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
       if (value != null &&
           !_sending.containsKey(key) &&
           !now.desired.containsKey(key) &&
-          now.reported[key] != value) {
+          (now.failed?.containsKey(key) == true ||
+              now.reported[key] != value)) {
         _notApplied(key, value);
       }
     }
@@ -280,8 +292,9 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
             ? strings.sending
             : desired != null
             ? (device.online ? strings.waitingToConfirm : strings.appliesLater)
-            : _refused.containsKey(property.id)
-            ? strings.notApplied
+            : values?.failed?.containsKey(property.id) == true ||
+                  _refused.containsKey(property.id)
+            ? _reason(values, property.id)
             : null,
         onChanged: disabled || values == null || sending != null
             ? null

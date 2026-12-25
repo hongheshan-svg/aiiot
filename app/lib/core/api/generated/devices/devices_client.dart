@@ -89,6 +89,10 @@ class DevicesClient {
   /// Makes the caller the device's `owner` and activates it. A code is six digits, valid for
   /// ten minutes and usable once; it only matches devices of the caller's tenant. Failed
   /// attempts are limited per user and per address to prevent guessing.
+  ///
+  /// Sending a code again, while it would still be valid, after the caller has bound the
+  /// device with it and still owns it answers 201 with that device, unchanged.
+  /// `device.already_bound` means that somebody else owns it.
   Future<models.Device> bindDevice({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -139,6 +143,9 @@ class DevicesClient {
   }
 
   /// Get a device with its property definitions
+  ///
+  /// Once the device has reported its tools, a property whose tool it does not have, such as
+  /// the brightness of a toy without a screen, is left out of `properties`.
   Future<models.DeviceDetail> getDevice({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -567,6 +574,8 @@ class DevicesClient {
   /// A device also fetches an update by itself when it starts. The owner can ask for one with
   /// `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
   /// this operation to follow it.
+  ///
+  /// Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
   Future<models.DeviceFirmware> getDeviceFirmware({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -629,6 +638,8 @@ class DevicesClient {
   /// Refused with `firmware.nothing_to_upgrade` when there is no newer release for the
   /// device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
   /// `downloading`.
+  ///
+  /// Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
   Future<models.DeviceFirmware> upgradeDeviceFirmware({
     Map<String, Object?> extra = const {
       "openapi.servers": [

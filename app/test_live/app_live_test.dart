@@ -251,11 +251,13 @@ void main() {
       expect(device.name, '小熊');
       expect(device.bindingRole, BindingRole.owner);
       expect(device.status, DeviceStatus.active);
-      // The contract only says that a code is usable once; the server says who
-      // has the toy, which is one of the codes listed for this operation.
-      await expectLater(
-        devices.bind(activationCode: usedCode),
-        throwsCode(ErrorCode.deviceAlreadyBound),
+      // The same parent sending the code again gets the same toy, once.
+      final again = await devices.bind(activationCode: usedCode);
+      expect(again.id, openToy);
+      expect(again.name, '小熊');
+      expect(
+        app.read(devicesControllerProvider).value!.items.map((d) => d.id),
+        [openToy],
       );
 
       closedSim = await Toy.start(
@@ -334,13 +336,12 @@ void main() {
     });
 
     test('a write that the link forbids is withdrawn', () async {
-      // The value leaves `desired` and nothing is reported: that is all the
-      // app learns, the contract does not say why.
       final shadow = await writeVolume(closedToy, 40);
-      await eventually(() async {
+      final failure = await eventually(() async {
         final now = await app.read(devicesRepositoryProvider).shadow(closedToy);
-        return now.desired.containsKey('volume') ? null : true;
-      }, what: 'the value to be withdrawn');
+        return now.desired.containsKey('volume') ? null : now.failed?['volume'];
+      }, what: 'the value to be withdrawn, with the reason');
+      expect(failure.code, 'link_not_encrypted');
       expect(shadow.reported['volume'], isNull);
     });
 
@@ -395,9 +396,10 @@ void main() {
     });
 
     test('firmware of a toy', () async {
-      await expectedFailure(
-        'server: getDeviceFirmware is not implemented',
-        () async => app.read(devicesRepositoryProvider).firmware(openToy),
+      // Not built yet, as the contract says.
+      await expectLater(
+        app.read(devicesRepositoryProvider).firmware(openToy),
+        throwsCode(ErrorCode.firmwareUnavailable),
       );
     });
   });

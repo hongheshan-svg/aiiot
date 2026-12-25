@@ -74,7 +74,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
   bool _submitted = false;
   bool _saving = false;
   bool _deleting = false;
-  String? _error;
+  FormError? _error;
 
   bool get _editing => widget.agentId != null;
   bool get _busy => _saving || _deleting;
@@ -270,7 +270,6 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     final strings = AgentsStrings.of(context);
-    final core = CoreStrings.of(context);
     final overlay = Overlay.of(context, rootOverlay: true);
     try {
       final picked = _newAvatar;
@@ -327,9 +326,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
       }
       setState(() {
         _saving = false;
-        _error = error.code == ApiException.timeout
-            ? core.resultUncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       });
     }
   }
@@ -359,9 +358,9 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
       if (!mounted) return;
       setState(() {
         _deleting = false;
-        _error = error.code == ApiException.timeout
-            ? core.resultUncertain
-            : errorMessage(context, error);
+        _error = (c) => error.code == ApiException.timeout
+            ? CoreStrings.of(c).resultUncertain
+            : errorMessage(c, error);
       });
     }
   }
@@ -553,7 +552,7 @@ class _AgentFormPageState extends ConsumerState<AgentFormPage> {
             ],
           ),
           if (gone) FormErrorText(strings.voiceGone),
-          FormErrorText(_error),
+          FormErrorText(_error?.call(context)),
           if (_editing)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),

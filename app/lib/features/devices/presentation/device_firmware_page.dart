@@ -37,8 +37,8 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
   bool _stale = false;
   bool _upgrading = false;
 
-  /// What a server answers for an operation it does not serve.
-  static const _unknownRoute = 'request.unknown_route';
+  /// What a server that cannot report firmware answers.
+  static const _unavailable = 'firmware.unavailable';
 
   String get _id => widget.deviceId;
 
@@ -141,11 +141,8 @@ class _DeviceFirmwarePageState extends ConsumerState<DeviceFirmwarePage>
       header: SubPageBar(title: strings.firmwareTitle),
       body: switch (firmware) {
         AsyncValue(:final value?) => _content(value),
-        // A server without firmware updates has nothing to say about them.
-        AsyncValue(
-          error: ApiException(code: _unknownRoute),
-          isLoading: false,
-        ) =>
+        // A server without firmware updates has nothing more to say about them.
+        AsyncValue(error: ApiException(code: _unavailable), isLoading: false) =>
           _reported(device?.firmwareVersion),
         AsyncValue(:final error?, isLoading: false) => ErrorView(
           message:

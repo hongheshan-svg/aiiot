@@ -27,20 +27,20 @@ $DeviceShadowCopyWith<DeviceShadow> get copyWith => _$DeviceShadowCopyWithImpl<D
 @override
 bool operator ==(Object other) {
   final _this = this as DeviceShadow;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceShadow&&const DeepCollectionEquality().equals(other.reported, _this.reported)&&const DeepCollectionEquality().equals(other.desired, _this.desired)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceShadow&&const DeepCollectionEquality().equals(other.reported, _this.reported)&&const DeepCollectionEquality().equals(other.desired, _this.desired)&&const DeepCollectionEquality().equals(other.failed, _this.failed)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as DeviceShadow;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.reported),const DeepCollectionEquality().hash(_this.desired),_this.version,_this.updatedAt,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.reported),const DeepCollectionEquality().hash(_this.desired),const DeepCollectionEquality().hash(_this.failed),_this.version,_this.updatedAt,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as DeviceShadow;
-  return 'DeviceShadow(reported: ${_this.reported}, desired: ${_this.desired}, version: ${_this.version}, updatedAt: ${_this.updatedAt}, additionalProperties: ${_this.additionalProperties})';
+  return 'DeviceShadow(reported: ${_this.reported}, desired: ${_this.desired}, failed: ${_this.failed}, version: ${_this.version}, updatedAt: ${_this.updatedAt}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $DeviceShadowCopyWith<$Res>  {
   factory $DeviceShadowCopyWith(DeviceShadow value, $Res Function(DeviceShadow) _then) = _$DeviceShadowCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) Map<String, Object?> reported,@JsonKey(required: true, disallowNullValue: true) Map<String, Object?> desired,@JsonKey(required: true, disallowNullValue: true, fromJson: DeviceShadow._read_version, toJson: DeviceShadow._write_version) int version,@JsonKey(name: "updated_at", required: true, disallowNullValue: true, fromJson: DeviceShadow._read_updatedAt, toJson: DeviceShadow._write_updatedAt) DateTime updatedAt,@JsonKey(readValue: DeviceShadow._extras, fromJson: DeviceShadow._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) Map<String, Object?> reported,@JsonKey(required: true, disallowNullValue: true) Map<String, Object?> desired,@JsonKey(includeIfNull: false) Map<String, PropertyFailure>? failed,@JsonKey(required: true, disallowNullValue: true, fromJson: DeviceShadow._read_version, toJson: DeviceShadow._write_version) int version,@JsonKey(name: "updated_at", required: true, disallowNullValue: true, fromJson: DeviceShadow._read_updatedAt, toJson: DeviceShadow._write_updatedAt) DateTime updatedAt,@JsonKey(readValue: DeviceShadow._extras, fromJson: DeviceShadow._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,11 +68,12 @@ class _$DeviceShadowCopyWithImpl<$Res>
 
 /// Create a copy of DeviceShadow
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? reported = null,Object? desired = null,Object? version = null,Object? updatedAt = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? reported = null,Object? desired = null,Object? failed = freezed,Object? version = null,Object? updatedAt = null,Object? additionalProperties = null,}) {
   return _then(DeviceShadow(
 reported: null == reported ? _self.reported : reported // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,desired: null == desired ? _self.desired : desired // ignore: cast_nullable_to_non_nullable
-as Map<String, Object?>,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as Map<String, Object?>,failed: freezed == failed ? _self.failed : failed // ignore: cast_nullable_to_non_nullable
+as Map<String, PropertyFailure>?,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as int,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,

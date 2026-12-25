@@ -11,7 +11,7 @@ import 'member_role.dart';
 part 'member_update.freezed.dart';
 part 'member_update.g.dart';
 
-abstract final class _Scalar263 {
+abstract final class _Scalar268 {
   static mapped1.String read(Object? value) {
     if (!_matches35(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -66,10 +66,10 @@ class const MemberUpdate({
       _$MemberUpdateFromJson(json);
 
   static mapped1.String? _read_name(Object? value) =>
-      value == null ? null : _Scalar263.read(value);
+      value == null ? null : _Scalar268.read(value);
   static Object? _write_name(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar263.write(item),
+    final item => _Scalar268.write(item),
   };
   static MemberRole? _read_role(Object? value) =>
       value == null ? null : MemberRole.fromJson(value);

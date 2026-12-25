@@ -44,6 +44,7 @@ enum ErrorCodeValue {
   deviceVoiceLockRequiresVoiceprint("device.voice_lock_requires_voiceprint"),
   firmwareNothingToUpgrade("firmware.nothing_to_upgrade"),
   firmwareUpgradeInProgress("firmware.upgrade_in_progress"),
+  firmwareUnavailable("firmware.unavailable"),
   agentNotFound("agent.not_found"),
   agentTemplateReadOnly("agent.template_read_only"),
   agentLimitReached("agent.limit_reached"),
@@ -156,6 +157,9 @@ sealed class ErrorCode {
   );
   static const firmwareUpgradeInProgress = ErrorCodeKnown(
     ErrorCodeValue.firmwareUpgradeInProgress,
+  );
+  static const firmwareUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.firmwareUnavailable,
   );
   static const agentNotFound = ErrorCodeKnown(ErrorCodeValue.agentNotFound);
   static const agentTemplateReadOnly = ErrorCodeKnown(

@@ -150,6 +150,27 @@ void main() {
       expect(find.text('玩具没有执行这次改动'), findsNothing);
     });
 
+    for (final (code, message) in [
+      ('link_not_encrypted', '连接没有加密，改动没有发送'),
+      ('something_new', '玩具没有执行这次改动'),
+    ]) {
+      testWidgets('says why a change failed: $code', (tester) async {
+        await open(
+          tester,
+          AppPaths.device(bear),
+          before: () => toy(bear)
+            ..refusesControl = true
+            ..refusalCode = code,
+        );
+        slider(tester, '音量').onChangeEnd!(20);
+        await tester.pumpAndSettle();
+        // On the row and as a message.
+        expect(find.text(message), findsNWidgets(2));
+        await expireMessages(tester);
+        expect(find.text(message), findsOneWidget);
+      });
+    }
+
     testWidgets('a value still on its way is looked for again', (tester) async {
       await open(tester, AppPaths.device(bear));
       final shadow = toy(bear).shadow;
@@ -417,13 +438,13 @@ void main() {
       });
     }
 
-    testWidgets('without the operation, shows what the toy reported', (
+    testWidgets('firmware unavailable: shows what the toy reported', (
       tester,
     ) async {
       await open(
         tester,
         AppPaths.deviceFirmware(bear),
-        before: () => toy(bear).noFirmwareOperation = true,
+        before: () => toy(bear).firmwareUnavailable = true,
       );
       expect(find.text('当前版本'), findsOneWidget);
       expect(find.text('2.6.1'), findsOneWidget);

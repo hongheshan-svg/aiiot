@@ -2,6 +2,8 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'property_failure.dart';
+
 part 'device_shadow.freezed.dart';
 part 'device_shadow.g.dart';
 
@@ -20,6 +22,12 @@ class const DeviceShadow({
   /// matches it, so show `desired` over `reported`, marked as pending.
   @JsonKey(required: true, disallowNullValue: true)
   required final Map<String, Object?> desired,
+
+  /// Why the last change of a property was given up, by property id; left out when there
+  /// is nothing to say. There is one entry per property. It goes when the property is
+  /// written again, and is not shown once the device reports another value than it had
+  /// when the change failed.
+  @JsonKey(includeIfNull: false) final Map<String, PropertyFailure>? failed,
 
   /// Increases with every change. Ignore a shadow older than the one shown.
   @JsonKey(
@@ -49,6 +57,7 @@ class const DeviceShadow({
   static const _knownKeys = <String>{
     "reported",
     "desired",
+    "failed",
     "version",
     "updated_at",
   };

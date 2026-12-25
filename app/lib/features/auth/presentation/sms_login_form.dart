@@ -45,7 +45,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   CallingCode? _chosen;
   bool _sending = false;
   bool _busy = false;
-  String? _error;
+  FormError? _error;
 
   @override
   void dispose() {
@@ -101,16 +101,16 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
   }
 
   /// The first thing wrong with what a code is asked for.
-  String? _phoneProblem(AuthStrings strings) {
-    if (!widget.agreed) return strings.agreeRequired;
-    if (_number == null) return strings.phoneInvalid;
+  FormError? _phoneProblem() {
+    if (!widget.agreed) return (c) => AuthStrings.of(c).agreeRequired;
+    if (_number == null) return (c) => AuthStrings.of(c).phoneInvalid;
     return null;
   }
 
   Future<void> _send() async {
     if (_sending) return;
     final strings = AuthStrings.of(context);
-    final problem = _phoneProblem(strings);
+    final problem = _phoneProblem();
     setState(() {
       _error = problem;
       _sending = problem == null;
@@ -125,7 +125,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
       showMessage(context, strings.codeSent);
     } on ApiException catch (error) {
       if (!mounted) return;
-      _error = errorMessage(context, error);
+      _error = (c) => errorMessage(c, error);
       if (error.retryAfter case final wait?) _startWaiting(wait.inSeconds);
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -134,10 +134,9 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
 
   Future<void> _login() async {
     if (_busy) return;
-    final strings = AuthStrings.of(context);
     final problem =
-        _phoneProblem(strings) ??
-        (_code.text.length == 6 ? null : strings.codeInvalid);
+        _phoneProblem() ??
+        (_code.text.length == 6 ? null : (c) => AuthStrings.of(c).codeInvalid);
     setState(() {
       _error = problem;
       _busy = problem == null;
@@ -149,7 +148,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
           .loginWithSms(phone: _number!, code: _code.text);
       TextInput.finishAutofillContext();
     } on ApiException catch (error) {
-      if (mounted) _error = errorMessage(context, error);
+      if (mounted) _error = (c) => errorMessage(c, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -202,7 +201,7 @@ class _SmsLoginFormState extends ConsumerState<SmsLoginForm> {
               ),
             ],
           ),
-          FormErrorText(_error),
+          FormErrorText(_error?.call(context)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: AppButton(

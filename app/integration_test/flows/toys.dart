@@ -232,7 +232,8 @@ Future<void> usingToys(Robot r, Toys toys) async {
     // Reading is refused too, so no value is known.
     expect(_slider(r, 'volume'), isNull);
     await _setSlider(r, 'volume', 0.5);
-    await r.see(_inRow('volume', find.text(strings.notApplied)));
+    final refused = strings.failure('link_not_encrypted');
+    await r.see(_inRow('volume', find.text(refused)));
     expect(_slider(r, 'volume'), isNull, reason: 'a false success');
     expect(_inRow('volume', find.text(strings.sending)), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -361,9 +362,16 @@ Future<void> notOffered(Robot r, Toys toys) async {
     // The version the toy reported is still there to read.
     await r.seeText(strings.currentVersion);
     await r.shot('firmware');
-    await r.expectedFailure(
-      'server: GET /devices/{id}/firmware is not implemented',
-      () => r.app.read(devicesRepositoryProvider).firmware(toys.open),
+    // Not built yet, as the contract says.
+    await expectLater(
+      r.app.read(devicesRepositoryProvider).firmware(toys.open),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.code,
+          'code',
+          ErrorCode.firmwareUnavailable.toJson(),
+        ),
+      ),
     );
     await r.back();
     await r.at(AppPaths.device(toys.open));
