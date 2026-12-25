@@ -631,7 +631,7 @@ SVG 文件随素材包单独提供（不在本仓库）。没有素材时用外�
 | `secondary_color` | **[新增]** 玩具强调色，替代 purple（图标圆、光球、步骤条、violet 光晕） |
 | `dark_mode` | 见下 |
 | `terms_url` / `privacy_url` / `support_url` | 协议链接、帮助 |
-| `features` | `sms_login`、`email_login` 决定登录方式；`blufi` 预留；**[改]** `voice_clone`、`voiceprint` 决定复刻与声纹的全部入口是否显示 |
+| `features` | `sms_login`、`email_login` 决定登录方式；`blufi` 预留；**[改]** `voice_clone`、`voiceprint` 决定复刻与声纹的全部入口是否显示；`custom_agents` 决定家长能否新建和修改角色，没有这一项时 4.8 只保留选择角色，新建、编辑入口都不显示 |
 | `voice_clone_limit` | **[改]** 每个账号可复刻的声音数量（4.11） |
 | `activation_message` | 设备播报用，App 不显示 |
 
