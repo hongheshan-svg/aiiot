@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicegroup"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 )
@@ -31,6 +32,26 @@ func (_u *DeviceGroupUpdate) Where(ps ...predicate.DeviceGroup) *DeviceGroupUpda
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *DeviceGroupUpdate) SetUpdatedAt(v time.Time) *DeviceGroupUpdate {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetParentID sets the "parent_id" field.
+func (_u *DeviceGroupUpdate) SetParentID(v uuid.UUID) *DeviceGroupUpdate {
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DeviceGroupUpdate) SetNillableParentID(v *uuid.UUID) *DeviceGroupUpdate {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DeviceGroupUpdate) ClearParentID() *DeviceGroupUpdate {
+	_u.mutation.ClearParentID()
 	return _u
 }
 
@@ -62,9 +83,20 @@ func (_u *DeviceGroupUpdate) SetNillableKind(v *string) *DeviceGroupUpdate {
 	return _u
 }
 
+// SetParent sets the "parent" edge to the DeviceGroup entity.
+func (_u *DeviceGroupUpdate) SetParent(v *DeviceGroup) *DeviceGroupUpdate {
+	return _u.SetParentID(v.ID)
+}
+
 // Mutation returns the DeviceGroupMutation object of the builder.
 func (_u *DeviceGroupUpdate) Mutation() *DeviceGroupMutation {
 	return _u.mutation
+}
+
+// ClearParent clears the "parent" edge to the DeviceGroup entity.
+func (_u *DeviceGroupUpdate) ClearParent() *DeviceGroupUpdate {
+	_u.mutation.ClearParent()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -143,6 +175,35 @@ func (_u *DeviceGroupUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(devicegroup.FieldKind, field.TypeString, value)
 	}
+	if _u.mutation.ParentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   devicegroup.ParentTable,
+			Columns: []string{devicegroup.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ParentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   devicegroup.ParentTable,
+			Columns: []string{devicegroup.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{devicegroup.Label}
@@ -166,6 +227,26 @@ type DeviceGroupUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *DeviceGroupUpdateOne) SetUpdatedAt(v time.Time) *DeviceGroupUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetParentID sets the "parent_id" field.
+func (_u *DeviceGroupUpdateOne) SetParentID(v uuid.UUID) *DeviceGroupUpdateOne {
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DeviceGroupUpdateOne) SetNillableParentID(v *uuid.UUID) *DeviceGroupUpdateOne {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DeviceGroupUpdateOne) ClearParentID() *DeviceGroupUpdateOne {
+	_u.mutation.ClearParentID()
 	return _u
 }
 
@@ -197,9 +278,20 @@ func (_u *DeviceGroupUpdateOne) SetNillableKind(v *string) *DeviceGroupUpdateOne
 	return _u
 }
 
+// SetParent sets the "parent" edge to the DeviceGroup entity.
+func (_u *DeviceGroupUpdateOne) SetParent(v *DeviceGroup) *DeviceGroupUpdateOne {
+	return _u.SetParentID(v.ID)
+}
+
 // Mutation returns the DeviceGroupMutation object of the builder.
 func (_u *DeviceGroupUpdateOne) Mutation() *DeviceGroupMutation {
 	return _u.mutation
+}
+
+// ClearParent clears the "parent" edge to the DeviceGroup entity.
+func (_u *DeviceGroupUpdateOne) ClearParent() *DeviceGroupUpdateOne {
+	_u.mutation.ClearParent()
+	return _u
 }
 
 // Where appends a list predicates to the DeviceGroupUpdate builder.
@@ -307,6 +399,35 @@ func (_u *DeviceGroupUpdateOne) sqlSave(ctx context.Context) (_node *DeviceGroup
 	}
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(devicegroup.FieldKind, field.TypeString, value)
+	}
+	if _u.mutation.ParentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   devicegroup.ParentTable,
+			Columns: []string{devicegroup.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ParentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   devicegroup.ParentTable,
+			Columns: []string{devicegroup.ParentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(devicegroup.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &DeviceGroup{config: _u.config}
 	_spec.Assign = _node.assignValues

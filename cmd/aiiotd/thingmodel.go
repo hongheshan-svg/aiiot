@@ -1,20 +1,18 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/spf13/cobra"
 
-	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/product"
 )
 
 // maxModelFile bounds a thing model given to a command, in bytes.
-const maxModelFile = 256 << 10
+const maxModelFile = product.MaxModel
 
 // thingModelFlag is the --model-file flag of the product commands.
 type thingModelFlag struct {
@@ -46,25 +44,10 @@ func (f *thingModelFlag) read() (json.RawMessage, error) {
 		err = fmt.Errorf("it is larger than %d KiB", maxModelFile>>10)
 	}
 	if err == nil {
-		raw, err = checkThingModel(raw)
+		raw, err = product.ParseModel(raw)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("--model-file: %w", err)
 	}
 	return raw, nil
-}
-
-// checkThingModel returns the model without spaces if the platform accepts it.
-func checkThingModel(raw []byte) (json.RawMessage, error) {
-	var out bytes.Buffer
-	if err := json.Compact(&out, raw); err != nil {
-		return nil, fmt.Errorf("it is not JSON: %w", err)
-	}
-	if !bytes.HasPrefix(out.Bytes(), []byte("{")) {
-		return nil, errors.New("it must be a JSON object")
-	}
-	if _, err := core.ParseThingModelStrict(out.Bytes()); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
 }

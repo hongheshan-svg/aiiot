@@ -1112,6 +1112,7 @@ var (
 		{Name: "is_default", Type: field.TypeBool, Default: false},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
 		{Name: "require_proof", Type: field.TypeBool, Default: false},
+		{Name: "presentation", Type: field.TypeJSON},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// ProductsTable holds the schema information for the "products" table.
@@ -1122,7 +1123,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "products_tenants_tenant",
-				Columns:    []*schema.Column{ProductsColumns[15]},
+				Columns:    []*schema.Column{ProductsColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1131,12 +1132,12 @@ var (
 			{
 				Name:    "product_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[15], ProductsColumns[0]},
+				Columns: []*schema.Column{ProductsColumns[16], ProductsColumns[0]},
 			},
 			{
 				Name:    "product_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProductsColumns[15]},
+				Columns: []*schema.Column{ProductsColumns[16]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
 				},

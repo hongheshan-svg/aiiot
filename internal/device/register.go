@@ -46,7 +46,6 @@ var (
 
 const (
 	maxAddress = 128
-	maxName    = 128
 )
 
 // Registration is a device that an operator enters. ProductID and Key are
@@ -77,7 +76,7 @@ func (in Registration) check() error {
 		return fmt.Errorf("%w: device key", ErrInvalid)
 	case in.SerialNumber != "" && !ValidSerial(in.SerialNumber):
 		return fmt.Errorf("%w: serial number: 1 to 32 printable ASCII characters", ErrInvalid)
-	case !plain(in.Name, maxName):
+	case !ValidName(in.Name):
 		return fmt.Errorf("%w: name", ErrInvalid)
 	}
 	return checkPlace(in.ParentID, in.Address)

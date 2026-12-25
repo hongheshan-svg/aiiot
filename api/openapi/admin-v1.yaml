@@ -46,6 +46,20 @@ tags:
     description: Tenants, for platform administrators.
   - name: accounts
     description: Console accounts.
+  - name: catalog
+    description: What this server can run.
+  - name: products
+    description: Products.
+  - name: devices
+    description: Devices.
+  - name: data
+    description: What devices have measured.
+  - name: commands
+    description: Commands for devices.
+  - name: alarms
+    description: Alarms and alarm rules.
+  - name: groups
+    description: The tree of device groups.
 
 paths:
   /auth/login:
@@ -690,6 +704,936 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /catalog:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getCatalog
+      tags: [catalog]
+      summary: "Kinds of hardware, protocols and capabilities"
+      description: "Requires `product.read`. Says what this server can run."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Catalog"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /products:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listProducts
+      tags: [products]
+      summary: "List products, oldest first"
+      description: "Requires `product.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "category", "in": "query", "description": "Only this kind.", "schema": {"type": "string"}}
+        - {"name": "status", "in": "query", "description": "Only this status.", "schema": {"type": "string", "enum": ["active", "disabled"]}}
+        - {"name": "q", "in": "query", "description": "Part of the name or key.", "schema": {"type": "string", "maxLength": 100}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProductList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createProduct
+      tags: [products]
+      summary: "Create a product"
+      description: "Requires `product.manage`. What is left out takes the defaults of the category. The thing model is parsed strictly and the protocol configuration is checked by the adapter, also against the thing model. A refusal explains itself in `errors[].detail`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewProduct"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Product"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, product.key_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /products/{product_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: getProduct
+      tags: [products]
+      summary: "Read a product"
+      description: "Requires `product.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Product"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateProduct
+      tags: [products]
+      summary: "Change a product"
+      description: "Requires `product.manage`. Category, protocol, capabilities, provisioning and key stay. A new thing model drops presentation settings that no longer fit."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProductUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Product"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: "List devices"
+      description: "Requires `device.read`. Paged by position, so a device added or removed between two pages can shift them by one. The children of a gateway are `parent_id` with `sort=address`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "product_id", "in": "query", "description": "Of this product.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "category", "in": "query", "description": "Of one of these kinds, comma-separated.", "schema": {"type": "string", "maxLength": 100}}
+        - {"name": "status", "in": "query", "description": "Only this status.", "schema": {"type": "string", "enum": ["inactive", "active", "disabled"]}}
+        - {"name": "online", "in": "query", "description": "Online or not.", "schema": {"type": "boolean"}}
+        - {"name": "parent_id", "in": "query", "description": "Behind this gateway.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "behind_gateway", "in": "query", "description": "Behind any gateway, or behind none.", "schema": {"type": "boolean"}}
+        - {"name": "group_id", "in": "query", "description": "Directly in this group.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "q", "in": "query", "description": "Part of the name, key or serial number.", "schema": {"type": "string", "maxLength": 100}}
+        - {"name": "sort", "in": "query", "description": "`created` when left out; never seen devices come last by `last_seen`.", "schema": {"type": "string", "enum": ["created", "name", "address", "last_seen"]}}
+        - {"name": "order", "in": "query", "description": "`asc` when left out.", "schema": {"type": "string", "enum": ["asc", "desc"]}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: registerDevice
+      tags: [devices]
+      summary: "Register a device in advance"
+      description: "Requires `device.manage`. For products with provisioning `preregistered`, also behind a gateway."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewDevice"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, device.already_exists, product.not_preregistered, device.nested_parent, device.address_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDevice
+      tags: [devices]
+      summary: "Read a device"
+      description: "Requires `device.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateDevice
+      tags: [devices]
+      summary: "Rename, regroup, enable, disable or configure a device"
+      description: "Requires `device.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/parent:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    put:
+      operationId: moveDevice
+      tags: [devices]
+      summary: "Move a device behind a gateway or back"
+      description: "Requires `device.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceMove"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [device.nested_parent, device.has_children, device.address_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/data:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceData
+      tags: [data]
+      summary: "Latest values"
+      description: "Requires `device.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LatestValues"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/history:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceHistory
+      tags: [data]
+      summary: "Samples of a property, oldest first"
+      description: "Requires `device.read`. When the range holds more than `limit`, the newest are returned and `truncated` is set."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "property", "in": "query", "description": "A property of the thing model that is not of type json.", "schema": {"type": "string"}, "required": true}
+        - {"name": "from", "in": "query", "description": "24 hours before `to` when left out; at most 366 days before it.", "schema": {"type": "string", "format": "date-time"}}
+        - {"name": "to", "in": "query", "description": "Now when left out. Not included.", "schema": {"type": "string", "format": "date-time"}}
+        - {"name": "limit", "in": "query", "description": "500 when left out.", "schema": {"type": "integer", "minimum": 1, "maximum": 5000}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/History"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/history/buckets:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceHistoryBuckets
+      tags: [data]
+      summary: "A property summarized by intervals"
+      description: "Requires `device.read`. Intervals without samples are left out. At most 2000 intervals fit in a range."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "property", "in": "query", "description": "A property of the thing model that is not of type json.", "schema": {"type": "string"}, "required": true}
+        - {"name": "from", "in": "query", "description": "24 hours before `to` when left out; at most 366 days before it.", "schema": {"type": "string", "format": "date-time"}}
+        - {"name": "to", "in": "query", "description": "Now when left out. Not included.", "schema": {"type": "string", "format": "date-time"}}
+        - {"name": "width", "in": "query", "description": "Seconds per interval.", "schema": {"type": "integer", "minimum": 1}, "required": true}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Buckets"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/properties:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: writeDeviceProperties
+      tags: [commands]
+      summary: "Write properties"
+      description: "Requires `device.control`. Values are checked against the thing model. The command is stored, audited, and sent at most once; it is never resent. `Idempotency-Key` is required: repeating a request returns the first answer. A device that cannot be reached gives `queued` at once. `unknown` means it may or may not have been carried out. A refusal of the device is `refused` with its own `error_code`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "Idempotency-Key", "in": "header", "required": true, "description": "8 to 128 characters.", "schema": {"type": "string", "minLength": 8, "maxLength": 128}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PropertyWrite"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Command"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [request.idempotency_conflict, device.disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/services/{service_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+      - {"name": "service_id", "in": "path", "required": true, "schema": {"type": "string"}}
+    post:
+      operationId: callDeviceService
+      tags: [commands]
+      summary: "Call a service"
+      description: "Requires `device.control`. Arguments are checked against the input schema of the service. Their values are neither audited nor shown again. The command is stored, audited, and sent at most once; it is never resent. `Idempotency-Key` is required: repeating a request returns the first answer. A device that cannot be reached gives `queued` at once. `unknown` means it may or may not have been carried out. A refusal of the device is `refused` with its own `error_code`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "Idempotency-Key", "in": "header", "required": true, "description": "8 to 128 characters.", "schema": {"type": "string", "minLength": 8, "maxLength": 128}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceInvocation"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Command"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found, device.service_not_found]
+        '409': [request.idempotency_conflict, device.disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/commands:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: listDeviceCommands
+      tags: [commands]
+      summary: "Commands of a device, newest first"
+      description: "Requires `device.read`. Old finished commands are removed by the server after a while."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "waiting", "in": "query", "description": "Only those waiting to be sent or for an answer.", "schema": {"type": "boolean"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CommandList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/commands/{command_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+      - $ref: '#/components/parameters/CommandId'
+    delete:
+      operationId: cancelDeviceCommand
+      tags: [commands]
+      summary: "Take back a command that has not been sent"
+      description: "Requires `device.control`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found, command.not_found]
+        '409': [command.not_cancellable]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarms:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAlarms
+      tags: [alarms]
+      summary: "List alarms, newest first"
+      description: "Requires `alarm.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "active", "in": "query", "description": "Going on or over.", "schema": {"type": "boolean"}}
+        - {"name": "acknowledged", "in": "query", "description": "Acknowledged or not.", "schema": {"type": "boolean"}}
+        - {"name": "severity", "in": "query", "description": "Only this severity.", "schema": {"type": "string", "enum": ["info", "warning", "critical"]}}
+        - {"name": "device_id", "in": "query", "description": "Of this device.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "product_id", "in": "query", "description": "Of devices of this product.", "schema": {"$ref": "#/components/schemas/Id"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlarmList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarms/{alarm_id}/acknowledge:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AlarmId'
+    post:
+      operationId: acknowledgeAlarm
+      tags: [alarms]
+      summary: "Acknowledge an alarm"
+      description: "Requires `alarm.manage`. The first acknowledgement is kept."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Alarm"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, alarm.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarm-rules:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listAlarmRules
+      tags: [alarms]
+      summary: "List alarm rules, oldest first"
+      description: "Requires `alarm.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "product_id", "in": "query", "description": "Of this product.", "schema": {"$ref": "#/components/schemas/Id"}}
+        - {"name": "device_id", "in": "query", "description": "Only for this device.", "schema": {"$ref": "#/components/schemas/Id"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlarmRuleList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createAlarmRule
+      tags: [alarms]
+      summary: "Create an alarm rule"
+      description: "Requires `alarm.manage`. The property is of type int, float or bool. Sessions see a change within seconds."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewAlarmRule"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlarmRule"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /alarm-rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/RuleId'
+    patch:
+      operationId: updateAlarmRule
+      tags: [alarms]
+      summary: "Change an alarm rule"
+      description: "Requires `alarm.manage`. Product, device and property stay."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlarmRuleUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlarmRule"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, alarm_rule.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteAlarmRule
+      tags: [alarms]
+      summary: "Delete an alarm rule"
+      description: "Requires `alarm.manage`. Its alarms stay."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, alarm_rule.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /groups:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listGroups
+      tags: [groups]
+      summary: "The groups directly in a group, by name"
+      description: "Requires `group.read`. Without `parent_id`, the groups at the top. Paged by position."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "parent_id", "in": "query", "description": "The group to look into.", "schema": {"$ref": "#/components/schemas/Id"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createGroup
+      tags: [groups]
+      summary: "Create a group"
+      description: "Requires `group.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewGroup"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, group.too_deep]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: getGroup
+      tags: [groups]
+      summary: "Read a group"
+      description: "Requires `group.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, group.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateGroup
+      tags: [groups]
+      summary: "Rename or move a group"
+      description: "Requires `group.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupDetail"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, group.not_found]
+        '409': [group.cycle, group.too_deep]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteGroup
+      tags: [groups]
+      summary: "Delete an empty group"
+      description: "Requires `group.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, group.not_found]
+        '409': [group.not_empty]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /groups/{group_id}/devices:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/GroupId'
+    post:
+      operationId: assignDevicesToGroup
+      tags: [groups]
+      summary: "Put devices into a group"
+      description: "Requires `group.manage`. All or none. A device is in one group at a time; `updateDevice` takes it out."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupAssignment"}}}}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, group.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
 components:
   securitySchemes:
     bearerAuth:
@@ -746,6 +1690,43 @@ components:
       in: path
       required: true
       description: The account's id.
+      schema:
+        $ref: '#/components/schemas/Id'
+
+    ProductId:
+      name: product_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    CommandId:
+      name: command_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    AlarmId:
+      name: alarm_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    RuleId:
+      name: rule_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    GroupId:
+      name: group_id
+      in: path
+      required: true
       schema:
         $ref: '#/components/schemas/Id'
 
@@ -910,6 +1891,11 @@ components:
             `not_allowed`, `read_only`, `unknown`.
         message:
           type: [string, 'null']
+        detail:
+          type: string
+          description: |
+            Technical text from whatever checked the value, such as a protocol adapter. In
+            English, not translated; for the person who configures, not for end users.
     ErrorCode:
       type: string
       description: |
@@ -941,6 +1927,24 @@ components:
         | `account.role_not_allowed` | The caller may not manage or grant this role. |
         | `account.self_change_not_allowed` | The operation is not for the own account. |
         | `account.last_platform_admin` | The last active platform administrator cannot be disabled. |
+        | `product.not_found` | No such product. |
+        | `product.key_taken` | The product key is taken. |
+        | `product.not_preregistered` | Devices of the product are not registered in advance. |
+        | `device.not_found` | No such device. |
+        | `device.already_exists` | The product has a device with this key. |
+        | `device.disabled` | The device, or its gateway, is disabled. |
+        | `device.nested_parent` | A device behind a gateway cannot be a gateway. |
+        | `device.has_children` | A gateway cannot be put behind another. |
+        | `device.address_taken` | The gateway has a device at this address. |
+        | `device.service_not_found` | The thing model has no such service. |
+        | `group.not_found` | No such group. |
+        | `group.not_empty` | The group holds devices or groups. |
+        | `group.cycle` | A group cannot be moved into itself. |
+        | `group.too_deep` | Groups are nested too deeply. |
+        | `alarm.not_found` | No such alarm. |
+        | `alarm_rule.not_found` | No such alarm rule. |
+        | `command.not_found` | No such command of the device. |
+        | `command.not_cancellable` | The command has been sent or is over. |
       enum:
         - request.malformed
         - request.validation_failed
@@ -968,6 +1972,24 @@ components:
         - account.role_not_allowed
         - account.self_change_not_allowed
         - account.last_platform_admin
+        - product.not_found
+        - product.key_taken
+        - product.not_preregistered
+        - device.not_found
+        - device.already_exists
+        - device.disabled
+        - device.nested_parent
+        - device.has_children
+        - device.address_taken
+        - device.service_not_found
+        - group.not_found
+        - group.not_empty
+        - group.cycle
+        - group.too_deep
+        - alarm.not_found
+        - alarm_rule.not_found
+        - command.not_found
+        - command.not_cancellable
 
     Role:
       type: string
@@ -1233,3 +2255,188 @@ components:
             type: string
         provisioning:
           type: string
+    ThingModel:
+      type: "object"
+      required: ["properties", "events", "services"]
+      properties: {"properties": {"type": "array", "items": {"$ref": "#/components/schemas/Property"}}, "events": {"type": "array", "items": {"$ref": "#/components/schemas/Event"}}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/Service"}}}
+    Property:
+      type: "object"
+      required: ["id", "type", "access"]
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string", "enum": ["bool", "int", "float", "string", "enum", "json"]}, "access": {"type": "string", "enum": ["r", "rw"]}, "min": {"type": "number"}, "max": {"type": "number"}, "step": {"type": "number"}, "unit": {"type": "string"}, "options": {"type": "array", "items": {"$ref": "#/components/schemas/Option"}}}
+    Option:
+      type: "object"
+      required: ["value"]
+      properties: {"value": {"type": "string"}, "name": {"type": "string"}}
+    Event:
+      type: "object"
+      required: ["id"]
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "params": {}}
+    Service:
+      type: "object"
+      required: ["id"]
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "description": {"type": "string"}, "input_schema": {"type": "object"}}
+    ThingModelInput:
+      type: "object"
+      description: "A thing model: an object with `properties`, `events` and `services` as in `ThingModel`. Parsed strictly: unknown members are refused, as is an input schema of a service that uses a `$schema` or a `$ref` that is not built in or within the schema."
+    PropertyHint:
+      type: "object"
+      properties: {"list": {"type": "boolean", "description": "A column of the device list."}, "key": {"type": "boolean", "description": "A key figure at the head of the device page."}, "widget": {"type": "string", "enum": ["", "number", "gauge", "switch", "state"]}}
+    Presentation:
+      type: "object"
+      additionalProperties: {"$ref": "#/components/schemas/PropertyHint"}
+      description: "How the console shows properties, by property id. `number` and `gauge` are for int and float, `switch` for bool, `state` for bool, enum, string and int."
+    Catalog:
+      type: "object"
+      required: ["categories", "protocols", "capabilities", "provisioning_modes"]
+      properties: {"categories": {"type": "array", "items": {"$ref": "#/components/schemas/Kind"}}, "protocols": {"type": "array", "items": {"$ref": "#/components/schemas/Protocol"}}, "capabilities": {"type": "array", "items": {"$ref": "#/components/schemas/CapabilityEntry"}}, "provisioning_modes": {"type": "array", "items": {"type": "string"}}}
+    Kind:
+      type: "object"
+      required: ["key", "protocol", "capabilities", "provisioning", "thing_model"]
+      properties: {"key": {"type": "string"}, "name": {"type": "string", "description": "Display name from the server catalogue, when it has one."}, "protocol": {"type": ["string", "null"], "description": "Null when a product of the kind has to name one."}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "thing_model": {"$ref": "#/components/schemas/ThingModel"}}
+    Protocol:
+      type: "object"
+      required: ["key", "checks_config", "checks_thing_model", "checks_addresses", "fixed_key_format", "describes_connection"]
+      properties: {"key": {"type": "string"}, "name": {"type": "string"}, "checks_config": {"type": "boolean", "description": "It validates `protocol_config`."}, "checks_thing_model": {"type": "boolean", "description": "Its configuration refers to the thing model."}, "checks_addresses": {"type": "boolean", "description": "Devices behind its gateways have addresses of a fixed form."}, "fixed_key_format": {"type": "boolean", "description": "Its devices identify themselves in a fixed form."}, "describes_connection": {"type": "boolean", "description": "Products have `connection` information."}}
+    CapabilityEntry:
+      type: "object"
+      required: ["key"]
+      properties: {"key": {"type": "string"}, "name": {"type": "string"}}
+    ConnectionInfo:
+      type: "object"
+      required: ["name", "value"]
+      properties: {"name": {"type": "string"}, "value": {"type": "string"}}
+    Product:
+      type: "object"
+      required: ["id", "key", "name", "category", "protocol", "capabilities", "provisioning", "status", "require_proof", "is_default", "board_types", "thing_model", "protocol_config", "presentation", "device_count", "created_at", "updated_at"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "key": {"type": "string"}, "name": {"type": "string"}, "category": {"type": "string"}, "protocol": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "status": {"type": "string", "enum": ["active", "disabled"]}, "require_proof": {"type": "boolean"}, "is_default": {"type": "boolean"}, "board_types": {"type": "array", "items": {"type": "string"}}, "thing_model": {"$ref": "#/components/schemas/ThingModel"}, "protocol_config": {"type": "object"}, "presentation": {"$ref": "#/components/schemas/Presentation"}, "device_count": {"type": "integer"}, "connection": {"type": "array", "items": {"$ref": "#/components/schemas/ConnectionInfo"}, "description": "What to set in the devices. Only in answers about one product."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+    ProductList:
+      type: "object"
+      required: ["items", "next_cursor"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}, "next_cursor": {"type": "string"}}
+    NewProduct:
+      type: "object"
+      required: ["name", "category"]
+      properties: {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "category": {"type": "string", "description": "A key of `Catalog.categories`."}, "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}, "protocol": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "board_types": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "thing_model": {"$ref": "#/components/schemas/ThingModelInput"}, "protocol_config": {"type": "object"}, "presentation": {"$ref": "#/components/schemas/Presentation"}, "require_proof": {"type": "boolean"}, "is_default": {"type": "boolean"}}
+    ProductUpdate:
+      type: "object"
+      properties: {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "status": {"type": "string", "enum": ["active", "disabled"]}, "require_proof": {"type": "boolean"}, "is_default": {"type": "boolean"}, "board_types": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "thing_model": {"$ref": "#/components/schemas/ThingModelInput"}, "protocol_config": {"type": "object"}, "presentation": {"$ref": "#/components/schemas/Presentation"}}
+      minProperties: 1
+    Device:
+      type: "object"
+      required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "active_alarms", "alarm_severity", "values", "created_at"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}}
+    DeviceDetail:
+      type: "object"
+      required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "active_alarms", "alarm_severity", "values", "created_at", "parent", "protocol_config"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}}
+    DeviceRef:
+      type: "object"
+      required: ["id", "name", "device_key", "online"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "device_key": {"type": "string"}, "online": {"type": "boolean"}}
+    DeviceList:
+      type: "object"
+      required: ["items", "next_cursor", "total"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Device"}}, "next_cursor": {"type": "string"}, "total": {"type": "integer", "description": "All that pass the filters, on every page."}}
+    NewDevice:
+      type: "object"
+      required: ["product_id", "device_key"]
+      properties: {"product_id": {"$ref": "#/components/schemas/Id"}, "device_key": {"type": "string", "minLength": 1, "maxLength": 128}, "serial_number": {"type": "string"}, "name": {"type": "string", "maxLength": 100}, "group_id": {"$ref": "#/components/schemas/Id"}, "parent_id": {"$ref": "#/components/schemas/Id"}, "address": {"type": "string", "maxLength": 128, "description": "Required with `parent_id`."}, "protocol_config": {"type": "object"}}
+    DeviceUpdate:
+      type: "object"
+      properties: {"name": {"type": "string", "maxLength": 100}, "status": {"type": "string", "enum": ["active", "disabled"]}, "group_id": {"type": "string", "description": "Empty takes the device out of its group."}, "protocol_config": {"type": "object"}}
+      minProperties: 1
+    DeviceMove:
+      type: "object"
+      required: ["parent_id", "address"]
+      properties: {"parent_id": {"type": "string", "description": "Empty takes the device from behind its gateway."}, "address": {"type": "string", "maxLength": 128, "description": "Empty with an empty `parent_id`."}}
+    Value:
+      type: "object"
+      required: ["property", "value", "at", "quality"]
+      properties: {"property": {"type": "string"}, "value": {}, "at": {"type": "string", "format": "date-time"}, "quality": {"type": "string", "description": "`good` or what the device said instead."}}
+    LatestValues:
+      type: "object"
+      required: ["items"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}}}
+    Point:
+      type: "object"
+      required: ["at", "value", "quality"]
+      properties: {"at": {"type": "string", "format": "date-time"}, "value": {}, "quality": {"type": "string", "description": "`good` or what the device said instead."}}
+    History:
+      type: "object"
+      required: ["property", "from", "to", "points", "truncated"]
+      properties: {"property": {"type": "string"}, "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/Point"}}, "truncated": {"type": "boolean", "description": "The range also holds older samples."}}
+    Bucket:
+      type: "object"
+      required: ["start", "count", "bad", "min", "max", "avg", "first", "last"]
+      properties: {"start": {"type": "string", "format": "date-time"}, "count": {"type": "integer"}, "bad": {"type": "integer"}, "min": {"type": ["number", "null"]}, "max": {"type": ["number", "null"]}, "avg": {"type": ["number", "null"]}, "first": {"type": ["number", "null"]}, "last": {"type": ["number", "null"]}}
+    Buckets:
+      type: "object"
+      required: ["property", "from", "to", "width_seconds", "buckets"]
+      properties: {"property": {"type": "string"}, "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"}, "width_seconds": {"type": "integer"}, "buckets": {"type": "array", "items": {"$ref": "#/components/schemas/Bucket"}}}
+    PropertyWrite:
+      type: "object"
+      required: ["values"]
+      properties: {"values": {"type": "object", "minProperties": 1, "description": "By property id."}, "ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 604800, "description": "How long the command may wait for the device; 300 when left out."}, "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 10, "description": "How long to wait for the outcome before answering; 10 when left out."}}
+    ServiceInvocation:
+      type: "object"
+      properties: {"arguments": {"type": "object", "description": "Checked against the service's `input_schema`."}, "ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 604800, "description": "How long the command may wait for the device; 300 when left out."}, "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 10, "description": "How long to wait for the outcome before answering; 10 when left out."}}
+    Command:
+      type: "object"
+      required: ["id", "device_id", "kind", "arguments", "outcome", "created_at", "expires_at"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "device_id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["property_set", "service"]}, "service": {"type": "string"}, "arguments": {"type": "object", "description": "For `property_set` the values that were written. For `service` the names of the arguments, each with the value `[redacted]`: values may be secrets and are not shown."}, "outcome": {"type": "string", "enum": ["applied", "mismatch", "queued", "refused", "unknown", "expired", "cancelled"]}, "error_code": {"type": "string", "description": "What the device or its adapter named the refusal. An open set."}, "error": {"type": "string", "description": "In English."}, "result": {}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "sent_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}, "created_by": {"type": "string"}}
+    CommandList:
+      type: "object"
+      required: ["items", "next_cursor"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Command"}}, "next_cursor": {"type": "string"}}
+    Alarm:
+      type: "object"
+      required: ["id", "rule_id", "device_id", "device_name", "device_key", "product_id", "category", "property", "property_name", "unit", "severity", "active", "value", "count", "first_at", "last_at", "cleared_at", "acknowledged_at", "acknowledged_by"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "rule_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "device_id": {"$ref": "#/components/schemas/Id"}, "device_name": {"type": "string"}, "device_key": {"type": "string"}, "product_id": {"$ref": "#/components/schemas/Id"}, "category": {"type": "string"}, "property": {"type": "string"}, "property_name": {"type": "string"}, "unit": {"type": "string"}, "severity": {"type": "string", "enum": ["info", "warning", "critical"]}, "active": {"type": "boolean"}, "value": {"type": "number", "description": "The value that raised it."}, "count": {"type": "integer"}, "first_at": {"type": "string", "format": "date-time"}, "last_at": {"type": "string", "format": "date-time"}, "cleared_at": {"type": ["string", "null"], "format": "date-time"}, "acknowledged_at": {"type": ["string", "null"], "format": "date-time"}, "acknowledged_by": {"type": "string"}}
+    AlarmList:
+      type: "object"
+      required: ["items", "next_cursor", "total"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Alarm"}}, "next_cursor": {"type": "string"}, "total": {"type": "integer", "description": "All that pass the filters, on every page."}}
+    AlarmRule:
+      type: "object"
+      required: ["id", "product_id", "device_id", "property", "comparison", "threshold", "clear_threshold", "severity", "enabled", "created_at", "updated_at"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "device_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "property": {"type": "string"}, "comparison": {"type": "string", "enum": [">", ">=", "<", "<="]}, "threshold": {"type": "number"}, "clear_threshold": {"type": "number"}, "severity": {"type": "string", "enum": ["info", "warning", "critical"]}, "enabled": {"type": "boolean"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+    AlarmRuleList:
+      type: "object"
+      required: ["items", "next_cursor"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AlarmRule"}}, "next_cursor": {"type": "string"}}
+    NewAlarmRule:
+      type: "object"
+      required: ["product_id", "property", "comparison", "threshold"]
+      properties: {"product_id": {"$ref": "#/components/schemas/Id"}, "device_id": {"$ref": "#/components/schemas/Id"}, "property": {"type": "string"}, "comparison": {"type": "string", "enum": [">", ">=", "<", "<="]}, "threshold": {"type": "number"}, "clear_threshold": {"type": "number", "description": "Where the alarm ends; the threshold when left out."}, "severity": {"type": "string", "enum": ["info", "warning", "critical"]}, "enabled": {"type": "boolean"}}
+    AlarmRuleUpdate:
+      type: "object"
+      properties: {"comparison": {"type": "string", "enum": [">", ">=", "<", "<="]}, "threshold": {"type": "number"}, "clear_threshold": {"type": "number", "description": "Where the alarm ends; the threshold when left out."}, "severity": {"type": "string", "enum": ["info", "warning", "critical"]}, "enabled": {"type": "boolean"}}
+      minProperties: 1
+    Group:
+      type: "object"
+      required: ["id", "parent_id", "name", "kind", "child_count", "device_count", "created_at"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "name": {"type": "string"}, "kind": {"type": "string"}, "child_count": {"type": "integer"}, "device_count": {"type": "integer", "description": "Devices directly in the group."}, "created_at": {"type": "string", "format": "date-time"}}
+    GroupDetail:
+      type: "object"
+      required: ["id", "parent_id", "name", "kind", "child_count", "device_count", "created_at", "path"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "name": {"type": "string"}, "kind": {"type": "string"}, "child_count": {"type": "integer"}, "device_count": {"type": "integer", "description": "Devices directly in the group."}, "created_at": {"type": "string", "format": "date-time"}, "path": {"type": "array", "items": {"$ref": "#/components/schemas/GroupRef"}, "description": "From the top down to the parent."}}
+    GroupRef:
+      type: "object"
+      required: ["id", "name"]
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}}
+    GroupList:
+      type: "object"
+      required: ["items", "next_cursor"]
+      properties: {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Group"}}, "next_cursor": {"type": "string"}}
+    NewGroup:
+      type: "object"
+      required: ["name"]
+      properties: {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "kind": {"type": "string", "maxLength": 100, "description": "A free word such as `site` or `room`."}, "parent_id": {"$ref": "#/components/schemas/Id"}}
+    GroupUpdate:
+      type: "object"
+      properties: {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "kind": {"type": "string", "maxLength": 100}, "parent_id": {"type": "string", "description": "Empty moves the group to the top."}}
+      minProperties: 1
+    GroupAssignment:
+      type: "object"
+      required: ["device_ids"]
+      properties: {"device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}, "minItems": 1, "maxItems": 100}}

@@ -40,6 +40,8 @@ func (Product) Fields() []ent.Field {
 		field.Enum("status").Values("active", "disabled").Default("active"),
 		field.Bool("require_proof").Default(false).
 			Comment("Activate a device only after it has proven to hold the key of its serial number."),
+		field.JSON("presentation", map[string]PropertyHint{}).Default(map[string]PropertyHint{}).
+			Comment("How the console shows properties of the thing model, by property id. It does not describe the hardware."),
 	}
 }
 
@@ -58,6 +60,16 @@ func (Product) Indexes() []ent.Index {
 
 // Hooks checks protocol_config.
 func (Product) Hooks() []ent.Hook { return []ent.Hook{checkProtocolConfig} }
+
+// PropertyHint is how the console shows one property.
+type PropertyHint struct {
+	// List makes the property a column of the device list.
+	List bool `json:"list,omitempty"`
+	// Key marks a key figure, shown at the head of the device page.
+	Key bool `json:"key,omitempty"`
+	// Widget is "number", "gauge", "switch", "state" or empty.
+	Widget string `json:"widget,omitempty"`
+}
 
 // Device is one piece of hardware.
 //

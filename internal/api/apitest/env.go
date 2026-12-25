@@ -31,6 +31,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	// The API reads time series through the driver that the configuration names.
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )
 
 // Clock is the time of a test server.
@@ -250,6 +252,8 @@ type Env struct {
 	KV    *KV
 	SMS   *SMS
 	Clock *Clock
+	// Bus carries what the admin API sends to devices.
+	Bus *infratest.Bus
 	// IAM shares the database, to set up accounts. Accounts is the service of
 	// the two routers.
 	IAM, Accounts *iam.Service
@@ -287,7 +291,8 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	require.NoError(t, err)
 	sealer, err := crypto.NewSealer(master)
 	require.NoError(t, err)
-	inf := &infra.Infra{Config: cfg, Log: log, Store: s, KV: e.KV, Sealer: sealer}
+	e.Bus = infratest.NewBus()
+	inf := &infra.Infra{Config: cfg, Log: log, Store: s, KV: e.KV, Sealer: sealer, Bus: e.Bus}
 
 	var sender notify.SMS
 	if !o.NoSMS {

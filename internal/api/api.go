@@ -14,10 +14,13 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/appapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
+	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 )
 
 // Where the two APIs are mounted.
@@ -26,7 +29,16 @@ const (
 	AdminPath = "/api/admin/v1"
 )
 
-type role struct{ log *slog.Logger }
+type role struct {
+	log   *slog.Logger
+	admin Server
+}
+
+// adminServer is the admin API with what it holds open.
+type adminServer struct {
+	Server
+	series tsdb.Store
+}
 
 // New builds the api role and mounts its routes.
 func New(h app.Host) (app.Component, error) {
@@ -49,7 +61,7 @@ func New(h app.Host) (app.Component, error) {
 	}
 	h.Router.Mount(AppPath, appHandler)
 	h.Router.Mount(AdminPath, adminHandler)
-	return &role{log: inf.Log}, nil
+	return &role{log: inf.Log, admin: adminHandler}, nil
 }
 
 // Server is one of the two APIs.
@@ -94,8 +106,17 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time) (appAPI, admi
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
-	return appapi.New(a, &appapi.Deps{Infra: inf, IAM: accounts}),
-		adminapi.New(b, &adminapi.Deps{Infra: inf, IAM: accounts}), accounts, nil
+	// The role closes it when it stops.
+	series, err := tsdb.Open(context.Background(), inf.Config.TSDB, tsdb.Env{
+		Env:   driver.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "tsdb")},
+		Store: inf.Store,
+	})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	}
+	admin := adminapi.New(b, &adminapi.Deps{Infra: inf, IAM: accounts, TSDB: series,
+		Downlink: downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store))})
+	return appapi.New(a, &appapi.Deps{Infra: inf, IAM: accounts}), adminServer{admin, series}, accounts, nil
 }
 
 func (r *role) Name() string { return config.RoleAPI }
@@ -105,4 +126,9 @@ func (r *role) Start(context.Context) error {
 	return nil
 }
 
-func (r *role) Stop(context.Context) error { return nil }
+func (r *role) Stop(context.Context) error {
+	if a, ok := r.admin.(adminServer); ok {
+		return a.series.Close()
+	}
+	return nil
+}

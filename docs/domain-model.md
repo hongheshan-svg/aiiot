@@ -34,7 +34,7 @@
 `id`、`phone`、`email`（两者至少一个，租户内唯一）、`password_hash`、`nickname`、`avatar_url`、`status`（`active` / `disabled` / `deleted`）、`locale`（界面语言，发短信、邮件时用；可空串）、`country`（注册时选的国家或地区，ISO 3166-1 两位大写代码；可空串）、`last_login_at`。
 
 ### Product 产品
-`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）。
+`id`、`key`（全局唯一，出现在设备的 OTA 地址里）、`name`、`category`（品类名，如 `ai_toy`、`generic`；写法规则同 `protocol`，见下文“品类”）、`protocol`（协议适配器的名字，如 `xiaozhi`、`mqtt-thing`；小写，至多 32 个字符。新增适配器不需要迁移，名字是否已注册由创建产品的代码检查）、`capabilities`（`voice`、`ota`、`mcp`、`telemetry` 的子集）、`thing_model`（见下）、`board_types`（字符串数组，匹配小智固件上报的板型）、`provisioning`（开通方式：`activation_code` 默认，`preregistered` 预登记；见下文“开通方式”）、`protocol_config`（见下文“协议配置”）、`is_default`（租户的默认产品，不带产品标识的签到落到它）、`status`（`active` / `disabled`）、`require_proof`（布尔，默认否：打开后，设备要先证明自己持有按序列号派生的密钥，才能拿到激活码和令牌；打开之前已激活的设备不受影响，之前发出的激活码作废）、`presentation`（控制台怎样显示物模型里的属性，按属性 id：`list` 进设备列表、`key` 设备页的关键指标、`widget` 为 `number` / `gauge`（int、float）、`switch`（bool）、`state`（bool、enum、string、int）。它不描述硬件，所以与物模型分开存；只能引用物模型里有的属性，改物模型时不再适用的设置自动丢弃。产品的规则在 `internal/product`，运维命令与管理接口共用）。
 
 **品类**是新建产品时的一组默认值：协议、能力、开通方式、默认物模型。它登记在代码里的注册表（`internal/category`），只按名字引用协议和能力；新增品类不需要迁移，名字是否已登记由创建产品的代码检查。`generic` 内置且没有任何默认值；`ai_toy`（协议 `xiaozhi`、能力 `voice`、开通方式 `activation_code`）在 `internal/category/aitoy`，由主程序的插件清单引入。工业品类 `industrial_gateway` 和 `modbus_meter`（协议 `dtu`、能力 `telemetry`、开通方式 `preregistered`，没有默认物模型）在 `internal/category/industrial`。默认值只在创建时抄进产品，之后两者无关。
 
@@ -87,7 +87,7 @@
 前两条里的“同时有无”“地址唯一”“不是自己”“同一租户”和删除限制由数据库保证；“只有一层”由注册表保证，改上级一律经过它。
 
 ### DeviceGroup 设备分组
-`id`、`parent_id`（上级分组，可空，创建后不可改，因此不会成环）、`name`、`kind`（自由文本，如项目、站点；默认空串）。分组是租户内的一棵树，用来给没有 App 用户的设备表达归属。还有设备或子分组时不能删。
+`id`、`parent_id`（上级分组，可空；只能经 `device.Registry.UpdateGroup` 移动：先写被移动的分组，再从新上级往上逐级写读，保证不成环；层级至多 32，移动时连同子树的高度一起算）。设备与分组的名称、分组的 `kind` 至多 100 个字符（`device.ValidName`）、`name`、`kind`（自由文本，如项目、站点；默认空串）。分组是租户内的一棵树，用来给没有 App 用户的设备表达归属。还有设备或子分组时不能删。
 
 ### DeviceBinding 设备绑定
 `id`、`device_id`、`user_id`、`role`（`owner` / `member`）。一台设备只有一个 `owner`。
@@ -386,10 +386,12 @@
 
 ## 管理后台接口（`/api/admin/v1`）
 
-唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码。
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组。
+
+- 下发指令先落库再投递，每条至多发送一次；结果为 `applied`、`mismatch`、`queued`、`refused`、`unknown`、`expired`、`cancelled`。超时与断线一律是 `unknown`，不报失败、不重发。必须带 `Idempotency-Key`。发送前写审计，入库后再写一条带指令 id（失败则记为失败），两条用 `attempt` 关联。服务调用的参数值可能是密钥：审计只记参数名，指令历史里值一律显示为 `[redacted]`（库里的待发指令仍是原值，会话要靠它下发）。服务的 `input_schema` 只能引用自身和内置的 JSON Schema 草案，否则保存产品时拒绝。
 
 - 平台管理员不属于任何租户，操作某个租户时每个请求带 `X-Tenant-Id` 指明；租户账号带这个头一律 403（`admin.tenant_header_not_allowed`），哪怕填的是自己的租户。
-- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、固件、角色和 App 用户；`tenant_admin` 另管账号、品牌和厂商配置；`platform_admin` 另管租户。
+- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）；`tenant_admin` 另管账号、品牌和厂商配置；`platform_admin` 另管租户。
 - 租户管理员只能管理本租户的 `operator` 和 `viewer`；平台管理员还能管理租户管理员和平台账号。没有人能改自己的角色、状态或用管理接口重置自己的密码；最后一个可用的平台管理员不能被停用。
 
 ### 尚未提供、已定去向的能力

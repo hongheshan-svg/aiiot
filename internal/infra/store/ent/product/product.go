@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
 const (
@@ -48,6 +49,8 @@ const (
 	FieldStatus = "status"
 	// FieldRequireProof holds the string denoting the require_proof field in the database.
 	FieldRequireProof = "require_proof"
+	// FieldPresentation holds the string denoting the presentation field in the database.
+	FieldPresentation = "presentation"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevices holds the string denoting the devices edge name in mutations.
@@ -97,6 +100,7 @@ var Columns = []string{
 	FieldIsDefault,
 	FieldStatus,
 	FieldRequireProof,
+	FieldPresentation,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -147,6 +151,8 @@ var (
 	DefaultIsDefault bool
 	// DefaultRequireProof holds the default value on creation for the "require_proof" field.
 	DefaultRequireProof bool
+	// DefaultPresentation holds the default value on creation for the "presentation" field.
+	DefaultPresentation map[string]schema.PropertyHint
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )

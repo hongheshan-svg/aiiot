@@ -955,6 +955,10 @@ func init() {
 	productDescRequireProof := productFields[11].Descriptor()
 	// product.DefaultRequireProof holds the default value on creation for the require_proof field.
 	product.DefaultRequireProof = productDescRequireProof.Default.(bool)
+	// productDescPresentation is the schema descriptor for presentation field.
+	productDescPresentation := productFields[12].Descriptor()
+	// product.DefaultPresentation holds the default value on creation for the presentation field.
+	product.DefaultPresentation = productDescPresentation.Default.(map[string]schema.PropertyHint)
 	// productDescID is the schema descriptor for id field.
 	productDescID := productMixinFields0[0].Descriptor()
 	// product.DefaultID holds the default value on creation for the id field.

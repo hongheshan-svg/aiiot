@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 )
 
@@ -67,10 +68,13 @@ func newDeviceWriteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for name := range values {
-				property, ok := model.Property(name)
-				if len(model.Properties) > 0 && (!ok || property.Access != core.AccessReadWrite) {
-					return fmt.Errorf("--set: the thing model has no writable property %q", name)
+			if len(model.Properties) > 0 {
+				if refused := device.CheckPropertyWrite(model, values); len(refused) > 0 {
+					r := refused[0]
+					if r.Reason == device.RefusedUnknown || r.Reason == device.RefusedReadOnly {
+						return fmt.Errorf("--set: the thing model has no writable property %q", r.Property)
+					}
+					return fmt.Errorf("--set: the value of property %q is refused: %s", r.Property, r.Reason)
 				}
 			}
 			id, err := downlink.Enqueue(ctx, o.store, d.ID, downlink.Command{

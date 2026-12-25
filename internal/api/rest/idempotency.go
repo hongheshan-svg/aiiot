@@ -29,6 +29,8 @@ type answer struct {
 	Done    bool           `json:"done"`
 	Status  int            `json:"status"`
 	Content jsontext.Value `json:"content,omitzero"`
+	// Failed: the request was carried out, and its answer could not be written.
+	Failed bool `json:"failed,omitempty"`
 }
 
 // Idempotent runs do, or, when the request repeats an Idempotency-Key of the
@@ -94,6 +96,9 @@ func (r *Request) Idempotent(caller string, do func() (Response, error)) (Respon
 		case !a.Done:
 			return Response{}, busy
 		}
+		if a.Failed {
+			return Response{}, errUnwritable
+		}
 		out := Response{Status: a.Status}
 		if len(a.Content) > 0 {
 			out.Body = a.Content
@@ -111,8 +116,11 @@ func (r *Request) Idempotent(caller string, do func() (Response, error)) (Respon
 	// What has been done stays done: failing to keep the answer is only logged.
 	a := answer{Body: want, Done: true, Status: resp.Status}
 	if resp.Body != nil {
+		// The work is done, so the key stays taken even when the answer cannot
+		// be written: releasing it would let a retry do the work again.
 		if a.Content, err = json.Marshal(resp.Body); err != nil {
-			return Response{}, err
+			s.log.Error("cannot write an answer", "error", err, "request_id", r.id)
+			a.Failed, a.Content, resp = true, nil, Response{}
 		}
 	}
 	sealed, err := seal(a)
@@ -122,5 +130,12 @@ func (r *Request) Idempotent(caller string, do func() (Response, error)) (Respon
 	if err != nil {
 		s.log.Warn("cannot keep an answer for its idempotency key", "error", err, "request_id", r.id)
 	}
+	if a.Failed {
+		return Response{}, errUnwritable
+	}
 	return resp, nil
 }
+
+// errUnwritable answers a request that was carried out, and every repetition of
+// it, when the answer cannot be encoded.
+var errUnwritable = errors.New("rest: the request was carried out, but its answer cannot be written")

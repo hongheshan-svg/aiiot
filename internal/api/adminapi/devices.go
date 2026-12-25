@@ -1,0 +1,515 @@
+package adminapi
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/category"
+	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
+	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/telemetry"
+)
+
+type deviceBody struct {
+	ID          uuid.UUID `json:"id"`
+	ProductID   uuid.UUID `json:"product_id"`
+	ProductKey  string    `json:"product_key"`
+	ProductName string    `json:"product_name"`
+	Category    string    `json:"category"`
+	DeviceKey   string    `json:"device_key"`
+	Serial      string    `json:"serial_number"`
+	Name        string    `json:"name"`
+	Status      string    `json:"status"`
+	// Online of a device behind a gateway means that the gateway says it
+	// answers.
+	Online     bool       `json:"online"`
+	LastSeenAt *time.Time `json:"last_seen_at"`
+	Firmware   string     `json:"firmware_version"`
+	BoardType  string     `json:"board_type"`
+	IP         string     `json:"ip"`
+	Language   string     `json:"language"`
+	Activated  *time.Time `json:"activated_at"`
+	GroupID    *uuid.UUID `json:"group_id"`
+	ParentID   *uuid.UUID `json:"parent_id"`
+	Address    string     `json:"address"`
+	ChildCount int        `json:"child_count"`
+	// ActiveAlarms counts the alarms that are going on, and AlarmSeverity is the
+	// worst of them.
+	ActiveAlarms  int     `json:"active_alarms"`
+	AlarmSeverity *string `json:"alarm_severity"`
+	// Values are the latest values of the properties that the presentation of
+	// the product puts into the list or marks as key figures.
+	Values    []valueBody `json:"values"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+type deviceDetail struct {
+	deviceBody
+	Parent         *parentBody    `json:"parent"`
+	ProtocolConfig jsontext.Value `json:"protocol_config"`
+}
+
+type parentBody struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Key    string    `json:"device_key"`
+	Online bool      `json:"online"`
+}
+
+type deviceList struct {
+	rest.List[deviceBody]
+	// Total counts all devices that pass the filters.
+	Total int `json:"total"`
+}
+
+var severities = []string{string(alarm.SeverityInfo), string(alarm.SeverityWarning), string(alarm.SeverityCritical)}
+
+// deviceViews renders devices, whose product must be loaded, and reads what
+// else they show in batches.
+func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody, error) {
+	c := d.Infra.Store.Client(ctx)
+	ids := make([]uuid.UUID, len(rows))
+	var measured []uuid.UUID
+	for i, r := range rows {
+		ids[i] = r.ID
+		for _, h := range r.Edges.Product.Presentation {
+			if h.List || h.Key {
+				measured = append(measured, r.ID)
+				break
+			}
+		}
+	}
+	var children []struct {
+		ParentID uuid.UUID `json:"parent_id"`
+		Count    int       `json:"count"`
+	}
+	err := c.Device.Query().Where(entdevice.ParentIDIn(ids...)).GroupBy(entdevice.FieldParentID).
+		Aggregate(ent.Count()).Scan(ctx, &children)
+	if err != nil {
+		return nil, err
+	}
+	var alarms []struct {
+		DeviceID uuid.UUID `json:"device_id"`
+		Severity string    `json:"severity"`
+		Count    int       `json:"count"`
+	}
+	err = c.Alarm.Query().Where(alarm.DeviceIDIn(ids...), alarm.Active(true)).
+		GroupBy(alarm.FieldDeviceID, alarm.FieldSeverity).Aggregate(ent.Count()).Scan(ctx, &alarms)
+	if err != nil {
+		return nil, err
+	}
+	latest, err := telemetry.LatestOf(ctx, d.Infra.Store, measured)
+	if err != nil {
+		return nil, err
+	}
+	childCount := map[uuid.UUID]int{}
+	for _, r := range children {
+		childCount[r.ParentID] = r.Count
+	}
+	alarmCount, worst := map[uuid.UUID]int{}, map[uuid.UUID]int{}
+	for _, r := range alarms {
+		alarmCount[r.DeviceID] += r.Count
+		for i, s := range severities {
+			if s == r.Severity {
+				worst[r.DeviceID] = max(worst[r.DeviceID], i+1)
+			}
+		}
+	}
+
+	out := make([]deviceBody, len(rows))
+	for i, r := range rows {
+		p := r.Edges.Product
+		b := deviceBody{ID: r.ID, ProductID: r.ProductID, ProductKey: p.Key, ProductName: p.Name, Category: p.Category,
+			DeviceKey: r.DeviceKey, Serial: r.SerialNumber, Name: r.Name, Status: string(r.Status), Online: r.Online,
+			LastSeenAt: utc(r.LastSeenAt), Firmware: r.FirmwareVersion, BoardType: r.BoardType, IP: r.IP,
+			Language: r.Language, Activated: utc(r.ActivatedAt), GroupID: r.GroupID, ParentID: r.ParentID, Address: r.Address,
+			ChildCount: childCount[r.ID], ActiveAlarms: alarmCount[r.ID], Values: []valueBody{}, CreatedAt: r.CreatedAt.UTC()}
+		if n := worst[r.ID]; n > 0 {
+			b.AlarmSeverity = &severities[n-1]
+		}
+		model, err := modelOf(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, prop := range model.Properties {
+			h := p.Presentation[prop.ID]
+			if v, ok := latest[r.ID][prop.ID]; ok && (h.List || h.Key) {
+				b.Values = append(b.Values, valueView(v))
+			}
+		}
+		out[i] = b
+	}
+	return out, nil
+}
+
+// oneDevice is the answer about one device.
+func oneDevice(ctx context.Context, d *Deps, id uuid.UUID) (deviceDetail, error) {
+	var out deviceDetail
+	r, err := findDevice(ctx, d, id)
+	if err != nil {
+		return out, err
+	}
+	views, err := deviceViews(ctx, d, []*ent.Device{r})
+	if err != nil {
+		return out, err
+	}
+	out.deviceBody = views[0]
+	out.ProtocolConfig = deviceJSON(r.ProtocolConfig)
+	if len(out.ProtocolConfig) == 0 {
+		out.ProtocolConfig = jsontext.Value(`{}`)
+	}
+	if r.ParentID != nil {
+		p, err := d.Infra.Store.Client(ctx).Device.Query().Where(entdevice.ID(*r.ParentID)).Only(ctx)
+		if err != nil {
+			return out, err
+		}
+		out.Parent = &parentBody{ID: p.ID, Name: p.Name, Key: p.DeviceKey, Online: p.Online}
+	}
+	return out, nil
+}
+
+// findDevice reads a device with its product.
+func findDevice(ctx context.Context, d *Deps, id uuid.UUID) (*ent.Device, error) {
+	r, err := d.Infra.Store.Client(ctx).Device.Query().Where(entdevice.ID(id)).WithProduct().Only(ctx)
+	return r, rest.Visible(err, deviceNotFound)
+}
+
+// The orders of the device list.
+var deviceOrders = map[string]func(...sql.OrderTermOption) entdevice.OrderOption{
+	"created": entdevice.ByID,
+	"name":    entdevice.ByName,
+	"address": entdevice.ByAddress,
+	"last_seen": func(o ...sql.OrderTermOption) entdevice.OrderOption {
+		// Never seen comes last either way, on both databases.
+		return entdevice.ByLastSeenAt(append(o, sql.OrderNullsLast())...)
+	},
+}
+
+type deviceQuery struct {
+	product, parent, group uuid.UUID
+	categories             string
+	status, search         string
+	online, behind         *bool
+	sort, order            string
+}
+
+func (q *deviceQuery) predicates() []predicate.Device {
+	var out []predicate.Device
+	if q.product != uuid.Nil {
+		out = append(out, entdevice.ProductID(q.product))
+	}
+	if q.categories != "" {
+		out = append(out, entdevice.HasProductWith(entproduct.CategoryIn(strings.Split(q.categories, ",")...)))
+	}
+	if q.status != "" {
+		out = append(out, entdevice.StatusEQ(entdevice.Status(q.status)))
+	}
+	if q.online != nil {
+		out = append(out, entdevice.Online(*q.online))
+	}
+	if q.parent != uuid.Nil {
+		out = append(out, entdevice.ParentID(q.parent))
+	}
+	if q.behind != nil {
+		if *q.behind {
+			out = append(out, entdevice.ParentIDNotNil())
+		} else {
+			out = append(out, entdevice.ParentIDIsNil())
+		}
+	}
+	if q.group != uuid.Nil {
+		out = append(out, entdevice.GroupID(q.group))
+	}
+	if q.search != "" {
+		out = append(out, entdevice.Or(entdevice.NameContainsFold(q.search), entdevice.DeviceKeyContainsFold(q.search),
+			entdevice.SerialNumberContainsFold(q.search)))
+	}
+	return out
+}
+
+type newDevice struct {
+	ProductID      *string        `json:"product_id"`
+	DeviceKey      *string        `json:"device_key"`
+	Serial         *string        `json:"serial_number"`
+	Name           *string        `json:"name"`
+	GroupID        *string        `json:"group_id"`
+	ParentID       *string        `json:"parent_id"`
+	Address        *string        `json:"address"`
+	ProtocolConfig jsontext.Value `json:"protocol_config"`
+
+	product       uuid.UUID
+	group, parent *uuid.UUID
+}
+
+func (b *newDevice) Validate(f *rest.Fields) {
+	if f.Required("product_id", b.ProductID) {
+		if id := bodyID(f, "product_id", b.ProductID); id != nil {
+			b.product = *id
+		} else if *b.ProductID == "" {
+			f.Add("product_id", iam.Required)
+		}
+	}
+	if f.Required("device_key", b.DeviceKey) {
+		f.Length("device_key", *b.DeviceKey, 1, 128)
+	}
+	if v := value(b.Serial); v != "" && !device.ValidSerial(v) {
+		f.Add("serial_number", iam.InvalidFormat)
+	}
+	checkName(f, "name", value(b.Name), 0)
+	f.Length("address", value(b.Address), 0, 128)
+	b.group = bodyID(f, "group_id", b.GroupID)
+	b.parent = bodyID(f, "parent_id", b.ParentID)
+	switch {
+	case b.parent != nil && value(b.Address) == "":
+		f.Add("address", iam.Required)
+	case b.parent == nil && value(b.Address) != "":
+		f.Add("parent_id", iam.Required)
+	}
+	object(f, "protocol_config", b.ProtocolConfig)
+}
+
+type deviceUpdate struct {
+	Name           *string        `json:"name"`
+	Status         *string        `json:"status"`
+	GroupID        *string        `json:"group_id"`
+	ProtocolConfig jsontext.Value `json:"protocol_config"`
+
+	group *uuid.UUID
+}
+
+func (b *deviceUpdate) Validate(f *rest.Fields) {
+	if b.Name != nil {
+		checkName(f, "name", *b.Name, 0)
+	}
+	if b.Status != nil && *b.Status != "active" && *b.Status != "disabled" {
+		f.Add("status", iam.NotAllowed)
+	}
+	b.group = bodyID(f, "group_id", b.GroupID)
+	object(f, "protocol_config", b.ProtocolConfig)
+}
+
+type deviceMove struct {
+	ParentID *string `json:"parent_id"`
+	Address  *string `json:"address"`
+
+	parent *uuid.UUID
+}
+
+func (b *deviceMove) Validate(f *rest.Fields) {
+	f.Required("parent_id", b.ParentID)
+	f.Required("address", b.Address)
+	b.parent = bodyID(f, "parent_id", b.ParentID)
+	if b.ParentID == nil || b.Address == nil {
+		return
+	}
+	f.Length("address", *b.Address, 0, 128)
+	switch {
+	case b.parent != nil && *b.Address == "":
+		f.Add("address", iam.Required)
+	case *b.ParentID == "" && *b.Address != "":
+		f.Add("parent_id", iam.Required)
+	}
+}
+
+// registry is the device registry without a key-value store, which what an
+// operator does needs none of.
+func registry(d *Deps) *device.Registry { return device.New(d.Infra.Store, nil, device.Options{}) }
+
+func init() {
+	register(func(rt *Routes, d *Deps) {
+		rt.Tenant(http.MethodGet, "/devices", iam.DeviceRead, func(c *Call) (rest.Response, error) {
+			var q deviceQuery
+			err := parameters(func(f *rest.Fields) {
+				q.product, q.parent, q.group = queryID(c, f, "product_id"), queryID(c, f, "parent_id"), queryID(c, f, "group_id")
+				q.categories = queryText(c, f, "category")
+				q.status = queryOne(c, f, "status", "inactive", "active", "disabled")
+				q.online, q.behind = queryBool(c, f, "online"), queryBool(c, f, "behind_gateway")
+				q.search = queryText(c, f, "q")
+				q.sort = queryOne(c, f, "sort", "created", "name", "address", "last_seen")
+				q.order = queryOne(c, f, "order", "asc", "desc")
+			})
+			if err != nil {
+				return rest.Response{}, err
+			}
+			filters := []string{}
+			for _, name := range []string{"product_id", "parent_id", "group_id", "category", "status", "online",
+				"behind_gateway", "q", "sort", "order"} {
+				filters = append(filters, c.Query(name))
+			}
+			page, offset, err := c.OffsetPage("devices", filters...)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			by, direction := deviceOrders["created"], sql.OrderAsc()
+			if q.sort != "" {
+				by = deviceOrders[q.sort]
+			}
+			if q.order == "desc" {
+				direction = sql.OrderDesc()
+			}
+			client := d.Infra.Store.Client(c.Context())
+			total, err := client.Device.Query().Where(q.predicates()...).Count(c.Context())
+			if err != nil {
+				return rest.Response{}, err
+			}
+			rows, err := client.Device.Query().Where(q.predicates()...).WithProduct().
+				Order(by(direction), entdevice.ByID(direction)).Offset(offset).Limit(page.Fetch()).All(c.Context())
+			if err != nil {
+				return rest.Response{}, err
+			}
+			// Only what is shown is loaded for.
+			views, err := deviceViews(c.Context(), d, rows[:min(len(rows), page.Limit)])
+			if err != nil {
+				return rest.Response{}, err
+			}
+			if len(rows) > page.Limit {
+				views = append(views, deviceBody{}) // says that another page follows
+			}
+			list, err := rest.PaginateOffset(page, offset, views, func(b deviceBody) deviceBody { return b })
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(deviceList{List: list, Total: total})
+		})
+
+		rt.Tenant(http.MethodPost, "/devices", iam.DeviceManage, func(c *Call) (rest.Response, error) {
+			var in newDevice
+			if err := c.Decode(&in); err != nil {
+				return rest.Response{}, err
+			}
+			return c.Idempotent(c.Account.ID.String(), func() (rest.Response, error) {
+				p, err := d.Infra.Store.Client(c.Context()).Product.Query().Where(entproduct.ID(in.product)).Only(c.Context())
+				if ent.IsNotFound(err) {
+					return rest.Response{}, rest.Field("product_id", iam.NotAllowed)
+				}
+				if err != nil {
+					return rest.Response{}, err
+				}
+				reg := device.Registration{ProductID: p.ID, Key: *in.DeviceKey, SerialNumber: value(in.Serial),
+					Name: value(in.Name), GroupID: in.group, ParentID: in.parent, Address: value(in.Address),
+					ProtocolConfig: given(in.ProtocolConfig)}
+				// Otherwise Register refuses, which says more.
+				if p.Provisioning == category.ProvisioningPreregistered {
+					if reg.Key, err = checker(d).DeviceKey(p, reg.Key); err != nil {
+						return rest.Response{}, refuse(err)
+					}
+					if err := checker(d).CheckDeviceConfig(p, reg.ProtocolConfig); err != nil {
+						return rest.Response{}, refuse(err)
+					}
+				}
+				var made *ent.Device
+				// Of two registrations of one key or address at once, the second
+				// fails on the index; repeated, Register says which it was.
+				err = retried(store.IsDuplicate, func() error {
+					return change(c, d, "device.register", "device", func(ctx context.Context) (_ uuid.UUID, _ map[string]any, err error) {
+						if made, err = registry(d).Register(ctx, reg); err != nil {
+							return uuid.Nil, nil, err
+						}
+						return made.ID, map[string]any{"product_id": p.ID.String(), "device_key": made.DeviceKey}, nil
+					})
+				})
+				if err != nil {
+					return rest.Response{}, err
+				}
+				out, err := oneDevice(c.Context(), d, made.ID)
+				if err != nil {
+					return rest.Response{}, err
+				}
+				return rest.Created(out)
+			})
+		})
+
+		rt.Tenant(http.MethodGet, "/devices/{device_id}", iam.DeviceRead, func(c *Call) (rest.Response, error) {
+			id, err := c.PathID("device_id", deviceNotFound)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			out, err := oneDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
+		})
+
+		rt.Tenant(http.MethodPatch, "/devices/{device_id}", iam.DeviceManage, func(c *Call) (rest.Response, error) {
+			id, err := c.PathID("device_id", deviceNotFound)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			var in deviceUpdate
+			if err := c.Decode(&in); err != nil {
+				return rest.Response{}, err
+			}
+			if c.EmptyObject() {
+				return rest.Response{}, rest.Field("body", iam.Required)
+			}
+			u := device.Change{Name: in.Name, Regroup: in.GroupID != nil, Group: in.group,
+				ProtocolConfig: given(in.ProtocolConfig)}
+			if in.Status != nil {
+				disabled := *in.Status == "disabled"
+				u.Disabled = &disabled
+			}
+			current, err := findDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			if u.ProtocolConfig != nil {
+				if err := checker(d).CheckDeviceConfig(current.Edges.Product, u.ProtocolConfig); err != nil {
+					return rest.Response{}, refuse(err)
+				}
+			}
+			err = change(c, d, "device.update", "device", func(ctx context.Context) (uuid.UUID, map[string]any, error) {
+				_, err := registry(d).Update(ctx, id, u)
+				return id, changedMembers(c), err
+			})
+			if err != nil {
+				return rest.Response{}, err
+			}
+			out, err := oneDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
+		})
+
+		rt.Tenant(http.MethodPut, "/devices/{device_id}/parent", iam.DeviceManage, func(c *Call) (rest.Response, error) {
+			id, err := c.PathID("device_id", deviceNotFound)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			var in deviceMove
+			if err := c.Decode(&in); err != nil {
+				return rest.Response{}, err
+			}
+			err = change(c, d, "device.move", "device", func(ctx context.Context) (uuid.UUID, map[string]any, error) {
+				err := registry(d).SetParent(ctx, id, in.parent, *in.Address)
+				return id, map[string]any{"parent_id": *in.ParentID, "address": *in.Address}, err
+			})
+			if errors.Is(err, device.ErrUnknownDevice) {
+				err = rest.E(http.StatusNotFound, deviceNotFound)
+			}
+			if err != nil {
+				return rest.Response{}, err
+			}
+			out, err := oneDevice(c.Context(), d, id)
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.OK(out)
+		})
+	})
+}

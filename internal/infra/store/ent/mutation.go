@@ -21333,6 +21333,7 @@ type ProductMutation struct {
 	is_default            *bool
 	status                *product.Status
 	require_proof         *bool
+	presentation          *map[string]schema.PropertyHint
 	clearedFields         map[string]struct{}
 	tenant                *uuid.UUID
 	clearedtenant         bool
@@ -22051,6 +22052,42 @@ func (m *ProductMutation) ResetRequireProof() {
 	m.require_proof = nil
 }
 
+// SetPresentation sets the "presentation" field.
+func (m *ProductMutation) SetPresentation(mh map[string]schema.PropertyHint) {
+	m.presentation = &mh
+}
+
+// Presentation returns the value of the "presentation" field in the mutation.
+func (m *ProductMutation) Presentation() (r map[string]schema.PropertyHint, exists bool) {
+	v := m.presentation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPresentation returns the old "presentation" field's value of the Product entity.
+// If the Product object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductMutation) OldPresentation(ctx context.Context) (v map[string]schema.PropertyHint, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPresentation is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPresentation requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPresentation: %w", err)
+	}
+	return oldValue.Presentation, nil
+}
+
+// ResetPresentation resets all changes to the "presentation" field.
+func (m *ProductMutation) ResetPresentation() {
+	m.presentation = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProductMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -22220,7 +22257,7 @@ func (m *ProductMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, product.FieldCreatedAt)
 	}
@@ -22266,6 +22303,9 @@ func (m *ProductMutation) Fields() []string {
 	if m.require_proof != nil {
 		fields = append(fields, product.FieldRequireProof)
 	}
+	if m.presentation != nil {
+		fields = append(fields, product.FieldPresentation)
+	}
 	return fields
 }
 
@@ -22304,6 +22344,8 @@ func (m *ProductMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case product.FieldRequireProof:
 		return m.RequireProof()
+	case product.FieldPresentation:
+		return m.Presentation()
 	}
 	return nil, false
 }
@@ -22343,6 +22385,8 @@ func (m *ProductMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldStatus(ctx)
 	case product.FieldRequireProof:
 		return m.OldRequireProof(ctx)
+	case product.FieldPresentation:
+		return m.OldPresentation(ctx)
 	}
 	return nil, fmt.Errorf("unknown Product field %s", name)
 }
@@ -22457,6 +22501,13 @@ func (m *ProductMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRequireProof(v)
 		return nil
+	case product.FieldPresentation:
+		v, ok := value.(map[string]schema.PropertyHint)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPresentation(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
 }
@@ -22550,6 +22601,9 @@ func (m *ProductMutation) ResetField(name string) error {
 		return nil
 	case product.FieldRequireProof:
 		m.ResetRequireProof()
+		return nil
+	case product.FieldPresentation:
+		m.ResetPresentation()
 		return nil
 	}
 	return fmt.Errorf("unknown Product field %s", name)
