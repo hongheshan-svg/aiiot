@@ -13,7 +13,8 @@ LDFLAGS := -X $(MODULE)/internal/version.Version=$(VERSION) \
 # Only our own Go trees: docs/reference and web may hold third-party sources.
 GOFMT_DIRS := $(wildcard cmd internal test)
 
-.PHONY: check fmt-check vet staticcheck test build run
+.PHONY: check fmt-check vet staticcheck test build run \
+        generate migration migration-baseline static-linux build-macos-static
 
 check: fmt-check vet staticcheck test
 
@@ -35,3 +36,24 @@ build:
 
 run: build
 	bin/aiiotd serve --config deploy/standalone/aiiot.yaml
+
+# Regenerate the ent code after changing internal/infra/store/schema.
+generate:
+	go generate ./internal/infra/store
+
+# Add a versioned migration for both databases: make migration name=add_device_label
+# Needs Docker (a throwaway PostgreSQL) or AIIOT_DEV_POSTGRES_DSN.
+migration: generate
+	cd internal/infra/store && go run ./internal/migrategen -name $(name)
+
+# Rewrite the single baseline migration. Only before the first release.
+migration-baseline: generate
+	cd internal/infra/store && go run ./internal/migrategen -reset
+
+# Prove the fully static Linux link (amd64 and arm64) in an empty image. Needs Docker.
+static-linux:
+	deploy/build/build-static.sh
+
+# macOS binary with libopus linked statically.
+build-macos-static:
+	GO_LDFLAGS='$(LDFLAGS)' deploy/build/build-macos-static.sh ./cmd/aiiotd bin/aiiotd

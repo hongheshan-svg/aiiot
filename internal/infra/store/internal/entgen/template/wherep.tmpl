@@ -1,0 +1,13 @@
+{{/* The tenant filter in schema/mixin.go narrows queries through WhereP. Ent
+generates it for mutations only. */}}
+
+{{ define "dialect/sql/query/additional/wherep" }}
+{{ $builder := pascal $.Scope.Builder }}
+{{ $receiver := receiver $builder }}
+// WhereP appends storage-level predicates to the {{ $builder }} builder.
+func ({{ $receiver }} *{{ $builder }}) WhereP(ps ...func(*sql.Selector)) {
+	for _, p := range ps {
+		{{ $receiver }}.predicates = append({{ $receiver }}.predicates, p)
+	}
+}
+{{ end }}

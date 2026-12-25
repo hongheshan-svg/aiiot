@@ -1,0 +1,293 @@
+package schema
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+
+	"entgo.io/ent"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
+)
+
+// Product is a model of hardware.
+type Product struct{ ent.Schema }
+
+func (Product) Mixin() []ent.Mixin { return scoped() }
+
+func (Product) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("key").Unique().Immutable().NotEmpty().
+			Comment("Globally unique and fixed: it is part of the OTA address burnt into devices."),
+		field.String("name").NotEmpty(),
+		field.Enum("category").Values("ai_toy", "generic"),
+		field.Enum("protocol").NamedValues("Xiaozhi", "xiaozhi", "MqttThing", "mqtt-thing"),
+		field.Strings("capabilities").Default([]string{}),
+		field.JSON("thing_model", json.RawMessage{}).Default(json.RawMessage(`{"properties":[],"events":[],"services":[]}`)),
+		field.Strings("board_types").Default([]string{}),
+		field.UUID("default_agent_id", uuid.UUID{}).Optional().Nillable(),
+		field.Bool("is_default").Default(false).
+			Comment("Receives devices that call in on a tenant's domain without a product key."),
+		field.Enum("status").Values("active", "disabled").Default("active"),
+	}
+}
+
+func (Product) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("default_agent", Agent.Type).Field("default_agent_id").Unique().Annotations(restrict),
+		edge.To("devices", Device.Type).Immutable().Annotations(restrict),
+		edge.To("firmwares", Firmware.Type).Immutable().Annotations(restrict),
+	}
+}
+
+func (Product) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("default_agent_id"),
+		uniqueWhere("product_one_default", "is_default", tenantColumn),
+	}
+}
+
+// Device is one piece of hardware.
+//
+// Presence is a compare-and-set on connection_id, so that a late disconnect
+// from an old connection cannot mark a device offline that has already come
+// back elsewhere:
+//
+//	connect:    set online, connection_id = new, last_seen_at
+//	disconnect: clear online and connection_id where connection_id = mine
+//	sweep:      the same where online and last_seen_at < limit
+//
+// last_seen_at is indexed for online devices; refresh it every few minutes, not
+// on every packet.
+type Device struct{ ent.Schema }
+
+func (Device) Mixin() []ent.Mixin { return scoped() }
+
+func (Device) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("product_id", uuid.UUID{}),
+		field.String("device_key").NotEmpty(),
+		field.String("client_id").Default(""),
+		field.String("serial_number").Default(""),
+		field.String("name").Default(""),
+		field.Enum("status").Values("inactive", "active", "disabled").Default("inactive"),
+		field.Bool("online").Default(false),
+		field.String("connection_id").Optional().Nillable().
+			Comment("Identifies the connection that set online."),
+		field.Time("last_seen_at").Optional().Nillable(),
+		field.String("firmware_version").Default(""),
+		field.String("board_type").Default(""),
+		field.String("ip").Default(""),
+		field.Time("activated_at").Optional().Nillable(),
+		field.UUID("agent_id", uuid.UUID{}).Optional().Nillable().
+			Comment("Null means the product's default agent."),
+		field.JSON("metadata", map[string]any{}).Default(map[string]any{}),
+	}
+}
+
+func (Device) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("product", Product.Type).Ref("devices").Field("product_id").Unique().Required(),
+		edge.To("agent", Agent.Type).Field("agent_id").Unique().Annotations(restrict),
+		edge.To("bindings", DeviceBinding.Type).Immutable().Annotations(cascade),
+		edge.To("shadow", DeviceShadow.Type).Unique().Immutable().Annotations(cascade),
+	}
+}
+
+func (Device) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("product_id", "device_key").Unique(),
+		index.Fields(tenantColumn, "product_id", "id"),
+		index.Fields("agent_id"),
+		// Partial, so that they only hold online devices and the offline ones
+		// cost nothing.
+		indexWhere("device_online_tenant", "online", tenantColumn, "id"),
+		indexWhere("device_online_product", "online", tenantColumn, "product_id", "id"),
+		indexWhere("device_online_last_seen", "online", "last_seen_at"),
+	}
+}
+
+// DeviceBinding links an app user to a device. To list a user's devices, page
+// through the bindings by device_id and load their devices with WithDevice.
+// Filtering devices with HasBindingsWith makes SQLite walk the whole tenant.
+type DeviceBinding struct{ ent.Schema }
+
+func (DeviceBinding) Mixin() []ent.Mixin { return scoped() }
+
+func (DeviceBinding) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.UUID("user_id", uuid.UUID{}).Immutable(),
+		field.Enum("role").Values("owner", "member"),
+	}
+}
+
+func (DeviceBinding) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("device", Device.Type).Ref("bindings").Field("device_id").Unique().Required().Immutable(),
+		edge.From("user", EndUser.Type).Ref("bindings").Field("user_id").Unique().Required().Immutable(),
+	}
+}
+
+func (DeviceBinding) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("user_id", "device_id").Unique(),
+		index.Fields("device_id"),
+		uniqueWhere("devicebinding_one_owner", "role = 'owner'", "device_id"),
+	}
+}
+
+// ActivationCode binds an inactive device to the user who types the code. Codes
+// are short, so they are unique only among the unused ones of a tenant, and a
+// device has at most one unused code. Issue a code by deleting the device's
+// unused one and any expired unused row with the same code, then inserting.
+type ActivationCode struct{ ent.Schema }
+
+func (ActivationCode) Mixin() []ent.Mixin { return scoped() }
+
+func (ActivationCode) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("code").Immutable().Sensitive().Match(regexp.MustCompile(`^[0-9]{6}$`)),
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.String("challenge").Default("").Immutable().Sensitive(),
+		field.Time("expires_at").Immutable(),
+		field.Time("used_at").Optional().Nillable(),
+		field.UUID("used_by", uuid.UUID{}).Optional().Nillable(),
+	}
+}
+
+func (ActivationCode) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("device", Device.Type).Field("device_id").Unique().Required().Immutable().Annotations(cascade),
+		edge.To("used_by_user", EndUser.Type).Field("used_by").Unique().Annotations(restrict),
+	}
+}
+
+func (ActivationCode) Indexes() []ent.Index {
+	return []ent.Index{
+		uniqueWhere("activationcode_live_code", "used_at IS NULL", tenantColumn, "code"),
+		uniqueWhere("activationcode_live_device", "used_at IS NULL", "device_id"),
+		index.Fields("device_id"),
+		index.Fields("used_by"),
+		index.Fields("expires_at"),
+	}
+}
+
+// DeviceShadow holds property values by property id. Update it with a
+// compare-and-set on version.
+type DeviceShadow struct{ ent.Schema }
+
+func (DeviceShadow) Mixin() []ent.Mixin { return scoped() }
+
+func (DeviceShadow) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.JSON("reported", map[string]json.RawMessage{}).Default(map[string]json.RawMessage{}),
+		field.JSON("desired", map[string]json.RawMessage{}).Default(map[string]json.RawMessage{}),
+		field.Int64("version").Default(0).NonNegative(),
+	}
+}
+
+func (DeviceShadow) Edges() []ent.Edge {
+	return []ent.Edge{edge.From("device", Device.Type).Ref("shadow").Field("device_id").Unique().Required().Immutable()}
+}
+
+// version accepts dotted integers, the only form the firmware can compare.
+func version(s string) error {
+	if !versionRE.MatchString(s) {
+		return errors.New("must be dotted integers such as 2.6.1")
+	}
+	return nil
+}
+
+var versionRE = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+
+// Firmware is an uploaded image.
+type Firmware struct{ ent.Schema }
+
+func (Firmware) Mixin() []ent.Mixin { return scoped() }
+
+func (Firmware) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("product_id", uuid.UUID{}).Immutable(),
+		field.String("version").Immutable().Validate(version),
+		field.String("board_type").Default("").Immutable().Comment(`"" fits every board.`),
+		field.String("blob_key").NotEmpty().Immutable(),
+		field.Int64("size").Positive().Immutable(),
+		field.String("sha256").Immutable().Match(regexp.MustCompile(`^[0-9a-f]{64}$`)),
+		field.Text("release_notes").Default(""),
+		field.Bool("force").Default(false),
+		field.Enum("status").Values("draft", "released", "withdrawn").Default("draft"),
+	}
+}
+
+func (Firmware) Edges() []ent.Edge {
+	return []ent.Edge{edge.From("product", Product.Type).Ref("firmwares").Field("product_id").Unique().Required().Immutable()}
+}
+
+func (Firmware) Indexes() []ent.Index {
+	return []ent.Index{index.Fields("product_id", "board_type", "version").Unique()}
+}
+
+// OTACampaign rolls a firmware out.
+type OTACampaign struct{ ent.Schema }
+
+func (OTACampaign) Mixin() []ent.Mixin { return scoped() }
+
+func (OTACampaign) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("firmware_id", uuid.UUID{}).Immutable(),
+		field.Enum("target").Values("all", "percent", "devices"),
+		field.Int("percent").Default(100).Range(0, 100),
+		field.JSON("device_ids", []uuid.UUID{}).Default([]uuid.UUID{}).
+			Comment("Only a request: ownership is checked when an OTARecord is created per device."),
+		field.Enum("status").Values("draft", "running", "paused", "done").Default("draft"),
+	}
+}
+
+func (OTACampaign) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("firmware", Firmware.Type).Field("firmware_id").Unique().Required().Immutable().Annotations(restrict),
+		edge.To("records", OTARecord.Type).Immutable().Annotations(cascade),
+	}
+}
+
+func (OTACampaign) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("firmware_id"),
+		index.Fields(tenantColumn, "status", "id"),
+	}
+}
+
+// OTARecord is the progress of one device in a campaign.
+type OTARecord struct{ ent.Schema }
+
+func (OTARecord) Mixin() []ent.Mixin { return scoped() }
+
+func (OTARecord) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("campaign_id", uuid.UUID{}).Immutable(),
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.String("from_version").Default(""),
+		field.String("to_version").NotEmpty().Immutable(),
+		field.Enum("status").Values("pending", "downloading", "succeeded", "failed").Default("pending"),
+		field.Text("error").Default(""),
+	}
+}
+
+func (OTARecord) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("campaign", OTACampaign.Type).Ref("records").Field("campaign_id").Unique().Required().Immutable(),
+		edge.To("device", Device.Type).Field("device_id").Unique().Required().Immutable().Annotations(cascade),
+	}
+}
+
+func (OTARecord) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("campaign_id", "device_id").Unique(),
+		index.Fields("campaign_id", "status"),
+		index.Fields(tenantColumn, "device_id", "id"),
+	}
+}

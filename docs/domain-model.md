@@ -85,6 +85,54 @@
 ### AuditLog 审计
 `id`、`actor_type`（`admin` / `user` / `system`）、`actor_id`、`action`、`target_type`、`target_id`、`detail`（JSON）、`ip`。
 
+## 存储层规则
+
+表结构在 `internal/infra/store/schema`，下面是落地时定下、上面各实体没有写明的规则。
+
+**补充的表和字段**
+
+- `RefreshToken`（App 用户）与 `AdminRefreshToken`（后台账号）：`token_hash`、`family_id`、`expires_at`、`revoked_at`、`ip`、`user_agent`。只存哈希；同一 `family_id` 内旧令牌被重用时整族作废。
+- `Device.connection_id`：设备连上时写入本次连接的标识并置 `online`；断开时只有标识仍相同才清 `online`，迟到的断开事件因此无害。`last_seen_at` 每隔几分钟刷新一次（不是每包），长时间没刷新的设备由后台任务判为离线。在线设备的列表和计数都查数据库。
+- `Product.is_default`：每个租户至多一个，用于按域名到达、不带产品标识的设备。
+
+**唯一性**
+
+| 范围 | 字段 |
+|---|---|
+| 全局 | 租户 `slug`、产品 `key`（不可改）、品牌 `app_key` 与 `custom_domain`、后台账号 `username` 与 `email` |
+| 租户内 | 用户手机号、用户邮箱、音色 `(provider, provider_voice_id)`、厂商配置 `(kind, name)`、每种 `kind` 至多一个默认配置 |
+| 产品内 | `device_key`、固件 `(board_type, version)` |
+| 设备内 | 一个 `owner`、一个影子、一个未使用的激活码 |
+| 成对 | 每个用户与设备一条绑定、每个升级任务与设备一条记录、每个租户每天每设备一条用量 |
+
+激活码在租户的未使用激活码里唯一；过期未用的码仍占着号，签发新码前要先删掉。
+
+**空值与取值**
+
+- 文本列一律非空，默认空串；只有“没有”本身有含义时才允许为空（无归属、从未上线、尚未使用）。
+- `tenant_id` 只在平台级后台账号、它们的令牌和平台级审计记录上为空；`platform_admin` 角色必须没有租户。
+- 邮箱、用户名、`slug`、域名必须已经是小写且去掉首尾空白，否则拒绝，不做自动转换。
+- 角色模板（`owner_user_id` 为空）与用户自建角色互斥。App 用户必须有手机号或邮箱；注销后保留这一行并清空两者，同一手机号可以重新注册。
+- `UsageRecord.day` 是 `YYYY-MM-DD` 文本。`thing_model` 和影子里的值按原始 JSON 保存，大整数不丢精度。
+
+**删除**
+
+- 删设备会连带删除它的绑定、激活码、影子、会话、消息和升级记录；用量保留。
+- 还有设备或固件的产品不能删。
+- 被引用的角色不能直接删：先在同一事务里清掉设备的 `agent_id`、产品的 `default_agent_id` 和会话的 `agent_id`，再删。
+
+**不进数据库的**
+
+- 短信验证码、`Idempotency-Key` 的结果、限流计数：放键值存储，带过期时间。
+- 音色按租户保存；平台内置的音色目录在创建租户时复制一份进去。
+
+**租户隔离**
+
+- 请求、消息或设备会话进入进程时，用 `tenancy.WithTenant` 绑定一次租户，然后把 `ctx` 一路传下去。没有绑定也没有声明越权的 `ctx`，任何读写都会报错。
+- 确实要跨租户的地方（设备首次按产品 `key` 查归属、登录前按 `app_key` 查品牌、后台账号登录、平台管理员、后台任务）用 `tenancy.Bypass(ctx, 原因)`，原因只能在 `tenancy` 包里登记。
+- 租户表之间的外键在数据库里是 `(tenant_id, x_id)` 复合键，即使越权写入也无法指向别的租户的行。
+- 不写原生 SQL，不用 ent 的 upsert（按全局唯一键冲突时可能改到别的租户的行）；计数类更新用“先更新，没有则创建，冲突再重试”。
+
 ## App 接口清单（`/api/app/v1`）
 
 | 方法与路径 | 说明 |

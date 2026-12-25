@@ -2,7 +2,7 @@
 
 通用 AI IoT 平台：同一个二进制 `aiiotd` 既能单机零依赖运行，也能按角色（`gateway` / `api` / `worker`）组成集群。首期打通兼容小智（xiaozhi-esp32）协议的 AI 玩具：设备接入、语音对话、管理后台与 App。
 
-当前进度：M0 基础骨架。基础设施驱动尚未实现，`make run` 会以 “not implemented” 退出。
+当前进度：M0 完成。配置、存储（SQLite / PostgreSQL）、消息总线（内嵌 / 外部 NATS）、键值（内存 / Redis）、对象存储（本地 / S3）和音频编解码都已就绪，`make run` 能以单机模式启动；设备接入和业务接口从 M1 开始。
 
 ## 构建前提
 

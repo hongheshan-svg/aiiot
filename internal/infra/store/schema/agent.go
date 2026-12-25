@@ -1,0 +1,164 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/schema"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
+)
+
+// Agent is the persona a device talks as. Before deleting one, clear it from
+// Device.agent_id, Product.default_agent_id and ChatSession.agent_id in the
+// same transaction.
+type Agent struct{ ent.Schema }
+
+func (Agent) Mixin() []ent.Mixin { return scoped() }
+
+func (Agent) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("owner_user_id", uuid.UUID{}).Optional().Nillable().Immutable().
+			Comment("Null for templates offered by the tenant."),
+		field.String("name").NotEmpty(),
+		field.String("avatar_url").Default(""),
+		field.Text("description").Default(""),
+		field.Text("persona_prompt").Default(""),
+		field.Text("greeting").Default(""),
+		field.String("language").Default("zh-CN"),
+		field.UUID("voice_id", uuid.UUID{}).Optional().Nillable(),
+		field.UUID("llm_profile_id", uuid.UUID{}).Optional().Nillable().
+			Comment("A ProviderCredential of kind llm; null means the tenant's default."),
+		field.Bool("memory_enabled").Default(true),
+		field.Bool("is_template").Default(false).Immutable(),
+	}
+}
+
+func (Agent) Edges() []ent.Edge {
+	return []ent.Edge{
+		// Cascade: setting the owner to null would publish a private agent.
+		edge.To("owner", EndUser.Type).Field("owner_user_id").Unique().Immutable().Annotations(cascade),
+		edge.To("voice", Voice.Type).Field("voice_id").Unique().Annotations(restrict),
+		edge.To("llm_profile", ProviderCredential.Type).Field("llm_profile_id").Unique().Annotations(restrict),
+	}
+}
+
+func (Agent) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields(tenantColumn, "owner_user_id", "id"),
+		index.Fields("voice_id"),
+		index.Fields("llm_profile_id"),
+	}
+}
+
+func (Agent) Annotations() []schema.Annotation {
+	return []schema.Annotation{checks(map[string]string{
+		"agents_template_or_owned": "is_template = (owner_user_id IS NULL)",
+	})}
+}
+
+// Voice is a TTS voice a tenant offers.
+type Voice struct{ ent.Schema }
+
+func (Voice) Mixin() []ent.Mixin { return scoped() }
+
+func (Voice) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("provider").NotEmpty(),
+		field.String("provider_voice_id").NotEmpty(),
+		field.String("name").NotEmpty(),
+		field.Enum("gender").Values("female", "male", "child", "neutral").Default("neutral"),
+		field.String("language").Default("zh-CN"),
+		field.String("sample_url").Default(""),
+		field.Strings("tags").Default([]string{}),
+		field.Bool("enabled").Default(true),
+	}
+}
+
+func (Voice) Indexes() []ent.Index {
+	return []ent.Index{index.Fields(tenantColumn, "provider", "provider_voice_id").Unique()}
+}
+
+// ProviderCredential is a tenant's account with an ASR, LLM or TTS vendor.
+type ProviderCredential struct{ ent.Schema }
+
+func (ProviderCredential) Mixin() []ent.Mixin { return scoped() }
+
+func (ProviderCredential) Fields() []ent.Field {
+	return []ent.Field{
+		field.Enum("kind").Values("asr", "llm", "tts").Immutable(),
+		field.String("provider").NotEmpty(),
+		field.String("name").NotEmpty(),
+		field.JSON("config", map[string]any{}).Default(map[string]any{}),
+		field.Bytes("secret").Optional().Sensitive().Comment("Sealed by the caller; null when the vendor needs none."),
+		field.Bool("enabled").Default(true),
+		field.Bool("is_default").Default(false),
+	}
+}
+
+func (ProviderCredential) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields(tenantColumn, "kind", "name").Unique(),
+		uniqueWhere("providercredential_one_default", "is_default", tenantColumn, "kind"),
+	}
+}
+
+// ChatSession is one conversation with a device.
+type ChatSession struct{ ent.Schema }
+
+func (ChatSession) Mixin() []ent.Mixin { return scoped() }
+
+func (ChatSession) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.UUID("agent_id", uuid.UUID{}).Optional().Nillable(),
+		field.UUID("user_id", uuid.UUID{}).Optional().Nillable().
+			Comment("Owner of the device at the time; null when it had none."),
+		field.Time("started_at").Default(now).Immutable(),
+		field.Time("ended_at").Optional().Nillable(),
+		field.Int("turn_count").Default(0).NonNegative(),
+		field.Text("summary").Default(""),
+	}
+}
+
+func (ChatSession) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("device", Device.Type).Field("device_id").Unique().Required().Immutable().Annotations(cascade),
+		edge.To("agent", Agent.Type).Field("agent_id").Unique().Annotations(restrict),
+		edge.To("user", EndUser.Type).Field("user_id").Unique().Annotations(restrict),
+		edge.To("messages", ChatMessage.Type).Immutable().Annotations(cascade),
+	}
+}
+
+func (ChatSession) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields(tenantColumn, "device_id", "id"),
+		index.Fields("agent_id"),
+		index.Fields("user_id"),
+	}
+}
+
+// ChatMessage is one utterance. Ids order messages by time.
+type ChatMessage struct{ ent.Schema }
+
+func (ChatMessage) Mixin() []ent.Mixin { return scoped() }
+
+func (ChatMessage) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("session_id", uuid.UUID{}).Immutable(),
+		field.Enum("role").Values("user", "assistant", "tool").Immutable(),
+		field.Text("text").Default(""),
+		field.String("audio_key").Optional().Nillable(),
+		field.String("emotion").Default(""),
+		field.String("tool_name").Default(""),
+		field.JSON("latency_ms", map[string]int64{}).Optional().Comment("Milliseconds by pipeline stage."),
+	}
+}
+
+func (ChatMessage) Edges() []ent.Edge {
+	return []ent.Edge{edge.From("session", ChatSession.Type).Ref("messages").Field("session_id").Unique().Required().Immutable()}
+}
+
+func (ChatMessage) Indexes() []ent.Index {
+	return []ent.Index{index.Fields(tenantColumn, "session_id", "id")}
+}
