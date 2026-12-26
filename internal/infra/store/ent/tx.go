@@ -84,6 +84,18 @@ type Tx struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
+	WakeCheckConsent *WakeCheckConsentClient
+	// WakeConsent is the client for interacting with the WakeConsent builders.
+	WakeConsent *WakeConsentClient
+	// WakeModel is the client for interacting with the WakeModel builders.
+	WakeModel *WakeModelClient
+	// WakeSample is the client for interacting with the WakeSample builders.
+	WakeSample *WakeSampleClient
+	// WakeStat is the client for interacting with the WakeStat builders.
+	WakeStat *WakeStatClient
+	// WakeWord is the client for interacting with the WakeWord builders.
+	WakeWord *WakeWordClient
 
 	// lazily loaded.
 	client     *Client
@@ -251,6 +263,12 @@ func (tx *Tx) init() {
 	tx.Voice = NewVoiceClient(tx.config)
 	tx.VoiceDeviceSetting = NewVoiceDeviceSettingClient(tx.config)
 	tx.VoiceProductSetting = NewVoiceProductSettingClient(tx.config)
+	tx.WakeCheckConsent = NewWakeCheckConsentClient(tx.config)
+	tx.WakeConsent = NewWakeConsentClient(tx.config)
+	tx.WakeModel = NewWakeModelClient(tx.config)
+	tx.WakeSample = NewWakeSampleClient(tx.config)
+	tx.WakeStat = NewWakeStatClient(tx.config)
+	tx.WakeWord = NewWakeWordClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

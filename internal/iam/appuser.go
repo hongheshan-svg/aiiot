@@ -79,7 +79,11 @@ func UserDisabled(ctx context.Context, c *ent.Client, id uuid.UUID) (bool, error
 // their next request. Both revoke every refresh token, so that no sign-in that
 // overlapped the disabling works once enabled. Their devices stay bound and
 // keep working.
-func (s *Service) SetAppUserStatus(ctx context.Context, actor Actor, id uuid.UUID, active bool) (*ent.EndUser, error) {
+//
+// onDisable runs in the transaction of a disabling, after the user's row has
+// been written: what must not outlive it goes there.
+func (s *Service) SetAppUserStatus(ctx context.Context, actor Actor, id uuid.UUID, active bool,
+	onDisable func(context.Context) error) (*ent.EndUser, error) {
 	status, action := enduser.StatusDisabled, "app_user.disable"
 	if active {
 		status, action = enduser.StatusActive, "app_user.enable"
@@ -107,6 +111,11 @@ func (s *Service) SetAppUserStatus(ctx context.Context, actor Actor, id uuid.UUI
 		if err := c.RefreshToken.Update().Where(refreshtoken.UserID(id), refreshtoken.RevokedAtIsNil()).
 			SetRevokedAt(s.utc()).Exec(ctx); err != nil {
 			return err
+		}
+		if !active {
+			if err := onDisable(ctx); err != nil {
+				return err
+			}
 		}
 		if out, err = c.EndUser.Query().Where(enduser.ID(id)).Only(ctx); err != nil {
 			return err

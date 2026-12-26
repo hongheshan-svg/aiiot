@@ -12,6 +12,7 @@
 //	output.go        synthesis, encoding and playout in real time
 //	settings.go      agent, voice and vendors of a device, from the database
 //	history.go       what the model remembers
+//	wake.go          what happens beside the conversation at a wake word
 //	recorder.go      writing it all down without anybody waiting for it
 //
 // README.md describes the states and the timing.
@@ -31,7 +32,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/wakecheck"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/wakeword"
 )
 
 // Name is what products list to get this capability.
@@ -70,6 +73,13 @@ type Deps struct {
 
 	// The rest is optional.
 
+	// Wake counts wake-ups, and holds what says whether their audio is checked
+	// a second time or recorded. Without it none of that happens.
+	Wake Wakes
+	// WakeChecker does the second check; by default it compares what the
+	// recogniser hears.
+	WakeChecker wakecheck.Checker
+
 	// Tools is what the model can do. The registered capability offers the
 	// services of the connected device.
 	Tools Tools
@@ -104,6 +114,7 @@ func open(env capability.Env) (capability.Capability, error) {
 		Config: cfg, Metrics: env.Metrics, Log: env.Log,
 		Settings: NewSettings(env.Infra), Archive: NewArchive(env.Infra.Store),
 		Tools: deviceTools{},
+		Wake:  wakeword.For(env.Infra, nil),
 	}
 	var err error
 	if cfg.WordsDir != "" {
@@ -134,6 +145,8 @@ type Capability struct {
 	d       Deps
 	metrics *metrics
 	phrases *phraseAudio
+	// wakeChecks holds a place for each second check that runs on this node.
+	wakeChecks chan struct{}
 }
 
 var _ capability.Capability = (*Capability)(nil)
@@ -150,7 +163,10 @@ func New(d Deps) (*Capability, error) {
 	if err != nil {
 		return nil, fmt.Errorf("voice: metrics: %w", err)
 	}
-	return &Capability{d: d, metrics: m, phrases: newPhraseAudio()}, nil
+	if d.WakeChecker == nil {
+		d.WakeChecker = wakecheck.Recognized{}
+	}
+	return &Capability{d: d, metrics: m, phrases: newPhraseAudio(), wakeChecks: make(chan struct{}, maxWakeChecks)}, nil
 }
 
 // Name implements capability.Capability.

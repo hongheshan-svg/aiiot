@@ -18,6 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/wakeword"
 )
 
 // sweepInterval is how often queued commands are swept. Every worker node does
@@ -72,6 +73,7 @@ func (r *role) Start(context.Context) error {
 	}
 	if r.store != nil && r.objects != nil {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.empty) })
+		r.jobs.Go(func() { repeat(ctx, r.interval, r.expireRecordings) })
 	}
 	if r.samples != nil && r.retention > 0 {
 		// On its own: the first removal after the retention is set may take long.
@@ -103,6 +105,19 @@ func (r *role) expire(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		r.log.Warn("could not remove old samples", "error", err)
+	}
+}
+
+// expireRecordings removes the recordings of wake words past their time. Every
+// worker node does it.
+func (r *role) expireRecordings(ctx context.Context) {
+	wakes := wakeword.New(r.store, r.objects, nil, nil, r.log, wakeword.Options{})
+	n, err := wakes.Expire(tenancy.Bypass(ctx, tenancy.Background))
+	if n > 0 {
+		r.log.Info("removed expired wake word recordings", "count", n)
+	}
+	if err != nil && ctx.Err() == nil {
+		r.log.Warn("could not remove expired wake word recordings", "error", err)
 	}
 }
 

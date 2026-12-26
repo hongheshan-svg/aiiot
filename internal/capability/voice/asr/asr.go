@@ -16,6 +16,7 @@ package asr
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
@@ -109,8 +110,22 @@ type Factory = driver.Factory[provider.Config, Provider]
 
 var registry = driver.NewRegistry[provider.Config, Provider]("asr")
 
-// Register adds a provider under name. It panics on a duplicate.
-func Register(name string, f Factory) { registry.Register(name, f) }
+// Register makes a provider available under name. display is what a user is
+// told it is called.
+func Register(name, display string, f Factory) {
+	registry.Register(name, f)
+	displays.Store(name, display)
+}
+
+var displays sync.Map
+
+// DisplayName returns the name of a provider as the user knows it, "" if it has
+// none.
+func DisplayName(name string) string {
+	v, _ := displays.Load(name)
+	s, _ := v.(string)
+	return s
+}
 
 // Open builds the provider registered under name.
 func Open(ctx context.Context, name string, cfg provider.Config, env provider.Env) (Provider, error) {

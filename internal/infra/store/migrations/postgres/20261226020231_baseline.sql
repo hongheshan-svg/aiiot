@@ -247,7 +247,7 @@ CREATE INDEX "otarecord_tenant_id_device_id_id" ON "ota_records" ("tenant_id", "
 -- Create index "otarecord_tenant_id_id" to table: "ota_records"
 CREATE UNIQUE INDEX "otarecord_tenant_id_id" ON "ota_records" ("tenant_id", "id");
 -- Create "pending_commands" table
-CREATE TABLE "pending_commands" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "kind" character varying NOT NULL DEFAULT 'service', "service" character varying NOT NULL DEFAULT '', "arguments" jsonb NOT NULL, "status" character varying NOT NULL DEFAULT 'pending', "result" jsonb NULL, "error" text NOT NULL DEFAULT '', "error_code" character varying NOT NULL DEFAULT '', "expires_at" timestamptz NOT NULL, "delivered_at" timestamptz NULL, "finished_at" timestamptz NULL, "created_by" character varying NOT NULL DEFAULT '', "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "pending_commands_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "pending_commands_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "pending_commands_service" CHECK (((kind)::text = 'service'::text) = ((service)::text <> ''::text)));
+CREATE TABLE "pending_commands" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "kind" character varying NOT NULL DEFAULT 'service', "service" character varying NOT NULL DEFAULT '', "arguments" jsonb NOT NULL, "status" character varying NOT NULL DEFAULT 'pending', "result" jsonb NULL, "error" text NOT NULL DEFAULT '', "error_code" character varying NOT NULL DEFAULT '', "expires_at" timestamptz NOT NULL, "delivered_at" timestamptz NULL, "finished_at" timestamptz NULL, "created_by" character varying NOT NULL DEFAULT '', "subject_id" uuid NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "pending_commands_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "pending_commands_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "pending_commands_service" CHECK (((kind)::text = 'service'::text) = ((service)::text <> ''::text)));
 -- Create index "pendingcommand_device_id_status" to table: "pending_commands"
 CREATE INDEX "pendingcommand_device_id_status" ON "pending_commands" ("device_id", "status");
 -- Create index "pendingcommand_tenant_id_id" to table: "pending_commands"
@@ -289,18 +289,70 @@ CREATE INDEX "usagerecord_tenant_id_device_id_day" ON "usage_records" ("tenant_i
 -- Create index "usagerecord_tenant_id_id" to table: "usage_records"
 CREATE UNIQUE INDEX "usagerecord_tenant_id_id" ON "usage_records" ("tenant_id", "id");
 -- Create "voice_device_settings" table
-CREATE TABLE "voice_device_settings" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, "agent_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "voice_device_settings_agents_agent" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "voice_device_settings_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "voice_device_settings_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+CREATE TABLE "voice_device_settings" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "wake_sensitivity" character varying NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, "agent_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "voice_device_settings_agents_agent" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "voice_device_settings_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "voice_device_settings_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
 -- Create index "voicedevicesetting_agent_id" to table: "voice_device_settings"
 CREATE INDEX "voicedevicesetting_agent_id" ON "voice_device_settings" ("agent_id");
 -- Create index "voicedevicesetting_device_id" to table: "voice_device_settings"
 CREATE UNIQUE INDEX "voicedevicesetting_device_id" ON "voice_device_settings" ("device_id");
 -- Create index "voicedevicesetting_tenant_id_id" to table: "voice_device_settings"
 CREATE UNIQUE INDEX "voicedevicesetting_tenant_id_id" ON "voice_device_settings" ("tenant_id", "id");
+-- Create "wake_words" table
+CREATE TABLE "wake_words" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "text" character varying NOT NULL, "language" character varying NOT NULL, "status" character varying NOT NULL DEFAULT 'active', "tenant_id" uuid NOT NULL, "product_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_words_products_product" FOREIGN KEY ("tenant_id", "product_id") REFERENCES "products" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_words_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "wakeword_product_id_text_language" to table: "wake_words"
+CREATE UNIQUE INDEX "wakeword_product_id_text_language" ON "wake_words" ("product_id", "text", "language");
+-- Create index "wakeword_tenant_id_id" to table: "wake_words"
+CREATE UNIQUE INDEX "wakeword_tenant_id_id" ON "wake_words" ("tenant_id", "id");
+-- Create "wake_models" table
+CREATE TABLE "wake_models" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "version" character varying NOT NULL, "engine" character varying NOT NULL, "chip" character varying NOT NULL, "notes" character varying NOT NULL DEFAULT '', "state" character varying NOT NULL DEFAULT 'draft', "blob_key" character varying NOT NULL DEFAULT '', "size" bigint NOT NULL DEFAULT 0, "sha256" character varying NOT NULL DEFAULT '', "tenant_id" uuid NOT NULL, "wake_word_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_models_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "wake_models_wake_words_wake_word" FOREIGN KEY ("tenant_id", "wake_word_id") REFERENCES "wake_words" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE);
+-- Create index "wakemodel_tenant_id_id" to table: "wake_models"
+CREATE UNIQUE INDEX "wakemodel_tenant_id_id" ON "wake_models" ("tenant_id", "id");
+-- Create index "wakemodel_wake_word_id_version_chip" to table: "wake_models"
+CREATE UNIQUE INDEX "wakemodel_wake_word_id_version_chip" ON "wake_models" ("wake_word_id", "version", "chip");
 -- Create "voice_product_settings" table
-CREATE TABLE "voice_product_settings" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "tenant_id" uuid NOT NULL, "product_id" uuid NOT NULL, "default_agent_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "voice_product_settings_agents_default_agent" FOREIGN KEY ("tenant_id", "default_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "voice_product_settings_products_product" FOREIGN KEY ("tenant_id", "product_id") REFERENCES "products" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "voice_product_settings_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+CREATE TABLE "voice_product_settings" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "wake_sensitivity" character varying NOT NULL DEFAULT 'medium', "wake_second_check" boolean NOT NULL DEFAULT false, "tenant_id" uuid NOT NULL, "product_id" uuid NOT NULL, "default_agent_id" uuid NULL, "wake_model_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "voice_product_settings_agents_default_agent" FOREIGN KEY ("tenant_id", "default_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "voice_product_settings_products_product" FOREIGN KEY ("tenant_id", "product_id") REFERENCES "products" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "voice_product_settings_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "voice_product_settings_wake_models_wake_model" FOREIGN KEY ("tenant_id", "wake_model_id") REFERENCES "wake_models" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION);
 -- Create index "voiceproductsetting_default_agent_id" to table: "voice_product_settings"
 CREATE INDEX "voiceproductsetting_default_agent_id" ON "voice_product_settings" ("default_agent_id");
 -- Create index "voiceproductsetting_product_id" to table: "voice_product_settings"
 CREATE UNIQUE INDEX "voiceproductsetting_product_id" ON "voice_product_settings" ("product_id");
 -- Create index "voiceproductsetting_tenant_id_id" to table: "voice_product_settings"
 CREATE UNIQUE INDEX "voiceproductsetting_tenant_id_id" ON "voice_product_settings" ("tenant_id", "id");
+-- Create index "voiceproductsetting_wake_model_id" to table: "voice_product_settings"
+CREATE INDEX "voiceproductsetting_wake_model_id" ON "voice_product_settings" ("wake_model_id");
+-- Create "wake_check_consents" table
+CREATE TABLE "wake_check_consents" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "provider" character varying NOT NULL, "version" character varying NOT NULL, "granted_at" timestamptz NOT NULL, "revoked_at" timestamptz NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, "user_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_check_consents_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_check_consents_end_users_user" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "end_users" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "wake_check_consents_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "wake_check_consent_active" to table: "wake_check_consents"
+CREATE UNIQUE INDEX "wake_check_consent_active" ON "wake_check_consents" ("device_id") WHERE (revoked_at IS NULL);
+-- Create index "wakecheckconsent_device_id" to table: "wake_check_consents"
+CREATE INDEX "wakecheckconsent_device_id" ON "wake_check_consents" ("device_id");
+-- Create index "wakecheckconsent_tenant_id_id" to table: "wake_check_consents"
+CREATE UNIQUE INDEX "wakecheckconsent_tenant_id_id" ON "wake_check_consents" ("tenant_id", "id");
+-- Create index "wakecheckconsent_user_id" to table: "wake_check_consents"
+CREATE INDEX "wakecheckconsent_user_id" ON "wake_check_consents" ("user_id");
+-- Create "wake_consents" table
+CREATE TABLE "wake_consents" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "version" character varying NOT NULL, "granted_at" timestamptz NOT NULL, "revoked_at" timestamptz NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, "user_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_consents_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_consents_end_users_user" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "end_users" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "wake_consents_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "wake_consent_active" to table: "wake_consents"
+CREATE UNIQUE INDEX "wake_consent_active" ON "wake_consents" ("device_id") WHERE (revoked_at IS NULL);
+-- Create index "wakeconsent_device_id" to table: "wake_consents"
+CREATE INDEX "wakeconsent_device_id" ON "wake_consents" ("device_id");
+-- Create index "wakeconsent_tenant_id_id" to table: "wake_consents"
+CREATE UNIQUE INDEX "wakeconsent_tenant_id_id" ON "wake_consents" ("tenant_id", "id");
+-- Create index "wakeconsent_user_id" to table: "wake_consents"
+CREATE INDEX "wakeconsent_user_id" ON "wake_consents" ("user_id");
+-- Create "wake_samples" table
+CREATE TABLE "wake_samples" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "blob_key" character varying NOT NULL, "size" bigint NOT NULL, "duration_ms" bigint NOT NULL, "language" character varying NOT NULL DEFAULT '', "model_version" character varying NOT NULL DEFAULT '', "sensitivity" character varying NOT NULL DEFAULT '', "expires_at" timestamptz NOT NULL, "tenant_id" uuid NOT NULL, "device_id" uuid NOT NULL, "consent_id" uuid NOT NULL, "covered_by_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_samples_devices_device" FOREIGN KEY ("tenant_id", "device_id") REFERENCES "devices" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_samples_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION, CONSTRAINT "wake_samples_wake_consents_consent" FOREIGN KEY ("tenant_id", "consent_id") REFERENCES "wake_consents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_samples_wake_consents_covered_by" FOREIGN KEY ("tenant_id", "covered_by_id") REFERENCES "wake_consents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE);
+-- Create index "wakesample_consent_id" to table: "wake_samples"
+CREATE INDEX "wakesample_consent_id" ON "wake_samples" ("consent_id");
+-- Create index "wakesample_covered_by_id" to table: "wake_samples"
+CREATE INDEX "wakesample_covered_by_id" ON "wake_samples" ("covered_by_id");
+-- Create index "wakesample_device_id" to table: "wake_samples"
+CREATE INDEX "wakesample_device_id" ON "wake_samples" ("device_id");
+-- Create index "wakesample_expires_at" to table: "wake_samples"
+CREATE INDEX "wakesample_expires_at" ON "wake_samples" ("expires_at");
+-- Create index "wakesample_tenant_id_id" to table: "wake_samples"
+CREATE UNIQUE INDEX "wakesample_tenant_id_id" ON "wake_samples" ("tenant_id", "id");
+-- Create "wake_stats" table
+CREATE TABLE "wake_stats" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "day" character varying NOT NULL, "model_version" character varying NOT NULL DEFAULT '', "firmware_version" character varying NOT NULL DEFAULT '', "sensitivity" character varying NOT NULL DEFAULT '', "wakes" bigint NOT NULL DEFAULT 0, "followed_speech" bigint NOT NULL DEFAULT 0, "followed_silence" bigint NOT NULL DEFAULT 0, "check_accepted" bigint NOT NULL DEFAULT 0, "check_rejected" bigint NOT NULL DEFAULT 0, "check_failed" bigint NOT NULL DEFAULT 0, "tenant_id" uuid NOT NULL, "product_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "wake_stats_products_product" FOREIGN KEY ("tenant_id", "product_id") REFERENCES "products" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE, CONSTRAINT "wake_stats_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "wakestat_product_id_day_model__7e6bfb80bba7b2c302b6cf70f0c09d5b" to table: "wake_stats"
+CREATE UNIQUE INDEX "wakestat_product_id_day_model__7e6bfb80bba7b2c302b6cf70f0c09d5b" ON "wake_stats" ("product_id", "day", "model_version", "firmware_version", "sensitivity");
+-- Create index "wakestat_tenant_id_id" to table: "wake_stats"
+CREATE UNIQUE INDEX "wakestat_tenant_id_id" ON "wake_stats" ("tenant_id", "id");

@@ -96,7 +96,7 @@ func New(scripts ...Script) *Provider {
 func init() {
 	// The settings are {"text": "...", "in_sound": false}. With in_sound the
 	// text is only heard in sound, see Hear.
-	asr.Register("fake", func(_ context.Context, c provider.Config, _ provider.Env) (asr.Provider, error) {
+	asr.Register("fake", "Test recogniser", func(_ context.Context, c provider.Config, _ provider.Env) (asr.Provider, error) {
 		var cfg struct {
 			Text    string `json:"text"`
 			InSound bool   `json:"in_sound"`

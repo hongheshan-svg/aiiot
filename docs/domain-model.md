@@ -125,6 +125,16 @@
 
 一台设备用哪个角色：设备级的 `agent_id` → 所属产品的 `default_agent_id` → 没有角色（用系统默认行为）。没有对应的行与字段为空等价。
 
+### WakeWord / WakeModel / WakeStat / WakeConsent / WakeCheckConsent / WakeSample 唤醒词
+
+行为见 [wake-word.md](wake-word.md) 的 7.6。
+
+- `WakeWord`：产品下的唤醒词（`text`、`language`、`status`）。`WakeModel`：某个唤醒词的模型版本（`version`、`engine`、`chip`、`notes`、`state`、`blob_key`、`size`、`sha256`）。产品用哪个版本、默认灵敏度、是否二次确认在 `VoiceProductSetting`；主人选的灵敏度在 `VoiceDeviceSetting`。
+- `WakeStat`：按产品、日期、模型版本、固件版本、灵敏度的计数，不含音频和文字。
+- `WakeConsent`：设备主人对某一版说明的同意（`granted_at`、`revoked_at`），一台设备同时至多一条有效的。撤回的记录保留。
+- `WakeCheckConsent`：主人同意把唤醒音频发给语音厂商做二次确认，字段同上另记语音厂商（`provider`），换厂商后不再有效；与录音同意互不代替。发送前现读。两项同意由 `internal/device/hands.go` 的同一个函数结束：换手、停用账号、删除。
+- `WakeSample`：经同意收集的一段唤醒音频，带到期时间；`consent_id` 记录它在哪次同意（及说明版本）下收集，永不改写。新版说明的同意不自动覆盖旧录音，只有请求里带 `include_earlier` 时另记一条 `covered_by_id`；未覆盖的不导出，到期或撤回时删除。加锁顺序：用户、设备行、同意。
+
 ### Voice 音色
 `id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`；`kind`（`preset` 默认 / `cloned`，不可改）、`owner_user_id`（复刻音色的归属用户，预置音色为空，不可改，由数据库检查）、`status`（`training` / `ready` 默认 / `failed`）、`failure_code`、`sample_key`（复刻音色试听录音的对象存储键）、`consented_at`。复刻音色只有归属用户能看到。
 
@@ -355,6 +365,9 @@
 | `PUT /devices/{id}/properties` | 设置可写属性，`{volume: 60}` |
 | `GET /devices/{id}/services` | 设备可调用的服务（物模型声明的与设备上报的合并，不含 `hidden`） |
 | `POST /devices/{id}/services/{service_id}/invoke` | 调用服务，`{arguments}` → `{result}`；设备离线时返回 `device.offline` |
+| `GET /devices/{id}/wake-word` · `PUT …/wake-word/sensitivity` | 唤醒词与灵敏度（主人改） |
+| `PUT` · `DELETE /devices/{id}/wake-word/recording-consent` | 同意收集唤醒录音、撤回并删除（仅主人） |
+| `PUT` · `DELETE /devices/{id}/wake-word/second-check-consent` | 同意、撤回二次确认（仅主人） |
 | `GET /devices/{id}/firmware` | 当前版本、可升级版本与升级状态 |
 | `POST /devices/{id}/firmware/upgrade` | `owner` 升级这一台设备，返回 202 |
 | `GET /agents` | 模板角色和我自建的角色，`?scope=all\|template\|mine` |
@@ -470,13 +483,13 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 ## 管理后台接口（`/api/admin/v1`）
 
-唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入。
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入；唤醒词、模型版本、唤醒统计、录音条数与导出。
 
 - 下发指令先落库再投递，每条至多发送一次；结果为 `applied`、`mismatch`、`queued`、`refused`、`unknown`、`expired`、`cancelled`，由指令的状态和 `error_code` 得出。超时与断线一律是 `unknown`，不报失败、不重发。链路未加密被拒绝是 `refused`，代码 `link_not_encrypted`，同样不重发。必须带 `Idempotency-Key`。发送前写审计，入库后再写一条带指令 id（失败则记为失败），两条用 `attempt` 关联。服务调用的参数值可能是密钥：审计只记参数名，指令历史里值一律显示为 `[redacted]`（库里的待发指令仍是原值，会话要靠它下发）。服务的 `input_schema` 只能引用自身和内置的 JSON Schema 草案，否则保存产品时拒绝。
 
 - 平台管理员不属于任何租户，操作某个租户时每个请求带 `X-Tenant-Id` 指明；租户账号带这个头一律 403（`admin.tenant_header_not_allowed`），哪怕填的是自己的租户。
 - 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）；`tenant_admin` 另管账号、品牌和厂商配置，能查看审计日志，能按家长请求删除 App 用户（`app_user.erase`），能重置和删除设备（`device.reset`、`device.delete`，删掉的是主人的东西且不可恢复，所以不给 `operator`）；`platform_admin` 另管租户。
-- 单独授予的权限：`conversation.read`（看对话记录）**不属于任何角色**，只有单独授予给某个账号才有，平台管理员也一样。授权存在 `AdminUser.grants`，可授予的代码是封闭集合，目前只有这一个。`tenant_admin` 给本租户账号（包括自己）授予和收回，`platform_admin` 给任何账号；走 `PATCH /accounts/{id}`。权限不写进访问令牌，每个请求读账号，授予和收回立即生效。每次授予和收回各写一条审计（`account.grant` / `account.revoke`：谁、给谁、哪个权限）。`/me`、登录应答和 `/context` 给出含授权在内的实际权限。
+- 单独授予的权限：`conversation.read`（看对话记录）**不属于任何角色**，只有单独授予给某个账号才有，平台管理员也一样。授权存在 `AdminUser.grants`，可授予的代码是封闭集合，目前是它和 `wake_recording.export`（导出经同意收集的唤醒录音，同样不属于任何角色）。`tenant_admin` 给本租户账号（包括自己）授予和收回，`platform_admin` 给任何账号；走 `PATCH /accounts/{id}`。权限不写进访问令牌，每个请求读账号，授予和收回立即生效。每次授予和收回各写一条审计（`account.grant` / `account.revoke`：谁、给谁、哪个权限）。`/me`、登录应答和 `/context` 给出含授权在内的实际权限。
 - 租户管理员只能管理本租户的 `operator` 和 `viewer`；平台管理员还能管理租户管理员和平台账号。没有人能改自己的角色、状态或用管理接口重置自己的密码；最后一个可用的平台管理员不能被停用。
 
 - 租户自定义品类：标识（与内置品类不重复，至多 32 字符）、各语言名称、图标名、颜色，每个租户至多 100 个。没有默认值：这种品类的产品必须指定协议，不带能力和物模型，“补品类默认值”什么也不加。有产品使用时不能删除。目录和 `/context` 与内置品类一起列出（`custom: true`）。命令行的 `product create` 也接受。
@@ -487,7 +500,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 总览：设备总数、已激活（`activated_at` 非空）、在线、最近 7 天新增，以及按级别统计的未结束告警；按租户、品类、产品给出，全部在数据库里分组计数，不含任何品类特有的指标。产品列表只给按名称的前 100 个，`products_total` 是总数，各项合计仍包括全部。
 - 审计日志只读一个租户的；平台管理员必须带 `X-Tenant-Id`。没有租户的平台级记录目前没有接口可读。App 用户的来源地址，租户账号只看到网段（IPv4 `/24`，IPv6 `/48`），平台管理员看到完整地址。
 - App 用户：手机号只显示末 4 位（不足 8 个字符显示末 2 位），邮箱显示首字符和域名（`@` 前只有 1、2 个字符时一个都不显示）；可按完整手机号或完整邮箱精确查找（`POST /app-users/lookup`，值放在请求体里，避免联系方式进入代理和访问日志；不写审计、不进日志），部分值查不到任何人；已注销的账号不出现。
-- 停用 App 用户（`disabled_at` 记开始时间）**做什么**：家长不能登录，访问令牌立即失效；停用和启用都作废全部刷新令牌（启用后要重新登录），停用期间不会建立新会话。**不做什么**：不解绑设备，不删数据，玩具照常对话。停用期间不保存对话文字和录音：语音能力在写入对话的同一事务里核对主人账号（`iam.UserDisabled`），停用时直接丢弃，不算错误；停用期间丢过内容的会话，之后也不再写摘要。用量照常记录。重新启用后，新的对话照常保存，停用期间的内容不会补记。
+- 停用 App 用户（`disabled_at` 记开始时间）**做什么**：家长不能登录，访问令牌立即失效；停用和启用都作废全部刷新令牌（启用后要重新登录），停用期间不会建立新会话。**不做什么**：不解绑设备，玩具照常对话，数据保留——**唯一例外是唤醒词**：停用在同一事务里删除经同意收集的唤醒录音，并结束录音和二次确认两项同意。**这一步不可撤销**，重新启用不会恢复录音，家长要重新同意。停用期间不保存对话文字和录音：语音能力在写入对话的同一事务里核对主人账号（`iam.UserDisabled`），停用时直接丢弃，不算错误；停用期间丢过内容的会话，之后也不再写摘要。用量照常记录。重新启用后，新的对话照常保存，停用期间的内容不会补记。
 - 按请求删除 App 用户：`POST /app-users/{user_id}/erase`，需要 `app_user.erase`、`Idempotency-Key`，并在请求体里重填用户 id。与 App 里“注销账号”是同一段删除代码（`internal/account`），停用中的账号也可删除。审计记操作人和用户 id、注明应用户请求，不含联系方式。
 - 对话记录：必须指定设备或用户；只显示当前 `owner` 名下的会话，解绑、易主和没有主人时的记录一概不显示。不返回摘要和录音，工具返回的文本置空，超过 4000 字符的消息截断并标 `truncated`。需要单独授予的 `conversation.read`。每次读取消息写一条审计 `conversation.read`（会话与读者），写不进审计就不返回内容。
 - 品牌：激活播报语及其各语言版本和角色模板一样经内容审核。可改名称、颜色、链接（仅 `https`）、激活播报语、语言、地区、区号、登录方式、协议版本和功能开关（`blufi`、`custom_agents`、`voice_clone`、`voiceprint`）。`logo_url`、`custom_domain`、`app_key` 只读：图片存储按 App 用户归属，不适合放品牌标志。

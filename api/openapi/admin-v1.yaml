@@ -79,6 +79,8 @@ tags:
     description: Character templates and preset voices.
   - name: usage
     description: Metered usage.
+  - name: wake-words
+    description: Wake words, their models, statistics and recordings.
 
 paths:
   /auth/login:
@@ -2281,7 +2283,7 @@ paths:
       operationId: updateAppUser
       tags: [app-users]
       summary: "Disable or enable an app user"
-      description: "Requires `app_user.manage`. A disabled user can neither sign in nor use a token they hold. Disabling and enabling both revoke every refresh token. Their devices stay bound and keep working, but while the account is disabled no conversation text or recording is to be stored."
+      description: "Requires `app_user.manage`. A disabled user can neither sign in nor use a token they hold. Disabling and enabling both revoke every refresh token. Their devices stay bound and keep working, but while the account is disabled no conversation text or recording is to be stored. Disabling also deletes, at once and for good, the wake word recordings collected from the account's devices, and ends the owner's consents to recordings and to the second check: enabling the account again brings none of it back, the owner has to agree anew. Other data stays."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppUserUpdate"}}}}
@@ -2885,6 +2887,425 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /products/{product_id}/wake-words:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: listWakeWords
+      tags: [wake-words]
+      summary: "Wake words of a product"
+      description: "Requires `product.read`. Oldest first, each with its model versions, newest first."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeWordList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createWakeWord
+      tags: [wake-words]
+      summary: "Add a wake word"
+      description: "Requires `product.manage`. The words and their language do not change afterwards."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewWakeWord"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeWord"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.exists, wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /wake-words/{wake_word_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/WakeWordId'
+    patch:
+      operationId: updateWakeWord
+      tags: [wake-words]
+      summary: "Retire or restore a wake word"
+      description: "Requires `product.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeWordUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeWord"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, wake_word.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /wake-words/{wake_word_id}/models:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/WakeWordId'
+    post:
+      operationId: createWakeModel
+      tags: [wake-words]
+      summary: "Add a model version"
+      description: "Requires `firmware.manage`. A draft without its file."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewWakeModel"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeModel"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, wake_word.not_found]
+        '409': [wake_model.exists]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /wake-models/{model_id}/file:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/WakeModelId'
+    put:
+      operationId: uploadWakeModelFile
+      tags: [wake-words]
+      summary: "Upload the file of a draft"
+      description: "Requires `firmware.manage`. Replaces a file uploaded before. Size and SHA-256 are computed by the server."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary", "description": "The model, at most 16 MiB."}}}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeModel"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '413': {"$ref": "#/components/responses/PayloadTooLarge"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, wake_model.not_found]
+        '409': [wake_model.wrong_state]
+        '413': [upload.too_large]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /wake-models/{model_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/WakeModelId'
+    patch:
+      operationId: updateWakeModel
+      tags: [wake-words]
+      summary: "Release, withdraw or annotate a model"
+      description: "Requires `firmware.manage`. A draft with a file can be released; a draft or released version can be withdrawn unless a product uses it."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeModelUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeModel"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, wake_model.not_found]
+        '409': [wake_model.wrong_state, wake_model.no_file, wake_model.in_use]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /products/{product_id}/wake-settings:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: getProductWakeSettings
+      tags: [wake-words]
+      summary: "What a product does about wake words"
+      description: "Requires `product.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeSettings"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    put:
+      operationId: setProductWakeSettings
+      tags: [wake-words]
+      summary: "Choose model, default sensitivity and second check"
+      description: "Requires `product.manage`. Replaces all three. The model is a released one of a word of this product, or null: devices then keep the word built into their firmware. Choosing a model does not send it to any device. The second check recognises the audio of a wake word with the configured speech recogniser, which is billed; it only counts and never stops a wake-up. Audio is sent only for devices whose owner has agreed in the app; an operator cannot agree for them."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeSettings"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeSettings"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /products/{product_id}/wake-statistics:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: getWakeStatistics
+      tags: [wake-words]
+      summary: "What became of wake-ups"
+      description: "Requires `usage.read`. Counts only, by day of the tenant, model version, firmware version and sensitivity. The model version and sensitivity are those that were set on the platform, not reported by the device. `followed_by_nothing` hints at false wake-ups but is not a rate of them. `to` is today and `from` 29 days before it when left out; at most 366 days."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "from", "in": "query", "schema": {"type": "string", "format": "date"}}
+        - {"name": "to", "in": "query", "schema": {"type": "string", "format": "date"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeStatistics"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /products/{product_id}/wake-recordings:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: getWakeRecordingCounts
+      tags: [wake-words]
+      summary: "How much has been recorded with consent"
+      description: "Requires `product.read`. Counts only."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeRecordingCounts"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /products/{product_id}/wake-samples:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      operationId: listWakeSamples
+      tags: [wake-words]
+      summary: "Recordings that can be exported"
+      description: "Requires `wake_recording.export`, which is granted to single accounts. Without audio."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeSampleList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, product.not_found]
+        '409': [wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /wake-samples/{sample_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/WakeSampleId'
+    get:
+      operationId: exportWakeSample
+      tags: [wake-words]
+      summary: "Take out one recording"
+      description: "Requires `wake_recording.export`. Every call writes an audit entry `wake_recording.export`. A copy that has been taken out is not deleted by the platform when consent is revoked."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeSample"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, wake_recording.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /devices/{device_id}/wake-model:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: sendWakeModel
+      tags: [wake-words]
+      summary: "Send the product's model to a device"
+      description: "Requires `device.control`. Queues a call of the device's `self.assets.set_download_url` with a signed address of the file, valid for 7 days. Only for engine `multinet_assets`, whose file is a complete assets pack for the board; no other engine can be loaded by the present firmware. The device downloads it when it next starts and does not report the result. Make sure that the pack fits the board: the platform cannot check it."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeDelivery"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Command"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [device.disabled, wake_model.not_deliverable, request.idempotency_conflict, wake_word.unsupported]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2893,6 +3314,27 @@ components:
       description: The access token from a sign-in or refresh. Its format is opaque to clients.
 
   parameters:
+    WakeWordId:
+      name: wake_word_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WakeModelId:
+      name: model_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WakeSampleId:
+      name: sample_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     AcceptLanguage:
       name: Accept-Language
       in: header
@@ -3078,6 +3520,12 @@ components:
             status: 409
             code: account.username_taken
             request_id: 01JFYE4M6V9Q
+    PayloadTooLarge:
+      description: The body is larger than allowed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     UnprocessableContent:
       description: A value is refused.
       content:
@@ -3196,6 +3644,17 @@ components:
         | `request.method_not_allowed` | The path has no operation with this method. |
         | `server.internal` | Unexpected failure. |
         | `server.unavailable` | Temporarily overloaded, or the same request is still running. |
+        | `wake_word.not_found` | No such wake word. |
+        | `wake_word.exists` | The product has this wake word. |
+        | `wake_word.unsupported` | The product or device does not hold conversations. |
+        | `wake_model.not_found` | No such model version. |
+        | `wake_model.exists` | This version exists for the chip. |
+        | `wake_model.wrong_state` | The state of the model does not allow this. |
+        | `wake_model.no_file` | No file has been uploaded. |
+        | `wake_model.in_use` | A product uses the model. |
+        | `wake_model.not_deliverable` | The device cannot be given this model. |
+        | `wake_recording.not_found` | No such recording. |
+        | `upload.too_large` | The file is too large. |
         | `auth.token_invalid` | The access token is missing, malformed or revoked. |
         | `auth.token_expired` | The access token has expired. |
         | `auth.refresh_token_invalid` | The refresh token is unknown, expired or already used. |
@@ -3315,6 +3774,17 @@ components:
         - agent.not_found
         - agent.content_rejected
         - agent.voice_unavailable
+        - wake_word.not_found
+        - wake_word.exists
+        - wake_word.unsupported
+        - wake_model.not_found
+        - wake_model.exists
+        - wake_model.wrong_state
+        - wake_model.no_file
+        - wake_model.in_use
+        - wake_model.not_deliverable
+        - wake_recording.not_found
+        - upload.too_large
 
     Role:
       type: string
@@ -3428,7 +3898,7 @@ components:
     GrantablePermission:
       type: string
       description: A permission that is granted to a single account.
-      enum: [conversation.read]
+      enum: [conversation.read, wake_recording.export]
     AccountList:
       type: object
       required: [items, next_cursor]
@@ -3981,3 +4451,18 @@ components:
     DeviceImportReport: {"type": "object", "required": ["dry_run", "total", "valid", "imported", "errors"], "properties": {"dry_run": {"type": "boolean"}, "total": {"type": "integer"}, "valid": {"type": "integer", "description": "Rows nothing is wrong with."}, "imported": {"type": "integer", "description": "0 for a dry run and when any row is refused."}, "errors": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceImportError"}}}}
     GroupNode: {"type": "object", "required": ["id", "parent_id", "name", "kind", "device_count", "subtree_device_count", "subtree_online_count", "subtree_alarmed_count"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "name": {"type": "string"}, "kind": {"type": "string"}, "device_count": {"type": "integer", "description": "Devices directly in the group."}, "subtree_device_count": {"type": "integer", "description": "In the group and all within it."}, "subtree_online_count": {"type": "integer"}, "subtree_alarmed_count": {"type": "integer", "description": "With an active alarm."}}}
     GroupTree: {"type": "object", "required": ["items", "next_cursor", "total", "ungrouped_device_count"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/GroupNode"}}, "next_cursor": {"type": "string"}, "total": {"type": "integer", "description": "All groups."}, "ungrouped_device_count": {"type": "integer"}}}
+    WakeModel: {"type": "object", "required": ["id", "wake_word_id", "version", "engine", "chip", "notes", "state", "size", "sha256", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "wake_word_id": {"$ref": "#/components/schemas/Id"}, "version": {"type": "string"}, "engine": {"type": "string"}, "chip": {"type": "string"}, "notes": {"type": "string"}, "state": {"type": "string", "enum": ["draft", "released", "withdrawn"]}, "size": {"type": "integer", "minimum": 0}, "sha256": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
+    WakeWord: {"type": "object", "required": ["id", "product_id", "text", "language", "status", "models", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "text": {"type": "string"}, "language": {"type": "string"}, "status": {"type": "string", "enum": ["active", "retired"]}, "models": {"type": "array", "items": {"$ref": "#/components/schemas/WakeModel"}}, "created_at": {"type": "string", "format": "date-time"}}}
+    WakeWordList: {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/WakeWord"}}}}
+    NewWakeWord: {"type": "object", "required": ["text", "language"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 32}, "language": {"type": "string", "description": "BCP 47."}}}
+    WakeWordUpdate: {"type": "object", "required": ["status"], "properties": {"status": {"type": "string", "enum": ["active", "retired"]}}}
+    NewWakeModel: {"type": "object", "required": ["version", "engine", "chip"], "properties": {"version": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}, "engine": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_]{0,31}$", "description": "Such as `microwakeword` or `multinet_assets`."}, "chip": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_]{0,31}$", "description": "Such as `esp32s3`."}, "notes": {"type": "string", "maxLength": 2000}}}
+    WakeModelUpdate: {"type": "object", "minProperties": 1, "properties": {"state": {"type": "string", "enum": ["draft", "released", "withdrawn"]}, "notes": {"type": "string", "maxLength": 2000}}}
+    WakeSettings: {"type": "object", "required": ["model_id", "sensitivity", "second_check"], "properties": {"model_id": {"type": ["string", "null"], "format": "uuid"}, "sensitivity": {"type": "string", "enum": ["low", "medium", "high"]}, "second_check": {"type": "boolean"}}}
+    WakeCounts: {"type": "object", "required": ["wakes", "followed_by_speech", "followed_by_nothing", "second_check_accepted", "second_check_rejected", "second_check_failed"], "properties": {"wakes": {"type": "integer", "minimum": 0}, "followed_by_speech": {"type": "integer", "minimum": 0}, "followed_by_nothing": {"type": "integer", "minimum": 0}, "second_check_accepted": {"type": "integer", "minimum": 0}, "second_check_rejected": {"type": "integer", "minimum": 0}, "second_check_failed": {"type": "integer", "minimum": 0}}}
+    WakeStatRow: {"type": "object", "required": ["day", "model_version", "firmware_version", "sensitivity", "wakes", "followed_by_speech", "followed_by_nothing", "second_check_accepted", "second_check_rejected", "second_check_failed"], "properties": {"day": {"type": "string", "format": "date"}, "model_version": {"type": "string"}, "firmware_version": {"type": "string"}, "sensitivity": {"type": "string"}, "wakes": {"type": "integer", "minimum": 0}, "followed_by_speech": {"type": "integer", "minimum": 0}, "followed_by_nothing": {"type": "integer", "minimum": 0}, "second_check_accepted": {"type": "integer", "minimum": 0}, "second_check_rejected": {"type": "integer", "minimum": 0}, "second_check_failed": {"type": "integer", "minimum": 0}}}
+    WakeStatistics: {"type": "object", "required": ["from", "to", "items", "totals"], "properties": {"from": {"type": "string", "format": "date"}, "to": {"type": "string", "format": "date"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/WakeStatRow"}}, "totals": {"$ref": "#/components/schemas/WakeCounts"}}}
+    WakeRecordingCounts: {"type": "object", "required": ["consenting_devices", "second_check_devices", "recordings", "bytes"], "properties": {"consenting_devices": {"type": "integer", "minimum": 0}, "second_check_devices": {"type": "integer", "minimum": 0, "description": "Devices whose owner agrees to the second check. Only owners can agree."}, "recordings": {"type": "integer", "minimum": 0}, "bytes": {"type": "integer", "minimum": 0}}}
+    WakeSample: {"type": "object", "required": ["id", "language", "model_version", "sensitivity", "duration_ms", "created_at", "expires_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "language": {"type": "string"}, "model_version": {"type": "string"}, "sensitivity": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "audio": {"type": "string", "contentEncoding": "base64", "description": "A WAV file; only when one recording is taken out."}}}
+    WakeSampleList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/WakeSample"}}, "next_cursor": {"type": "string"}}}
+    WakeDelivery: {"type": "object", "properties": {"ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 604800}, "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 10}}}

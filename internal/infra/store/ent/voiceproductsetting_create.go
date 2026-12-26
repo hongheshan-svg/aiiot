@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
 )
 
 // VoiceProductSettingCreate is the builder for creating a VoiceProductSetting entity.
@@ -78,6 +79,48 @@ func (_c *VoiceProductSettingCreate) SetNillableDefaultAgentID(v *uuid.UUID) *Vo
 	return _c
 }
 
+// SetWakeModelID sets the "wake_model_id" field.
+func (_c *VoiceProductSettingCreate) SetWakeModelID(v uuid.UUID) *VoiceProductSettingCreate {
+	_c.mutation.SetWakeModelID(v)
+	return _c
+}
+
+// SetNillableWakeModelID sets the "wake_model_id" field if the given value is not nil.
+func (_c *VoiceProductSettingCreate) SetNillableWakeModelID(v *uuid.UUID) *VoiceProductSettingCreate {
+	if v != nil {
+		_c.SetWakeModelID(*v)
+	}
+	return _c
+}
+
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_c *VoiceProductSettingCreate) SetWakeSensitivity(v voiceproductsetting.WakeSensitivity) *VoiceProductSettingCreate {
+	_c.mutation.SetWakeSensitivity(v)
+	return _c
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_c *VoiceProductSettingCreate) SetNillableWakeSensitivity(v *voiceproductsetting.WakeSensitivity) *VoiceProductSettingCreate {
+	if v != nil {
+		_c.SetWakeSensitivity(*v)
+	}
+	return _c
+}
+
+// SetWakeSecondCheck sets the "wake_second_check" field.
+func (_c *VoiceProductSettingCreate) SetWakeSecondCheck(v bool) *VoiceProductSettingCreate {
+	_c.mutation.SetWakeSecondCheck(v)
+	return _c
+}
+
+// SetNillableWakeSecondCheck sets the "wake_second_check" field if the given value is not nil.
+func (_c *VoiceProductSettingCreate) SetNillableWakeSecondCheck(v *bool) *VoiceProductSettingCreate {
+	if v != nil {
+		_c.SetWakeSecondCheck(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *VoiceProductSettingCreate) SetID(v uuid.UUID) *VoiceProductSettingCreate {
 	_c.mutation.SetID(v)
@@ -105,6 +148,11 @@ func (_c *VoiceProductSettingCreate) SetProduct(v *Product) *VoiceProductSetting
 // SetDefaultAgent sets the "default_agent" edge to the Agent entity.
 func (_c *VoiceProductSettingCreate) SetDefaultAgent(v *Agent) *VoiceProductSettingCreate {
 	return _c.SetDefaultAgentID(v.ID)
+}
+
+// SetWakeModel sets the "wake_model" edge to the WakeModel entity.
+func (_c *VoiceProductSettingCreate) SetWakeModel(v *WakeModel) *VoiceProductSettingCreate {
+	return _c.SetWakeModelID(v.ID)
 }
 
 // Mutation returns the VoiceProductSettingMutation object of the builder.
@@ -158,6 +206,14 @@ func (_c *VoiceProductSettingCreate) defaults() error {
 		v := voiceproductsetting.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.WakeSensitivity(); !ok {
+		v := voiceproductsetting.DefaultWakeSensitivity
+		_c.mutation.SetWakeSensitivity(v)
+	}
+	if _, ok := _c.mutation.WakeSecondCheck(); !ok {
+		v := voiceproductsetting.DefaultWakeSecondCheck
+		_c.mutation.SetWakeSecondCheck(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if voiceproductsetting.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized voiceproductsetting.DefaultID (forgotten import ent/runtime?)")
@@ -181,6 +237,17 @@ func (_c *VoiceProductSettingCreate) check() error {
 	}
 	if _, ok := _c.mutation.ProductID(); !ok {
 		return &ValidationError{Name: "product_id", err: errors.New(`ent: missing required field "VoiceProductSetting.product_id"`)}
+	}
+	if _, ok := _c.mutation.WakeSensitivity(); !ok {
+		return &ValidationError{Name: "wake_sensitivity", err: errors.New(`ent: missing required field "VoiceProductSetting.wake_sensitivity"`)}
+	}
+	if v, ok := _c.mutation.WakeSensitivity(); ok {
+		if err := voiceproductsetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceProductSetting.wake_sensitivity": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.WakeSecondCheck(); !ok {
+		return &ValidationError{Name: "wake_second_check", err: errors.New(`ent: missing required field "VoiceProductSetting.wake_second_check"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "VoiceProductSetting.tenant"`)}
@@ -231,6 +298,14 @@ func (_c *VoiceProductSettingCreate) createSpec() (*VoiceProductSetting, *sqlgra
 		_spec.SetField(voiceproductsetting.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
 	}
+	if value, ok := _c.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSensitivity, field.TypeEnum, value)
+		_node.WakeSensitivity = value
+	}
+	if value, ok := _c.mutation.WakeSecondCheck(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSecondCheck, field.TypeBool, value)
+		_node.WakeSecondCheck = value
+	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -280,6 +355,23 @@ func (_c *VoiceProductSettingCreate) createSpec() (*VoiceProductSetting, *sqlgra
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.DefaultAgentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.WakeModelIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voiceproductsetting.WakeModelTable,
+			Columns: []string{voiceproductsetting.WakeModelColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(wakemodel.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.WakeModelID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

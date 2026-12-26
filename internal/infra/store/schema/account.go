@@ -120,7 +120,7 @@ func (Brand) Hooks() []ent.Hook {
 // grantable is the closed set of permissions that can be granted to one console
 // account.
 func grantable(s string) error {
-	if s != "conversation.read" {
+	if s != "conversation.read" && s != "wake_recording.export" {
 		return fmt.Errorf("%q cannot be granted", s)
 	}
 	return nil

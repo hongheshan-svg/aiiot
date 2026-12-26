@@ -31,6 +31,8 @@ type VoiceDeviceSetting struct {
 	DeviceID uuid.UUID `json:"device_id,omitempty"`
 	// Null means the product's default agent.
 	AgentID *uuid.UUID `json:"agent_id,omitempty"`
+	// The owner's choice; null means the product's default.
+	WakeSensitivity *voicedevicesetting.WakeSensitivity `json:"wake_sensitivity,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the VoiceDeviceSettingQuery when eager-loading is set.
 	Edges        VoiceDeviceSettingEdges `json:"edges"`
@@ -90,6 +92,8 @@ func (*VoiceDeviceSetting) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case voicedevicesetting.FieldAgentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case voicedevicesetting.FieldWakeSensitivity:
+			values[i] = new(sql.NullString)
 		case voicedevicesetting.FieldCreatedAt, voicedevicesetting.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		case voicedevicesetting.FieldID, voicedevicesetting.FieldTenantID, voicedevicesetting.FieldDeviceID:
@@ -145,6 +149,13 @@ func (_m *VoiceDeviceSetting) assignValues(columns []string, values []any) error
 			} else if value.Valid {
 				_m.AgentID = new(uuid.UUID)
 				*_m.AgentID = *value.S.(*uuid.UUID)
+			}
+		case voicedevicesetting.FieldWakeSensitivity:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field wake_sensitivity", values[i])
+			} else if value.Valid {
+				_m.WakeSensitivity = new(voicedevicesetting.WakeSensitivity)
+				*_m.WakeSensitivity = voicedevicesetting.WakeSensitivity(value.String)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -211,6 +222,11 @@ func (_m *VoiceDeviceSetting) String() string {
 	builder.WriteString(", ")
 	if v := _m.AgentID; v != nil {
 		builder.WriteString("agent_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.WakeSensitivity; v != nil {
+		builder.WriteString("wake_sensitivity=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')

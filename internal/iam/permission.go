@@ -63,7 +63,10 @@ const (
 	// devices. No role has it: an account holds it only when it was granted to
 	// that account.
 	ConversationRead Permission = "conversation.read"
-	AuditRead        Permission = "audit.read"
+	// WakeRecordingExport takes out the recordings of wake words that owners
+	// agreed to give. It is granted to single accounts, like ConversationRead.
+	WakeRecordingExport Permission = "wake_recording.export"
+	AuditRead           Permission = "audit.read"
 )
 
 var (
@@ -74,7 +77,7 @@ var (
 
 	// grantable is the closed set of permissions that are granted to an account
 	// on its own. The schema of AdminUser accepts no others.
-	grantable = []Permission{ConversationRead}
+	grantable = []Permission{ConversationRead, WakeRecordingExport}
 
 	// rolePermissions is the whole authorisation table.
 	rolePermissions = map[Role][]Permission{

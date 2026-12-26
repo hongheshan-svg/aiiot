@@ -108,6 +108,11 @@ voice:                  # conversations; vendors, voices and personas are in the
   idle_hangup: 1m       # disconnect a listening device nobody talks to; 0: never
   settings_max_age: 30s # how soon a changed agent or credential reaches a running conversation
   memory_turns: 20      # turns the model sees word for word; older ones are summarised
+  wake_follow_window: 10s # nothing said this long after a wake word counts as followed by nothing
+  wake_consent_version: "" # text that owners agree to for wake word recordings; empty: none are made
+  wake_check_consent_version: "" # the same for sending that audio to a speech provider; empty: none is sent
+  wake_recording_retention: 4320h # 180 days
+  wake_recordings_per_device: 200
   words_dir: ""         # more blocked words: <language>.txt or all.txt
 
 xiaozhi:                # devices with the stock xiaozhi firmware

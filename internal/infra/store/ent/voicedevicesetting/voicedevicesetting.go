@@ -3,6 +3,7 @@
 package voicedevicesetting
 
 import (
+	"fmt"
 	"time"
 
 	"entgo.io/ent"
@@ -26,6 +27,8 @@ const (
 	FieldDeviceID = "device_id"
 	// FieldAgentID holds the string denoting the agent_id field in the database.
 	FieldAgentID = "agent_id"
+	// FieldWakeSensitivity holds the string denoting the wake_sensitivity field in the database.
+	FieldWakeSensitivity = "wake_sensitivity"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevice holds the string denoting the device edge name in mutations.
@@ -65,6 +68,7 @@ var Columns = []string{
 	FieldTenantID,
 	FieldDeviceID,
 	FieldAgentID,
+	FieldWakeSensitivity,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -94,6 +98,30 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
+
+// WakeSensitivity defines the type for the "wake_sensitivity" enum field.
+type WakeSensitivity string
+
+// WakeSensitivity values.
+const (
+	WakeSensitivityLow    WakeSensitivity = "low"
+	WakeSensitivityMedium WakeSensitivity = "medium"
+	WakeSensitivityHigh   WakeSensitivity = "high"
+)
+
+func (ws WakeSensitivity) String() string {
+	return string(ws)
+}
+
+// WakeSensitivityValidator is a validator for the "wake_sensitivity" field enum values. It is called by the builders before save.
+func WakeSensitivityValidator(ws WakeSensitivity) error {
+	switch ws {
+	case WakeSensitivityLow, WakeSensitivityMedium, WakeSensitivityHigh:
+		return nil
+	default:
+		return fmt.Errorf("voicedevicesetting: invalid enum value for wake_sensitivity field: %q", ws)
+	}
+}
 
 // OrderOption defines the ordering options for the VoiceDeviceSetting queries.
 type OrderOption func(*sql.Selector)
@@ -126,6 +154,11 @@ func ByDeviceID(opts ...sql.OrderTermOption) OrderOption {
 // ByAgentID orders the results by the agent_id field.
 func ByAgentID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAgentID, opts...).ToFunc()
+}
+
+// ByWakeSensitivity orders the results by the wake_sensitivity field.
+func ByWakeSensitivity(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWakeSensitivity, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

@@ -441,6 +441,78 @@ func (f VoiceProductSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (en
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceProductSettingMutation", m)
 }
 
+// The WakeCheckConsentFunc type is an adapter to allow the use of ordinary
+// function as WakeCheckConsent mutator.
+type WakeCheckConsentFunc func(context.Context, *ent.WakeCheckConsentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeCheckConsentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeCheckConsentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeCheckConsentMutation", m)
+}
+
+// The WakeConsentFunc type is an adapter to allow the use of ordinary
+// function as WakeConsent mutator.
+type WakeConsentFunc func(context.Context, *ent.WakeConsentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeConsentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeConsentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeConsentMutation", m)
+}
+
+// The WakeModelFunc type is an adapter to allow the use of ordinary
+// function as WakeModel mutator.
+type WakeModelFunc func(context.Context, *ent.WakeModelMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeModelFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeModelMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeModelMutation", m)
+}
+
+// The WakeSampleFunc type is an adapter to allow the use of ordinary
+// function as WakeSample mutator.
+type WakeSampleFunc func(context.Context, *ent.WakeSampleMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeSampleFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeSampleMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeSampleMutation", m)
+}
+
+// The WakeStatFunc type is an adapter to allow the use of ordinary
+// function as WakeStat mutator.
+type WakeStatFunc func(context.Context, *ent.WakeStatMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeStatFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeStatMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeStatMutation", m)
+}
+
+// The WakeWordFunc type is an adapter to allow the use of ordinary
+// function as WakeWord mutator.
+type WakeWordFunc func(context.Context, *ent.WakeWordMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f WakeWordFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.WakeWordMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.WakeWordMutation", m)
+}
+
 // Condition is a hook condition function.
 type Condition func(context.Context, ent.Mutation) bool
 
