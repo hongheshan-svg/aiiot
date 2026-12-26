@@ -18,7 +18,9 @@ type MediaOffer struct {
 // and UDP. Its methods are safe for concurrent use.
 type DatagramLink interface {
 	Link
-	// OpenMedia opens the media lane, closing the one before it. probe says
+	// OpenMedia opens the media lane, closing the one before it. Read returns
+	// the device's audio in the order it was sent, with Lost set where some is
+	// missing. probe says
 	// that the device checks the path with authenticated probes.
 	OpenMedia(probe bool, frame time.Duration) (MediaOffer, error)
 	// CloseMedia closes the media lane; queued media is forgotten. With notify,

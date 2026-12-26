@@ -27,7 +27,7 @@ const { loading, error, reload, items, number, hasNext } = list
 const voices = useAsync(() => api.admin.voices())
 const voiceName = (id: string | null) => (id ? (voices.data.value?.find((v) => v.id === id)?.name ?? id) : t('adm.agent.defaultVoice'))
 
-const blank = (): Required<TemplateInput> => ({ name: '', persona_prompt: '', avatar_url: '', description: '', greeting: '', language: '', memory_enabled: true, voice_id: '', wake_reply: true })
+const blank = (): Required<TemplateInput> => ({ name: '', persona_prompt: '', avatar_url: '', description: '', greeting: '', language: '', memory_enabled: true, voice_id: '', wake_reply: true, instant_reply: true })
 const form = reactive(blank())
 const editing = ref('')
 const open = ref(false)
@@ -149,6 +149,10 @@ async function remove(a: AgentTemplate) {
       <el-form-item :error="errors.wake_reply">
         <el-checkbox v-model="form.wake_reply">{{ t('adm.agent.wakeReply') }}</el-checkbox>
         <p class="small muted hint">{{ t('adm.agent.wakeReplyHint') }}</p>
+      </el-form-item>
+      <el-form-item :error="errors.instant_reply">
+        <el-checkbox v-model="form.instant_reply">{{ t('adm.agent.instantReply') }}</el-checkbox>
+        <p class="small muted hint">{{ t('adm.agent.instantReplyHint') }}</p>
       </el-form-item>
     </el-form>
     <template #footer>

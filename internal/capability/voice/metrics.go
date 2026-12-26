@@ -32,6 +32,11 @@ type metrics struct {
 	wake     prometheus.Counter
 	// wakeDropped counts wake words whose session was still busy with another.
 	wakeDropped prometheus.Counter
+
+	speculation *prometheus.CounterVec
+	wasted      prometheus.Counter // characters synthesised for nothing
+	firstSound  *prometheus.HistogramVec
+	missing     *prometheus.CounterVec // answers that firstSound does not tell of
 }
 
 func newMetrics(r prometheus.Registerer) (*metrics, error) {
@@ -55,8 +60,20 @@ func newMetrics(r prometheus.Registerer) (*metrics, error) {
 			"Audio frames of a wake word, sent before the device listens, that were not heard."))),
 		wakeDropped: prometheus.NewCounter(prometheus.CounterOpts(opts("wake_work_dropped_total",
 			"Wake words that were not taken note of: the session was still busy with others."))),
+		speculation: counter("speculation_total",
+			"Answers made ahead of the end of speech: used, discarded (with why), or none for an answer.", "result", "reason"),
+		wasted: prometheus.NewCounter(prometheus.CounterOpts(opts("speculation_wasted_characters_total",
+			"Characters synthesised for answers that were thrown away."))),
+		missing: counter("first_sound_missing_total",
+			"Answers that first_sound_seconds does not include: no_sound (none was sent, with the outcome), or no_voice (the end of speech was not detected).", "reason", "outcome"),
+		firstSound: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: "aiiot", Subsystem: "voice", Name: "first_sound_seconds",
+			Help:    "Time from the end of speech to the first audio of the answer, by service and by what it had to wait for.",
+			Buckets: []float64{.3, .5, .7, .9, 1, 1.5, 2, 3, 5, 10},
+		}, []string{"asr", "llm", "tts", "waited"}),
 	}
-	for _, c := range []prometheus.Collector{m.stages, m.turns, m.ends, m.failures, m.lost, m.wake, m.wakeDropped} {
+	for _, c := range []prometheus.Collector{m.stages, m.turns, m.ends, m.failures, m.lost, m.wake, m.wakeDropped,
+		m.speculation, m.wasted, m.firstSound, m.missing} {
 		if err := r.Register(c); err != nil {
 			return nil, err
 		}

@@ -190,6 +190,7 @@ var (
 		{Name: "persona_prompt", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "greeting", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "wake_reply", Type: field.TypeBool, Default: true},
+		{Name: "instant_reply", Type: field.TypeBool, Default: true},
 		{Name: "language", Type: field.TypeString, Default: ""},
 		{Name: "memory_enabled", Type: field.TypeBool, Default: true},
 		{Name: "is_template", Type: field.TypeBool, Default: false},
@@ -206,25 +207,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agents_tenants_tenant",
-				Columns:    []*schema.Column{AgentsColumns[12]},
+				Columns:    []*schema.Column{AgentsColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agents_end_users_owner",
-				Columns:    []*schema.Column{AgentsColumns[13]},
+				Columns:    []*schema.Column{AgentsColumns[14]},
 				RefColumns: []*schema.Column{EndUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agents_voices_voice",
-				Columns:    []*schema.Column{AgentsColumns[14]},
+				Columns:    []*schema.Column{AgentsColumns[15]},
 				RefColumns: []*schema.Column{VoicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agents_provider_credentials_llm_profile",
-				Columns:    []*schema.Column{AgentsColumns[15]},
+				Columns:    []*schema.Column{AgentsColumns[16]},
 				RefColumns: []*schema.Column{ProviderCredentialsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -233,22 +234,22 @@ var (
 			{
 				Name:    "agent_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{AgentsColumns[12], AgentsColumns[0]},
+				Columns: []*schema.Column{AgentsColumns[13], AgentsColumns[0]},
 			},
 			{
 				Name:    "agent_tenant_id_owner_user_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[12], AgentsColumns[13], AgentsColumns[0]},
+				Columns: []*schema.Column{AgentsColumns[13], AgentsColumns[14], AgentsColumns[0]},
 			},
 			{
 				Name:    "agent_voice_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[14]},
+				Columns: []*schema.Column{AgentsColumns[15]},
 			},
 			{
 				Name:    "agent_llm_profile_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentsColumns[15]},
+				Columns: []*schema.Column{AgentsColumns[16]},
 			},
 		},
 	}

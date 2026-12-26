@@ -29,6 +29,9 @@ type ProbeResult struct {
 	Reason   service.Reason
 	Message  string
 	Duration time.Duration
+	// First and TooSlow are as in TryStage.
+	First   time.Duration
+	TooSlow bool
 	// Text is what was recognised or answered.
 	Text string
 	// Audio is what was synthesised, mono at 16 kHz.

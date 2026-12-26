@@ -1,6 +1,7 @@
 package udp
 
 import (
+	"cmp"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -10,6 +11,7 @@ import (
 	"hash"
 	"math"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 )
@@ -38,8 +40,11 @@ const (
 	probeBurst   = 10
 	// followAfter is how many newer packets in a row must come from a new
 	// address before audio is taken from there, and followInterval how often at
-	// most an address moves, whether by audio or by a probe.
+	// most an address moves, whether by audio or by a probe. They count in any
+	// order, as the network and the readers of the socket hand them on, if
+	// their sequences lie no further than rowSpan apart.
 	followAfter    = 3
+	rowSpan        = 16
 	followInterval = time.Second
 )
 
@@ -51,9 +56,11 @@ type ChannelOptions struct {
 	// FrameDuration, if set, is that of the Opus packets the device sends.
 	// A packet that does not decrypt to such a one moves nothing.
 	FrameDuration time.Duration
-	// Deliver takes the audio of an accepted packet, which it owns. It is
-	// called from the goroutines that read the socket and must not block.
-	Deliver func(payload []byte, timestamp uint32)
+	// Deliver takes the audio of an accepted packet, which it owns, in the
+	// order of the sequence; lost packets are missing directly before it. It is
+	// never called twice at once, and must not block: the goroutines that read
+	// the socket call it.
+	Deliver func(payload []byte, timestamp uint32, lost int)
 }
 
 // Channel is the media lane of one conversation: its key, its SSRC, the address
@@ -73,7 +80,7 @@ type Channel struct {
 	block  cipher.Block
 	probe  bool
 	frame  time.Duration
-	taker  func([]byte, uint32)
+	taker  func([]byte, uint32, int)
 	opened time.Time
 
 	mu       sync.Mutex
@@ -87,11 +94,13 @@ type Channel struct {
 	strange  budget // of audio from elsewhere
 	probes   budget
 	other    netip.AddrPort // where packets come from that do not count yet
-	otherSeq uint32         // the last of them
-	others   int
-	held     []packet  // the last of them, to be delivered if they come to count
-	followed time.Time // when audio last moved heard
-	aimed    time.Time // when a probe last moved addr
+	held     []packet       // those packets, by sequence, to be delivered if they come to count
+	followed time.Time      // when audio last moved heard
+	aimed    time.Time      // when a probe last moved addr
+	next     uint32         // the sequence to hand over next
+	gap      *gap           // nil while nothing is missing
+	due      []delivery     // what somebody is to hand over
+	handing  bool           // somebody is handing over
 	mac      hash.Hash
 	sum      []byte
 
@@ -103,7 +112,7 @@ type Channel struct {
 }
 
 func newChannel(s *Server, ssrc uint32, o ChannelOptions) (*Channel, error) {
-	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now()}
+	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now(), next: 1} // the device counts from 1
 	c.own = newBudget(packetRate, packetBurst, c.opened)
 	c.strange = newBudget(strangeRate, strangeBurst, c.opened)
 	c.probes = newBudget(probeRate, probeBurst, c.opened)
@@ -142,6 +151,11 @@ func (c *Channel) Addr() netip.AddrPort {
 func (c *Channel) Close() {
 	c.mu.Lock()
 	c.closed = true
+	if c.gap != nil {
+		c.gap.timer.Stop()
+		c.gap = nil
+	}
+	c.due = nil
 	c.mu.Unlock()
 	c.server.remove(c)
 }
@@ -204,9 +218,10 @@ type packet struct {
 
 // accept decides about an audio packet from from and records it. open decrypts
 // it, or returns nil if that is no audio; it is called only for a packet that
-// would move something, and what it returned is handed back. Packets that waited
-// for this one are returned in before and go first.
-func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func() []byte) (before []packet, payload []byte, ok bool) {
+// would move something, and what it returned is handed back. If this packet
+// completes a row, ready is the whole row, this one among it, in the order to
+// deliver it.
+func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func() []byte) (ready []packet, payload []byte, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -228,8 +243,8 @@ func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func
 			return nil, nil, false
 		}
 		if c.heard.IsValid() || h.seq > maxStep {
-			before, ok = c.confirm(packet{h.seq, h.timestamp, payload}, from, now)
-			return before, payload, ok
+			ready = c.confirm(packet{h.seq, h.timestamp, payload}, from, now)
+			return ready, nil, ready != nil
 		}
 	}
 	if newest {
@@ -246,39 +261,44 @@ func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func
 	return nil, payload, true
 }
 
-// confirm counts a packet that is from another address or far ahead, and takes
-// it once enough in a row agree. c.mu is held.
-func (c *Channel) confirm(p packet, from netip.AddrPort, now time.Time) ([]packet, bool) {
+// confirm counts a packet that is from another address or far ahead. Once
+// enough of them agree it takes them all and returns them by sequence. c.mu is
+// held.
+func (c *Channel) confirm(p packet, from netip.AddrPort, now time.Time) []packet {
 	if p.seq <= c.highest {
-		return nil, false
+		return nil
 	}
-	if from != c.other || p.seq <= c.otherSeq || p.seq-c.otherSeq > maxStep {
+	if from != c.other {
 		c.other = from
 		c.forget()
 	}
-	c.otherSeq = p.seq
-	c.others++
+	if slices.ContainsFunc(c.held, func(q packet) bool { return q.seq == p.seq }) {
+		return nil
+	}
+	c.held = slices.DeleteFunc(c.held, func(q packet) bool {
+		return max(p.seq, q.seq)-min(p.seq, q.seq) > rowSpan
+	})
+	i, _ := slices.BinarySearchFunc(c.held, p.seq, func(q packet, seq uint32) int { return cmp.Compare(q.seq, seq) })
+	row := slices.Insert(c.held, i, p)
 	moves := c.heard.IsValid() && from != c.heard
-	if c.others < followAfter || moves && now.Sub(c.followed) < followInterval {
-		if len(c.held) == followAfter-1 {
-			c.held = c.held[1:]
+	if len(row) < followAfter || moves && now.Sub(c.followed) < followInterval {
+		if len(row) == followAfter {
+			row = slices.Delete(row, 0, 1)
 		}
-		c.held = append(c.held, p)
-		return nil, false
+		c.held = row
+		return nil
 	}
 	if moves {
 		c.followed = now
 	}
-	before := c.held
-	c.seen = c.seen<<min(p.seq-c.highest, 64) | 1
-	c.highest = p.seq
-	for _, q := range before {
-		if behind := p.seq - q.seq; behind < 64 {
-			c.seen |= 1 << behind
-		}
+	last := row[len(row)-1].seq
+	c.seen <<= min(last-c.highest, 64)
+	c.highest = last
+	for _, q := range row {
+		c.seen |= 1 << (last - q.seq) // within rowSpan
 	}
 	c.hear(from)
-	return before, true
+	return row
 }
 
 // hear takes audio from from from now on. c.mu is held.
@@ -291,7 +311,7 @@ func (c *Channel) hear(from netip.AddrPort) {
 }
 
 // forget drops what waits to be confirmed. c.mu is held.
-func (c *Channel) forget() { c.others, c.held = 0, nil }
+func (c *Channel) forget() { c.held = nil }
 
 // answer checks a PING and, if it is genuine, builds the PONG in place.
 func (c *Channel) answer(b []byte, h header, from netip.AddrPort, now time.Time) bool {

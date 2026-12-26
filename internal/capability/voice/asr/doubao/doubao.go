@@ -49,9 +49,14 @@ import (
 const (
 	defaultEndpoint   = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
 	defaultResourceID = "volc.seedasr.sauc.duration" // model 2.0, billed by the hour
-	defaultChunkMS    = 200                          // the documented optimum
-	defaultEndMS      = 800
-	minEndMS          = 200
+	// The vendor advises 100 to 200 and finds 200 the most efficient; the
+	// shorter one gets the last words out 100 ms sooner.
+	defaultChunkMS = 100
+	// The vendor's default is 800. The conversation confirms the end itself
+	// after about 500 ms; see docs/latency.md for what the documents say about
+	// the smallest value.
+	defaultEndMS = 500
+	minEndMS     = 200
 )
 
 // A result is the text of one utterance, sent again whenever it changes.
@@ -62,10 +67,10 @@ var limits = volc.Limits{Message: 1 << 20, Connection: 16 << 20}
 type Config struct {
 	volc.Config
 	// ChunkMS is the audio packet length, 20 to 1000; the vendor advises 100
-	// to 200. Default 200.
+	// to 200. Default 100.
 	ChunkMS int `json:"chunk_ms,omitempty"`
 	// EndWindowMS is the silence that ends an utterance, at least 200.
-	// Default 800.
+	// Default 500.
 	EndWindowMS int `json:"end_window_ms,omitempty"`
 	// EnableNonstream re-recognises each finished sentence for accuracy.
 	EnableNonstream bool `json:"enable_nonstream,omitempty"`

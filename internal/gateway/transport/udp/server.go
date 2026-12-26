@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,7 +27,7 @@ type Stats struct {
 }
 
 // Server is the one UDP socket of a node, shared by all conversations and read
-// by several goroutines.
+// by one goroutine.
 type Server struct {
 	conn *net.UDPConn
 	wg   sync.WaitGroup
@@ -40,8 +39,10 @@ type Server struct {
 	received, rejected, probes atomic.Uint64
 }
 
-// Listen opens the socket and begins to read. readers of 0 means one per CPU,
-// at most 8.
+// Listen opens the socket and begins to read. readers of 0 means one, which is
+// what keeps the packets of a conversation in the order the network brought
+// them: several take turns at the socket anyway, gain little, since taking a
+// packet costs far less than receiving it, and overtake each other.
 func Listen(address string, readers int) (*Server, error) {
 	addr, err := net.ResolveUDPAddr("udp", address)
 	if err != nil {
@@ -54,7 +55,7 @@ func Listen(address string, readers int) (*Server, error) {
 	_ = conn.SetReadBuffer(socketBuffer)
 	_ = conn.SetWriteBuffer(socketBuffer)
 	if readers <= 0 {
-		readers = min(runtime.GOMAXPROCS(0), 8)
+		readers = 1
 	}
 	s := &Server{conn: conn, channels: map[uint32]*Channel{}}
 	for range readers {
@@ -178,7 +179,7 @@ func (s *Server) handle(b []byte, from netip.AddrPort, work *scratch) {
 		work.crypt(c.block, b[:headerSize], payload, b[headerSize:])
 		return payload
 	}
-	before, payload, ok := c.accept(h, from, now, func() []byte {
+	ready, payload, ok := c.accept(h, from, now, func() []byte {
 		payload := decrypt()
 		var head [2]byte
 		copy(head[:], payload)
@@ -191,11 +192,12 @@ func (s *Server) handle(b []byte, from netip.AddrPort, work *scratch) {
 		s.rejected.Add(1)
 		return
 	}
+	if ready != nil {
+		c.deliverRow(ready)
+		return
+	}
 	if payload == nil {
 		payload = decrypt()
 	}
-	for _, p := range before {
-		c.taker(p.payload, p.timestamp)
-	}
-	c.taker(payload, h.timestamp)
+	c.deliver(packet{h.seq, h.timestamp, payload})
 }

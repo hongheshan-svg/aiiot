@@ -3126,6 +3126,7 @@ type AgentMutation struct {
 	persona_prompt     *string
 	greeting           *string
 	wake_reply         *bool
+	instant_reply      *bool
 	language           *string
 	memory_enabled     *bool
 	is_template        *bool
@@ -3620,6 +3621,42 @@ func (m *AgentMutation) ResetWakeReply() {
 	m.wake_reply = nil
 }
 
+// SetInstantReply sets the "instant_reply" field.
+func (m *AgentMutation) SetInstantReply(b bool) {
+	m.instant_reply = &b
+}
+
+// InstantReply returns the value of the "instant_reply" field in the mutation.
+func (m *AgentMutation) InstantReply() (r bool, exists bool) {
+	v := m.instant_reply
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInstantReply returns the old "instant_reply" field's value of the Agent entity.
+// If the Agent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentMutation) OldInstantReply(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInstantReply is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInstantReply requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInstantReply: %w", err)
+	}
+	return oldValue.InstantReply, nil
+}
+
+// ResetInstantReply resets all changes to the "instant_reply" field.
+func (m *AgentMutation) ResetInstantReply() {
+	m.instant_reply = nil
+}
+
 // SetLanguage sets the "language" field.
 func (m *AgentMutation) SetLanguage(s string) {
 	m.language = &s
@@ -3981,7 +4018,7 @@ func (m *AgentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, agent.FieldCreatedAt)
 	}
@@ -4011,6 +4048,9 @@ func (m *AgentMutation) Fields() []string {
 	}
 	if m.wake_reply != nil {
 		fields = append(fields, agent.FieldWakeReply)
+	}
+	if m.instant_reply != nil {
+		fields = append(fields, agent.FieldInstantReply)
 	}
 	if m.language != nil {
 		fields = append(fields, agent.FieldLanguage)
@@ -4055,6 +4095,8 @@ func (m *AgentMutation) Field(name string) (ent.Value, bool) {
 		return m.Greeting()
 	case agent.FieldWakeReply:
 		return m.WakeReply()
+	case agent.FieldInstantReply:
+		return m.InstantReply()
 	case agent.FieldLanguage:
 		return m.Language()
 	case agent.FieldVoiceID:
@@ -4094,6 +4136,8 @@ func (m *AgentMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldGreeting(ctx)
 	case agent.FieldWakeReply:
 		return m.OldWakeReply(ctx)
+	case agent.FieldInstantReply:
+		return m.OldInstantReply(ctx)
 	case agent.FieldLanguage:
 		return m.OldLanguage(ctx)
 	case agent.FieldVoiceID:
@@ -4182,6 +4226,13 @@ func (m *AgentMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetWakeReply(v)
+		return nil
+	case agent.FieldInstantReply:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInstantReply(v)
 		return nil
 	case agent.FieldLanguage:
 		v, ok := value.(string)
@@ -4317,6 +4368,9 @@ func (m *AgentMutation) ResetField(name string) error {
 		return nil
 	case agent.FieldWakeReply:
 		m.ResetWakeReply()
+		return nil
+	case agent.FieldInstantReply:
+		m.ResetInstantReply()
 		return nil
 	case agent.FieldLanguage:
 		m.ResetLanguage()

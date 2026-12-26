@@ -125,10 +125,16 @@ func (l *Link) enqueue(f transport.Frame) {
 // which stops the reading of the connection.
 func (l *Link) push(payload []byte) {
 	l.mu.Lock()
-	hold := l.channel != nil && (time.Since(l.heardAt) < flowing || time.Since(l.openedAt) < beginning)
+	channel := l.channel
+	hold := channel != nil && (time.Since(l.heardAt) < flowing || time.Since(l.openedAt) < beginning)
 	l.mu.Unlock()
 	if hold {
 		time.Sleep(overtaking)
+	}
+	if channel != nil {
+		// What waits for a lost packet goes before what the device says next,
+		// such as that it has stopped listening.
+		channel.Flush()
 	}
 	for {
 		l.mu.Lock()
@@ -177,14 +183,14 @@ func (l *Link) OpenMedia(probe bool, frame time.Duration) (transport.MediaOffer,
 	l.opened++
 	opened := l.opened
 	l.mu.Unlock()
-	channel, err := media.Open(udp.ChannelOptions{Probe: probe, FrameDuration: frame, Deliver: func(p []byte, stamp uint32) {
+	channel, err := media.Open(udp.ChannelOptions{Probe: probe, FrameDuration: frame, Deliver: func(p []byte, stamp uint32, lost int) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.err != nil || opened != l.opened || l.waiting[transport.Media] >= mediaWaiting {
 			return
 		}
 		l.heardAt = time.Now()
-		l.enqueue(transport.Frame{Lane: transport.Media, Data: p, Timestamp: time.Duration(stamp) * time.Millisecond})
+		l.enqueue(transport.Frame{Lane: transport.Media, Data: p, Timestamp: time.Duration(stamp) * time.Millisecond, Lost: lost})
 	}})
 	if err != nil {
 		return transport.MediaOffer{}, err

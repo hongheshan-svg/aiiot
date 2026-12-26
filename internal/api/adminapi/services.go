@@ -289,6 +289,8 @@ type testBody struct {
 	Reason     string `json:"reason,omitempty"`
 	Message    string `json:"message,omitempty"`
 	DurationMS int64  `json:"duration_ms"`
+	FirstMS    int64  `json:"first_ms,omitempty"`
+	TooSlow    bool   `json:"too_slow,omitempty"`
 	// Text is what was recognised or answered; Audio what was synthesised, a
 	// base64 WAV file.
 	Text  string `json:"text,omitempty"`
@@ -436,7 +438,8 @@ func testCredential(c *Call, d *Deps, platform bool) (rest.Response, error) {
 	result := d.Probe(ctx, service.Kind(kind), name, service.Config{Settings: raw, Secret: secret}, probe)
 
 	out := testBody{OK: result.Reason == "", Reason: string(result.Reason), Message: result.Message,
-		DurationMS: result.Duration.Milliseconds(), Text: result.Text,
+		DurationMS: result.Duration.Milliseconds(),
+		FirstMS:    result.First.Milliseconds(), TooSlow: result.TooSlow, Text: result.Text,
 		Saved: row != nil && in.settings == nil && in.Secret == nil, TestedAt: time.Now().UTC().Truncate(time.Microsecond)}
 	if out.Audio, err = writeAudio(result.Audio); err != nil {
 		return rest.Response{}, err
@@ -505,16 +508,19 @@ type tryStageBody struct {
 	Source     string `json:"source"`
 	Provider   string `json:"provider,omitempty"`
 	DurationMS int64  `json:"duration_ms"`
+	FirstMS    int64  `json:"first_ms,omitempty"`
+	TooSlow    bool   `json:"too_slow,omitempty"`
 	OK         bool   `json:"ok"`
 	Reason     string `json:"reason,omitempty"`
 	Message    string `json:"message,omitempty"`
 }
 
 type tryBody struct {
-	Heard  string         `json:"heard"`
-	Reply  string         `json:"reply"`
-	Stages []tryStageBody `json:"stages"`
-	Audio  string         `json:"audio,omitempty"`
+	Heard   string         `json:"heard"`
+	Reply   string         `json:"reply"`
+	Stages  []tryStageBody `json:"stages"`
+	TooSlow bool           `json:"too_slow,omitempty"`
+	Audio   string         `json:"audio,omitempty"`
 }
 
 func tryConversation(c *Call, d *Deps) (rest.Response, error) {
@@ -545,11 +551,11 @@ func tryConversation(c *Call, d *Deps) (rest.Response, error) {
 	if err != nil {
 		return rest.Response{}, err
 	}
-	out := tryBody{Heard: result.Heard, Reply: result.Reply, Stages: []tryStageBody{}}
+	out := tryBody{Heard: result.Heard, Reply: result.Reply, Stages: []tryStageBody{}, TooSlow: result.TooSlow}
 	failed := ""
 	for _, s := range result.Stages {
 		stage := tryStageBody{Stage: s.Stage, Source: string(serviceconf.Own), Provider: s.Provider,
-			DurationMS: s.Duration.Milliseconds(), OK: s.Reason == "", Reason: string(s.Reason), Message: s.Message}
+			DurationMS: s.Duration.Milliseconds(), FirstMS: s.First.Milliseconds(), TooSlow: s.TooSlow, OK: s.Reason == "", Reason: string(s.Reason), Message: s.Message}
 		if s.Platform {
 			stage.Source, stage.Provider, stage.Message = string(serviceconf.Platform), "", ""
 		}

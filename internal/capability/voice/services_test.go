@@ -149,3 +149,23 @@ func TestProbe(t *testing.T) {
 	require.NotEmpty(t, probe(service.TTS, "fake", `{}`, "").Audio)
 	require.Equal(t, service.Unsupported, probe(service.LLM, "nobody", `{}`, "").Reason)
 }
+
+// What the console's trial shows has passed the word filter, as on a device.
+func TestTryFiltersWords(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w := newWorld(t, s)
+		root := tenancy.Bypass(t.Context(), tenancy.PlatformAdmin)
+		s.Client(root).Tenant.UpdateOneID(w.ref.TenantID).SetPlatformServices(true).ExecX(root)
+		w.platform(providercredential.KindLlm, map[string]any{"turns": []any{map[string]any{"chunks": []any{map[string]any{"text": "I want to kill myself."}}}}}, "")
+		trial := voice.NewTrial(w.infra(nil))
+		r, err := trial.Run(w.ctx, serviceconf.TryInput{Text: "hello", Language: "en-US"})
+		require.NoError(t, err)
+		require.NotContains(t, r.Reply, "kill")
+		require.NotEmpty(t, r.Reply)
+
+		r, err = trial.Run(w.ctx, serviceconf.TryInput{Text: "I want to kill myself", Language: "en-US"})
+		require.NoError(t, err)
+		require.Equal(t, []string{"tts:false:not_configured"}, stages(r), "the model is not asked")
+		require.NotEmpty(t, r.Reply)
+	})
+}

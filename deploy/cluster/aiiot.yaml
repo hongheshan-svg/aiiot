@@ -108,6 +108,10 @@ gateway:                # limits of device connections, per node
 voice:                  # conversations; vendors, voices and personas are in the database
   end_silence: 900ms    # ends an utterance if the vendor only recognises whole ones
   fallback_silence: 2s  # ends one if the vendor should have but did not
+  speculate_silence: 180ms # start the answer after this pause and hold it back until the end is sure; 0: off
+  confirm_silence: 480ms   # the end of an utterance with live text; 0 leaves it to the vendor
+  confirm_silence_complete: 360ms    # if the text is clearly a whole sentence
+  confirm_silence_unfinished: 1200ms # if it sounds unfinished ("and ...")
   max_utterance: 30s
   recognition_timeout: 3s # wait for the text after the end of speech
   reply_timeout: 10s    # silence of the model or synthesiser before an apology

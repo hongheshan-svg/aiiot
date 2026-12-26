@@ -440,6 +440,17 @@ type Voice struct {
 	EndSilence time.Duration `yaml:"end_silence"`
 	// FallbackSilence ends one when a vendor that normally does so has not.
 	FallbackSilence time.Duration `yaml:"fallback_silence"`
+	// SpeculateSilence is the pause after which the answer is started with the
+	// text so far, without anything of it reaching the device until the end is
+	// confirmed; 0 disables it.
+	SpeculateSilence time.Duration `yaml:"speculate_silence"`
+	// ConfirmSilence ends an utterance of a vendor that sends text as it goes;
+	// Complete applies when the text is clearly a whole sentence, Unfinished
+	// when it sounds as if more will come. 0 leaves the end to the vendor and
+	// to fallback_silence.
+	ConfirmSilence           time.Duration `yaml:"confirm_silence"`
+	ConfirmSilenceComplete   time.Duration `yaml:"confirm_silence_complete"`
+	ConfirmSilenceUnfinished time.Duration `yaml:"confirm_silence_unfinished"`
 	// MaxUtterance ends one in any case.
 	MaxUtterance time.Duration `yaml:"max_utterance"`
 	// RecognitionTimeout is the wait for the text after the end of speech.
@@ -523,6 +534,20 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 	} {
 		if d.v < d.min { // a bare number would be nanoseconds
 			fail("voice.%s: %s is too short; use at least %s, with a unit", d.key, d.v, d.min)
+		}
+	}
+	if v.SpeculateSilence != 0 && v.SpeculateSilence < 100*time.Millisecond {
+		fail("voice.speculate_silence: %s is too short; use at least 100ms, or 0 to disable it", v.SpeculateSilence)
+	}
+	if c := v.ConfirmSilence; c != 0 {
+		if c < 200*time.Millisecond {
+			fail("voice.confirm_silence: %s is too short; use at least 200ms, or 0 to disable it", c)
+		}
+		if v.ConfirmSilenceComplete < 200*time.Millisecond || v.ConfirmSilenceComplete > c {
+			fail("voice.confirm_silence_complete: use 200ms to confirm_silence")
+		}
+		if v.ConfirmSilenceUnfinished < c || v.ConfirmSilenceUnfinished > v.FallbackSilence {
+			fail("voice.confirm_silence_unfinished: use confirm_silence to fallback_silence")
 		}
 	}
 	if _, err := v.BlockedVendorPrefixes(); err != nil {

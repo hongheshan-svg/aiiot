@@ -15,6 +15,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
@@ -52,9 +53,19 @@ func (t *turn) answer() error {
 		return err
 	}
 	who := t.who.now()
+	if t.assumed != nil {
+		who = *t.assumed
+	}
+	who = t.limit(who)
 	guest := false
 	if p.lock != speaker.LockOff {
 		who = t.identified(ctx)
+		// A word too short to compare passes a strict lock only within a running
+		// conversation.
+		if p.lock == speaker.LockStrict && who.Reused && !t.who.running {
+			who = person{Result: speaker.Result{Status: speaker.Unknown}}
+		}
+		who = t.limit(who)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -88,10 +99,7 @@ func (t *turn) answer() error {
 	if !guest {
 		tools = t.listTools(ctx, p)
 	}
-	member := uuid.Nil
-	if who.Status == speaker.Identified {
-		member = who.Member.ID
-	}
+	member := who.recalls()
 	var summary, about string
 	var turns []Exchange
 	if !guest {
@@ -102,7 +110,7 @@ func (t *turn) answer() error {
 		names[m.ID] = m.Name
 	}
 	heard := t.heard
-	if n := names[member]; n != "" && !who.guess {
+	if n := names[who.Member.ID]; who.Status == speaker.Identified && n != "" {
 		heard = "[" + n + "] " + heard
 	}
 	req := llm.Request{
@@ -138,6 +146,10 @@ func (t *turn) answer() error {
 		if resp.StopReason != llm.StopToolUse || round >= maxRounds {
 			break
 		}
+		if !t.confirmed(ctx) {
+			return ctx.Err()
+		}
+		t.waitedFor("tool")
 		results := t.runTools(ctx, resp.Message.ToolCalls, tools)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -336,7 +348,7 @@ func (t *turn) runTool(ctx context.Context, call llm.ToolCall, tools []Tool) (co
 	if i < 0 {
 		return "", errors.New("there is no such tool")
 	}
-	if tools[i].AdultOnly && !t.identified(ctx).Adult() {
+	if tools[i].AdultOnly && !t.adult(ctx) {
 		return "", errors.New("only an adult of the family may ask for this")
 	}
 	if len(call.Arguments) == 0 {
@@ -349,6 +361,32 @@ func (t *turn) runTool(ctx context.Context, call llm.ToolCall, tools []Tool) (co
 		err = errors.New("the tool did not answer in time")
 	}
 	return content, err
+}
+
+// adult reports whether an adult of the family said all of it. If the speaker
+// was found in the start of the utterance, the whole of it is compared again:
+// somebody else may have taken over.
+func (t *turn) adult(ctx context.Context) bool {
+	who := t.identified(ctx)
+	if !who.Adult() {
+		return false
+	}
+	if t.whole == nil {
+		return true
+	}
+	p := t.known()
+	if p == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.c.cfg.SpeakerTimeout)
+	defer cancel()
+	length := time.Duration(len(t.whole)) * time.Second / asr.SampleRate
+	all, err := t.c.speakers.Identify(ctx, speaker.Audio{PCM: t.whole, SampleRate: asr.SampleRate}, length, p.family)
+	if err != nil {
+		t.c.metrics.failure("speaker", "", err)
+		return false
+	}
+	return all.Status == speaker.Identified && all.Adult() && all.Member.ID == who.Member.ID
 }
 
 func truncate(s string, limit int) string {
@@ -391,8 +429,8 @@ func systemPrompt(p *profile, who person, guest bool, summary, about string, now
 	if who.Adult() {
 		fmt.Fprintf(&b, "%s, an adult of the family, is speaking. Children may be listening.\n", who.Member.Name)
 	} else {
-		if who.guess {
-			fmt.Fprintf(&b, "%s spoke last, but someone else may be speaking now.\n", who.Member.Name)
+		if who.Status == speaker.Identified && who.part && who.Member.Role == speaker.Adult {
+			fmt.Fprintf(&b, "%s began to speak, but someone else may have finished.\n", who.Member.Name)
 		} else if who.Status == speaker.Identified {
 			fmt.Fprintf(&b, "%s, a child of the family, is speaking.\n", who.Member.Name)
 		} else {

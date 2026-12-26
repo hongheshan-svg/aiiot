@@ -149,6 +149,20 @@ func (_c *AgentCreate) SetNillableWakeReply(v *bool) *AgentCreate {
 	return _c
 }
 
+// SetInstantReply sets the "instant_reply" field.
+func (_c *AgentCreate) SetInstantReply(v bool) *AgentCreate {
+	_c.mutation.SetInstantReply(v)
+	return _c
+}
+
+// SetNillableInstantReply sets the "instant_reply" field if the given value is not nil.
+func (_c *AgentCreate) SetNillableInstantReply(v *bool) *AgentCreate {
+	if v != nil {
+		_c.SetInstantReply(*v)
+	}
+	return _c
+}
+
 // SetLanguage sets the "language" field.
 func (_c *AgentCreate) SetLanguage(v string) *AgentCreate {
 	_c.mutation.SetLanguage(v)
@@ -338,6 +352,10 @@ func (_c *AgentCreate) defaults() error {
 		v := agent.DefaultWakeReply
 		_c.mutation.SetWakeReply(v)
 	}
+	if _, ok := _c.mutation.InstantReply(); !ok {
+		v := agent.DefaultInstantReply
+		_c.mutation.SetInstantReply(v)
+	}
 	if _, ok := _c.mutation.Language(); !ok {
 		v := agent.DefaultLanguage
 		_c.mutation.SetLanguage(v)
@@ -393,6 +411,9 @@ func (_c *AgentCreate) check() error {
 	}
 	if _, ok := _c.mutation.WakeReply(); !ok {
 		return &ValidationError{Name: "wake_reply", err: errors.New(`ent: missing required field "Agent.wake_reply"`)}
+	}
+	if _, ok := _c.mutation.InstantReply(); !ok {
+		return &ValidationError{Name: "instant_reply", err: errors.New(`ent: missing required field "Agent.instant_reply"`)}
 	}
 	if _, ok := _c.mutation.Language(); !ok {
 		return &ValidationError{Name: "language", err: errors.New(`ent: missing required field "Agent.language"`)}
@@ -477,6 +498,10 @@ func (_c *AgentCreate) createSpec() (*Agent, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.WakeReply(); ok {
 		_spec.SetField(agent.FieldWakeReply, field.TypeBool, value)
 		_node.WakeReply = value
+	}
+	if value, ok := _c.mutation.InstantReply(); ok {
+		_spec.SetField(agent.FieldInstantReply, field.TypeBool, value)
+		_node.InstantReply = value
 	}
 	if value, ok := _c.mutation.Language(); ok {
 		_spec.SetField(agent.FieldLanguage, field.TypeString, value)

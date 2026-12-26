@@ -44,6 +44,7 @@ func TestIdentify(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, mum.ID, res.Member.ID)
 	require.True(t, res.Reused)
+	require.False(t, res.Adult(), "a child may call out right after a parent")
 	require.Nil(t, res.Vector)
 
 	res, err = r.Identify(t.Context(), audio, 2*time.Second, family)

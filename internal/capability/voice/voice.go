@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"sync"
@@ -117,17 +118,8 @@ func open(env capability.Env) (capability.Capability, error) {
 		Wake:  wakeword.For(env.Infra, nil),
 	}
 	var err error
-	if cfg.WordsDir != "" {
-		// os.DirFS reports a missing directory as an empty one.
-		if _, err := os.Stat(cfg.WordsDir); err != nil {
-			return nil, fmt.Errorf("voice: words_dir: %w", err)
-		}
-		d.Moderator, err = moderation.NewKeywords(os.DirFS(cfg.WordsDir))
-	} else {
-		d.Moderator, err = moderation.NewKeywords(nil)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("voice: %w", err)
+	if d.Moderator, err = words(cfg.WordsDir); err != nil {
+		return nil, err
 	}
 	extensions.Lock()
 	list := extensions.list
@@ -183,3 +175,20 @@ func (c *Capability) Attach(ctx context.Context, s capability.Session) (capabili
 
 // recognizesSpeakers reports whether the feature is available.
 func (d *Deps) recognizesSpeakers() bool { return d.Embedder != nil && d.Members != nil }
+
+// words is the word filter, with the lists of dir if one is configured.
+func words(dir string) (moderation.Moderator, error) {
+	var extra fs.FS
+	if dir != "" {
+		// os.DirFS reports a missing directory as an empty one.
+		if _, err := os.Stat(dir); err != nil {
+			return nil, fmt.Errorf("voice: words_dir: %w", err)
+		}
+		extra = os.DirFS(dir)
+	}
+	k, err := moderation.NewKeywords(extra)
+	if err != nil {
+		return nil, fmt.Errorf("voice: %w", err)
+	}
+	return k, nil
+}

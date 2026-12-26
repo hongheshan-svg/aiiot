@@ -1,6 +1,7 @@
 package voice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -52,27 +53,43 @@ type turn struct {
 	at    time.Time
 	heard string
 	who   *identification
-	since time.Time // the end of speech
+	since time.Time // the end of speech; written under mu by the loop
 
-	mu      sync.Mutex
-	used    *profile // see profile
-	latency map[string]int64
-	emotion string
-	tools   []Entry
-	outcome string
-	forget  bool // the model must not see this turn again
+	record  string          // of the user's words; differs from heard when a question went on
+	whole   []int16         // the utterance, if who was found in a part of it
+	part    bool            // see person; set before the turn starts
+	heardBy *identification // who spoke, for the records
+
+	// A turn made ahead of the end of speech is held until it is confirmed.
+	gate    chan struct{} // closed on confirmation; nil for other turns
+	assumed *person       // who it took the speaker to be
+
+	mu       sync.Mutex
+	held     bool
+	marks    map[string]time.Time // of stages reached while held
+	waited   string               // what the first sound had to wait for
+	used     *profile             // see profile
+	latency  map[string]int64
+	sounded  bool // a first frame has left
+	unvoiced bool // no voice was detected, so the end of speech is not known
+	unheard  int  // characters synthesised while held
+	wasted   bool // and thrown away
+	emotion  string
+	tools    []Entry
+	outcome  string
+	forget   bool // the model must not see this turn again
 }
 
 func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who *identification) *turn {
 	t := &turn{
-		c: c, kind: kind, heard: heard, since: since, who: who, line: c.line,
+		c: c, kind: kind, heard: heard, record: heard, since: since, who: who, heardBy: who, line: c.line,
 		id: store.NewID(), at: time.Now().UTC().Truncate(time.Microsecond),
 		latency: map[string]int64{}, outcome: outcomeCompleted,
 	}
 	c.line = nil
 	t.ctx, t.cancel = context.WithCancel(c.ctx)
 	t.out = newOutput(t.ctx, c.s, c.media.Down, c.cfg.PlayoutLead, func() {
-		t.stage(stageFirstFrame, time.Now())
+		t.firstSound(time.Now())
 		c.post(func() { c.onSpeaking(t) })
 	})
 	return t
@@ -80,10 +97,92 @@ func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who
 
 // stage records the time of a stage, once.
 func (t *turn) stage(name string, at time.Time) {
-	if t.since.IsZero() {
+	t.mu.Lock()
+	since, held := t.since, t.held
+	if held {
+		if _, ok := t.marks[name]; !ok {
+			t.marks[name] = at
+		}
+	}
+	t.mu.Unlock()
+	if !held && !since.IsZero() {
+		t.measure(name, at.Sub(since))
+	}
+}
+
+// hold keeps everything of the turn back until confirm, and has it take the
+// speaker to be who is assumed.
+func (t *turn) hold(assumed person) {
+	t.held, t.marks, t.assumed = true, map[string]time.Time{}, &assumed
+	t.gate = make(chan struct{})
+	t.out.hold()
+}
+
+// begin sets the moment from which the child waits.
+func (t *turn) begin(since time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.since = since
+}
+
+// confirm lets a held turn out.
+func (t *turn) confirm() {
+	t.mu.Lock()
+	t.held = false
+	marks := t.marks
+	t.mu.Unlock()
+	for name, at := range marks {
+		t.stage(name, at)
+	}
+	close(t.gate)
+	t.out.release()
+}
+
+// confirmed waits until the turn may have effects. It reports false if the turn
+// ended first.
+func (t *turn) confirmed(ctx context.Context) bool {
+	if t.gate == nil {
+		return true
+	}
+	select {
+	case <-t.gate:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// waitedFor notes that the first sound had to wait, so that such turns are
+// counted apart.
+func (t *turn) waitedFor(what string) {
+	if t.out.playing() {
 		return
 	}
-	t.measure(name, at.Sub(t.since))
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.waited = what
+}
+
+// firstSound is called, with the output locked, right before the first frame.
+func (t *turn) firstSound(now time.Time) {
+	t.stage(stageFirstFrame, now)
+	p := t.known()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.sounded = true
+	if t.kind != turnAnswer || t.since.IsZero() || p == nil {
+		return
+	}
+	if t.unvoiced {
+		// The end of speech was not seen: the time would be too short.
+		t.c.metrics.missing.WithLabelValues("no_voice", "").Inc()
+		return
+	}
+	waited := t.waited
+	if waited == "" {
+		waited = "none"
+	}
+	t.c.metrics.firstSound.WithLabelValues(p.ASR.Name, p.LLM.Name, p.TTS.Name, waited).Observe(max(now.Sub(t.since), 0).Seconds())
 }
 
 func (t *turn) measure(name string, d time.Duration) {
@@ -264,20 +363,22 @@ func (t *turn) synthesiser() *synthesiser {
 	return &synthesiser{
 		o: t.out, timeout: c.cfg.ReplyTimeout,
 		open: func(ctx context.Context) (tts.Session, error) {
-			l := t.line
-			t.line = nil
-			if s := l.take(ctx); s != nil {
-				return s, nil
-			}
 			p, err := t.profile(ctx)
 			if err != nil {
 				return nil, err
 			}
+			l := t.line
+			t.line = nil
+			if s := l.take(ctx, p.VoiceKey); s != nil {
+				return s, nil
+			}
+			l.release(c)
 			return c.openTTS(ctx, p, t.out.media.SampleRate)
 		},
 		cached: func(s string) []int16 { return c.phrases.get(key(s)) },
 		keep:   func(s string, pcm []int16) { c.phrases.put(key(s), pcm) },
 		used: func(n int) {
+			t.synthesised(n)
 			if p := t.known(); p != nil {
 				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n), Platform: p.TTS.Platform})
 			}
@@ -285,6 +386,31 @@ func (t *turn) synthesiser() *synthesiser {
 		first: func() { t.stage(stageFirstAudio, time.Now()) },
 		sorry: func() string { return phraseTrouble.say(t.language()) },
 	}
+}
+
+// synthesised counts what was made while the answer was held: it is wasted if
+// the answer is thrown away, before or after this.
+func (t *turn) synthesised(n int) {
+	thrown := t.out.thrownAway()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch {
+	case t.wasted || thrown:
+		t.c.metrics.wasted.Add(float64(n))
+	case t.held:
+		t.unheard += n
+	}
+}
+
+// throwAway ends a held turn that will not be let out.
+func (t *turn) throwAway() {
+	t.out.stop()
+	t.cancel()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.wasted = true
+	t.c.metrics.wasted.Add(float64(t.unheard))
+	t.unheard = 0
 }
 
 // settle records what became of the turn. The loop calls it once, after the
@@ -299,18 +425,21 @@ func (t *turn) settle(interrupted bool) {
 		t.outcome = outcomeInterrupted
 	}
 	c.metrics.turns.WithLabelValues(t.outcome).Inc()
+	if t.kind == turnAnswer && !t.sounded {
+		c.metrics.missing.WithLabelValues("no_sound", t.outcome).Inc()
+	}
 	c.log.Debug("turn ended", "outcome", t.outcome, "latency_ms", t.latency)
 	if p == nil || t.kind == turnWake {
 		return // there is no agent to remember it, or nothing to remember
 	}
-	who := t.who.now()
+	who := t.heardBy.now()
 	member := uuid.Nil
-	if who.Status == speaker.Identified && !who.guess {
+	if who.Status == speaker.Identified && !who.Reused {
 		member = who.Member.ID
 	}
 	var entries []Entry
-	if t.heard != "" {
-		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.heard, Member: member})
+	if t.record != "" {
+		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.record, Member: member})
 	}
 	if all != "" || t.heard != "" {
 		entries = append(entries, t.tools...)
@@ -337,8 +466,15 @@ type identification struct {
 	done   chan struct{}
 	result speaker.Result // valid when done is closed
 	speech time.Duration
-	before speaker.Result // who spoke last, until the result is there
+	// Owned by the loop: when the utterance ended, as far as known.
+	end time.Time
+	// running: a member was speaking a moment before, see reuseWindow.
+	running bool
 }
+
+// reuseWindow is how long after a member has spoken a word too short to compare
+// still passes a strict lock.
+const reuseWindow = 15 * time.Second
 
 // identify starts the search.
 func (c *conversation) identify(u *utterance) *identification {
@@ -346,51 +482,86 @@ func (c *conversation) identify(u *utterance) *identification {
 	if p == nil || c.speakers == nil || len(p.family) == 0 {
 		return nil
 	}
-	id := &identification{done: make(chan struct{}), speech: u.voice.Voiced()}
-	id.before, _ = c.speakers.Last()
+	id := &identification{done: make(chan struct{}), speech: u.voice.Voiced(), end: u.voiceEnd}
+	// Asked now, by the loop: was the last voice that could be compared that of
+	// a member, a moment before this utterance?
+	last := c.compared
+	id.running = c.comparing == 0 && last != nil && last.result.Status == speaker.Identified &&
+		u.speech.Sub(last.end) <= reuseWindow
 	pcm := u.audio
-	c.run(func() {
+	members := p.family
+	compare := func() {
 		defer close(id.done)
 		id.result = speaker.Result{Status: speaker.Unavailable}
 		ctx, cancel := context.WithTimeout(c.ctx, c.cfg.ReplyTimeout)
 		defer cancel()
-		res, err := c.speakers.Identify(ctx, speaker.Audio{PCM: pcm, SampleRate: asr.SampleRate}, id.speech, p.family)
+		res, err := c.speakers.Identify(ctx, speaker.Audio{PCM: pcm, SampleRate: asr.SampleRate}, id.speech, members)
 		if err != nil && c.ctx.Err() == nil {
 			c.metrics.failure("speaker", "", err)
 			c.log.Warn("speaker recognition failed", "error", err)
 		}
 		id.result = res
+	}
+	// Too little to compare: the answer is there at once, and every time.
+	if id.speech < cmp.Or(c.d.SpeakerOptions.MinSpeech, time.Second) {
+		compare()
+		return id
+	}
+	c.comparing++
+	c.run(func() {
+		compare()
+		c.post(func() {
+			c.comparing--
+			if r := id.result; !r.Reused && r.Status != speaker.Unavailable {
+				c.compared = id
+			}
+		})
 	})
 	return id
 }
 
-// person is who seems to be speaking.
+// person is who is speaking, as far as it is known.
 type person struct {
 	speaker.Result
-	// guess: the voice is still being compared, and this is who spoke before.
-	// That is good enough for a name, but not for the rights of an adult.
-	guess bool
+	// part: only the start of the utterance was compared, so somebody else may
+	// have finished it.
+	part bool
+}
+
+// Adult hides the method of the Result, which knows nothing of parts.
+func (p person) Adult() bool { return !p.part && p.Result.Adult() }
+
+// recalls returns whose memory may be used: of a member whose voice was
+// compared, and not of an adult who may not have finished speaking.
+func (p person) recalls() uuid.UUID {
+	if p.Status != speaker.Identified || p.Reused || p.part && p.Result.Adult() {
+		return uuid.Nil
+	}
+	return p.Member.ID
 }
 
 var nobody = person{Result: speaker.Result{Status: speaker.Unavailable}}
 
-// Adult hides the method of the Result, which knows nothing of guesses.
-func (p person) Adult() bool { return !p.guess && p.Result.Adult() }
-
-// now returns what is known without waiting.
-func (id *identification) now() person {
+// ready reports whether the voice has been compared.
+func (id *identification) ready() bool {
 	if id == nil {
-		return nobody
+		return false
 	}
 	select {
 	case <-id.done:
-		return person{Result: id.result}
+		return true
 	default:
-		if id.before.Status != speaker.Identified {
-			return nobody
-		}
-		return person{Result: id.before, guess: true}
+		return false
 	}
+}
+
+// now returns what is known without waiting. While the voice is being compared
+// that is nobody: who spoke before may not be who speaks now.
+func (id *identification) now() person {
+	if !id.ready() {
+		return nobody
+	}
+	return person{Result: id.result}
 }
 
 // identified waits for the result until the deadline of the turn. Afterwards
@@ -398,6 +569,11 @@ func (id *identification) now() person {
 func (t *turn) identified(ctx context.Context) person {
 	if t.who == nil {
 		return nobody
+	}
+	select {
+	case <-t.who.done:
+	default:
+		t.waitedFor("speaker")
 	}
 	late := time.NewTimer(time.Until(t.at.Add(t.c.cfg.SpeakerTimeout)))
 	defer late.Stop()
@@ -438,6 +614,7 @@ type line struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	s      tts.Session
+	voice  string // the VoiceKey it was opened for
 	err    error
 	taken  bool // by the turn that owns it
 }
@@ -470,19 +647,20 @@ func (c *conversation) prepare() {
 			l.err = err
 			return
 		}
+		l.voice = p.VoiceKey
 		l.s, l.err = c.openTTS(l.ctx, p, rate)
 	})
 	c.line = l
 }
 
-// take returns the session, bound to ctx, or nil if there is none.
-func (l *line) take(ctx context.Context) tts.Session {
+// take returns the session, bound to ctx, or nil if there is none for voice.
+func (l *line) take(ctx context.Context, voice string) tts.Session {
 	if l == nil {
 		return nil
 	}
 	context.AfterFunc(ctx, l.cancel)
 	<-l.done // ends with ctx
-	if l.err != nil {
+	if l.err != nil || l.voice != voice {
 		return nil // opening again gives the error, or works
 	}
 	l.taken = true

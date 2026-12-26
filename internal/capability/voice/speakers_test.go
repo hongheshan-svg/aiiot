@@ -86,11 +86,14 @@ func TestPersonalisation(t *testing.T) {
 			r := b.llm.Requests()
 			require.Contains(t, r[0].System, "Mia, a child of the family, is speaking")
 			require.Contains(t, r[0].System, "Likes "+mia.ID.String()[:4])
-			require.Contains(t, r[1].System, "Anna, an adult of the family, is speaking")
+			// Her voice was compared before she had finished.
+			require.Contains(t, r[1].System, "Anna began to speak, but")
+			require.Contains(t, r[1].System, "suitable for a young child")
 			require.Equal(t, "[Mia] Buy some toys", r[1].Messages[0].Text)
 			// The third voice takes long. The turn does not wait, and does not
 			// take whoever it is for an adult.
-			require.Contains(t, r[2].System, "Anna spoke last, but")
+			require.NotContains(t, r[2].System, "Anna")
+			require.Contains(t, r[2].System, "most likely talking to a young child")
 			require.Contains(t, r[2].System, "suitable for a young child")
 			require.Equal(t, mia.ID, b.archive.entries[0].Member)
 			require.Len(t, obs.seen, 3)

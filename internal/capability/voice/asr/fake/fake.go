@@ -40,6 +40,8 @@ type Script struct {
 	Steps   []Step
 	// Deaf makes a session that was given silence only end with an empty text.
 	Deaf bool
+	// Live, when set, replaces the steps.
+	Live *Live
 }
 
 // Say recognises text: a partial result with the first audio, then after
@@ -95,14 +97,26 @@ func New(scripts ...Script) *Provider {
 
 func init() {
 	// The settings are {"text": "...", "in_sound": false}. With in_sound the
-	// text is only heard in sound, see Hear.
+	// text is only heard in sound, see Hear. With "parts" the session is Live,
+	// with lag_ms, end_window_ms, final_delay_ms and jitter_ms.
 	asr.Register("fake", "Test recogniser", func(_ context.Context, c provider.Config, _ provider.Env) (asr.Provider, error) {
 		var cfg struct {
 			Text    string `json:"text"`
 			InSound bool   `json:"in_sound"`
+
+			Parts        []string `json:"parts"`
+			LagMS        int      `json:"lag_ms"`
+			EndWindowMS  int      `json:"end_window_ms"`
+			FinalDelayMS int      `json:"final_delay_ms"`
+			JitterMS     int      `json:"jitter_ms"`
 		}
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, err
+		}
+		if len(cfg.Parts) > 0 {
+			ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+			return New(Script{Live: &Live{Parts: cfg.Parts, Lag: ms(cfg.LagMS), EndWindow: ms(cfg.EndWindowMS),
+				FinalDelay: ms(cfg.FinalDelayMS), Jitter: ms(cfg.JitterMS)}}), nil
 		}
 		if cfg.InSound {
 			return New(Hear(cfg.Text)), nil
@@ -134,7 +148,11 @@ func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, err
 	s := &Session{Options: opts, stream: speech.NewStream[asr.Event](ctx, "fake", nil), changed: make(chan struct{}, 1)}
 	p.sessions = append(p.sessions, s)
 	script.Steps = slices.Clone(script.Steps)
-	go s.run(script)
+	if script.Live != nil {
+		go s.runLive(*script.Live)
+	} else {
+		go s.run(script)
+	}
 	return s, nil
 }
 
@@ -150,6 +168,7 @@ type Session struct {
 	finished, closed bool
 	heard            bool // some sound has been written
 	quiet            int  // silent samples since the last sound
+	stretches        int  // of sound, separated by pauses
 }
 
 func (s *Session) run(script Script) {
@@ -226,6 +245,9 @@ func (s *Session) Write(pcm []int16) error {
 	s.pcm = append(s.pcm, pcm...)
 	for _, v := range pcm {
 		if v > loud || v < -loud {
+			if !s.heard || samples(s.quiet) >= pauseBetween {
+				s.stretches++
+			}
 			s.heard, s.quiet = true, 0
 		} else {
 			s.quiet++

@@ -62,6 +62,7 @@ async function run() {
         :title="result.ok ? t('adm.svc.testOk', { ms: fmt.number(result.duration_ms) }) : t(`adm.svc.reasons.${result.reason ?? 'failed'}`)"
         :description="result.message || undefined"
       />
+      <el-alert v-if="result.too_slow" type="warning" :closable="false" show-icon :title="t('adm.svc.tooSlow', { ms: fmt.number(result.first_ms ?? 0) })" />
       <p v-if="result.text" class="small">{{ t(kind === 'asr' ? 'adm.svc.heard' : 'adm.svc.answered') }}{{ result.text }}</p>
       <p v-else-if="result.ok && kind === 'asr'" class="small muted">{{ t('adm.svc.heardNothing') }}</p>
       <audio v-if="result.audio" controls :src="`data:audio/wav;base64,${result.audio}`" />
