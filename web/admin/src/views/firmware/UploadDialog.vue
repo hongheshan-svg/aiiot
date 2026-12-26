@@ -7,6 +7,8 @@ import type { Firmware, FirmwareKind } from '@/api/firmware'
 import { ApiError } from '@/api/services'
 import type { Product } from '@/api/types'
 import { firmwareError } from '@/lib/firmware'
+import { useFormat } from '@/lib/format'
+import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import NotesEditor from './NotesEditor.vue'
 import { written } from './notes'
@@ -15,6 +17,9 @@ const props = defineProps<{ products: Product[]; initialProduct: string }>()
 const emit = defineEmits<{ done: [item: Firmware]; close: [] }>()
 const { t } = useI18n()
 const session = useSession()
+const fmt = useFormat()
+// Asked ahead, so that a file too large is not sent for nothing.
+const limits = useAsync(() => api.firmware.limits())
 
 const form = reactive({
   product_id: props.initialProduct || (props.products.length === 1 ? props.products[0]!.id : ''),
@@ -34,6 +39,8 @@ const pick = (chosen: UploadFile) => (file.value = chosen.raw ?? null)
 async function send() {
   if (busy.value) return
   problem.value = !form.product_id ? t('fw.upload.needProduct') : !form.version.trim() ? t('fw.upload.needVersion') : !file.value ? t('fw.upload.needFile') : ''
+  const max = limits.data.value?.max_size
+  if (!problem.value && max && file.value!.size > max) problem.value = `${t('fw.errors.tooLarge')} (${fmt.bytes(max)})`
   if (problem.value) return
   abort = new AbortController()
   share.value = 0

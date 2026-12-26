@@ -14,7 +14,6 @@ import type {
   TreeQuery,
   ValueFailure,
   Device,
-  DeviceEvent,
   DeviceGroup,
   DeviceQuery,
   DeviceSort,
@@ -39,6 +38,7 @@ import type {
   TenantContext,
   ThingModel,
   Voice,
+  WatchEvent,
 } from './types'
 import type { AdminService } from './admin'
 import type { FirmwareService } from './firmware'
@@ -139,7 +139,11 @@ export interface DeviceService {
   setProperty(id: Id, propertyId: string, value: number | string | boolean): Promise<PendingCommand>
   invoke(id: Id, serviceId: string, args: Record<string, unknown>): Promise<PendingCommand>
   cancelCommand(deviceId: Id, commandId: Id): Promise<void>
-  events(id: Id): Promise<DeviceEvent[]>
+  /**
+   * The live message stream of a device, until `signal` aborts or the server
+   * ends it. Nothing of it is stored, on the server or here.
+   */
+  watch(id: Id, on: (event: WatchEvent) => void, signal: AbortSignal): Promise<void>
   learningItems(id: Id): Promise<LearningItem[]>
   removeLearningItem(itemId: Id): Promise<void>
 }

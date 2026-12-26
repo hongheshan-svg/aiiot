@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/websocket"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 type role struct {
@@ -32,6 +33,7 @@ type role struct {
 	runners []protocol.Runner
 
 	checkEvery time.Duration // for waiting commands
+	tap        *tap.Hub      // the live message streams
 	stopCheck  context.CancelFunc
 	checked    chan struct{} // closed when the check has ended
 }
@@ -71,9 +73,20 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
+	hub, err := tap.NewHub(h.Infra.Bus, r.log)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: %w", err)
+	}
+	r.tap = hub
+	built := false
+	defer func() {
+		if !built {
+			hub.Close()
+		}
+	}()
 	protos, err := adapters.Build(func(name string) protocol.Env {
 		return protocol.Env{Infra: h.Infra, Tokens: tokens, Log: r.log.With("adapter", name), Metrics: h.Metrics,
-			Firmware: upgrades}
+			Firmware: upgrades, Tap: hub}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
@@ -81,7 +94,7 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 
 	c := h.Infra.Config.Gateway
 	r.runtime, err = session.New(session.Deps{
-		Store: h.Infra.Store, Bus: h.Infra.Bus, Metrics: h.Metrics, Log: r.log, Capabilities: caps, Firmware: upgrades,
+		Store: h.Infra.Store, Bus: h.Infra.Bus, Metrics: h.Metrics, Log: r.log, Capabilities: caps, Firmware: upgrades, Tap: hub,
 		Limits: session.Limits{
 			MaxConnections: c.MaxConnections, HandshakeTimeout: c.HandshakeTimeout, IdleTimeout: c.IdleTimeout,
 			PresenceInterval: c.PresenceInterval, MaxFrameBytes: c.MaxMessageBytes, WriteTimeout: c.WriteTimeout,
@@ -113,6 +126,7 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 		}
 	}
 	r.checkEvery = c.CommandCheckInterval
+	built = true
 	return r, nil
 }
 
@@ -168,5 +182,7 @@ func (r *role) Stop(ctx context.Context) error {
 	for _, runner := range r.runners {
 		errs = append(errs, runner.Stop(ctx))
 	}
-	return errors.Join(append(errs, r.runtime.Drain(ctx))...)
+	errs = append(errs, r.runtime.Drain(ctx))
+	r.tap.Close() // after the sessions have shown their end
+	return errors.Join(errs...)
 }

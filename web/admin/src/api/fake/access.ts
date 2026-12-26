@@ -3,7 +3,7 @@ import type { Account } from '../admin'
 import type { AdminUser, Role } from '../types'
 
 const viewing = ['brand.read', 'product.read', 'device.read', 'alarm.read', 'group.read', 'firmware.read', 'agent.read', 'usage.read']
-const running = ['product.manage', 'device.manage', 'device.control', 'alarm.manage', 'group.manage', 'firmware.manage', 'agent.manage', 'app_user.read', 'app_user.manage']
+const running = ['product.manage', 'device.manage', 'device.control', 'device.debug', 'alarm.manage', 'group.manage', 'firmware.manage', 'agent.manage', 'app_user.read', 'app_user.manage']
 const owning = ['account.read', 'account.manage', 'brand.manage', 'credential.read', 'credential.manage', 'audit.read', 'app_user.erase', 'device.reset', 'device.delete']
 
 const byRole: Record<Role, string[]> = {

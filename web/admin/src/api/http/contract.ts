@@ -5,7 +5,7 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large' | 'firmware.not_found' | 'firmware.campaign_not_found' | 'firmware.already_exists' | 'firmware.too_large' | 'firmware.wrong_status' | 'firmware.unsupported' | 'firmware.behind_gateway' | 'firmware.not_newer' | 'firmware.wrong_device' | 'firmware.nothing_to_upgrade' | 'firmware.upgrade_in_progress' | 'firmware.unavailable'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.watch_limit' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large' | 'firmware.not_found' | 'firmware.campaign_not_found' | 'firmware.already_exists' | 'firmware.too_large' | 'firmware.wrong_status' | 'firmware.unsupported' | 'firmware.behind_gateway' | 'firmware.not_newer' | 'firmware.wrong_device' | 'firmware.nothing_to_upgrade' | 'firmware.upgrade_in_progress' | 'firmware.unavailable'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
@@ -15,6 +15,12 @@ export type Schemas = {
   Account: { id: Schemas['Id']; tenant_id?: Schemas['Id'] | null; username: Schemas['Username']; email?: string | null; role: Schemas['Role']; status: 'active' | 'disabled'; locale?: string | null; last_login_at?: string | null; created_at: string; grants: Array<Schemas['GrantablePermission']>; permissions: Array<string> }
   NewAccount: { username: Schemas['Username']; password: Schemas['Password']; role: Schemas['Role']; email?: string }
   AccountUpdate: { role?: Schemas['Role']; status?: 'active' | 'disabled'; grants?: Array<Schemas['GrantablePermission']> }
+  ClaimCodeState: { state: 'active' | 'expired' | 'used' | 'revoked'; expires_at: string | null }
+  DeviceMessageWatching: { content: boolean; withheld?: 'owner_disabled'; online: boolean; expires_at: string }
+  DeviceMessages: { items: Array<Schemas['DeviceMessage']> }
+  DeviceMessage: { at: string; direction?: 'up' | 'down'; transport?: string; kind: 'check_in' | 'activation' | 'connect' | 'disconnect' | 'hello' | 'listen' | 'text' | 'tool' | 'property' | 'command' | 'result' | 'firmware' | 'presence' | 'control' | 'audio' | 'frame' | 'error'; name?: string; size?: number; sub?: string; hex?: string; audio?: { frames: number; bytes: number; duration_ms: number }; body?: unknown }
+  DeviceMessagesSkipped: { count: number }
+  DeviceMessagesEnd: { reason: 'expired' | 'device_changed' | 'device_gone' | 'permission' | 'server' }
   GrantablePermission: 'conversation.read' | 'wake_recording.export'
   AccountList: { items: Array<Schemas['Account']>; next_cursor: string }
   ProfileUpdate: { locale?: string }
@@ -49,17 +55,17 @@ export type Schemas = {
   Presentation: Record<string, Schemas['PropertyHint']>
   Catalog: { categories: Array<Schemas['Kind']>; protocols: Array<Schemas['Protocol']>; capabilities: Array<Schemas['CapabilityEntry']>; provisioning_modes: Array<string> }
   Kind: { key: string; name?: string; protocol: string | null; capabilities: Array<string>; provisioning: string; thing_model: Schemas['ThingModel']; custom?: boolean; icon?: string; color?: string; id?: Schemas['Id']; names?: Record<string, string> }
-  Protocol: { key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
+  Protocol: { takes_firmware: boolean; key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
   CapabilityEntry: { key: string; name?: string }
   ConnectionInfo: { name: string; value: string }
-  Product: { id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
+  Product: { takes_firmware: boolean; id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
   ProductList: { items: Array<Schemas['Product']>; next_cursor: string }
   AppliedDefaults: { product: Schemas['Product']; added: Schemas['AddedDefaults'] }
   AddedDefaults: { capabilities: Array<string>; properties: Array<string>; reads: Array<string>; writes: Array<string>; services: Array<string> }
   NewProduct: { name: string; category: string; key?: string; protocol?: string; capabilities?: Array<string>; provisioning?: string; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation']; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean }
   ProductUpdate: { name?: string; status?: 'active' | 'disabled'; require_proof?: boolean; allow_plaintext_control?: boolean; is_default?: boolean; board_types?: Array<string>; thing_model?: Schemas['ThingModelInput']; protocol_config?: Record<string, unknown>; presentation?: Schemas['Presentation'] }
-  Device: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; children_online?: number }
-  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown>; services?: Array<Schemas['DeviceService']>; tools_discovered_at?: string | null; children_online?: number; bound?: boolean }
+  Device: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; children_online?: number; bound?: boolean }
+  DeviceDetail: { id: Schemas['Id']; product_id: Schemas['Id']; product_key: string; product_name: string; category: string; device_key: string; serial_number: string; name: string; status: 'inactive' | 'active' | 'disabled'; online: boolean; last_seen_at: string | null; firmware_version: string; board_type: string; ip: string; language: string; activated_at: string | null; group_id: Schemas['Id'] | null; parent_id: Schemas['Id'] | null; address: string; child_count: number; link_encrypted: boolean | null; active_alarms: number; alarm_severity: 'info' | 'warning' | 'critical' | null; values: Array<Schemas['Value']>; created_at: string; parent: Schemas['DeviceRef'] | null; protocol_config: Record<string, unknown>; services?: Array<Schemas['DeviceService']>; tools_discovered_at?: string | null; children_online?: number; bound?: boolean; claim_code?: Schemas['ClaimCodeState'] | null }
   DeviceRef: { id: Schemas['Id']; name: string; device_key: string; online: boolean }
   DeviceList: { items: Array<Schemas['Device']>; next_cursor: string; total: number }
   NewDevice: { product_id: Schemas['Id']; device_key: string; serial_number?: string; name?: string; group_id?: Schemas['Id']; parent_id?: Schemas['Id']; address?: string; protocol_config?: Record<string, unknown> }
@@ -178,7 +184,10 @@ export type Schemas = {
   FirmwareUpgradeState: 'pending' | 'offered' | 'downloading' | 'succeeded' | 'unverified' | 'failed' | 'cancelled'
   FirmwareUpgrade: { id: Schemas['Id']; device_id: Schemas['Id']; firmware_id: Schemas['Id']; campaign_id: Schemas['Id'] | null; component: string; source: 'campaign' | 'owner' | 'operator'; from_version: string; to_version: string; status: Schemas['FirmwareUpgradeState']; force: boolean; attempts: number; error: string; requested_at: string; restarted_at: string | null; offered_at: string | null; finished_at: string | null }
   FirmwareUpgradeList: { items: Array<Schemas['FirmwareUpgrade']>; next_cursor: string }
-  DeviceFirmwareState: { version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }
+  DeviceFirmwareState: { available: Array<Schemas['Firmware']>; blocked: '' | 'disabled' | 'not_active' | 'behind_gateway' | 'unsupported' | 'no_version' | 'insecure_link' | 'unusable_address' | 'given_up' | 'campaign_paused' | 'outside_window'; version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }
+  FirmwareLimits: { max_size: number }
+  FirmwareVersionCount: { product_id: Schemas['Id']; component: string; board_type: string; version: string; devices: number }
+  FirmwareVersionList: { items: Array<Schemas['FirmwareVersionCount']> }
   FirmwareUpgradeRequest: { firmware_id?: Schemas['Id']; reinstall?: boolean }
 }
 
@@ -304,7 +313,7 @@ export type Operations = {
     response: Schemas['AppliedDefaults']
   }
   'GET /devices': {
-    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; category?: string; status?: 'inactive' | 'active' | 'disabled'; online?: boolean; parent_id?: Schemas['Id']; behind_gateway?: boolean; group_id?: Schemas['Id']; q?: string; sort?: 'created' | 'name' | 'address' | 'last_seen'; order?: 'asc' | 'desc'; alarm?: 'any' | 'info' | 'warning' | 'critical' | 'unacknowledged' | 'none'; answering?: boolean; include_subgroups?: boolean; ungrouped?: boolean }
+    query: { limit?: number; cursor?: string; product_id?: Schemas['Id']; category?: string; status?: 'inactive' | 'active' | 'disabled'; online?: boolean; parent_id?: Schemas['Id']; behind_gateway?: boolean; group_id?: Schemas['Id']; q?: string; sort?: 'created' | 'name' | 'address' | 'last_seen'; order?: 'asc' | 'desc'; alarm?: 'any' | 'info' | 'warning' | 'critical' | 'unacknowledged' | 'none'; answering?: boolean; include_subgroups?: boolean; ungrouped?: boolean; bound?: boolean }
     body: never
     response: Schemas['DeviceList']
   }
@@ -327,6 +336,11 @@ export type Operations = {
     query: never
     body: Schemas['DeviceUpdate']
     response: Schemas['DeviceDetail']
+  }
+  'GET /devices/{device_id}/messages': {
+    query: never
+    body: never
+    response: string
   }
   'POST /devices/{device_id}/reset': {
     query: never
@@ -748,6 +762,16 @@ export type Operations = {
     body: never
     response: Schemas['Firmware']
   }
+  'GET /firmware-limits': {
+    query: never
+    body: never
+    response: Schemas['FirmwareLimits']
+  }
+  'GET /firmware-versions': {
+    query: { product_id?: string }
+    body: never
+    response: Schemas['FirmwareVersionList']
+  }
   'GET /firmware-campaigns': {
     query: { limit?: number; cursor?: string }
     body: never
@@ -856,6 +880,7 @@ export const errorCodes = [
   'device.not_behind_gateway',
   'device.already_bound',
   'device.behind_gateway',
+  'device.watch_limit',
   'device.service_not_found',
   'group.not_found',
   'group.not_empty',

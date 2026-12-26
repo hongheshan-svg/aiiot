@@ -1065,6 +1065,7 @@ paths:
         - {"name": "answering", "in": "query", "description": "Behind a gateway that is online: true for those that are online, false for those that are not although active and heard of before.", "schema": {"type": "boolean"}}
         - {"name": "include_subgroups", "in": "query", "description": "With `group_id`: also the devices of the groups within it.", "schema": {"type": "boolean"}}
         - {"name": "ungrouped", "in": "query", "description": "In no group, or in any.", "schema": {"type": "boolean"}}
+        - {"name": "bound", "in": "query", "description": "With an app user bound to it, or without.", "schema": {"type": "boolean"}}
       responses:
         '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceList"}}}}
         '400': {"$ref": "#/components/responses/BadRequest"}
@@ -1204,6 +1205,39 @@ paths:
         '404': [tenant.not_found, device.not_found]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: watchDeviceMessages
+      tags: [devices]
+      summary: "Watch live what a device sends and receives"
+      description: "Requires `device.debug`; with `conversation.read` what was said is shown, and watching is on record as reading a conversation. The answer is a stream of server-sent events that lasts until the client closes it, at most 30 minutes. Read it with `fetch`: the token goes in the `Authorization` header. Events: `watching` (`DeviceMessageWatching`) first and again when what is shown changes, then `entries` (`DeviceMessages`), `skipped` (`DeviceMessagesSkipped`) and last `end` (`DeviceMessagesEnd`); lines starting with `:` keep the connection alive. The watch ends at once when the device changes hands, moves or is deleted, or the account or its permission is withdrawn. A device that is offline can be watched. Nothing is stored. An account may watch 3 streams at a time and a device may have 3. A gateway node captures a limited number of devices of a tenant; beyond it an entry of kind `error` named `not_captured` says so."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "The stream.", "content": {"text/event-stream": {"schema": {"type": "string"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [device.behind_gateway]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited, device.watch_limit]
         '500': [server.internal]
         '503': [server.unavailable]
 
@@ -3831,6 +3865,63 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /firmware-limits:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getFirmwareLimits
+      tags: [firmware]
+      summary: "What an upload may be"
+      description: "Requires `firmware.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareLimits"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+  /firmware-versions:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listFirmwareVersions
+      tags: [firmware]
+      summary: "How many active devices run each version"
+      description: "Requires `firmware.read`. By product, component and board; devices that have reported no version are left out."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"name": "product_id", "in": "query", "description": "Only of this product.", "schema": {"type": "string", "format": "uuid"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareVersionList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
   /firmware-campaigns:
     parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
@@ -4605,6 +4696,7 @@ components:
         | `device.not_found` | No such device. |
         | `device.already_bound` | An app user owns the device. |
         | `device.behind_gateway` | The device is behind a gateway and goes with it. |
+        | `device.watch_limit` | Too many message streams are open for the account, the device or the server. |
         | `device.already_exists` | The product has a device with this key. |
         | `device.bound` | An app user is bound to the device: confirm with its key. |
         | `device.has_devices_behind` | Devices sit behind the gateway. |
@@ -4690,6 +4782,7 @@ components:
         - device.not_behind_gateway
         - device.already_bound
         - device.behind_gateway
+        - device.watch_limit
         - device.service_not_found
         - group.not_found
         - group.not_empty
@@ -4841,6 +4934,83 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/GrantablePermission'
+    ClaimCodeState:
+      type: object
+      required: [state, expires_at]
+      properties:
+        state:
+          type: string
+          enum: [active, expired, used, revoked]
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+      additionalProperties: false
+    DeviceMessageWatching:
+      type: object
+      description: "The data of the first event, `watching`."
+      required: [content, online, expires_at]
+      properties:
+        content:
+          type: boolean
+          description: "What was said is shown; else it reads `[N characters]`, because the account lacks `conversation.read` or for the reason in `withheld`."
+        withheld:
+          type: string
+          enum: [owner_disabled]
+          description: "`owner_disabled`: the account of the device's owner is disabled, so its conversations are neither stored nor shown. The `watching` event is sent again whenever this changes."
+        online: {type: boolean}
+        expires_at: {type: string, format: date-time}
+      additionalProperties: false
+    DeviceMessages:
+      type: object
+      description: "The data of an `entries` event."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/DeviceMessage'}
+      additionalProperties: false
+    DeviceMessage:
+      type: object
+      required: [at, kind]
+      properties:
+        at: {type: string, format: date-time, description: "Server time, UTC."}
+        direction: {type: string, enum: [up, down], description: "From or to the device; left out for what is neither."}
+        transport: {type: string, description: "Such as `websocket`, `tcp` or `http`."}
+        kind:
+          type: string
+          enum: [check_in, activation, connect, disconnect, hello, listen, text, tool, property, command, result, firmware, presence, control, audio, frame, error]
+        name: {type: string}
+        size: {type: integer, description: "Bytes on the wire."}
+        sub: {type: string, description: "The address of the device behind the gateway that the entry is about."}
+        hex: {type: string, description: "A binary frame as it was."}
+        audio:
+          type: object
+          description: "One second of sound in one direction. The sound itself is never carried."
+          required: [frames, bytes, duration_ms]
+          properties:
+            frames: {type: integer}
+            bytes: {type: integer}
+            duration_ms: {type: integer}
+          additionalProperties: false
+        body:
+          description: "The message as it may be shown: known fields, secrets removed, anything unknown by name, type and length."
+      additionalProperties: false
+    DeviceMessagesSkipped:
+      type: object
+      description: "The data of a `skipped` event: entries that were lost, oldest first."
+      required: [count]
+      properties:
+        count: {type: integer}
+      additionalProperties: false
+    DeviceMessagesEnd:
+      type: object
+      description: "The data of the last event, `end`."
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [expired, device_changed, device_gone, permission, server]
+      additionalProperties: false
     GrantablePermission:
       type: string
       description: A permission that is granted to a single account.
@@ -5204,8 +5374,8 @@ components:
       properties: {"key": {"type": "string"}, "name": {"type": "string", "description": "Display name from the server catalogue, when it has one."}, "protocol": {"type": ["string", "null"], "description": "Null when a product of the kind has to name one."}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "thing_model": {"$ref": "#/components/schemas/ThingModel"}, "custom": {"type": "boolean", "description": "True: a category of the tenant."}, "icon": {"type": "string", "description": "A category of the tenant: an icon name, if it has one."}, "color": {"type": "string", "description": "A category of the tenant: `#RRGGBB`, if it has one."}, "id": {"$ref": "#/components/schemas/Id", "description": "A category of the tenant: its id."}, "names": {"type": "object", "additionalProperties": {"type": "string"}, "description": "A category of the tenant: its names by language."}}
     Protocol:
       type: "object"
-      required: ["key", "checks_config", "checks_thing_model", "checks_addresses", "fixed_key_format", "describes_connection"]
-      properties: {"key": {"type": "string"}, "name": {"type": "string"}, "checks_config": {"type": "boolean", "description": "It validates `protocol_config`."}, "checks_thing_model": {"type": "boolean", "description": "Its configuration refers to the thing model."}, "checks_addresses": {"type": "boolean", "description": "Devices behind its gateways have addresses of a fixed form."}, "fixed_key_format": {"type": "boolean", "description": "Its devices identify themselves in a fixed form."}, "describes_connection": {"type": "boolean", "description": "Products have `connection` information."}, "transports": {"type": "array", "items": {"type": "string"}, "description": "What a device's connection uses: `http`, `websocket`, `tcp`, `tls`."}, "behind_gateway": {"type": "boolean", "description": "Devices can sit behind a gateway of this protocol."}, "config_kind": {"type": "string", "description": "What `protocol_config` of a product holds: `none` or `point_table`. Clients treat a value they do not know as free-form."}}
+      required: ["key", "checks_config", "checks_thing_model", "checks_addresses", "fixed_key_format", "describes_connection", "takes_firmware"]
+      properties: {"takes_firmware": {"type": "boolean", "description": "The firmware of its devices can be upgraded."}, "key": {"type": "string"}, "name": {"type": "string"}, "checks_config": {"type": "boolean", "description": "It validates `protocol_config`."}, "checks_thing_model": {"type": "boolean", "description": "Its configuration refers to the thing model."}, "checks_addresses": {"type": "boolean", "description": "Devices behind its gateways have addresses of a fixed form."}, "fixed_key_format": {"type": "boolean", "description": "Its devices identify themselves in a fixed form."}, "describes_connection": {"type": "boolean", "description": "Products have `connection` information."}, "transports": {"type": "array", "items": {"type": "string"}, "description": "What a device's connection uses: `http`, `websocket`, `tcp`, `tls`."}, "behind_gateway": {"type": "boolean", "description": "Devices can sit behind a gateway of this protocol."}, "config_kind": {"type": "string", "description": "What `protocol_config` of a product holds: `none` or `point_table`. Clients treat a value they do not know as free-form."}}
     CapabilityEntry:
       type: "object"
       required: ["key"]
@@ -5216,8 +5386,8 @@ components:
       properties: {"name": {"type": "string"}, "value": {"type": "string"}}
     Product:
       type: "object"
-      required: ["id", "key", "name", "category", "protocol", "capabilities", "provisioning", "status", "require_proof", "allow_plaintext_control", "is_default", "board_types", "thing_model", "protocol_config", "presentation", "device_count", "created_at", "updated_at"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "key": {"type": "string"}, "name": {"type": "string"}, "category": {"type": "string"}, "protocol": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "status": {"type": "string", "enum": ["active", "disabled"]}, "require_proof": {"type": "boolean"}, "allow_plaintext_control": {"type": "boolean", "description": "Whether writes and service calls go out over a connection that is not encrypted, to this product's connected devices and those behind them. Off by default: then they are refused with `link_not_encrypted`. Turn it on only where a private network or a VPN protects the link."}, "is_default": {"type": "boolean"}, "board_types": {"type": "array", "items": {"type": "string"}}, "thing_model": {"$ref": "#/components/schemas/ThingModel"}, "protocol_config": {"type": "object"}, "presentation": {"$ref": "#/components/schemas/Presentation"}, "device_count": {"type": "integer"}, "connection": {"type": "array", "items": {"$ref": "#/components/schemas/ConnectionInfo"}, "description": "What to set in the devices. Only in answers about one product."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+      required: ["id", "key", "name", "category", "protocol", "capabilities", "provisioning", "status", "require_proof", "allow_plaintext_control", "is_default", "board_types", "thing_model", "protocol_config", "presentation", "device_count", "takes_firmware", "created_at", "updated_at"]
+      properties: {"takes_firmware": {"type": "boolean", "description": "Its protocol can upgrade the firmware of its devices."}, "id": {"$ref": "#/components/schemas/Id"}, "key": {"type": "string"}, "name": {"type": "string"}, "category": {"type": "string"}, "protocol": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "provisioning": {"type": "string"}, "status": {"type": "string", "enum": ["active", "disabled"]}, "require_proof": {"type": "boolean"}, "allow_plaintext_control": {"type": "boolean", "description": "Whether writes and service calls go out over a connection that is not encrypted, to this product's connected devices and those behind them. Off by default: then they are refused with `link_not_encrypted`. Turn it on only where a private network or a VPN protects the link."}, "is_default": {"type": "boolean"}, "board_types": {"type": "array", "items": {"type": "string"}}, "thing_model": {"$ref": "#/components/schemas/ThingModel"}, "protocol_config": {"type": "object"}, "presentation": {"$ref": "#/components/schemas/Presentation"}, "device_count": {"type": "integer"}, "connection": {"type": "array", "items": {"$ref": "#/components/schemas/ConnectionInfo"}, "description": "What to set in the devices. Only in answers about one product."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
     ProductList:
       type: "object"
       required: ["items", "next_cursor"]
@@ -5242,11 +5412,11 @@ components:
     Device:
       type: "object"
       required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "link_encrypted", "active_alarms", "alarm_severity", "values", "created_at"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}}
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}}
     DeviceDetail:
       type: "object"
       required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "link_encrypted", "active_alarms", "alarm_severity", "values", "created_at", "parent", "protocol_config"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceService"}, "description": "Those of the product together with the tools the device reported, hidden ones included: `hidden` keeps a service from end users, not from operators. These are what `callDeviceService` accepts."}, "tools_discovered_at": {"type": ["string", "null"], "format": "date-time", "description": "When the device last gave the list of its tools; null if it never has, or if its product does not have the capability that asks."}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}}
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceService"}, "description": "Those of the product together with the tools the device reported, hidden ones included: `hidden` keeps a service from end users, not from operators. These are what `callDeviceService` accepts."}, "tools_discovered_at": {"type": ["string", "null"], "format": "date-time", "description": "When the device last gave the list of its tools; null if it never has, or if its product does not have the capability that asks."}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}, "claim_code": {"anyOf": [{"$ref": "#/components/schemas/ClaimCodeState"}, {"type": "null"}], "description": "What became of the latest claim code made for the device; null if none was. The code itself is never shown again."}}
     DeviceRef:
       type: "object"
       required: ["id", "name", "device_key", "online"]
@@ -5441,7 +5611,7 @@ components:
     FirmwareList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Firmware"}}, "next_cursor": {"type": "string"}}}
     FirmwareUpload: {"type": "object", "required": ["file", "product_id", "version"], "properties": {"file": {"type": "string", "format": "binary"}, "product_id": {"$ref": "#/components/schemas/Id"}, "version": {"type": "string", "description": "Dotted integers such as 2.6.1."}, "component": {"type": "string"}, "board_type": {"type": "string"}, "kind": {"type": "string", "enum": ["esp", "binary"], "description": "`esp` when absent."}, "chip": {"type": "string"}, "project_name": {"type": "string"}, "min_version": {"type": "string"}, "release_notes": {"type": "string", "description": "A JSON object of texts by BCP 47 language tag."}}, "additionalProperties": false}
     FirmwareUpdate: {"type": "object", "required": ["release_notes"], "properties": {"release_notes": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 4000}, "maxProperties": 20, "description": "Texts by BCP 47 language tag."}}, "additionalProperties": false}
-    FirmwareCampaign: {"type": "object", "required": ["id", "name", "firmware", "target", "percent", "device_ids", "reinstall", "restart", "window_start", "window_end", "timezone", "failure_percent", "failure_minimum", "status", "pause_reason", "started_at", "finished_at", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "firmware": {"$ref": "#/components/schemas/Firmware"}, "target": {"type": "string", "enum": ["all", "percent", "devices"]}, "percent": {"type": "integer"}, "device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}}, "reinstall": {"type": "boolean"}, "restart": {"type": "boolean"}, "window_start": {"type": "string"}, "window_end": {"type": "string"}, "timezone": {"type": "string"}, "failure_percent": {"type": "integer"}, "failure_minimum": {"type": "integer"}, "status": {"type": "string", "enum": ["draft", "running", "paused", "done"]}, "pause_reason": {"type": "string", "description": "`failure_rate` when it paused by itself, `withdrawn` when its firmware was."}, "started_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}, "progress": {"$ref": "#/components/schemas/FirmwareProgress"}}}
+    FirmwareCampaign: {"type": "object", "required": ["id", "name", "firmware", "target", "percent", "device_ids", "reinstall", "restart", "window_start", "window_end", "timezone", "failure_percent", "failure_minimum", "status", "pause_reason", "started_at", "finished_at", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string", "description": "Empty when the campaign was given none."}, "firmware": {"$ref": "#/components/schemas/Firmware"}, "target": {"type": "string", "enum": ["all", "percent", "devices"]}, "percent": {"type": "integer"}, "device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}}, "reinstall": {"type": "boolean"}, "restart": {"type": "boolean"}, "window_start": {"type": "string"}, "window_end": {"type": "string"}, "timezone": {"type": "string"}, "failure_percent": {"type": "integer"}, "failure_minimum": {"type": "integer"}, "status": {"type": "string", "enum": ["draft", "running", "paused", "done"]}, "pause_reason": {"type": "string", "description": "`failure_rate` when it paused by itself, `withdrawn` when its firmware was."}, "started_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}, "progress": {"$ref": "#/components/schemas/FirmwareProgress"}}}
     FirmwareProgress: {"type": "object", "required": ["pending", "offered", "downloading", "succeeded", "failed", "cancelled", "tried", "unsuccessful", "failures", "insecure_link", "unusable_address", "unverified"], "properties": {"pending": {"type": "integer"}, "offered": {"type": "integer"}, "downloading": {"type": "integer"}, "succeeded": {"type": "integer"}, "failed": {"type": "integer"}, "cancelled": {"type": "integer"}, "tried": {"type": "integer", "description": "Devices of which a result is known."}, "unsuccessful": {"type": "integer", "description": "Those of them not upgraded, which count towards `failure_percent`."}, "unverified": {"type": "integer", "description": "Reinstallations fetched whole of which the device said nothing; tried, and not failed."}, "insecure_link": {"type": "integer", "description": "Devices offered nothing because their link is not encrypted; neither tried nor failed."}, "unusable_address": {"type": "integer", "description": "Devices offered nothing because there is no address to download from; neither tried nor failed."}, "failures": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "By the code of `FirmwareUpgrade.error`."}}}
     FirmwareCampaignList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareCampaign"}}, "next_cursor": {"type": "string"}}}
     NewFirmwareCampaign: {"type": "object", "required": ["firmware_id", "target"], "properties": {"name": {"type": "string", "maxLength": 200}, "firmware_id": {"$ref": "#/components/schemas/Id"}, "target": {"type": "string", "enum": ["all", "percent", "devices"]}, "percent": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Needed with `percent`. Which devices are in is fixed by a hash of campaign and device."}, "device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}, "maxItems": 1000}, "reinstall": {"type": "boolean", "description": "Also devices that run this version or a newer one, once each."}, "restart": {"type": "boolean", "description": "Tell idle connected devices to restart and fetch it, within the window."}, "window_start": {"type": "string", "description": "HH:MM, with `window_end`; absent for any time."}, "window_end": {"type": "string"}, "timezone": {"type": "string", "description": "IANA name; the tenant's when absent."}, "failure_percent": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Pause when more than this share fails; 20 when absent."}, "failure_minimum": {"type": "integer", "minimum": 1, "description": "Devices tried before the share counts; 10 when absent."}}, "additionalProperties": false}
@@ -5449,5 +5619,8 @@ components:
     FirmwareUpgradeState: {"type": "string", "enum": ["pending", "offered", "downloading", "succeeded", "unverified", "failed", "cancelled"], "description": "`unverified`: a reinstallation that was fetched whole, with no word from the device on how it went."}
     FirmwareUpgrade: {"type": "object", "required": ["id", "device_id", "firmware_id", "campaign_id", "component", "source", "from_version", "to_version", "status", "force", "attempts", "error", "requested_at", "restarted_at", "offered_at", "finished_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "device_id": {"$ref": "#/components/schemas/Id"}, "firmware_id": {"$ref": "#/components/schemas/Id"}, "campaign_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "component": {"type": "string"}, "source": {"type": "string", "enum": ["campaign", "owner", "operator"]}, "from_version": {"type": "string"}, "to_version": {"type": "string"}, "status": {"$ref": "#/components/schemas/FirmwareUpgradeState"}, "force": {"type": "boolean"}, "attempts": {"type": "integer"}, "error": {"type": "string", "description": "Why the last attempt failed or it was cancelled: `not_installed`, `not_downloaded`, `no_return`, `no_return_after_restart`, `expired`, `device_failed`, `insecure_link` (not offered: the link is not encrypted and the product does not allow control over it), `unusable_address` (not offered: there is no HTTPS address for the device to fetch from), `cancelled`, `superseded`, `withdrawn`, `campaign_ended`, `already_current`, `device_changed_hands`."}, "requested_at": {"type": "string", "format": "date-time"}, "restarted_at": {"type": ["string", "null"], "format": "date-time"}, "offered_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}}}
     FirmwareUpgradeList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareUpgrade"}}, "next_cursor": {"type": "string"}}}
-    DeviceFirmwareState: {"type": "object", "required": ["version", "board_type", "components", "upgrades"], "properties": {"version": {"type": "string"}, "board_type": {"type": "string"}, "components": {"type": "object", "additionalProperties": {"type": "string"}}, "upgrades": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareUpgrade"}}}}
+    DeviceFirmwareState: {"type": "object", "required": ["version", "board_type", "components", "upgrades", "available", "blocked"], "properties": {"available": {"type": "array", "items": {"$ref": "#/components/schemas/Firmware"}, "description": "The release each component can have or is getting, the main firmware first; empty when none is newer."}, "blocked": {"type": "string", "enum": ["", "disabled", "not_active", "behind_gateway", "unsupported", "no_version", "insecure_link", "unusable_address", "given_up", "campaign_paused", "outside_window"], "description": "Why nothing is offered to the device; empty when nothing stands in the way."}, "version": {"type": "string"}, "board_type": {"type": "string"}, "components": {"type": "object", "additionalProperties": {"type": "string"}}, "upgrades": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareUpgrade"}}}}
+    FirmwareLimits: {"type": "object", "required": ["max_size"], "properties": {"max_size": {"type": "integer", "description": "The largest file that can be uploaded, in bytes."}}}
+    FirmwareVersionCount: {"type": "object", "required": ["product_id", "component", "board_type", "version", "devices"], "properties": {"product_id": {"$ref": "#/components/schemas/Id"}, "component": {"type": "string"}, "board_type": {"type": "string"}, "version": {"type": "string"}, "devices": {"type": "integer"}}}
+    FirmwareVersionList: {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareVersionCount"}}}}
     FirmwareUpgradeRequest: {"type": "object", "required": [], "properties": {"firmware_id": {"$ref": "#/components/schemas/Id"}, "reinstall": {"type": "boolean"}}, "additionalProperties": false}

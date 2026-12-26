@@ -8,6 +8,7 @@ import { lazyService } from '../lazyService'
 import { ApiError, type Services } from '../services'
 import type {
   AdminUser, Alarm, Capability, CategoryInfo, Device, DeviceGroup, DeviceQuery, DeviceSummary, Id, PropertyReport, ProvisioningMode, Tenant,
+  WatchEvent,
 } from '../types'
 import { HttpClient, type ClientOptions } from './client'
 import type { Schemas } from './contract'
@@ -96,6 +97,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       include_subgroups: query.group_id && query.include_subgroups ? true : undefined,
       ungrouped: query.ungrouped,
       alarm: query.alarm,
+      bound: query.bound,
       answering: query.answering,
       parent_id: query.parent_id,
       behind_gateway: query.behind_gateway ?? (query.include_sub_devices === false && !query.parent_id ? false : undefined),
@@ -121,7 +123,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
 
   return {
     features: {
-      lineFigures: false, agents: false, collection: false, events: false,
+      lineFigures: false, agents: false, collection: false, events: true,
       ownership: false, newKind: false, extendedFilters: false,
       deviceSorts: ['name', 'last_seen'], sampleScreens: true,
     },
@@ -356,7 +358,12 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       async cancelCommand(deviceId, commandId) {
         await client.request('DELETE /devices/{device_id}/commands/{command_id}', { path: { device_id: deviceId, command_id: commandId } })
       },
-      events: async () => [],
+      watch: (id, on, signal) =>
+        client.stream(
+          `/devices/${encodeURIComponent(id)}/messages`,
+          (type, data) => on({ type, ...(data as object) } as WatchEvent),
+          signal,
+        ),
       learningItems: unavailable,
       removeLearningItem: unavailable,
     },

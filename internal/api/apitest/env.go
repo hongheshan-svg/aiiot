@@ -297,6 +297,8 @@ type Options struct {
 	Provided []string
 	// CallTimeout bounds service calls of devices.
 	CallTimeout time.Duration
+	// MaxWatch bounds the message streams of devices.
+	MaxWatch time.Duration
 	// DevicePlugins makes what checks what is entered about devices; nil accepts
 	// everything, for tests that are about something else. product.NewPlugins
 	// is what a server has.
@@ -371,7 +373,7 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
-		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout),
+		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout), api.WithMaxWatch(o.MaxWatch),
 		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil

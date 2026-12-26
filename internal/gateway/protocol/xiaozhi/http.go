@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 const (
@@ -121,12 +122,16 @@ func (a *adapter) admit(w http.ResponseWriter, r *http.Request) (caller, bool) {
 	return c, true
 }
 
-// readJSON reads a bounded body into v; an empty one leaves v as it is.
-func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
+// readJSON reads a bounded body into v; an empty one leaves v as it is. raw, if
+// set, takes the body as it was sent.
+func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any, raw *[]byte) bool {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if _, big := errors.AsType[*http.MaxBytesError](err); big {
 		refuse(w, http.StatusRequestEntityTooLarge, "body too large")
 		return false
+	}
+	if raw != nil {
+		*raw = b
 	}
 	if err != nil || (len(b) > 0 && json.Unmarshal(b, v) != nil) {
 		refuse(w, http.StatusBadRequest, "malformed body")
@@ -147,6 +152,7 @@ func (a *adapter) challenge(ctx context.Context, id uuid.UUID, clientID string) 
 }
 
 func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
+	seen := exchange{at: time.Now(), header: r.Header}
 	c, ok := a.admit(w, r)
 	if !ok {
 		return
@@ -165,7 +171,8 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 			} `json:"features"`
 		} `json:"protocol"`
 	}
-	if !readJSON(w, r, maxCheckInBody, &body) {
+	if !readJSON(w, r, maxCheckInBody, &body, &seen.body) {
+		a.showUnreadable(c, tap.KindCheckIn, "check-in", seen, checkInBody)
 		return
 	}
 	if body.UUID != "" && !strings.EqualFold(body.UUID, c.clientID) {
@@ -209,6 +216,10 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if st.State == device.StateUnregistered || behindGateway {
+		if st.Device != nil {
+			a.show(c.target.product.TenantID, st.Device.ID, tap.KindCheckIn, "check-in", seen, checkInBody,
+				http.StatusForbidden, map[string]string{"message": "the device is not registered"})
+		}
 		refuse(w, http.StatusForbidden, "the device is not registered")
 		return
 	}
@@ -279,6 +290,9 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 			a.log.Info("check-in without a fitting serial number for a product that requires proof", "device", st.Device.ID.String())
 		}
 	case device.StateDisabled:
+	}
+	if st.Device != nil {
+		a.show(c.target.product.TenantID, st.Device.ID, tap.KindCheckIn, "check-in", seen, checkInBody, http.StatusOK, res)
 	}
 	reply(w, http.StatusOK, res)
 }
@@ -353,6 +367,7 @@ func failureKey(source string) string { return "xiaozhi:activation-failures:" + 
 // it gets its code or, if an operator has registered it, its token.
 // Refusals count against the source, which bounds guessing.
 func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
+	seen := exchange{at: time.Now(), header: r.Header}
 	c, ok := a.admit(w, r)
 	if !ok {
 		return
@@ -369,7 +384,8 @@ func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p proof
-	if !readJSON(w, r, maxActivateBody, &p) {
+	if !readJSON(w, r, maxActivateBody, &p, &seen.body) {
+		a.showUnreadable(c, tap.KindActivation, "activate", seen, activateBody)
 		return
 	}
 	status, err := a.activation(c, r.Header.Get("Serial-Number"), p)
@@ -377,6 +393,7 @@ func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "could not handle an activation", err)
 		return
 	}
+	a.showActivation(c, seen, status)
 	switch status {
 	case http.StatusOK:
 		refuse(w, status, "Device activated")

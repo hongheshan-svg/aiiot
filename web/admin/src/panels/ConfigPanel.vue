@@ -65,11 +65,9 @@ const done = (what: 'reset' | 'delete', removed: DeviceRemoval) => {
   else emit('changed')
 }
 const claiming = ref(false)
-/** Of the code made on this page; the server says nothing about codes afterwards. */
-const lastClaim = ref<{ expires: string | null }>()
 async function revoke() {
   if (!(await confirmDanger(t('adm.claim.confirmRevoke', { name: props.device.name }), t('adm.claim.revoke')))) return
-  if (await act(() => api.devices.revokeClaimCode(props.device.id), t('adm.claim.revoked'))) lastClaim.value = undefined
+  if (await act(() => api.devices.revokeClaimCode(props.device.id), t('adm.claim.revoked'))) emit('changed')
 }
 const form = ref<FormInstance>()
 const model = reactive({ name: props.device.name, group_id: props.device.group_id ?? '' })
@@ -133,10 +131,15 @@ async function toggle() {
     <section v-if="manage && product.provisioning === 'pre_registered' && !device.parent_id" class="card">
       <div class="card-head"><h2>{{ t('adm.claim.section') }}</h2></div>
       <p class="small muted">{{ t(device.bound ? 'adm.claim.boundNote' : 'adm.claim.sectionNote') }}</p>
-      <p v-if="lastClaim" class="small">{{ t('adm.claim.lastMade', { expires: lastClaim.expires ? fmt.dateTime(lastClaim.expires) : t('adm.claim.never') }) }}</p>
+      <p class="small">
+        {{ t(`adm.claim.state.${device.claim_code?.state ?? 'none'}`) }}
+        <template v-if="device.claim_code?.state === 'active' || device.claim_code?.state === 'expired'">
+          {{ t('adm.claim.expiry', { expires: device.claim_code.expires_at ? fmt.dateTime(device.claim_code.expires_at) : t('adm.claim.never') }) }}
+        </template>
+      </p>
       <div class="row">
         <el-button v-if="!device.bound" type="primary" @click="claiming = true">{{ t('adm.claim.make') }}</el-button>
-        <el-button @click="revoke">{{ t('adm.claim.revoke') }}</el-button>
+        <el-button :disabled="device.claim_code?.state !== 'active'" @click="revoke">{{ t('adm.claim.revoke') }}</el-button>
       </div>
     </section>
 
@@ -195,7 +198,7 @@ async function toggle() {
       @done="moved"
       @close="moveHeld = false"
     />
-    <ClaimCodes v-if="claiming" :devices="[device]" @made="(expires) => (lastClaim = { expires })" @close="claiming = false" />
+    <ClaimCodes v-if="claiming" :devices="[device]" @made="emit('changed')" @close="claiming = false" />
   </div>
 </template>
 

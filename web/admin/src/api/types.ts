@@ -263,8 +263,10 @@ export interface Device {
   child_count: number
   /** How many of the devices behind it are online. */
   children_online?: number
-  /** Of one device read on its own: an app user is bound to it. */
+  /** An app user is bound to it. */
   bound?: boolean
+  /** Of one device read on its own: what became of its latest claim code. */
+  claim_code?: ClaimState | null
   /** Of one device read on its own: its services and when it last listed its tools. */
   services?: DeviceService[]
   tools_discovered_at?: string | null
@@ -486,14 +488,16 @@ export interface LearningItem {
   created_at: string
 }
 
-export interface DeviceEvent {
-  id: Id
-  time: string
-  type: 'online' | 'offline' | 'event' | 'command' | 'property' | 'message' | 'alarm'
-  device_id: Id
-  device_name: string
-  detail: string
-}
+/** An entry of the live message stream of a device. */
+export type DeviceMessage = Schemas['DeviceMessage']
+export type MessageKind = DeviceMessage['kind']
+export type WatchEndReason = Schemas['DeviceMessagesEnd']['reason']
+export type WatchEvent =
+  | ({ type: 'watching' } & Schemas['DeviceMessageWatching'])
+  | ({ type: 'entries' } & Schemas['DeviceMessages'])
+  | ({ type: 'skipped' } & Schemas['DeviceMessagesSkipped'])
+  | ({ type: 'end' } & Schemas['DeviceMessagesEnd'])
+export type ClaimState = Schemas['ClaimCodeState']
 
 export type AlarmLevel = 'critical' | 'warning' | 'info'
 

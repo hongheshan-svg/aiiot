@@ -56,7 +56,9 @@ const (
 	AppUserErase Permission = "app_user.erase"
 	// DeviceControl is to send commands to devices: writes and service calls.
 	DeviceControl Permission = "device.control"
-	AlarmRead     Permission = "alarm.read"
+	// DeviceDebug is to watch live what a device sends and receives.
+	DeviceDebug Permission = "device.debug"
+	AlarmRead   Permission = "alarm.read"
 	// AlarmManage is to acknowledge alarms and to change alarm rules.
 	AlarmManage Permission = "alarm.manage"
 	GroupRead   Permission = "group.read"
@@ -74,7 +76,7 @@ const (
 
 var (
 	viewing = []Permission{BrandRead, ProductRead, DeviceRead, AlarmRead, GroupRead, FirmwareRead, AgentRead, UsageRead}
-	running = []Permission{ProductManage, DeviceManage, DeviceControl, AlarmManage, GroupManage,
+	running = []Permission{ProductManage, DeviceManage, DeviceControl, DeviceDebug, AlarmManage, GroupManage,
 		FirmwareManage, AgentManage, AppUserRead, AppUserManage}
 	owning = []Permission{AccountRead, AccountManage, BrandManage, CredentialRead, CredentialManage, AuditRead, AppUserErase, DeviceReset, DeviceDelete}
 

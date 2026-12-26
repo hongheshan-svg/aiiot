@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
@@ -63,14 +64,17 @@ type deviceBody struct {
 	// the product puts into the list or marks as key figures.
 	Values    []valueBody `json:"values"`
 	CreatedAt time.Time   `json:"created_at"`
+	// Bound: an app user is bound to the device, so that resetting or deleting
+	// it deletes what is theirs and has to be confirmed.
+	Bound bool `json:"bound"`
 }
 
 type deviceDetail struct {
 	deviceBody
 	Parent *parentBody `json:"parent"`
-	// Bound: an app user is bound to the device, so that resetting or deleting
-	// it deletes what is theirs and has to be confirmed.
-	Bound          bool           `json:"bound"`
+	// ClaimCode is what became of the latest claim code of the device; null if
+	// none was ever made. The code itself is only in the answer that made it.
+	ClaimCode      *claimState    `json:"claim_code"`
 	ProtocolConfig jsontext.Value `json:"protocol_config"`
 	// Services are those of the product together with the tools the device
 	// reported, hidden ones included.
@@ -170,6 +174,15 @@ func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody
 	if err != nil {
 		return nil, err
 	}
+	bound, err := c.DeviceBinding.Query().Where(devicebinding.DeviceIDIn(ids...)).
+		Unique(true).Select(devicebinding.FieldDeviceID).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	isBound := make(map[string]bool, len(bound))
+	for _, id := range bound {
+		isBound[id] = true
+	}
 	childCount := map[uuid.UUID]int{}
 	for _, r := range children {
 		childCount[r.ParentID] = r.Count
@@ -195,7 +208,8 @@ func deviceViews(ctx context.Context, d *Deps, rows []*ent.Device) ([]deviceBody
 			DeviceKey: r.DeviceKey, Serial: r.SerialNumber, Name: r.Name, Status: string(r.Status), Online: r.Online,
 			LastSeenAt: utc(r.LastSeenAt), Firmware: r.FirmwareVersion, BoardType: r.BoardType, IP: r.IP,
 			Language: r.Language, Activated: utc(r.ActivatedAt), GroupID: r.GroupID, ParentID: r.ParentID, Address: r.Address,
-			ChildCount: childCount[r.ID], ChildrenOnline: childrenOnline[r.ID], LinkEncrypted: linkEncrypted(r), ActiveAlarms: alarmCount[r.ID], Values: []valueBody{}, CreatedAt: r.CreatedAt.UTC()}
+			ChildCount: childCount[r.ID], ChildrenOnline: childrenOnline[r.ID], LinkEncrypted: linkEncrypted(r), ActiveAlarms: alarmCount[r.ID], Values: []valueBody{}, CreatedAt: r.CreatedAt.UTC(),
+			Bound: isBound[r.ID.String()]}
 		if n := worst[r.ID]; n > 0 {
 			b.AlarmSeverity = &severities[n-1]
 		}
@@ -246,8 +260,7 @@ func oneDevice(ctx context.Context, d *Deps, id uuid.UUID) (deviceDetail, error)
 		}
 		out.Parent = &parentBody{ID: p.ID, Name: p.Name, Key: p.DeviceKey, Online: p.Online}
 	}
-	out.Bound, err = d.Infra.Store.Client(ctx).DeviceBinding.Query().Where(devicebinding.DeviceID(r.ID)).Exist(ctx)
-	if err != nil {
+	if out.ClaimCode, err = latestClaim(ctx, d, r.ID); err != nil {
 		return out, err
 	}
 	offer, err := device.Describe(ctx, d.Infra.Store, r)
@@ -257,6 +270,46 @@ func oneDevice(ctx context.Context, d *Deps, id uuid.UUID) (deviceDetail, error)
 	out.Services = deviceServices(offer)
 	if offer.Known() {
 		out.ToolsDiscoveredAt = utc(&offer.DiscoveredAt)
+	}
+	return out, nil
+}
+
+// The states of a claim code.
+const (
+	claimActive  = "active"
+	claimExpired = "expired"
+	claimUsed    = "used"
+	claimRevoked = "revoked"
+)
+
+type claimState struct {
+	State     string     `json:"state"`
+	ExpiresAt *time.Time `json:"expires_at"`
+}
+
+// latestClaim says what became of the latest claim code of a device.
+func latestClaim(ctx context.Context, d *Deps, id uuid.UUID) (*claimState, error) {
+	row, err := d.Infra.Store.Client(ctx).ClaimCode.Query().Where(claimcode.DeviceID(id)).
+		Order(claimcode.ByID(sql.OrderDesc())).Select(claimcode.FieldExpiresAt, claimcode.FieldUsedAt,
+		claimcode.FieldRevokedAt).First(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if d.Now != nil {
+		now = d.Now()
+	}
+	out := &claimState{State: claimActive, ExpiresAt: utc(row.ExpiresAt)}
+	switch {
+	case row.UsedAt != nil:
+		out.State = claimUsed
+	case row.RevokedAt != nil:
+		out.State = claimRevoked
+	case row.ExpiresAt != nil && !now.Before(*row.ExpiresAt):
+		out.State = claimExpired
 	}
 	return out, nil
 }
@@ -286,6 +339,7 @@ type deviceQuery struct {
 	sort, order            string
 	alarm                  string
 	answering, ungrouped   *bool
+	bound                  *bool
 	subgroups              *bool
 	// groups are the group and, when asked for, those within it.
 	groups []uuid.UUID
@@ -383,6 +437,13 @@ func (q *deviceQuery) predicates() []predicate.Device {
 			out = append(out, entdevice.GroupIDIsNil())
 		} else {
 			out = append(out, entdevice.GroupIDNotNil())
+		}
+	}
+	if q.bound != nil {
+		if *q.bound {
+			out = append(out, entdevice.HasBindings())
+		} else {
+			out = append(out, entdevice.Not(entdevice.HasBindings()))
 		}
 	}
 	if q.alarm != "" {
@@ -510,13 +571,14 @@ func init() {
 				q.alarm = queryOne(c, f, "alarm", alarmFilters...)
 				q.answering, q.ungrouped = queryBool(c, f, "answering"), queryBool(c, f, "ungrouped")
 				q.subgroups = queryBool(c, f, "include_subgroups")
+				q.bound = queryBool(c, f, "bound")
 			})
 			if err != nil {
 				return rest.Response{}, err
 			}
 			filters := []string{}
 			for _, name := range []string{"product_id", "parent_id", "group_id", "category", "status", "online",
-				"behind_gateway", "q", "sort", "order", "alarm", "answering", "ungrouped", "include_subgroups"} {
+				"behind_gateway", "q", "sort", "order", "alarm", "answering", "ungrouped", "include_subgroups", "bound"} {
 				filters = append(filters, c.Query(name))
 			}
 			page, offset, err := c.OffsetPage("devices", filters...)

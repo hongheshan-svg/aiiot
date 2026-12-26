@@ -19,7 +19,7 @@ const character = computed(() => props.row.summary?.character)
   <DeviceName v-if="column === 'toy'" :device="row.device!">
     <CharacterAvatar :name="character?.name ?? '?'" :hue="character?.hue ?? 220" />
   </DeviceName>
-  <span v-else-if="column === 'owner'" class="num" :class="{ muted: !row.device!.owner_label }">{{ row.device!.owner_label || t('ws.toys.list.unbound') }}</span>
+  <span v-else-if="column === 'owner'" class="num" :class="{ muted: !row.device!.owner_label && !row.device!.bound }">{{ row.device!.owner_label || t(row.device!.bound ? 'ws.toys.list.bound' : 'ws.toys.list.unbound') }}</span>
   <span v-else-if="column === 'character'">{{ character?.name ?? '—' }}</span>
   <BatteryMark v-else-if="column === 'battery'" :value="row.summary?.values.battery?.value" />
   <span v-else-if="column === 'talked'">{{ fmt.relative(row.summary?.last_conversation_at ?? null) }}</span>

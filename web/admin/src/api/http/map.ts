@@ -46,15 +46,10 @@ export function presentationTo(p: Presentation, model?: ThingModel): Record<stri
   )
 }
 
-/**
- * The protocols whose devices take firmware. A gap of the contract: the catalog
- * does not say it, and no capability of the server stands for it, so the
- * console adds `ota`, which its menus and device tabs go by.
- */
-const UPGRADABLE = ['xiaozhi', 'dtu']
-export const capabilitiesOf = (p: Pick<Schemas['Product'], 'protocol' | 'capabilities'>): Product['capabilities'] => [
+/** `ota`, which menus and device tabs go by, is what the server says of the protocol. */
+export const capabilitiesOf = (p: Pick<Schemas['Product'], 'protocol' | 'capabilities' | 'takes_firmware'>): Product['capabilities'] => [
   ...(p.capabilities as Product['capabilities']),
-  ...(UPGRADABLE.includes(p.protocol) && !p.capabilities.includes('ota') ? (['ota'] as const) : []),
+  ...(p.takes_firmware && !p.capabilities.includes('ota') ? (['ota'] as const) : []),
 ]
 
 export function productFrom(p: Schemas['Product']): Product {
@@ -107,7 +102,8 @@ export function deviceFrom(d: Schemas['Device'], parentOnline?: boolean): Device
     owner_label: '',
     child_count: d.child_count,
     children_online: d.children_online,
-    ...('bound' in d ? { bound: d.bound as boolean } : {}),
+    bound: d.bound,
+    ...('claim_code' in d ? { claim_code: d.claim_code as Schemas['ClaimCodeState'] | null } : {}),
     ...('services' in d && d.services ? { services: servicesFrom(d.services as Schemas['DeviceService'][]) } : {}),
     ...('tools_discovered_at' in d ? { tools_discovered_at: d.tools_discovered_at as string | null } : {}),
   }

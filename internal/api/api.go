@@ -103,6 +103,12 @@ func WithPublicVendorAddressesOnly(only bool) Option {
 	return func(_ *appapi.Deps, d *adminapi.Deps) { d.PublicAddressesOnly = only }
 }
 
+// WithMaxWatch shortens how long a message stream of a device may last; tests
+// use it.
+func WithMaxWatch(d time.Duration) Option {
+	return func(_ *appapi.Deps, a *adminapi.Deps) { a.MaxWatch = d }
+}
+
 // WithProvided names optional features that the server can provide.
 func WithProvided(features ...string) Option {
 	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Provided = append(d.Provided, features...) }

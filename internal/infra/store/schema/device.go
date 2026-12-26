@@ -154,6 +154,8 @@ func (Device) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("product_id", "device_key").Unique(),
 		index.Fields(tenantColumn, "product_id", "id"),
+		// How many devices run each version.
+		index.Fields(tenantColumn, "product_id", "board_type", "firmware_version"),
 		index.Fields("group_id"),
 		uniqueWhere("device_parent_address", "parent_id IS NOT NULL", "parent_id", "address"),
 		// Partial, so that they only hold online devices and the offline ones

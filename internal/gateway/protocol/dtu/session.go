@@ -62,6 +62,7 @@ func (a *adapter) Open(ctx context.Context, c *transport.Conn, p protocol.Peer) 
 		return nil, err
 	}
 	log := a.log.With("connection", c.ID(), "device", p.Device)
+	a.showHello(p.Device, h)
 
 	link := defaultLink
 	t, err := parseProduct(p.Product.ProtocolConfig)

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"fmt"
 	"mime/multipart"
 	"testing"
 
@@ -74,6 +75,16 @@ func firmwareScenario(t *testing.T, s *store.Store) {
 	expect(t, w.boss.do("POST", "/firmware/"+nothing+"/release", nil), 404, "firmware.not_found")
 	expect(t, w.boss.do("POST", "/firmware/"+nothing+"/withdraw", nil), 404, "firmware.not_found")
 
+	// What can be upgraded and how large a file may be is said, not guessed.
+	require.Equal(t, true, expect(t, w.boss.do("GET", "/products/"+toy, nil), 200, "").JSON["takes_firmware"])
+	takes := map[string]any{}
+	for _, p := range expect(t, w.boss.do("GET", "/catalog", nil), 200, "").JSON["protocols"].([]any) {
+		takes[p.(map[string]any)["key"].(string)] = p.(map[string]any)["takes_firmware"]
+	}
+	require.Equal(t, true, takes["xiaozhi"])
+	require.Equal(t, true, takes["dtu"])
+	require.EqualValues(t, 32<<20, expect(t, w.boss.do("GET", "/firmware-limits", nil), 200, "").JSON["max_size"])
+
 	// A campaign needs a released firmware.
 	campaign := body{"firmware_id": f, "target": "percent", "percent": 100, "name": "First"}
 	expect(t, w.boss.do("POST", "/firmware-campaigns", campaign), 409, "firmware.wrong_status")
@@ -91,6 +102,8 @@ func firmwareScenario(t *testing.T, s *store.Store) {
 	k := "/firmware-campaigns/" + expect(t, <-done, 201, "").String("id")
 	expect(t, w.boss.do("POST", "/firmware-campaigns", body{"firmware_id": nothing, "target": "all"}), 422,
 		"request.validation_failed")
+	unnamed := expect(t, w.boss.do("POST", "/firmware-campaigns", body{"firmware_id": f, "target": "all"}), 201, "")
+	require.Empty(t, unnamed.String("name"))
 	expect(t, w.boss.do("GET", "/firmware-campaigns", nil), 200, "")
 	expect(t, w.boss.do("GET", "/firmware-campaigns?limit=0", nil), 422, "request.validation_failed")
 	expect(t, w.boss.do("GET", k, nil), 200, "")
@@ -117,9 +130,48 @@ func firmwareScenario(t *testing.T, s *store.Store) {
 	expect(t, w.boss.do("POST", k+"/end", nil), 200, "")
 	expect(t, w.boss.do("PATCH", k, body{"name": "x"}), 409, "firmware.wrong_status")
 
+	// How many devices run what.
+	c := w.e.Store.Client(w.f.ctx)
+	for key, v := range map[string]struct {
+		board, version string
+		parts          map[string]string
+		status         entdevice.Status
+	}{
+		"b": {"", "1.0.0", nil, entdevice.StatusActive},
+		"c": {"big", "1.0.0", map[string]string{"modem": "2.0"}, entdevice.StatusActive},
+		"d": {"big", "1.1.0", map[string]string{"modem": "2.0"}, entdevice.StatusActive},
+		"e": {"big", "0.9.0", map[string]string{"modem": "1.0"}, entdevice.StatusDisabled},
+		"f": {"", "", nil, entdevice.StatusInactive},
+	} {
+		require.NoError(t, c.Device.Create().SetProductID(uuid.MustParse(toy)).SetDeviceKey(key).SetStatus(v.status).
+			SetBoardType(v.board).SetFirmwareVersion(v.version).SetComponentVersions(v.parts).Exec(w.f.ctx))
+	}
+	running := func(query string) []string {
+		var out []string
+		for _, v := range expect(t, w.boss.do("GET", "/firmware-versions"+query, nil), 200, "").JSON["items"].([]any) {
+			v := v.(map[string]any)
+			require.Equal(t, toy, v["product_id"])
+			out = append(out, fmt.Sprintf("%v/%v/%v=%v", v["component"], v["board_type"], v["version"], v["devices"]))
+		}
+		return out
+	}
+	// Those of another tenant are not counted.
+	other := newTenant(t, w.e, "elsewhere")
+	foreign := c.Product.Create().SetKey("elsewhere").SetName("p").SetCategory("generic").SetProtocol("xiaozhi").SaveX(other.ctx)
+	c.Device.Create().SetProductID(foreign.ID).SetDeviceKey("z").SetStatus(entdevice.StatusActive).
+		SetFirmwareVersion("1.0.0").SaveX(other.ctx)
+	want := []string{"//1.0.0=2", "/big/1.0.0=1", "/big/1.1.0=1", "modem/big/2.0=2"}
+	require.Equal(t, want, running(""))
+	require.Equal(t, want, running("?product_id="+toy))
+	require.Empty(t, running("?product_id="+nothing))
+	expect(t, w.boss.do("GET", "/firmware-versions?product_id=x", nil), 422, "request.validation_failed")
+
 	// One device.
 	path := "/devices/" + d + "/firmware"
-	expect(t, w.boss.do("GET", path, nil), 200, "")
+	state := expect(t, w.boss.do("GET", path, nil), 200, "")
+	require.Len(t, state.JSON["available"], 1)
+	require.Equal(t, "1.1.0", state.JSON["available"].([]any)[0].(map[string]any)["version"])
+	require.Equal(t, "", state.String("blocked"))
 	expect(t, w.boss.do("GET", "/devices/"+nothing+"/firmware", nil), 404, "device.not_found")
 	expect(t, w.boss.do("POST", "/devices/"+nothing+"/firmware/upgrade", body{}), 404, "device.not_found")
 	expect(t, w.boss.do("POST", "/devices/"+nothing+"/firmware/cancel", nil), 404, "device.not_found")

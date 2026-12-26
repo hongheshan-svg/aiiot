@@ -18,7 +18,7 @@ const latest = computed(() => props.row.summary?.recent_items?.[0])
   <DeviceName v-if="column === 'device'" :device="row.device!">
     <LineBadge icon="camera" tone="purple" />
   </DeviceName>
-  <span v-else-if="column === 'owner'" class="num" :class="{ muted: !row.device!.owner_label }">{{ row.device!.owner_label || t('ws.learning.list.unbound') }}</span>
+  <span v-else-if="column === 'owner'" class="num" :class="{ muted: !row.device!.owner_label && !row.device!.bound }">{{ row.device!.owner_label || t(row.device!.bound ? 'ws.learning.list.bound' : 'ws.learning.list.unbound') }}</span>
   <span v-else-if="column === 'today'" class="today">
     <span class="track" aria-hidden="true"><i :style="{ width: `${Math.min(100, (minutes / 60) * 100)}%` }" /></span>
     <span class="num">{{ t('ws.learning.list.minutes', { n: minutes }) }}</span>

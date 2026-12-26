@@ -122,7 +122,7 @@ const en: Messages = {
     name: 'Name', product: 'Product', serial: 'Serial number', deviceKey: 'Device ID', statusLabel: 'State', presenceLabel: 'Connection',
     status: { active: 'Enabled', inactive: 'Not activated', disabled: 'Disabled' },
     presence: { online: 'Online', offline: 'Offline', silent: 'Not answering', never: 'Never connected' },
-    belongs: 'Group / owner', group: 'Group', owner: 'Owner', unbound: 'Not claimed yet', firmware: 'Firmware', board: 'Board',
+    belongs: 'Group / owner', group: 'Group', owner: 'Owner', unbound: 'Not claimed yet', bound: 'Bound', firmware: 'Firmware', board: 'Board',
     ip: 'IP address', details: 'Details', gateway: 'Gateway', busAddress: 'Bus address', character: 'Character',
     language: 'Device language', lastSeen: 'Last seen', activatedAt: 'Activated',
     summary: { answering: 'Behind: {n} · answering: {m}', address: 'Address {address}', children: '{n} sub-device | {n} sub-devices' },
@@ -135,7 +135,7 @@ const en: Messages = {
   },
   devices: {
     add: 'Add devices', groups: 'Groups', allDevices: 'All devices',
-    search: 'Name, serial, ID or phone', anyProduct: 'All products', anyStatus: 'Any state', anyPresence: 'Any connection',
+    search: 'Name, serial, ID or phone', anyProduct: 'All products', anyStatus: 'Any state', anyBinding: 'Bound or not', anyPresence: 'Any connection',
     includeSub: 'Show sub-devices', noMatch: 'No devices match these filters.', none: 'No devices yet.', noGroup: 'No group', selected: '{n} selected',
     bulk: { move: 'Move to group', enable: 'Enable', disable: 'Disable', upgrade: 'Upgrade' },
     confirm: {
@@ -223,7 +223,7 @@ const en: Messages = {
     word: 'Word to learn', takenAt: 'Taken', confirm: 'Delete “{name}”? The photo and its card cannot be recovered.', deleted: 'Deleted',
   },
   debug: {
-    stream: 'Messages', type: 'Message type', allTypes: 'All types', live: 'Live', none: 'No messages yet.', call: 'Make a call', tool: 'Service',
+    call: 'Make a call', tool: 'Service',
   },
   eventType: { online: 'Online', offline: 'Offline', event: 'Event', command: 'Command', property: 'Data', message: 'Message', alarm: 'Alarm' },
   config: {
@@ -343,6 +343,7 @@ const en: Messages = {
       has_devices_behind: 'There are devices behind the gateway',
       already_bound: 'Somebody already owns this device',
       behind_gateway: 'The device is behind a gateway and is claimed with it',
+      watch_limit: 'Too many message streams are open. Close one and try again.',
       disabled: 'The device is disabled',
       nested_parent: 'A gateway cannot sit behind a gateway',
       has_children: 'There are devices behind it',

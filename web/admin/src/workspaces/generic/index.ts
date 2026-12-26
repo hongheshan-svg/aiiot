@@ -35,6 +35,15 @@ export const generic: Workspace = {
         toQuery: (v) => ({ online: v === 'online' }),
       },
       {
+        id: 'bound',
+        label: 'devices.anyBinding',
+        options: ({ t }) => [
+          { value: 'yes', label: t('device.bound') },
+          { value: 'no', label: t('device.unbound') },
+        ],
+        toQuery: (v) => ({ bound: v === 'yes' }),
+      },
+      {
         id: 'status',
         label: 'devices.anyStatus',
         options: ({ t }) => ['active', 'inactive', 'disabled'].map((s) => ({ value: s, label: t(`device.status.${s}`) })),

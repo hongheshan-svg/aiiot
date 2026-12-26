@@ -69,6 +69,9 @@ type Deps struct {
 	// Upgrades says what the devices of a protocol can do about firmware.
 	// Without it nothing can be uploaded or upgraded.
 	Upgrades firmware.Lookup
+	// MaxWatch is how long a message stream of a device may last, 0 for the
+	// default. Tests shorten it.
+	MaxWatch time.Duration
 	// Firmware is set by the server that builds the API.
 	Firmware *firmware.Service
 }
