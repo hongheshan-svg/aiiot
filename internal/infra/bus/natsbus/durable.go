@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -147,11 +150,24 @@ type consumer struct {
 	o      bus.ConsumeOptions
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	mu    sync.Mutex
+	pulls map[*pull]struct{} // open, or being withdrawn
 }
 
-// Unsubscribe implements bus.Subscription.
+// Unsubscribe implements bus.Subscription. It withdraws the open pulls itself
+// instead of leaving that to the workers, so that it does not wait for them and
+// may be called from a handler.
 func (c *consumer) Unsubscribe() error {
-	c.cancel()
+	c.mu.Lock()
+	c.cancel() // under the lock: no pull is added after the snapshot
+	open := slices.Collect(maps.Keys(c.pulls))
+	c.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, p := range open {
+		wg.Go(p.withdraw)
+	}
+	wg.Wait()
 	return nil
 }
 
@@ -185,7 +201,7 @@ func (b *Bus) Consume(ctx context.Context, stream, durable string, h bus.Durable
 	if o.MaxDeliver > 0 {
 		cfg.MaxDeliver = o.MaxDeliver
 	}
-	cons, err := b.js.CreateOrUpdateConsumer(ctx, stream, cfg)
+	_, err := b.js.CreateOrUpdateConsumer(ctx, stream, cfg)
 	switch {
 	case errors.Is(err, jetstream.ErrStreamNotFound):
 		return nil, fmt.Errorf("%w: %q", bus.ErrNoStream, stream)
@@ -193,7 +209,7 @@ func (b *Bus) Consume(ctx context.Context, stream, durable string, h bus.Durable
 		return nil, b.mapErr(fmt.Errorf("consume %q as %q: %w", stream, durable, err))
 	}
 
-	c := &consumer{b: b, stream: stream, cfg: cfg, h: h, o: o}
+	c := &consumer{b: b, stream: stream, cfg: cfg, h: h, o: o, pulls: map[*pull]struct{}{}}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closing {
@@ -202,19 +218,19 @@ func (b *Bus) Consume(ctx context.Context, stream, durable string, h bus.Durable
 	c.ctx, c.cancel = context.WithCancel(b.ctx)
 	b.running.Add(o.Concurrency)
 	for range o.Concurrency {
-		go c.work(cons)
+		go c.work()
 	}
 	return c, nil
 }
 
 // work pulls and handles messages until the consumer stops. Pull failures, as
 // during an outage, are retried for ever.
-func (c *consumer) work(cons jetstream.Consumer) {
+func (c *consumer) work() {
 	defer c.b.running.Done()
 	log := c.b.log.With("stream", c.stream, "durable", c.cfg.Durable)
 	retry := time.Duration(0)
 	for c.ctx.Err() == nil {
-		msg, err := c.pull(cons)
+		msg, err := c.pull()
 		if msg != nil {
 			c.handle(msg)
 		}
@@ -240,64 +256,76 @@ func (c *consumer) work(cons jetstream.Consumer) {
 			return
 		case <-time.After(retry):
 		}
-		if fresh := c.restore(); fresh != nil {
-			cons = fresh
-		}
+		c.restore()
 	}
 }
 
 // pull waits for one message. It returns neither a message nor an error when
-// the request simply expired.
-func (c *consumer) pull(cons jetstream.Consumer) (jetstream.Msg, error) {
+// the request expired or the consumer is stopping.
+func (c *consumer) pull() (*nats.Msg, error) {
 	if !c.b.nc.IsConnected() {
 		return nil, nats.ErrDisconnected
 	}
-	// Cancelling withdraws the request: the server delivers nothing to a
-	// pull nobody listens for.
-	batch, err := cons.Fetch(1, jetstream.FetchContext(c.ctx), jetstream.FetchHeartbeat(pullHeartbeat))
+	p, err := newPull(c.b.nc, c.b.log.With("stream", c.stream, "durable", c.cfg.Durable))
 	if err != nil {
 		return nil, err
 	}
-	msg := <-batch.Messages()
-	if msg != nil {
-		return msg, nil
+	c.mu.Lock()
+	if c.ctx.Err() != nil {
+		c.mu.Unlock()
+		p.close()
+		return nil, nil
 	}
-	return nil, batch.Error()
+	c.pulls[p] = struct{}{}
+	c.mu.Unlock()
+	// Removed only after it is withdrawn: Unsubscribe waits for those listed.
+	defer func() {
+		c.mu.Lock()
+		delete(c.pulls, p)
+		c.mu.Unlock()
+	}()
+
+	if err := p.request(c.stream, c.cfg.Durable); err != nil {
+		p.close()
+		return nil, err
+	}
+	msg, done, err := p.wait(c.ctx)
+	if done {
+		p.close()
+	} else {
+		p.withdraw()
+	}
+	return msg, err
 }
 
 // restore recreates a durable consumer the server no longer has, for example
 // after its data was lost. It then starts from the oldest retained message.
-func (c *consumer) restore() jetstream.Consumer {
+func (c *consumer) restore() {
 	ctx, cancel := context.WithTimeout(c.ctx, setupTimeout)
 	defer cancel()
-	cons, err := c.b.js.Consumer(ctx, c.stream, c.cfg.Durable)
-	if errors.Is(err, jetstream.ErrConsumerNotFound) {
-		cons, err = c.b.js.CreateConsumer(ctx, c.stream, c.cfg)
+	if _, err := c.b.js.Consumer(ctx, c.stream, c.cfg.Durable); errors.Is(err, jetstream.ErrConsumerNotFound) {
+		_, _ = c.b.js.CreateConsumer(ctx, c.stream, c.cfg) // a failure shows at the next pull
 	}
-	if err != nil {
-		return nil
-	}
-	return cons
 }
 
-func (c *consumer) handle(msg jetstream.Msg) {
-	log := c.b.log.With("stream", c.stream, "durable", c.cfg.Durable, "subject", msg.Subject())
+func (c *consumer) handle(msg *nats.Msg) {
+	log := c.b.log.With("stream", c.stream, "durable", c.cfg.Durable, "subject", msg.Subject)
 	// Acknowledgements must still get through while the consumer is stopping.
 	var err error
 	if c.ctx.Err() != nil {
-		err = msg.Nak() // arrived while unsubscribing: hand it back
+		err = c.reply(msg, nakBody) // arrived while unsubscribing: hand it back
 	} else {
 		ctx, cancel := context.WithTimeout(c.ctx, c.o.AckWait)
-		herr := c.h(ctx, bus.NewMsg(msg.Subject(), header(msg.Headers()), msg.Data(), nil))
+		herr := c.h(ctx, bus.NewMsg(msg.Subject, header(msg.Header), msg.Data, nil))
 		cancel()
 		switch {
 		case herr == nil:
 			// Waiting for the confirmation keeps the position across a restart.
 			actx, cancel := context.WithTimeout(context.Background(), ackTimeout)
-			err = msg.DoubleAck(actx)
+			_, err = c.b.nc.RequestWithContext(actx, msg.Reply, []byte(ackBody))
 			cancel()
 		case c.ctx.Err() != nil:
-			err = msg.Nak() // cut short by the shutdown: redeliver at once
+			err = c.reply(msg, nakBody) // cut short by the shutdown: redeliver at once
 		default:
 			delivered := uint64(1)
 			if meta, merr := msg.Metadata(); merr == nil {
@@ -305,16 +333,21 @@ func (c *consumer) handle(msg jetstream.Msg) {
 			}
 			if c.o.MaxDeliver > 0 && delivered >= uint64(c.o.MaxDeliver) {
 				log.Warn("bus message given up", "attempts", delivered, "error", herr)
-				err = msg.Term()
+				err = c.reply(msg, termBody)
 			} else {
 				log.Debug("bus handler failed", "attempts", delivered, "error", herr)
-				err = msg.NakWithDelay(backoff(delivered))
+				err = c.reply(msg, fmt.Sprintf(`%s {"delay": %d}`, nakBody, backoff(delivered).Nanoseconds()))
 			}
 		}
 	}
 	if err != nil {
 		log.Warn("bus acknowledgement failed, the message will be redelivered", "error", err)
 	}
+}
+
+// reply answers a delivery without waiting for the server.
+func (c *consumer) reply(msg *nats.Msg, body string) error {
+	return c.b.nc.Publish(msg.Reply, []byte(body))
 }
 
 // backoff is the delay before the attempt after the given one.

@@ -18,6 +18,12 @@
 //     and stream subjects must not overlap.
 //   - AckWait and MaxDeliver belong to the durable name, like the filter; the
 //     latest Consume sets them for all consumers. Concurrency is per Consume.
+//   - Unsubscribe of a consumer can leave a message to wait for the ack wait
+//     (plus a tenth) in these cases. The connection drops while it is on its
+//     way. In a cluster or behind a leaf node, the server that leads the
+//     consumer has not yet learned, for a few milliseconds, that the request is
+//     gone. The server does not confirm the withdrawal within 2s and the
+//     connection is closed before the message arrives.
 //   - The embedded server syncs its files to disk every few seconds, not on
 //     every message: a power failure or kernel crash can lose the last ones. A
 //     crash of the process alone does not.

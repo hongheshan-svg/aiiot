@@ -315,25 +315,33 @@ func TestNothingOfADisabledAccount(t *testing.T) {
 func TestLimitsOfRecordings(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		o := options()
-		o.MaxSamples, o.Retention = 2, time.Millisecond*500
+		o.MaxSamples, o.Retention = 2, time.Hour
 		w := newWorld(t, s, o)
 		p := w.grant(t)
+		all := tenancy.Bypass(t.Context(), tenancy.Background)
+
+		// What is kept for no time at all has expired when anybody looks.
+		sealer, err := crypto.NewSealer(bytes.Repeat([]byte{7}, 32))
+		require.NoError(t, err)
+		o.Retention = time.Microsecond
+		brief := *w
+		brief.wakes = wakeword.New(s, w.blob, sealer, w.devices, nil, o)
+		require.True(t, brief.record(t, p))
+		require.True(t, brief.record(t, p))
+		got, err := w.wakes.Collected(w.ctx, w.product)
+		require.NoError(t, err)
+		require.Equal(t, wakeword.Collected{ConsentingDevices: 1}, got, "what has expired is not there")
+		n, err := w.wakes.Expire(all)
+		require.NoError(t, err)
+		require.Equal(t, 2, n)
+		w.nothingLeft(t)
+
 		require.True(t, w.record(t, p))
 		require.True(t, w.record(t, p))
 		require.False(t, w.record(t, p), "no room")
 		require.Equal(t, 2, w.blob.count())
-
-		all := tenancy.Bypass(t.Context(), tenancy.Background)
-		n, err := w.wakes.Expire(all)
-		require.NoError(t, err)
-		require.Zero(t, n)
-		time.Sleep(600 * time.Millisecond)
-		got, err := w.wakes.Collected(w.ctx, w.product)
-		require.NoError(t, err)
-		require.Equal(t, wakeword.Collected{ConsentingDevices: 1}, got, "what has expired is not there")
 		n, err = w.wakes.Expire(all)
 		require.NoError(t, err)
-		require.Equal(t, 2, n)
-		w.nothingLeft(t)
+		require.Zero(t, n)
 	})
 }

@@ -73,8 +73,14 @@ type DurableHandler func(ctx context.Context, m *Msg) error
 // Subscription is an active Subscribe or Consume.
 type Subscription interface {
 	// Unsubscribe stops further deliveries without waiting for a running
-	// handler. A durable consumer keeps its position for the next Consume.
-	// Calling it again is a no-op.
+	// handler, so it may be called from one. A durable consumer keeps its
+	// position for the next Consume. For a consumer it also withdraws what it
+	// has asked the server for: a message published after it returns is not
+	// delivered to this subscription, and one that was on its way is handled by
+	// it or handed back at once, which counts as a delivery attempt (see
+	// WithMaxDeliver). This takes a round trip to the server and is bounded in
+	// time; a driver documents when a message can still be left to wait for the
+	// ack wait. Calling it again is a no-op.
 	Unsubscribe() error
 }
 

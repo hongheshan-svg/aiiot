@@ -175,11 +175,11 @@ func mustActive(w *world) []*ent.Alarm {
 
 func TestRulesAreReadAgain(t *testing.T) {
 	w := newWorld(t, storetest.New(t))
-	c := NewRuleCache(w.store, 30*time.Millisecond)
+	c := NewRuleCache(w.store, time.Hour) // cannot pass during the test
 	w.send(c, report(time.Second, "temperature", "100"))
 	w.rule(nil)
 	require.Zero(t, w.send(c, report(2*time.Second, "temperature", "101")).Raised, "still the old rules")
-	time.Sleep(40 * time.Millisecond)
+	c.maxAge = 0 // now it has
 	require.Equal(t, 1, w.send(c, report(3*time.Second, "temperature", "102")).Raised)
 }
 

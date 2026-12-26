@@ -5,7 +5,7 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
@@ -15,7 +15,7 @@ export type Schemas = {
   Account: { id: Schemas['Id']; tenant_id?: Schemas['Id'] | null; username: Schemas['Username']; email?: string | null; role: Schemas['Role']; status: 'active' | 'disabled'; locale?: string | null; last_login_at?: string | null; created_at: string; grants: Array<Schemas['GrantablePermission']>; permissions: Array<string> }
   NewAccount: { username: Schemas['Username']; password: Schemas['Password']; role: Schemas['Role']; email?: string }
   AccountUpdate: { role?: Schemas['Role']; status?: 'active' | 'disabled'; grants?: Array<Schemas['GrantablePermission']> }
-  GrantablePermission: 'conversation.read'
+  GrantablePermission: 'conversation.read' | 'wake_recording.export'
   AccountList: { items: Array<Schemas['Account']>; next_cursor: string }
   ProfileUpdate: { locale?: string }
   PasswordChange: { old_password: string; new_password: Schemas['Password'] }
@@ -136,6 +136,21 @@ export type Schemas = {
   DeviceImportReport: { dry_run: boolean; total: number; valid: number; imported: number; errors: Array<Schemas['DeviceImportError']> }
   GroupNode: { id: Schemas['Id']; parent_id: Schemas['Id'] | null; name: string; kind: string; device_count: number; subtree_device_count: number; subtree_online_count: number; subtree_alarmed_count: number }
   GroupTree: { items: Array<Schemas['GroupNode']>; next_cursor: string; total: number; ungrouped_device_count: number }
+  WakeModel: { id: Schemas['Id']; wake_word_id: Schemas['Id']; version: string; engine: string; chip: string; notes: string; state: 'draft' | 'released' | 'withdrawn'; size: number; sha256: string; created_at: string; updated_at: string }
+  WakeWord: { id: Schemas['Id']; product_id: Schemas['Id']; text: string; language: string; status: 'active' | 'retired'; models: Array<Schemas['WakeModel']>; created_at: string }
+  WakeWordList: { items: Array<Schemas['WakeWord']> }
+  NewWakeWord: { text: string; language: string }
+  WakeWordUpdate: { status: 'active' | 'retired' }
+  NewWakeModel: { version: string; engine: string; chip: string; notes?: string }
+  WakeModelUpdate: { state?: 'draft' | 'released' | 'withdrawn'; notes?: string }
+  WakeSettings: { model_id: string | null; sensitivity: 'low' | 'medium' | 'high'; second_check: boolean }
+  WakeCounts: { wakes: number; followed_by_speech: number; followed_by_nothing: number; second_check_accepted: number; second_check_rejected: number; second_check_failed: number }
+  WakeStatRow: { day: string; model_version: string; firmware_version: string; sensitivity: string; wakes: number; followed_by_speech: number; followed_by_nothing: number; second_check_accepted: number; second_check_rejected: number; second_check_failed: number }
+  WakeStatistics: { from: string; to: string; items: Array<Schemas['WakeStatRow']>; totals: Schemas['WakeCounts'] }
+  WakeRecordingCounts: { consenting_devices: number; second_check_devices: number; recordings: number; bytes: number }
+  WakeSample: { id: Schemas['Id']; language: string; model_version: string; sensitivity: string; duration_ms: number; created_at: string; expires_at: string; audio?: string }
+  WakeSampleList: { items: Array<Schemas['WakeSample']>; next_cursor: string }
+  WakeDelivery: { ttl_seconds?: number; wait_seconds?: number }
 }
 
 export type Operations = {
@@ -549,6 +564,71 @@ export type Operations = {
     body: never
     response: Schemas['Usage']
   }
+  'GET /products/{product_id}/wake-words': {
+    query: never
+    body: never
+    response: Schemas['WakeWordList']
+  }
+  'POST /products/{product_id}/wake-words': {
+    query: never
+    body: Schemas['NewWakeWord']
+    response: Schemas['WakeWord']
+  }
+  'PATCH /wake-words/{wake_word_id}': {
+    query: never
+    body: Schemas['WakeWordUpdate']
+    response: Schemas['WakeWord']
+  }
+  'POST /wake-words/{wake_word_id}/models': {
+    query: never
+    body: Schemas['NewWakeModel']
+    response: Schemas['WakeModel']
+  }
+  'PUT /wake-models/{model_id}/file': {
+    query: never
+    body: { file: string }
+    response: Schemas['WakeModel']
+  }
+  'PATCH /wake-models/{model_id}': {
+    query: never
+    body: Schemas['WakeModelUpdate']
+    response: Schemas['WakeModel']
+  }
+  'GET /products/{product_id}/wake-settings': {
+    query: never
+    body: never
+    response: Schemas['WakeSettings']
+  }
+  'PUT /products/{product_id}/wake-settings': {
+    query: never
+    body: Schemas['WakeSettings']
+    response: Schemas['WakeSettings']
+  }
+  'GET /products/{product_id}/wake-statistics': {
+    query: { from?: string; to?: string }
+    body: never
+    response: Schemas['WakeStatistics']
+  }
+  'GET /products/{product_id}/wake-recordings': {
+    query: never
+    body: never
+    response: Schemas['WakeRecordingCounts']
+  }
+  'GET /products/{product_id}/wake-samples': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['WakeSampleList']
+  }
+  'GET /wake-samples/{sample_id}': {
+    query: never
+    body: never
+    response: Schemas['WakeSample']
+  }
+  'POST /devices/{device_id}/wake-model': {
+    query: never
+    body: Schemas['WakeDelivery']
+    response: Schemas['Command']
+  }
 }
 
 export const errorCodes = [
@@ -615,4 +695,15 @@ export const errorCodes = [
   'agent.not_found',
   'agent.content_rejected',
   'agent.voice_unavailable',
+  'wake_word.not_found',
+  'wake_word.exists',
+  'wake_word.unsupported',
+  'wake_model.not_found',
+  'wake_model.exists',
+  'wake_model.wrong_state',
+  'wake_model.no_file',
+  'wake_model.in_use',
+  'wake_model.not_deliverable',
+  'wake_recording.not_found',
+  'upload.too_large',
 ] as const
