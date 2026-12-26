@@ -13,6 +13,7 @@ import 'flows/account.dart';
 import 'flows/characters.dart';
 import 'flows/products.dart';
 import 'flows/toys.dart';
+import 'flows/wake.dart';
 import 'support/helper.dart';
 import 'support/robot.dart';
 
@@ -67,6 +68,7 @@ void main() {
       await notOffered(robot, toys);
       await settings(robot);
       await unbinding(robot, toys);
+      await wakeWords(robot, toys);
       final plant = Plant();
       await claiming(robot, plant);
       await industrial(robot, plant);

@@ -14,11 +14,19 @@ import 'models/device_firmware.dart' as models show DeviceFirmware;
 import 'models/device_page.dart' as models show DevicePage;
 import 'models/device_shadow.dart' as models show DeviceShadow;
 import 'models/device_update.dart' as models show DeviceUpdate;
+import 'models/device_wake_word.dart' as models show DeviceWakeWord;
 import 'models/history.dart' as models show History;
 import 'models/invoke_service_request.dart' as models show InvokeServiceRequest;
 import 'models/invoke_service_result.dart' as models show InvokeServiceResult;
 import 'models/property_values.dart' as models show PropertyValues;
 import 'models/thing_service_page.dart' as models show ThingServicePage;
+import 'models/wake_consent_request.dart' as models show WakeConsentRequest;
+import 'models/wake_recording_consent_request.dart'
+    as models
+    show WakeRecordingConsentRequest;
+import 'models/wake_sensitivity_request.dart'
+    as models
+    show WakeSensitivityRequest;
 
 abstract final class _Scalar1 {
   static String write(mapped1.String value) {
@@ -864,6 +872,348 @@ class DevicesClient {
     );
     return models.DeviceFirmware.fromJson(
       response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Wake word settings of a device
+  ///
+  /// Consent and the number of recordings are shown to the owner only; others see `granted: false` and 0. `applied_to_device` is false: no firmware takes the sensitivity yet.
+  Future<models.DeviceWakeWord> getDeviceWakeWord({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.DeviceWakeWord.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Choose how easily the toy wakes
+  ///
+  /// Owner only. `null` goes back to the product's default. A change of hands drops the choice. Higher wakes more easily, also when it should not.
+  Future<models.DeviceWakeWord> setDeviceWakeSensitivity({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+    required models.WakeSensitivityRequest body,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word/sensitivity",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.DeviceWakeWord.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Agree to wake word recordings for training
+  ///
+  /// Owner only, per device, off until this is called. `version` names the text that was shown and must be the current one. Recordings of the few seconds with the wake word are kept while the consent holds, up to a limit of time and number.
+  Future<models.DeviceWakeWord> grantWakeRecordingConsent({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+    required models.WakeRecordingConsentRequest body,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word/recording-consent",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.DeviceWakeWord.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Withdraw the consent and delete the recordings
+  ///
+  /// Owner only. Stops recording at once and deletes what was recorded of this device. Succeeds when there is nothing to withdraw. Unbinding, reset, deletion of the device or of the account do the same.
+  Future<void> revokeWakeRecordingConsent({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word/recording-consent",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Agree to the second check of wake words
+  ///
+  /// Owner only, per device, off until this is called, and separate from the consent to recordings. When the toy wakes, the few seconds of audio with the wake word are sent to a speech provider to tell whether the word was said; the platform does not keep them, and only counts the answer. `version` names the text that was shown and must be the current one. Offered only while `second_check.available`. It ends with unbinding, reset, and disabling or deleting the device or the account.
+  Future<models.DeviceWakeWord> grantWakeCheckConsent({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+    required models.WakeConsentRequest body,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word/second-check-consent",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.DeviceWakeWord.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Withdraw the consent to the second check
+  ///
+  /// Owner only. No audio is sent from then on. Succeeds when there is nothing to withdraw.
+  Future<void> revokeWakeCheckConsent({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/app/v1",
+          "description": "Relative to the host serving the platform.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "The access token from a sign-in or refresh. Its format is opaque to clients.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The device's id.
+    required mapped1.String deviceId,
+  }) async {
+    if (const {
+      '',
+      '.',
+      '..',
+    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/devices/" +
+          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          "/wake-word/second-check-consent",
+      options: _options,
+      cancelToken: cancelToken,
     );
   }
 }

@@ -66,6 +66,11 @@ const _zh = {
   'audio.too_noisy': '周围太吵了，请换个安静的地方重录',
   'device.not_found': '找不到这台设备，它可能已经解绑',
   'device.owner_required': '只有设备的主人可以这样做',
+  'wake_word.unsupported': '这台设备没有唤醒词功能',
+  'wake_recording.unavailable': '现在不收集录音',
+  'wake_recording.consent_outdated': '说明更新了，请看过新的内容再决定',
+  'wake_check.unavailable': '这台设备现在没有云端校验',
+  'wake_check.consent_outdated': '说明更新了，请看过新的内容再决定',
   'device.activation_code_invalid': '没有找到对应的设备，请核对激活码',
   'device.activation_code_expired': '激活码已过期，请重启设备获取新的',
   'device.already_bound': '这台设备已经被别人绑定了',
@@ -136,6 +141,14 @@ const _en = {
   'audio.too_noisy': 'It was too noisy. Find a quiet place and record again.',
   'device.not_found': "This device can't be found. It may have been removed.",
   'device.owner_required': "Only the device's owner can do this.",
+  'wake_word.unsupported': 'This device has no wake word.',
+  'wake_recording.unavailable': 'Recordings are not collected at the moment.',
+  'wake_recording.consent_outdated':
+      'The text has changed. Read the new one before deciding.',
+  'wake_check.unavailable':
+      'The cloud check is not available for this device at the moment.',
+  'wake_check.consent_outdated':
+      'The text has changed. Read the new one before deciding.',
   'device.activation_code_invalid': 'No device matches this code. Check it.',
   'device.activation_code_expired':
       'This code has expired. Restart the device to get a new one.',

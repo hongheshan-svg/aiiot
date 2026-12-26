@@ -104,7 +104,7 @@ class Run:
 
     # The simulated toys.
 
-    def start_toy(self, product, mac, turns):
+    def start_toy(self, product, mac, turns, wake=None):
         self.stop_toy(mac)
         key = self.args.open_product if product == "open" else self.args.closed_product
         process = subprocess.Popen(
@@ -118,6 +118,8 @@ class Run:
                 "--activation-timeout", "10m",
                 "--linger", "30m",
                 "--json",
+                # Wakes with this word, sending its sound, before the first turn.
+                *(["--wake-word", wake] if wake else []),
             ],
             stdout=subprocess.PIPE,
             stderr=(self.args.run / f"toy-{mac.replace(':', '')}.log").open("a"),
@@ -196,7 +198,7 @@ def handler(run):
             answer = {}
             with run.lock:
                 if url.path == "/toy/start":
-                    run.start_toy(body["product"], body["mac"], body["turns"])
+                    run.start_toy(body["product"], body["mac"], body["turns"], body.get("wake"))
                 elif url.path == "/toy/stop":
                     run.stop_toy(body["mac"])
                 elif url.path == "/shot":

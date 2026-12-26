@@ -12,6 +12,7 @@ import 'package:aiiot_app/features/auth/auth_strings.dart';
 import 'package:aiiot_app/features/auth/data/auth_service.dart';
 import 'package:aiiot_app/features/profile/data/profile_repository_provider.dart';
 import 'package:aiiot_app/features/profile/profile_strings.dart';
+import 'package:aiiot_app/modules/toy/wake/wake_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -242,6 +243,10 @@ Future<void> deletingAccount(Robot r) async {
     await _openAccount(r);
     await r.tapKey('profile.delete');
     await r.at(AppPaths.deleteAccount);
+    // One toy still has a recording, see the wake word flows.
+    await r.reveal(
+      find.textContaining(WakeStrings.of(r.context).accountRecordings),
+    );
     await r.shot('delete-account');
     await r.type('delete.account', 'someone@example.com');
     expect(r.formError, ProfileStrings.of(r.context).mismatch);

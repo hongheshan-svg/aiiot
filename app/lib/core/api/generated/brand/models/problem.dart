@@ -42,6 +42,11 @@ class const Problem({
   /// | `request.idempotency_conflict` | The idempotency key was used with another body. |
   /// | `server.internal` | Unexpected failure. |
   /// | `server.unavailable` | Temporarily overloaded or in maintenance. |
+  /// | `wake_word.unsupported` | The device has no wake word. |
+  /// | `wake_recording.unavailable` | The server does not collect recordings. |
+  /// | `wake_recording.consent_outdated` | The consent text has changed; show the current one. |
+  /// | `wake_check.unavailable` | The second check is not offered for this device. |
+  /// | `wake_check.consent_outdated` | The consent text has changed; show the current one. |
   /// | `app.unknown_key` | `X-App-Key` is missing or unknown. |
   /// | `app.suspended` | The tenant is suspended. |
   /// | `app.tenant_mismatch` | The token belongs to another tenant than the app key. |

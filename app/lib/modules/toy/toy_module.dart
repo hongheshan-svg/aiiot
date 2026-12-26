@@ -31,6 +31,11 @@ import 'toy_strings.dart';
 import 'voice_lock_page.dart';
 import 'voices/data/voices_repository_provider.dart';
 import 'voices/voices_routes.dart';
+import 'wake/data/wake_providers.dart';
+import 'wake/domain/wake_repository.dart';
+import 'wake/presentation/wake_consent_page.dart';
+import 'wake/presentation/wake_page.dart';
+import 'wake/wake_strings.dart';
 
 /// Talking toys: characters, conversations, voices and family members.
 class ToyModule extends ProductModule {
@@ -79,6 +84,21 @@ class ToyModule extends ProductModule {
       'voice-lock',
       (state) => VoiceLockPage(state.pathParameters['deviceId']!),
     ),
+    fullPage(
+      'wake-word',
+      (state) => WakePage(state.pathParameters['deviceId']!),
+      routes: [
+        fullPage(
+          'consent/:kind',
+          (state) => WakeConsentPage(
+            state.pathParameters['deviceId']!,
+            state.pathParameters['kind'] == WakeConsentKind.recording.name
+                ? WakeConsentKind.recording
+                : WakeConsentKind.check,
+          ),
+        ),
+      ],
+    ),
   ];
 
   @override
@@ -126,8 +146,10 @@ class ToyModule extends ProductModule {
       ToyBody(page: page);
 
   @override
-  Future<void> refreshDevice(WidgetRef ref, String deviceId) async =>
-      ref.invalidate(agentVoiceProvider);
+  Future<void> refreshDevice(WidgetRef ref, String deviceId) async {
+    ref.invalidate(agentVoiceProvider);
+    ref.invalidate(wakeProvider(deviceId));
+  }
 
   @override
   List<Widget> accountRows(
@@ -178,7 +200,24 @@ class ToyModule extends ProductModule {
     if ((ref.watch(clonedVoicesProvider).value?.isNotEmpty ?? false) ||
         (ref.watch(membersProvider).value?.isNotEmpty ?? false))
       ToyStrings.of(context).voiceData,
+    if (ref.watch(keptRecordingsProvider(names.first)).value ?? false)
+      WakeStrings.of(context).accountRecordings,
   ];
+
+  @override
+  List<String> unbindNotes(
+    BuildContext context,
+    WidgetRef ref,
+    DeviceDetail device,
+  ) {
+    // Members are told of none, and theirs going deletes none.
+    final count = ref.watch(wakeProvider(device.id)).value?.recording.count;
+    return [
+      if (count != null && count > 0)
+        WakeStrings.of(context)
+            .unbindRecordings(AppFormats.of(context).number(count)),
+    ];
+  }
 
   @override
   BindingGuide get bindingGuide => toyBindingGuide;

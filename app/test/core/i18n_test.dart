@@ -18,6 +18,7 @@ import 'package:aiiot_app/modules/toy/chats/chats_strings.dart';
 import 'package:aiiot_app/modules/toy/members/members_strings.dart';
 import 'package:aiiot_app/modules/toy/toy_strings.dart';
 import 'package:aiiot_app/modules/toy/voices/voices_strings.dart';
+import 'package:aiiot_app/modules/toy/wake/wake_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -35,6 +36,7 @@ const _all = <Strings<Object>>[
   VoicesStrings.all,
   AlarmsStrings.all,
   ToyStrings.all,
+  WakeStrings.all,
   PhotoLearningStrings.all,
 ];
 

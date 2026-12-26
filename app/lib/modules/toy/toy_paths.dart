@@ -7,6 +7,12 @@ abstract final class ToyPaths {
   static String sessionMessages(String deviceId, String sessionId) =>
       '${sessions(deviceId)}/$sessionId';
 
+  static String wake(String id) => '${AppPaths.device(id)}/wake-word';
+
+  /// Push this one. [kind] is `check` or `recording`.
+  static String wakeConsent(String id, String kind) =>
+      '${wake(id)}/consent/$kind';
+
   static const agents = '/agents';
   static const provisioning = '/provisioning';
 
