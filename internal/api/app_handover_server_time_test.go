@@ -118,8 +118,8 @@ func TestAppReportInFlight(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 		expect(t, x.first.do("DELETE", "/devices/"+x.g+"/binding", nil), 204, "")
 		x.claim(x.next, x.g)
-		x.w.reportReceived(x.m, received, received, `{"volts":290}`)
-		x.nothing(x.next, []string{x.m}, leftName, "290")
+		x.w.reportReceived(x.m, received, received, `{"volts":290.4375}`)
+		x.nothing(x.next, []string{x.m}, leftName, "290.4375")
 		db := x.w.e.Store.Client(x.w.f.ctx)
 		for _, a := range db.Alarm.Query().AllX(x.w.f.ctx) {
 			require.False(t, a.Active && a.DeviceID == uuid.MustParse(x.m), "an alarm is left")

@@ -17,7 +17,7 @@ func TestConsole(t *testing.T) {
 		require.Equal(t, want, c.Console.Path, given)
 	}
 	for _, bad := range []string{"/", "admin/", "//x/", "/a/../b/", "/api/", "/api/console/", "/d/", "/files/", "/xiaozhi/",
-		"/healthz/", "/readyz/", "/a b/", "/{x}/", "/*/"} {
+		"/healthz/", "/readyz/", "/firmware/", "/a b/", "/{x}/", "/*/"} {
 		t.Setenv("AIIOT_CONSOLE__PATH", bad)
 		_, err = Load("")
 		require.ErrorContains(t, err, "console.path", bad)

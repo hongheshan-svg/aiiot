@@ -112,7 +112,7 @@ var consolePath = regexp.MustCompile(`^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$`)
 
 // takenPaths begin what the server serves itself: the APIs, the health checks,
 // devices and stored files.
-var takenPaths = []string{"api", "healthz", "readyz", "d", "xiaozhi", "blobs", "files"}
+var takenPaths = []string{"api", "healthz", "readyz", "d", "xiaozhi", "blobs", "files", "firmware"}
 
 // Ops configures the listener for metrics, health and node details. It has no
 // authentication and must not be reachable from outside.
