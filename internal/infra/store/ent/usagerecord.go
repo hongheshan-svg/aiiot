@@ -37,6 +37,8 @@ type UsageRecord struct {
 	LlmInputTokens int64 `json:"llm_input_tokens,omitempty"`
 	// LlmOutputTokens holds the value of the "llm_output_tokens" field.
 	LlmOutputTokens int64 `json:"llm_output_tokens,omitempty"`
+	// Whose service account was used, the tenant's own or the platform's.
+	Source usagerecord.Source `json:"source,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UsageRecordQuery when eager-loading is set.
 	Edges        UsageRecordEdges `json:"edges"`
@@ -72,7 +74,7 @@ func (*UsageRecord) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case usagerecord.FieldTtsChars, usagerecord.FieldLlmInputTokens, usagerecord.FieldLlmOutputTokens:
 			values[i] = new(sql.NullInt64)
-		case usagerecord.FieldDay:
+		case usagerecord.FieldDay, usagerecord.FieldSource:
 			values[i] = new(sql.NullString)
 		case usagerecord.FieldCreatedAt, usagerecord.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -153,6 +155,12 @@ func (_m *UsageRecord) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LlmOutputTokens = value.Int64
 			}
+		case usagerecord.FieldSource:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field source", values[i])
+			} else if value.Valid {
+				_m.Source = usagerecord.Source(value.String)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -220,6 +228,9 @@ func (_m *UsageRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("llm_output_tokens=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LlmOutputTokens))
+	builder.WriteString(", ")
+	builder.WriteString("source=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Source))
 	builder.WriteByte(')')
 	return builder.String()
 }

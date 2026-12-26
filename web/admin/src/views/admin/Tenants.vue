@@ -31,6 +31,15 @@ async function toggle(tenant: TenantRecord) {
   }
 }
 
+async function allowPlatform(tenant: TenantRecord) {
+  const allow = !tenant.platform_services
+  if (!(await confirmDanger(t(allow ? 'adm.tenants.confirmPlatformOn' : 'adm.tenants.confirmPlatformOff', { name: tenant.name }), t('common.confirm')))) return
+  if (await act(() => api.admin.setPlatformServices(tenant.id, allow), t('common.saved'))) {
+    await session.refresh()
+    await reload()
+  }
+}
+
 const blank = () => ({ name: '', slug: '', brand_name: '', app_key: '', timezone: '', locale: '' })
 const form = reactive(blank())
 const open = ref(false)
@@ -77,6 +86,14 @@ async function create() {
         <el-table-column :label="t('adm.status')" width="120">
           <template #default="{ row }">
             <el-tag :type="row.status === 'active' ? 'success' : 'danger'" disable-transitions>{{ row.status ? t(`adm.tenants.statuses.${row.status}`) : '' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('adm.tenants.platformServices')" width="140">
+          <template #default="{ row }">
+            <el-switch
+              :model-value="row.platform_services" :disabled="!session.can('tenant.manage')"
+              :aria-label="`${t('adm.tenants.platformServices')} · ${row.name}`" @click="session.can('tenant.manage') && allowPlatform(row as TenantRecord)"
+            />
           </template>
         </el-table-column>
         <el-table-column v-if="session.can('tenant.manage')" width="110" align="right">

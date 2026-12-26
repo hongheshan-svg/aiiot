@@ -73,6 +73,8 @@ type Usage struct {
 	SynthesizedCharacters int64
 	InputTokens           int64
 	OutputTokens          int64
+	// Platform: done with the platform's account, not the tenant's own.
+	Platform bool
 }
 
 // Archive stores conversations. All methods may be called again with the same
@@ -314,14 +316,18 @@ func (a archive) AddUsage(ctx context.Context, deviceID uuid.UUID, day string, u
 	c := a.store.Client(ctx)
 	// Update first, create if there is nothing yet, and if somebody else was
 	// faster update after all.
+	source := usagerecord.SourceTenant
+	if u.Platform {
+		source = usagerecord.SourcePlatform
+	}
 	for range 2 {
-		n, err := c.UsageRecord.Update().Where(usagerecord.Day(day), usagerecord.DeviceID(deviceID)).
+		n, err := c.UsageRecord.Update().Where(usagerecord.Day(day), usagerecord.DeviceID(deviceID), usagerecord.SourceEQ(source)).
 			AddAsrSeconds(u.RecognizedSeconds).AddTtsChars(u.SynthesizedCharacters).
 			AddLlmInputTokens(u.InputTokens).AddLlmOutputTokens(u.OutputTokens).Save(ctx)
 		if err != nil || n > 0 {
 			return err
 		}
-		err = c.UsageRecord.Create().SetDay(day).SetDeviceID(deviceID).
+		err = c.UsageRecord.Create().SetDay(day).SetDeviceID(deviceID).SetSource(source).
 			SetAsrSeconds(u.RecognizedSeconds).SetTtsChars(u.SynthesizedCharacters).
 			SetLlmInputTokens(u.InputTokens).SetLlmOutputTokens(u.OutputTokens).Exec(ctx)
 		if !store.IsDuplicate(err) {

@@ -89,6 +89,7 @@ var dialers = map[string]string{
 	"internal/infra/blob/s3blob":                 "object storage that the operator configures",
 	"internal/infra/bus/natsbus":                 "NATS that the operator configures",
 	"internal/infra/egress":                      "the guarded dialer",
+	"internal/infra/notify/smtp":                 "mail server that a tenant may choose, dialled through egress",
 	"internal/infra/kv/rediskv":                  "Redis that the operator configures",
 	"internal/infra/store":                       "the database that the operator configures",
 	"internal/infra/store/internal/migrategen":   "developer tool: runs programs and connects to a scratch database",
@@ -120,6 +121,7 @@ var servers = map[string]string{
 	"internal/infra/blob/localblob":               "serves signed downloads",
 	"internal/infra/config":                       "parses listen addresses",
 	"internal/infra/infratest":                    "test helper",
+	"internal/infra/service":                      "classifies network errors",
 	"internal/modbus":                             "frames on a connection it is given",
 }
 

@@ -39,6 +39,12 @@ const (
 	FieldIsDefault = "is_default"
 	// FieldLanguages holds the string denoting the languages field in the database.
 	FieldLanguages = "languages"
+	// FieldTestedAt holds the string denoting the tested_at field in the database.
+	FieldTestedAt = "tested_at"
+	// FieldTestReason holds the string denoting the test_reason field in the database.
+	FieldTestReason = "test_reason"
+	// FieldOkSince holds the string denoting the ok_since field in the database.
+	FieldOkSince = "ok_since"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the providercredential in the database.
@@ -66,6 +72,9 @@ var Columns = []string{
 	FieldEnabled,
 	FieldIsDefault,
 	FieldLanguages,
+	FieldTestedAt,
+	FieldTestReason,
+	FieldOkSince,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -106,6 +115,8 @@ var (
 	DefaultLanguages []string
 	// LanguagesValidator is a validator for the "languages" field. It is called by the builders before save.
 	LanguagesValidator func([]string) error
+	// DefaultTestReason holds the default value on creation for the "test_reason" field.
+	DefaultTestReason string
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -115,9 +126,14 @@ type Kind string
 
 // Kind values.
 const (
-	KindAsr Kind = "asr"
-	KindLlm Kind = "llm"
-	KindTts Kind = "tts"
+	KindAsr     Kind = "asr"
+	KindLlm     Kind = "llm"
+	KindTts     Kind = "tts"
+	KindVision  Kind = "vision"
+	KindSpeaker Kind = "speaker"
+	KindSms     Kind = "sms"
+	KindEmail   Kind = "email"
+	KindPush    Kind = "push"
 )
 
 func (k Kind) String() string {
@@ -127,7 +143,7 @@ func (k Kind) String() string {
 // KindValidator is a validator for the "kind" field enum values. It is called by the builders before save.
 func KindValidator(k Kind) error {
 	switch k {
-	case KindAsr, KindLlm, KindTts:
+	case KindAsr, KindLlm, KindTts, KindVision, KindSpeaker, KindSms, KindEmail, KindPush:
 		return nil
 	default:
 		return fmt.Errorf("providercredential: invalid enum value for kind field: %q", k)
@@ -180,6 +196,21 @@ func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
 // ByIsDefault orders the results by the is_default field.
 func ByIsDefault(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIsDefault, opts...).ToFunc()
+}
+
+// ByTestedAt orders the results by the tested_at field.
+func ByTestedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTestedAt, opts...).ToFunc()
+}
+
+// ByTestReason orders the results by the test_reason field.
+func ByTestReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTestReason, opts...).ToFunc()
+}
+
+// ByOkSince orders the results by the ok_since field.
+func ByOkSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOkSince, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

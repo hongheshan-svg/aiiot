@@ -37,6 +37,8 @@ bin/aiiotd setup --locale zh-CN
 
 ## 4. 配置厂商
 
+控制台“服务配置”页可以完成这一节的全部事情，并能测试连接，见 [services.md](services.md)。下面是命令行的做法。
+
 语音识别、大模型、语音合成各要一份凭据。密钥只从环境变量（`--secret-env 变量名`）或标准输入（`--secret-stdin`）读取，不要写在命令行里；入库前用主密钥加密，任何命令都不会回显。非敏感设置用 `--settings '<JSON>'` 或 `--settings-file <文件>`。
 
 同一“种类 + 名称”再执行一次 `credential set` 是更新：不给设置或密钥时保留原值（换了 `--provider` 则原密钥作废）。`--default` 表示作为本租户该种类的默认配置；`--language zh-CN` 可限定它用于哪些语言。

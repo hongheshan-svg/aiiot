@@ -56,6 +56,14 @@ func (_c *ProviderCredentialCreate) SetTenantID(v uuid.UUID) *ProviderCredential
 	return _c
 }
 
+// SetNillableTenantID sets the "tenant_id" field if the given value is not nil.
+func (_c *ProviderCredentialCreate) SetNillableTenantID(v *uuid.UUID) *ProviderCredentialCreate {
+	if v != nil {
+		_c.SetTenantID(*v)
+	}
+	return _c
+}
+
 // SetKind sets the "kind" field.
 func (_c *ProviderCredentialCreate) SetKind(v providercredential.Kind) *ProviderCredentialCreate {
 	_c.mutation.SetKind(v)
@@ -117,6 +125,48 @@ func (_c *ProviderCredentialCreate) SetNillableIsDefault(v *bool) *ProviderCrede
 // SetLanguages sets the "languages" field.
 func (_c *ProviderCredentialCreate) SetLanguages(v []string) *ProviderCredentialCreate {
 	_c.mutation.SetLanguages(v)
+	return _c
+}
+
+// SetTestedAt sets the "tested_at" field.
+func (_c *ProviderCredentialCreate) SetTestedAt(v time.Time) *ProviderCredentialCreate {
+	_c.mutation.SetTestedAt(v)
+	return _c
+}
+
+// SetNillableTestedAt sets the "tested_at" field if the given value is not nil.
+func (_c *ProviderCredentialCreate) SetNillableTestedAt(v *time.Time) *ProviderCredentialCreate {
+	if v != nil {
+		_c.SetTestedAt(*v)
+	}
+	return _c
+}
+
+// SetTestReason sets the "test_reason" field.
+func (_c *ProviderCredentialCreate) SetTestReason(v string) *ProviderCredentialCreate {
+	_c.mutation.SetTestReason(v)
+	return _c
+}
+
+// SetNillableTestReason sets the "test_reason" field if the given value is not nil.
+func (_c *ProviderCredentialCreate) SetNillableTestReason(v *string) *ProviderCredentialCreate {
+	if v != nil {
+		_c.SetTestReason(*v)
+	}
+	return _c
+}
+
+// SetOkSince sets the "ok_since" field.
+func (_c *ProviderCredentialCreate) SetOkSince(v time.Time) *ProviderCredentialCreate {
+	_c.mutation.SetOkSince(v)
+	return _c
+}
+
+// SetNillableOkSince sets the "ok_since" field if the given value is not nil.
+func (_c *ProviderCredentialCreate) SetNillableOkSince(v *time.Time) *ProviderCredentialCreate {
+	if v != nil {
+		_c.SetOkSince(*v)
+	}
 	return _c
 }
 
@@ -206,6 +256,10 @@ func (_c *ProviderCredentialCreate) defaults() error {
 		v := providercredential.DefaultLanguages
 		_c.mutation.SetLanguages(v)
 	}
+	if _, ok := _c.mutation.TestReason(); !ok {
+		v := providercredential.DefaultTestReason
+		_c.mutation.SetTestReason(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if providercredential.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized providercredential.DefaultID (forgotten import ent/runtime?)")
@@ -223,9 +277,6 @@ func (_c *ProviderCredentialCreate) check() error {
 	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "ProviderCredential.updated_at"`)}
-	}
-	if _, ok := _c.mutation.TenantID(); !ok {
-		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "ProviderCredential.tenant_id"`)}
 	}
 	if _, ok := _c.mutation.Kind(); !ok {
 		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "ProviderCredential.kind"`)}
@@ -268,8 +319,8 @@ func (_c *ProviderCredentialCreate) check() error {
 			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
 		}
 	}
-	if len(_c.mutation.TenantIDs()) == 0 {
-		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "ProviderCredential.tenant"`)}
+	if _, ok := _c.mutation.TestReason(); !ok {
+		return &ValidationError{Name: "test_reason", err: errors.New(`ent: missing required field "ProviderCredential.test_reason"`)}
 	}
 	return nil
 }
@@ -346,6 +397,18 @@ func (_c *ProviderCredentialCreate) createSpec() (*ProviderCredential, *sqlgraph
 		_spec.SetField(providercredential.FieldLanguages, field.TypeJSON, value)
 		_node.Languages = value
 	}
+	if value, ok := _c.mutation.TestedAt(); ok {
+		_spec.SetField(providercredential.FieldTestedAt, field.TypeTime, value)
+		_node.TestedAt = &value
+	}
+	if value, ok := _c.mutation.TestReason(); ok {
+		_spec.SetField(providercredential.FieldTestReason, field.TypeString, value)
+		_node.TestReason = value
+	}
+	if value, ok := _c.mutation.OkSince(); ok {
+		_spec.SetField(providercredential.FieldOkSince, field.TypeTime, value)
+		_node.OkSince = &value
+	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -360,7 +423,7 @@ func (_c *ProviderCredentialCreate) createSpec() (*ProviderCredential, *sqlgraph
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.TenantID = nodes[0]
+		_node.TenantID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

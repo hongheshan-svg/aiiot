@@ -1,6 +1,7 @@
 package adminapi
 
-// The accounts of a tenant with vendors. A secret goes in and never comes out:
+// The set-ups of outside services: a tenant's own, and the platform's default
+// ones, which have no tenant. A secret goes in and never comes out:
 // no response, audit entry, log line or error has it. The settings beside it
 // are not served either, only their names, since what is typed there by
 // mistake may be a secret too.
@@ -12,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,9 +27,11 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
 )
 
@@ -65,16 +69,28 @@ func hasSecretName(v any) bool {
 
 type addressSetting struct{ name, secure, plain string }
 
-// addressSettings are the settings of the providers that name where the server
-// connects, with the scheme each needs.
+// addressSettings are the settings that name where the server connects, with
+// the scheme each needs, for providers that do not describe themselves.
 var addressSettings = []addressSetting{
 	{"base_url", "https", "http"}, // language models
 	{"endpoint", "wss", "ws"},     // speech recognition and synthesis
 }
 
 // address finds the setting of a name, matched as the providers decode it,
-// without regard to case.
-func address(name string) (addressSetting, bool) {
+// without regard to case: one that the provider's description says is an
+// address, or one of the usual names. A host has no schemes.
+func address(kind, provider, name string) (addressSetting, bool) {
+	if d, ok := service.Lookup(service.Kind(kind), provider); ok {
+		for _, f := range d.Fields {
+			if f.Address() && strings.EqualFold(name, f.ID) {
+				a := addressSetting{name: f.ID}
+				if len(f.Schemes) == 2 {
+					a.secure, a.plain = f.Schemes[0], f.Schemes[1]
+				}
+				return a, true
+			}
+		}
+	}
 	i := slices.IndexFunc(addressSettings, func(a addressSetting) bool { return strings.EqualFold(name, a.name) })
 	if i < 0 {
 		return addressSetting{}, false
@@ -92,10 +108,10 @@ func mayAddress(d *Deps, role iam.Role) bool {
 
 // checkAddresses refuses address settings from an account that may not set
 // them, and addresses that are not fit for one.
-func checkAddresses(allowed bool, settings map[string]any) error {
+func checkAddresses(allowed bool, kind, provider string, settings map[string]any) error {
 	var refused []rest.FieldError
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
-		a, ok := address(name)
+		a, ok := address(kind, provider, name)
 		switch {
 		case !ok:
 		case !allowed:
@@ -110,12 +126,18 @@ func checkAddresses(allowed bool, settings map[string]any) error {
 	return nil
 }
 
+var hostRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,253}$`)
+
 // goodAddress reports whether v is an absolute URL of the secure scheme, or of
-// the plain one to this machine, without user info, fragment or a bare "?".
+// the plain one to this machine, without user info, fragment or a bare "?"; for
+// a host, a host name or an IP address.
 func goodAddress(v any, a addressSetting) bool {
 	s, ok := v.(string)
 	if !ok || strings.Contains(s, "#") {
 		return false
+	}
+	if a.secure == "" {
+		return hostRE.MatchString(s) || net.ParseIP(s) != nil
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil || u.ForceQuery {
@@ -130,12 +152,64 @@ func goodAddress(v any, a addressSetting) bool {
 
 // keepAddresses carries the stored address settings into new ones, for who may
 // not send them.
-func keepAddresses(settings, stored map[string]any) {
+func keepAddresses(kind, provider string, settings, stored map[string]any) {
 	for name, v := range stored {
-		if _, ok := address(name); ok {
+		if _, ok := address(kind, provider, name); ok {
 			settings[name] = v
 		}
 	}
+}
+
+// checkForm refuses what the description of the provider rules out, naming the
+// field. What it does not know is left to whoever opens the provider.
+func checkForm(kind, provider string, settings map[string]any, secretSet bool) error {
+	d, ok := service.Lookup(service.Kind(kind), provider)
+	if !ok {
+		return nil
+	}
+	var refused []rest.FieldError
+	refuse := func(field, code string) { refused = append(refused, rest.FieldError{Field: field, Code: code}) }
+	for _, f := range d.Fields {
+		if f.Secret {
+			if f.Required && !secretSet {
+				refuse("secret", iam.Required)
+			}
+			continue
+		}
+		v, set := settings[f.ID]
+		if !set {
+			// A setting that only the platform sets may be missing here and
+			// still be kept.
+			if f.Required {
+				refuse("config."+f.ID, iam.Required)
+			}
+			continue
+		}
+		good := true
+		switch f.Type {
+		case service.String, service.URL, service.Host:
+			s, is := v.(string)
+			good = is && (!f.Required || s != "")
+		case service.Integer:
+			n, is := v.(float64)
+			good = is && n == math.Trunc(n)
+		case service.Number:
+			_, good = v.(float64)
+		case service.Boolean:
+			_, good = v.(bool)
+		case service.Object:
+			_, good = v.(map[string]any)
+		case service.Choice:
+			good = slices.ContainsFunc(f.Choices, func(o service.Option) bool { return v == o.Value })
+		}
+		if !good {
+			refuse("config."+f.ID, iam.InvalidFormat)
+		}
+	}
+	if len(refused) > 0 {
+		return rest.Refused(refused...)
+	}
+	return nil
 }
 
 // check asks whether the credential can be opened.
@@ -144,6 +218,27 @@ func check(c *Call, d *Deps, in CredentialCheck) error {
 		return errors.New("adminapi: no check of credentials is configured")
 	}
 	return d.CheckCredential(c.Context(), in)
+}
+
+// credentialStatus is what the last connection test of the stored values found.
+type credentialStatus struct {
+	// State is untested, ok or failing.
+	State    string     `json:"state"`
+	TestedAt *time.Time `json:"tested_at,omitempty"`
+	OKSince  *time.Time `json:"ok_since,omitempty"`
+	Reason   string     `json:"reason,omitempty"`
+}
+
+func statusOf(r *ent.ProviderCredential) credentialStatus {
+	s := credentialStatus{State: "untested", TestedAt: utc(r.TestedAt), OKSince: utc(r.OkSince), Reason: r.TestReason}
+	switch {
+	case r.TestedAt == nil:
+	case r.TestReason == "":
+		s.State = "ok"
+	default:
+		s.State = "failing"
+	}
+	return s
 }
 
 type credentialBody struct {
@@ -156,16 +251,17 @@ type credentialBody struct {
 	Languages []string  `json:"languages"`
 	SecretSet bool      `json:"secret_set"`
 	// ConfigFields names the settings that are set.
-	ConfigFields []string  `json:"config_fields"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ConfigFields []string         `json:"config_fields"`
+	Status       credentialStatus `json:"status"`
+	CreatedAt    time.Time        `json:"created_at"`
+	UpdatedAt    time.Time        `json:"updated_at"`
 }
 
 func credentialView(r *ent.ProviderCredential) credentialBody {
 	fields := slices.Sorted(maps.Keys(r.Config))
 	return credentialBody{ID: r.ID, Kind: string(r.Kind), Provider: r.Provider, Name: r.Name, Enabled: r.Enabled,
 		IsDefault: r.IsDefault, Languages: append([]string{}, r.Languages...), SecretSet: len(r.Secret) > 0,
-		ConfigFields: append([]string{}, fields...), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+		ConfigFields: append([]string{}, fields...), Status: statusOf(r), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 }
 
 type credentialFields struct {
@@ -232,6 +328,16 @@ type credentialUpdate struct{ credentialFields }
 
 func (b *credentialUpdate) Validate(f *rest.Fields) { b.check(f) }
 
+// level restricts a statement to the platform's rows, or, for a tenant, leaves
+// the restriction to the context. Under the bypass of a platform operation a
+// statement without it would reach the rows of every tenant.
+func level(platform bool) predicate.ProviderCredential {
+	if platform {
+		return providercredential.TenantIDIsNil()
+	}
+	return providercredential.TenantIDNotNil()
+}
+
 // writeCredential makes a change that may take the default of its kind, or a
 // name, away from another one. It repeats it when a change made at the same
 // time took the default first.
@@ -247,8 +353,8 @@ func writeCredential(c *Call, d *Deps, do func(context.Context, *ent.Client) err
 }
 
 // freeName refuses a name that another credential of the kind has.
-func freeName(ctx context.Context, c *ent.Client, kind providercredential.Kind, name string, except uuid.UUID) error {
-	taken, err := c.ProviderCredential.Query().Where(providercredential.KindEQ(kind), providercredential.Name(name),
+func freeName(ctx context.Context, c *ent.Client, platform bool, kind providercredential.Kind, name string, except uuid.UUID) error {
+	taken, err := c.ProviderCredential.Query().Where(level(platform), providercredential.KindEQ(kind), providercredential.Name(name),
 		providercredential.IDNEQ(except)).Exist(ctx)
 	if err == nil && taken {
 		err = rest.E(http.StatusConflict, "credential.name_taken")
@@ -272,211 +378,244 @@ func seal(d *Deps, tenant, id uuid.UUID, secret string) ([]byte, error) {
 }
 
 // onlyDefault takes the default of a kind from every other credential.
-func onlyDefault(ctx context.Context, c *ent.Client, kind providercredential.Kind, except uuid.UUID) error {
-	return c.ProviderCredential.Update().Where(providercredential.KindEQ(kind), providercredential.IsDefault(true),
+func onlyDefault(ctx context.Context, c *ent.Client, platform bool, kind providercredential.Kind, except uuid.UUID) error {
+	return c.ProviderCredential.Update().Where(level(platform), providercredential.KindEQ(kind), providercredential.IsDefault(true),
 		providercredential.IDNEQ(except)).SetIsDefault(false).Exec(ctx)
+}
+
+// credentialRoutes adds the operations on the set-ups of one level: under
+// prefix "" a tenant's own, under "/platform" the platform's.
+func credentialRoutes(rt *Routes, d *Deps, platform bool) {
+	prefix, read, manage := "", iam.CredentialRead, iam.CredentialManage
+	add := rt.Tenant
+	if platform {
+		prefix, read, manage = "/platform", iam.PlatformServiceManage, iam.PlatformServiceManage
+		add = rt.Platform
+	}
+	add(http.MethodGet, prefix+"/provider-credentials", read, func(c *Call) (rest.Response, error) {
+		var kind string
+		err := parameters(func(f *rest.Fields) {
+			var kinds []string
+			for _, k := range service.Kinds() {
+				kinds = append(kinds, string(k))
+			}
+			kind = queryOne(c, f, "kind", kinds...)
+		})
+		if err != nil {
+			return rest.Response{}, err
+		}
+		page, err := c.Page(prefix+"provider-credentials", kind)
+		if err != nil {
+			return rest.Response{}, err
+		}
+		q := d.Infra.Store.Client(c.Context()).ProviderCredential.Query().Where(level(platform)).
+			Order(providercredential.ByID()).Limit(page.Fetch())
+		if page.After != uuid.Nil {
+			q.Where(providercredential.IDGT(page.After))
+		}
+		if kind != "" {
+			q.Where(providercredential.KindEQ(providercredential.Kind(kind)))
+		}
+		rows, err := q.All(c.Context())
+		if err != nil {
+			return rest.Response{}, err
+		}
+		list, err := rest.Paginate(page, rows, func(r *ent.ProviderCredential) uuid.UUID { return r.ID }, credentialView)
+		if err != nil {
+			return rest.Response{}, err
+		}
+		return rest.OK(list)
+	})
+
+	add(http.MethodPost, prefix+"/provider-credentials", manage, func(c *Call) (rest.Response, error) {
+		var in newCredential
+		if err := c.Decode(&in); err != nil {
+			return rest.Response{}, err
+		}
+		if err := checkAddresses(mayAddress(d, c.Account.Role), *in.Kind, *in.Provider, in.settings); err != nil {
+			return rest.Response{}, err
+		}
+		return c.Idempotent(c.Account.ID.String(), func() (rest.Response, error) {
+			id, kind := store.NewID(), providercredential.Kind(*in.Kind)
+			secret, settings := value(in.Secret), in.settings
+			if settings == nil {
+				settings = map[string]any{}
+			}
+			if err := checkForm(*in.Kind, *in.Provider, settings, secret != ""); err != nil {
+				return rest.Response{}, err
+			}
+			if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: *in.Kind,
+				Provider: *in.Provider, Config: settings, Secret: &secret}); err != nil {
+				return rest.Response{}, err
+			}
+			sealed, err := seal(d, c.Tenant, id, value(in.Secret))
+			if err != nil {
+				return rest.Response{}, err
+			}
+			var row *ent.ProviderCredential
+			err = writeCredential(c, d, func(ctx context.Context, client *ent.Client) error {
+				if err := freeName(ctx, client, platform, kind, *in.Name, id); err != nil {
+					return err
+				}
+				isDefault := in.IsDefault != nil && *in.IsDefault
+				if isDefault {
+					if err := onlyDefault(ctx, client, platform, kind, id); err != nil {
+						return err
+					}
+				}
+				create := client.ProviderCredential.Create().SetID(id).SetKind(kind).SetProvider(*in.Provider).
+					SetName(*in.Name).SetIsDefault(isDefault).SetNillableEnabled(in.Enabled)
+				if in.settings != nil {
+					create.SetConfig(in.settings)
+				}
+				if sealed != nil {
+					create.SetSecret(sealed)
+				}
+				if in.Languages != nil {
+					create.SetLanguages(*in.Languages)
+				}
+				if row, err = create.Save(ctx); err != nil {
+					return err
+				}
+				return d.IAM.Audit(ctx, event(c, "credential.create", "provider_credential", id,
+					map[string]any{"kind": *in.Kind, "provider": *in.Provider, "changed": c.Members()}))
+			})
+			if err != nil {
+				return rest.Response{}, err
+			}
+			return rest.Created(credentialView(row))
+		})
+	})
+
+	add(http.MethodPatch, prefix+"/provider-credentials/{credential_id}", manage, func(c *Call) (rest.Response, error) {
+		id, err := c.PathID("credential_id", credentialNotFound)
+		if err != nil {
+			return rest.Response{}, err
+		}
+		var in credentialUpdate
+		if err := c.Decode(&in); err != nil {
+			return rest.Response{}, err
+		}
+		if c.EmptyObject() {
+			return rest.Response{}, rest.Field("body", iam.Required)
+		}
+		var sealed []byte
+		if in.Secret != nil {
+			if sealed, err = seal(d, c.Tenant, id, *in.Secret); err != nil {
+				return rest.Response{}, err
+			}
+		}
+		var row *ent.ProviderCredential
+		err = writeCredential(c, d, func(ctx context.Context, client *ent.Client) error {
+			// The write first makes changes of one credential take turns, so
+			// that a secret stored meanwhile is seen below.
+			if err := client.ProviderCredential.Update().Where(level(platform), providercredential.ID(id)).
+				SetUpdatedAt(time.Now().UTC().Truncate(time.Microsecond)).Exec(ctx); err != nil {
+				return err
+			}
+			old, err := client.ProviderCredential.Query().Where(level(platform), providercredential.ID(id)).Only(ctx)
+			if err != nil {
+				return rest.Visible(err, credentialNotFound)
+			}
+			if err := checkAddresses(mayAddress(d, c.Account.Role), string(old.Kind), old.Provider, in.settings); err != nil {
+				return err
+			}
+			// The settings say where the secret is sent, so whoever changes
+			// them must know it.
+			if in.settings != nil && in.Secret == nil && len(old.Secret) > 0 {
+				return rest.Field("secret", iam.Required)
+			}
+			settings := old.Config
+			if in.settings != nil {
+				// A clone, as the change may be tried again.
+				settings = maps.Clone(in.settings)
+				if !mayAddress(d, c.Account.Role) {
+					keepAddresses(string(old.Kind), old.Provider, settings, old.Config)
+				}
+			}
+			// Switching a broken credential off must stay possible.
+			if in.settings != nil || in.Secret != nil || (in.Enabled != nil && *in.Enabled) ||
+				(in.IsDefault != nil && *in.IsDefault) {
+				secretSet := len(old.Secret) > 0
+				if in.Secret != nil {
+					secretSet = *in.Secret != ""
+				}
+				if err := checkForm(string(old.Kind), old.Provider, settings, secretSet); err != nil {
+					return err
+				}
+				if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: string(old.Kind),
+					Provider: old.Provider, Config: settings, Secret: in.Secret, Sealed: old.Secret}); err != nil {
+					return err
+				}
+			}
+			u := client.ProviderCredential.UpdateOneID(id).Where(level(platform)).SetNillableName(in.Name).SetNillableEnabled(in.Enabled).
+				SetNillableIsDefault(in.IsDefault)
+			if in.Name != nil {
+				if err := freeName(ctx, client, platform, old.Kind, *in.Name, id); err != nil {
+					return err
+				}
+			}
+			if in.IsDefault != nil && *in.IsDefault {
+				if err := onlyDefault(ctx, client, platform, old.Kind, id); err != nil {
+					return err
+				}
+			}
+			if in.settings != nil {
+				u.SetConfig(settings)
+			}
+			switch {
+			case sealed != nil:
+				u.SetSecret(sealed)
+			case in.Secret != nil:
+				u.ClearSecret()
+			}
+			if in.Languages != nil {
+				u.SetLanguages(*in.Languages)
+			}
+			// Other values have not been tested.
+			if in.settings != nil || in.Secret != nil {
+				u.ClearTestedAt().SetTestReason("").ClearOkSince()
+			}
+			if row, err = u.Save(ctx); err != nil {
+				return rest.Visible(err, credentialNotFound)
+			}
+			return d.IAM.Audit(ctx, event(c, "credential.update", "provider_credential", id,
+				map[string]any{"changed": c.Members()}))
+		})
+		if err != nil {
+			return rest.Response{}, err
+		}
+		return rest.OK(credentialView(row))
+	})
+
+	add(http.MethodDelete, prefix+"/provider-credentials/{credential_id}", manage, func(c *Call) (rest.Response, error) {
+		id, err := c.PathID("credential_id", credentialNotFound)
+		if err != nil {
+			return rest.Response{}, err
+		}
+		err = d.Infra.Store.WithTx(c.Context(), func(ctx context.Context, client *ent.Client) error {
+			// Characters that named it use the tenant's default.
+			// No character can name one of the platform.
+			if !platform {
+				if err := client.Agent.Update().Where(agent.LlmProfileID(id)).ClearLlmProfileID().Exec(ctx); err != nil {
+					return err
+				}
+			}
+			if err := client.ProviderCredential.DeleteOneID(id).Where(level(platform)).Exec(ctx); err != nil {
+				return rest.Visible(err, credentialNotFound)
+			}
+			return d.IAM.Audit(ctx, event(c, "credential.delete", "provider_credential", id, nil))
+		})
+		if err != nil {
+			return rest.Response{}, err
+		}
+		return rest.NoContent()
+	})
 }
 
 func init() {
 	register(func(rt *Routes, d *Deps) {
-		rt.Tenant(http.MethodGet, "/provider-credentials", iam.CredentialRead, func(c *Call) (rest.Response, error) {
-			var kind string
-			err := parameters(func(f *rest.Fields) {
-				kind = queryOne(c, f, "kind", string(providercredential.KindAsr), string(providercredential.KindLlm),
-					string(providercredential.KindTts))
-			})
-			if err != nil {
-				return rest.Response{}, err
-			}
-			page, err := c.Page("provider-credentials", kind)
-			if err != nil {
-				return rest.Response{}, err
-			}
-			q := d.Infra.Store.Client(c.Context()).ProviderCredential.Query().
-				Order(providercredential.ByID()).Limit(page.Fetch())
-			if page.After != uuid.Nil {
-				q.Where(providercredential.IDGT(page.After))
-			}
-			if kind != "" {
-				q.Where(providercredential.KindEQ(providercredential.Kind(kind)))
-			}
-			rows, err := q.All(c.Context())
-			if err != nil {
-				return rest.Response{}, err
-			}
-			list, err := rest.Paginate(page, rows, func(r *ent.ProviderCredential) uuid.UUID { return r.ID }, credentialView)
-			if err != nil {
-				return rest.Response{}, err
-			}
-			return rest.OK(list)
-		})
-
-		rt.Tenant(http.MethodPost, "/provider-credentials", iam.CredentialManage, func(c *Call) (rest.Response, error) {
-			var in newCredential
-			if err := c.Decode(&in); err != nil {
-				return rest.Response{}, err
-			}
-			if err := checkAddresses(mayAddress(d, c.Account.Role), in.settings); err != nil {
-				return rest.Response{}, err
-			}
-			return c.Idempotent(c.Account.ID.String(), func() (rest.Response, error) {
-				id, kind := store.NewID(), providercredential.Kind(*in.Kind)
-				secret, settings := value(in.Secret), in.settings
-				if settings == nil {
-					settings = map[string]any{}
-				}
-				if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: *in.Kind,
-					Provider: *in.Provider, Config: settings, Secret: &secret}); err != nil {
-					return rest.Response{}, err
-				}
-				sealed, err := seal(d, c.Tenant, id, value(in.Secret))
-				if err != nil {
-					return rest.Response{}, err
-				}
-				var row *ent.ProviderCredential
-				err = writeCredential(c, d, func(ctx context.Context, client *ent.Client) error {
-					if err := freeName(ctx, client, kind, *in.Name, id); err != nil {
-						return err
-					}
-					isDefault := in.IsDefault != nil && *in.IsDefault
-					if isDefault {
-						if err := onlyDefault(ctx, client, kind, id); err != nil {
-							return err
-						}
-					}
-					create := client.ProviderCredential.Create().SetID(id).SetKind(kind).SetProvider(*in.Provider).
-						SetName(*in.Name).SetIsDefault(isDefault).SetNillableEnabled(in.Enabled)
-					if in.settings != nil {
-						create.SetConfig(in.settings)
-					}
-					if sealed != nil {
-						create.SetSecret(sealed)
-					}
-					if in.Languages != nil {
-						create.SetLanguages(*in.Languages)
-					}
-					if row, err = create.Save(ctx); err != nil {
-						return err
-					}
-					return d.IAM.Audit(ctx, event(c, "credential.create", "provider_credential", id,
-						map[string]any{"kind": *in.Kind, "provider": *in.Provider, "changed": c.Members()}))
-				})
-				if err != nil {
-					return rest.Response{}, err
-				}
-				return rest.Created(credentialView(row))
-			})
-		})
-
-		rt.Tenant(http.MethodPatch, "/provider-credentials/{credential_id}", iam.CredentialManage, func(c *Call) (rest.Response, error) {
-			id, err := c.PathID("credential_id", credentialNotFound)
-			if err != nil {
-				return rest.Response{}, err
-			}
-			var in credentialUpdate
-			if err := c.Decode(&in); err != nil {
-				return rest.Response{}, err
-			}
-			if c.EmptyObject() {
-				return rest.Response{}, rest.Field("body", iam.Required)
-			}
-			if err := checkAddresses(mayAddress(d, c.Account.Role), in.settings); err != nil {
-				return rest.Response{}, err
-			}
-			var sealed []byte
-			if in.Secret != nil {
-				if sealed, err = seal(d, c.Tenant, id, *in.Secret); err != nil {
-					return rest.Response{}, err
-				}
-			}
-			var row *ent.ProviderCredential
-			err = writeCredential(c, d, func(ctx context.Context, client *ent.Client) error {
-				// The write first makes changes of one credential take turns, so
-				// that a secret stored meanwhile is seen below.
-				if err := client.ProviderCredential.Update().Where(providercredential.ID(id)).
-					SetUpdatedAt(time.Now().UTC().Truncate(time.Microsecond)).Exec(ctx); err != nil {
-					return err
-				}
-				old, err := client.ProviderCredential.Query().Where(providercredential.ID(id)).Only(ctx)
-				if err != nil {
-					return rest.Visible(err, credentialNotFound)
-				}
-				// The settings say where the secret is sent, so whoever changes
-				// them must know it.
-				if in.settings != nil && in.Secret == nil && len(old.Secret) > 0 {
-					return rest.Field("secret", iam.Required)
-				}
-				settings := old.Config
-				if in.settings != nil {
-					// A clone, as the change may be tried again.
-					settings = maps.Clone(in.settings)
-					if !mayAddress(d, c.Account.Role) {
-						keepAddresses(settings, old.Config)
-					}
-				}
-				// Switching a broken credential off must stay possible.
-				if in.settings != nil || in.Secret != nil || (in.Enabled != nil && *in.Enabled) ||
-					(in.IsDefault != nil && *in.IsDefault) {
-					if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: string(old.Kind),
-						Provider: old.Provider, Config: settings, Secret: in.Secret, Sealed: old.Secret}); err != nil {
-						return err
-					}
-				}
-				u := client.ProviderCredential.UpdateOneID(id).SetNillableName(in.Name).SetNillableEnabled(in.Enabled).
-					SetNillableIsDefault(in.IsDefault)
-				if in.Name != nil {
-					if err := freeName(ctx, client, old.Kind, *in.Name, id); err != nil {
-						return err
-					}
-				}
-				if in.IsDefault != nil && *in.IsDefault {
-					if err := onlyDefault(ctx, client, old.Kind, id); err != nil {
-						return err
-					}
-				}
-				if in.settings != nil {
-					u.SetConfig(settings)
-				}
-				switch {
-				case sealed != nil:
-					u.SetSecret(sealed)
-				case in.Secret != nil:
-					u.ClearSecret()
-				}
-				if in.Languages != nil {
-					u.SetLanguages(*in.Languages)
-				}
-				if row, err = u.Save(ctx); err != nil {
-					return rest.Visible(err, credentialNotFound)
-				}
-				return d.IAM.Audit(ctx, event(c, "credential.update", "provider_credential", id,
-					map[string]any{"changed": c.Members()}))
-			})
-			if err != nil {
-				return rest.Response{}, err
-			}
-			return rest.OK(credentialView(row))
-		})
-
-		rt.Tenant(http.MethodDelete, "/provider-credentials/{credential_id}", iam.CredentialManage, func(c *Call) (rest.Response, error) {
-			id, err := c.PathID("credential_id", credentialNotFound)
-			if err != nil {
-				return rest.Response{}, err
-			}
-			err = d.Infra.Store.WithTx(c.Context(), func(ctx context.Context, client *ent.Client) error {
-				// Characters that named it use the tenant's default.
-				if err := client.Agent.Update().Where(agent.LlmProfileID(id)).ClearLlmProfileID().Exec(ctx); err != nil {
-					return err
-				}
-				if err := client.ProviderCredential.DeleteOneID(id).Exec(ctx); err != nil {
-					return rest.Visible(err, credentialNotFound)
-				}
-				return d.IAM.Audit(ctx, event(c, "credential.delete", "provider_credential", id, nil))
-			})
-			if err != nil {
-				return rest.Response{}, err
-			}
-			return rest.NoContent()
-		})
+		credentialRoutes(rt, d, false)
+		credentialRoutes(rt, d, true)
 	})
 }

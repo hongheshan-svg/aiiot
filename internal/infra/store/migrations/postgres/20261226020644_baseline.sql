@@ -1,5 +1,5 @@
 -- Create "tenants" table
-CREATE TABLE "tenants" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "name" character varying NOT NULL, "slug" character varying NOT NULL, "status" character varying NOT NULL DEFAULT 'active', "timezone" character varying NOT NULL DEFAULT 'Asia/Shanghai', "default_locale" character varying NOT NULL DEFAULT 'zh-CN', PRIMARY KEY ("id"));
+CREATE TABLE "tenants" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "name" character varying NOT NULL, "slug" character varying NOT NULL, "status" character varying NOT NULL DEFAULT 'active', "timezone" character varying NOT NULL DEFAULT 'Asia/Shanghai', "default_locale" character varying NOT NULL DEFAULT 'zh-CN', "platform_services" boolean NOT NULL DEFAULT false, PRIMARY KEY ("id"));
 -- Create index "tenants_slug_key" to table: "tenants"
 CREATE UNIQUE INDEX "tenants_slug_key" ON "tenants" ("slug");
 -- Create "device_groups" table
@@ -81,9 +81,13 @@ CREATE INDEX "adminrefreshtoken_family_id" ON "admin_refresh_tokens" ("family_id
 -- Create index "adminrefreshtoken_tenant_id_id" to table: "admin_refresh_tokens"
 CREATE UNIQUE INDEX "adminrefreshtoken_tenant_id_id" ON "admin_refresh_tokens" ("tenant_id", "id");
 -- Create "provider_credentials" table
-CREATE TABLE "provider_credentials" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "kind" character varying NOT NULL, "provider" character varying NOT NULL, "name" character varying NOT NULL, "config" jsonb NOT NULL, "secret" bytea NULL, "enabled" boolean NOT NULL DEFAULT true, "is_default" boolean NOT NULL DEFAULT false, "languages" jsonb NOT NULL, "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "provider_credentials_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+CREATE TABLE "provider_credentials" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "kind" character varying NOT NULL, "provider" character varying NOT NULL, "name" character varying NOT NULL, "config" jsonb NOT NULL, "secret" bytea NULL, "enabled" boolean NOT NULL DEFAULT true, "is_default" boolean NOT NULL DEFAULT false, "languages" jsonb NOT NULL, "tested_at" timestamptz NULL, "test_reason" character varying NOT NULL DEFAULT '', "ok_since" timestamptz NULL, "tenant_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "provider_credentials_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
 -- Create index "providercredential_one_default" to table: "provider_credentials"
 CREATE UNIQUE INDEX "providercredential_one_default" ON "provider_credentials" ("tenant_id", "kind") WHERE is_default;
+-- Create index "providercredential_platform_default" to table: "provider_credentials"
+CREATE UNIQUE INDEX "providercredential_platform_default" ON "provider_credentials" ("kind") WHERE (is_default AND (tenant_id IS NULL));
+-- Create index "providercredential_platform_name" to table: "provider_credentials"
+CREATE UNIQUE INDEX "providercredential_platform_name" ON "provider_credentials" ("kind", "name") WHERE (tenant_id IS NULL);
 -- Create index "providercredential_tenant_id_id" to table: "provider_credentials"
 CREATE UNIQUE INDEX "providercredential_tenant_id_id" ON "provider_credentials" ("tenant_id", "id");
 -- Create index "providercredential_tenant_id_kind_name" to table: "provider_credentials"
@@ -281,9 +285,9 @@ CREATE UNIQUE INDEX "telemetrystate_device_id" ON "telemetry_states" ("device_id
 -- Create index "telemetrystate_tenant_id_id" to table: "telemetry_states"
 CREATE UNIQUE INDEX "telemetrystate_tenant_id_id" ON "telemetry_states" ("tenant_id", "id");
 -- Create "usage_records" table
-CREATE TABLE "usage_records" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "day" character varying NOT NULL, "device_id" uuid NOT NULL, "asr_seconds" double precision NOT NULL DEFAULT 0, "tts_chars" bigint NOT NULL DEFAULT 0, "llm_input_tokens" bigint NOT NULL DEFAULT 0, "llm_output_tokens" bigint NOT NULL DEFAULT 0, "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "usage_records_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
--- Create index "usagerecord_tenant_id_day_device_id" to table: "usage_records"
-CREATE UNIQUE INDEX "usagerecord_tenant_id_day_device_id" ON "usage_records" ("tenant_id", "day", "device_id");
+CREATE TABLE "usage_records" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "day" character varying NOT NULL, "device_id" uuid NOT NULL, "asr_seconds" double precision NOT NULL DEFAULT 0, "tts_chars" bigint NOT NULL DEFAULT 0, "llm_input_tokens" bigint NOT NULL DEFAULT 0, "llm_output_tokens" bigint NOT NULL DEFAULT 0, "source" character varying NOT NULL DEFAULT 'tenant', "tenant_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "usage_records_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION);
+-- Create index "usagerecord_tenant_id_day_device_id_source" to table: "usage_records"
+CREATE UNIQUE INDEX "usagerecord_tenant_id_day_device_id_source" ON "usage_records" ("tenant_id", "day", "device_id", "source");
 -- Create index "usagerecord_tenant_id_device_id_day" to table: "usage_records"
 CREATE INDEX "usagerecord_tenant_id_device_id_day" ON "usage_records" ("tenant_id", "device_id", "day");
 -- Create index "usagerecord_tenant_id_id" to table: "usage_records"

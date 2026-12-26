@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
 	"github.com/hongheshan-svg/aiiot/internal/category"
 	"github.com/hongheshan-svg/aiiot/internal/core"
@@ -27,6 +28,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entagent "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
@@ -226,7 +228,7 @@ type credentialSpec struct {
 
 // checkCredential opens the provider, which validates settings and secret
 // without calling the vendor.
-func checkCredential(ctx context.Context, kind, name string, settings map[string]any, secret string) error {
+func checkCredential(ctx context.Context, env driver.Env, kind, name string, settings map[string]any, secret string) error {
 	raw, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -234,11 +236,19 @@ func checkCredential(ctx context.Context, kind, name string, settings map[string
 	cfg := provider.Config{Settings: raw, Secret: secret}
 	switch kind {
 	case "asr":
-		_, err = asr.Open(ctx, name, cfg, driver.Env{})
-	case "llm":
-		_, err = llm.Open(ctx, name, cfg, driver.Env{})
+		_, err = asr.Open(ctx, name, cfg, env)
+	case "llm", "vision":
+		_, err = llm.Open(ctx, name, cfg, env)
 	case "tts":
-		_, err = tts.Open(ctx, name, cfg, driver.Env{})
+		_, err = tts.Open(ctx, name, cfg, env)
+	case "speaker":
+		_, err = speaker.Open(ctx, name, cfg, env)
+	case "sms":
+		_, err = notify.OpenSMS(ctx, name, notify.Config(cfg), env)
+	case "email":
+		_, err = notify.OpenMail(ctx, name, notify.Config(cfg), env)
+	case "push":
+		_, err = notify.OpenPush(ctx, name, notify.Config(cfg), env)
 	default:
 		return fmt.Errorf("--kind must be asr, llm or tts, not %q", kind)
 	}
@@ -251,24 +261,24 @@ const standInSecret = "stand-in-secret"
 // credentialCheck is checkCredential for the console, which gets the field to
 // blame. The messages of the providers are dropped: they may quote what was
 // typed, and a secret may have been typed in the wrong place.
-func credentialCheck(sealer *crypto.Sealer) func(context.Context, adminapi.CredentialCheck) error {
+func credentialCheck(sealer *crypto.Sealer, env driver.Env) func(context.Context, adminapi.CredentialCheck) error {
 	return func(ctx context.Context, in adminapi.CredentialCheck) error {
 		var secret string
 		if in.Secret != nil {
 			secret = *in.Secret
 		} else if len(in.Sealed) > 0 {
 			var err error
-			if secret, err = credential.Open(sealer, in.TenantID, in.ID, in.Sealed); err != nil {
+			if secret, err = credential.OpenFor(sealer, in.TenantID, in.ID, in.Sealed); err != nil {
 				return err
 			}
 		}
-		err := checkCredential(ctx, in.Kind, in.Provider, in.Config, secret)
+		err := checkCredential(ctx, env, in.Kind, in.Provider, in.Config, secret)
 		switch {
 		case err == nil:
 			return nil
 		case strings.Contains(err.Error(), "unknown driver "):
 			return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
-		case checkCredential(ctx, in.Kind, in.Provider, in.Config, standInSecret) != nil:
+		case checkCredential(ctx, env, in.Kind, in.Provider, in.Config, standInSecret) != nil:
 			return &iam.Invalid{Field: "config", Reason: iam.InvalidFormat}
 		case secret == "":
 			return &iam.Invalid{Field: "secret", Reason: iam.Required}
@@ -310,7 +320,7 @@ func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	if err := checkCredential(ctx, p.kind, p.provider, settings, secret); err != nil {
+	if err := checkCredential(ctx, driver.Env{}, p.kind, p.provider, settings, secret); err != nil {
 		return uuid.Nil, err
 	}
 	sealed, err := credential.Seal(sealer, tenantID, id, secret)
@@ -335,7 +345,7 @@ func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.
 			return create.Exec(ctx)
 		}
 		u := c.ProviderCredential.UpdateOneID(id).SetProvider(p.provider).SetConfig(settings).
-			SetIsDefault(p.isDefault).SetEnabled(true)
+			SetIsDefault(p.isDefault).SetEnabled(true).ClearTestedAt().SetTestReason("").ClearOkSince()
 		if p.languages != nil {
 			u.SetLanguages(p.languages)
 		}

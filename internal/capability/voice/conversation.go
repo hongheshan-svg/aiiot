@@ -628,7 +628,7 @@ func (c *conversation) keepApology() {
 		}
 		defer func() {
 			_ = s.Close()
-			c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(s.Usage().Characters)})
+			c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(s.Usage().Characters), Platform: p.TTS.Platform})
 		}()
 		if s.Write(k.text) != nil || s.Finish() != nil {
 			return

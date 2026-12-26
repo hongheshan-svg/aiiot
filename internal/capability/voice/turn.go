@@ -279,7 +279,7 @@ func (t *turn) synthesiser() *synthesiser {
 		keep:   func(s string, pcm []int16) { c.phrases.put(key(s), pcm) },
 		used: func(n int) {
 			if p := t.known(); p != nil {
-				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n)})
+				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n), Platform: p.TTS.Platform})
 			}
 		},
 		first: func() { t.stage(stageFirstAudio, time.Now()) },

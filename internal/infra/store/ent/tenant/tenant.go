@@ -30,6 +30,8 @@ const (
 	FieldTimezone = "timezone"
 	// FieldDefaultLocale holds the string denoting the default_locale field in the database.
 	FieldDefaultLocale = "default_locale"
+	// FieldPlatformServices holds the string denoting the platform_services field in the database.
+	FieldPlatformServices = "platform_services"
 	// Table holds the table name of the tenant in the database.
 	Table = "tenants"
 )
@@ -44,6 +46,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldTimezone,
 	FieldDefaultLocale,
+	FieldPlatformServices,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -82,6 +85,8 @@ var (
 	DefaultDefaultLocale string
 	// DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
 	DefaultLocaleValidator func(string) error
+	// DefaultPlatformServices holds the default value on creation for the "platform_services" field.
+	DefaultPlatformServices bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -153,4 +158,9 @@ func ByTimezone(opts ...sql.OrderTermOption) OrderOption {
 // ByDefaultLocale orders the results by the default_locale field.
 func ByDefaultLocale(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDefaultLocale, opts...).ToFunc()
+}
+
+// ByPlatformServices orders the results by the platform_services field.
+func ByPlatformServices(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPlatformServices, opts...).ToFunc()
 }

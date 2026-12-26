@@ -28,6 +28,12 @@ type record struct {
 	do   func(ctx context.Context) error
 }
 
+// usageKey is one row of usage.
+type usageKey struct {
+	day      string
+	platform bool
+}
+
 // recorder writes the records of one connection in order, in its own
 // goroutine. Adding never blocks: when the database is too slow, the oldest
 // records are given up. close writes what is left.
@@ -40,7 +46,7 @@ type recorder struct {
 
 	mu     sync.Mutex
 	queue  []record
-	usage  map[string]Usage // by day
+	usage  map[usageKey]Usage
 	chats  map[uuid.UUID]Chat
 	closed bool
 	wake   chan struct{}
@@ -51,7 +57,7 @@ type recorder struct {
 func newRecorder(ctx context.Context, a Archive, device uuid.UUID, log *slog.Logger, m *metrics) *recorder {
 	r := &recorder{
 		archive: a, device: device, log: log, metrics: m,
-		usage: map[string]Usage{}, chats: map[uuid.UUID]Chat{},
+		usage: map[usageKey]Usage{}, chats: map[uuid.UUID]Chat{},
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
 	}
 	r.ctx, r.cancel = context.WithCancel(context.WithoutCancel(ctx))
@@ -95,7 +101,7 @@ func (r *recorder) summary(c Chat, k MemoryKey, summary string) {
 
 // use counts usage. It is written along with the next record.
 func (r *recorder) use(zone *time.Location, u Usage) {
-	if u == (Usage{}) {
+	if u == (Usage{Platform: u.Platform}) {
 		return
 	}
 	if zone == nil {
@@ -108,12 +114,14 @@ func (r *recorder) use(zone *time.Location, u Usage) {
 }
 
 func (r *recorder) merge(day string, u Usage) {
-	sum := r.usage[day]
+	key := usageKey{day, u.Platform}
+	sum := r.usage[key]
+	sum.Platform = u.Platform
 	sum.RecognizedSeconds += u.RecognizedSeconds
 	sum.SynthesizedCharacters += u.SynthesizedCharacters
 	sum.InputTokens += u.InputTokens
 	sum.OutputTokens += u.OutputTokens
-	r.usage[day] = sum
+	r.usage[key] = sum
 }
 
 func (r *recorder) run() {
@@ -166,9 +174,10 @@ func (r *recorder) write(w record) {
 func (r *recorder) flushUsage() {
 	r.mu.Lock()
 	usage := r.usage
-	r.usage = map[string]Usage{}
+	r.usage = map[usageKey]Usage{}
 	r.mu.Unlock()
-	for day, u := range usage {
+	for key, u := range usage {
+		day := key.day
 		ctx, cancel := context.WithTimeout(r.ctx, writeTimeout)
 		err := r.archive.AddUsage(ctx, r.device, day, u)
 		cancel()

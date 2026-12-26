@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 // Where the two APIs are mounted.
@@ -69,6 +70,17 @@ func WithCredentialCheck(check func(context.Context, adminapi.CredentialCheck) e
 	return func(_ *appapi.Deps, d *adminapi.Deps) { d.CheckCredential = check }
 }
 
+// WithSecrets sets how the stored secrets of services are opened, for sending
+// text messages and mail with them.
+func WithSecrets(open serviceconf.Opener) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.OpenSecret = open }
+}
+
+// WithProbe sets how the console tests a service and tries a conversation.
+func WithProbe(test adminapi.Probe, try adminapi.Try) Option {
+	return func(_ *appapi.Deps, d *adminapi.Deps) { d.Probe, d.Try = test, try }
+}
+
 // WithPublicVendorAddressesOnly says whether the server refuses vendor
 // addresses that are not public; without this option it is taken not to.
 func WithPublicVendorAddressesOnly(only bool) Option {
@@ -96,16 +108,15 @@ func NewWith(opts ...Option) app.RoleConstructor {
 func newRole(h app.Host, opts ...Option) (app.Component, error) {
 	inf := h.Infra
 	env := notify.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "notify")}
-	sms, err := notify.OpenSMS(context.Background(), inf.Config.SMS.Driver, env)
+	// The drivers named in the configuration file are the development senders,
+	// which serve where nothing is set up in the console.
+	sms, err := notify.OpenSMS(context.Background(), inf.Config.SMS.Driver, notify.Config{}, env)
 	if err != nil {
 		return nil, fmt.Errorf("api: sms.driver: %w", err)
 	}
 	// Nothing sends mail yet; a driver that cannot be opened must still be told.
-	if _, err := notify.OpenMail(context.Background(), inf.Config.Email.Driver, env); err != nil {
+	if _, err := notify.OpenMail(context.Background(), inf.Config.Email.Driver, notify.Config{}, env); err != nil {
 		return nil, fmt.Errorf("api: email.driver: %w", err)
-	}
-	if sms == nil {
-		inf.Log.Warn("no sms.driver is configured: no verification codes can be sent, so sms_login is not offered")
 	}
 	appHandler, adminHandler, err := Build(inf, sms, nil, append([]Option{WithDevicePlugins(h.DevicePlugins)}, opts...)...)
 	if err != nil {
@@ -141,7 +152,11 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
-	accounts, err = iam.New(iam.Options{Store: inf.Store, KV: inf.KV, SMS: sms, Secret: secret,
+	// Text messages go through what is set up in the console for the tenant;
+	// the options say how its secret is opened, so they are read first.
+	sender := &serviceconf.Sender{Store: inf.Store, FallbackSMS: sms,
+		Env: notify.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "notify")}}
+	accounts, err = iam.New(iam.Options{Store: inf.Store, KV: inf.KV, SMS: sender, Secret: secret,
 		Log: inf.Log.With("component", "iam"), Now: now})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("api: %w", err)
@@ -172,6 +187,7 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 	for _, o := range opts {
 		o(app, admin)
 	}
+	sender.Open = admin.OpenSecret
 	return appapi.New(a, app), adminServer{adminapi.New(b, admin), series}, accounts, nil
 }
 

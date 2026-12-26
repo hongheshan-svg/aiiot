@@ -243,6 +243,7 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
                 tenant: t.tenant,
                 brand: t.brand,
                 permissions: me().permissions,
+                may_set_vendor_address: me().role === 'platform_admin',
                 capabilities: [...new Set<Capability>(t.products.flatMap((p) => p.capabilities))],
                 provisioning: [...new Set(t.products.map((p) => p.provisioning))],
                 categories: t.categories.flatMap((c) => {

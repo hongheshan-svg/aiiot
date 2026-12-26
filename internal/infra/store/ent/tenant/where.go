@@ -85,6 +85,11 @@ func DefaultLocale(v string) predicate.Tenant {
 	return predicate.Tenant(sql.FieldEQ(FieldDefaultLocale, v))
 }
 
+// PlatformServices applies equality check predicate on the "platform_services" field. It's identical to PlatformServicesEQ.
+func PlatformServices(v bool) predicate.Tenant {
+	return predicate.Tenant(sql.FieldEQ(FieldPlatformServices, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Tenant {
 	return predicate.Tenant(sql.FieldEQ(FieldCreatedAt, v))
@@ -443,6 +448,16 @@ func DefaultLocaleEqualFold(v string) predicate.Tenant {
 // DefaultLocaleContainsFold applies the ContainsFold predicate on the "default_locale" field.
 func DefaultLocaleContainsFold(v string) predicate.Tenant {
 	return predicate.Tenant(sql.FieldContainsFold(FieldDefaultLocale, v))
+}
+
+// PlatformServicesEQ applies the EQ predicate on the "platform_services" field.
+func PlatformServicesEQ(v bool) predicate.Tenant {
+	return predicate.Tenant(sql.FieldEQ(FieldPlatformServices, v))
+}
+
+// PlatformServicesNEQ applies the NEQ predicate on the "platform_services" field.
+func PlatformServicesNEQ(v bool) predicate.Tenant {
+	return predicate.Tenant(sql.FieldNEQ(FieldPlatformServices, v))
 }
 
 // And groups predicates with the AND operator between them.

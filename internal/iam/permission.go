@@ -35,10 +35,13 @@ const (
 	BrandManage      Permission = "brand.manage"
 	CredentialRead   Permission = "credential.read"
 	CredentialManage Permission = "credential.manage"
-	ProductRead      Permission = "product.read"
-	ProductManage    Permission = "product.manage"
-	DeviceRead       Permission = "device.read"
-	DeviceManage     Permission = "device.manage"
+	// PlatformServiceManage is to set up the services that are the platform's
+	// default, which cost the platform money.
+	PlatformServiceManage Permission = "platform_service.manage"
+	ProductRead           Permission = "product.read"
+	ProductManage         Permission = "product.manage"
+	DeviceRead            Permission = "device.read"
+	DeviceManage          Permission = "device.manage"
 	// DeviceReset is to return a device to "never activated", and DeviceDelete
 	// to remove it. Both delete what an owner has on it, for good.
 	DeviceReset    Permission = "device.reset"
@@ -81,7 +84,7 @@ var (
 		Viewer:        viewing,
 		Operator:      slices.Concat(viewing, running),
 		TenantAdmin:   slices.Concat(viewing, running, owning),
-		PlatformAdmin: slices.Concat(viewing, running, owning, []Permission{TenantRead, TenantManage}),
+		PlatformAdmin: slices.Concat(viewing, running, owning, []Permission{TenantRead, TenantManage, PlatformServiceManage}),
 	}
 )
 

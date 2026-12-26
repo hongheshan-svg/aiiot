@@ -25,7 +25,7 @@ type ProviderCredential struct {
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
-	TenantID uuid.UUID `json:"tenant_id,omitempty"`
+	TenantID *uuid.UUID `json:"tenant_id,omitempty"`
 	// Kind holds the value of the "kind" field.
 	Kind providercredential.Kind `json:"kind,omitempty"`
 	// Provider holds the value of the "provider" field.
@@ -42,6 +42,12 @@ type ProviderCredential struct {
 	IsDefault bool `json:"is_default,omitempty"`
 	// Languages this credential is the default for; empty means any.
 	Languages []string `json:"languages,omitempty"`
+	// When the last connection test of the stored values ended; null if none.
+	TestedAt *time.Time `json:"tested_at,omitempty"`
+	// Why that test failed; empty if it passed.
+	TestReason string `json:"test_reason,omitempty"`
+	// Since when tests have passed without a failure.
+	OkSince *time.Time `json:"ok_since,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ProviderCredentialQuery when eager-loading is set.
 	Edges        ProviderCredentialEdges `json:"edges"`
@@ -73,15 +79,17 @@ func (*ProviderCredential) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case providercredential.FieldTenantID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case providercredential.FieldConfig, providercredential.FieldSecret, providercredential.FieldLanguages:
 			values[i] = new([]byte)
 		case providercredential.FieldEnabled, providercredential.FieldIsDefault:
 			values[i] = new(sql.NullBool)
-		case providercredential.FieldKind, providercredential.FieldProvider, providercredential.FieldName:
+		case providercredential.FieldKind, providercredential.FieldProvider, providercredential.FieldName, providercredential.FieldTestReason:
 			values[i] = new(sql.NullString)
-		case providercredential.FieldCreatedAt, providercredential.FieldUpdatedAt:
+		case providercredential.FieldCreatedAt, providercredential.FieldUpdatedAt, providercredential.FieldTestedAt, providercredential.FieldOkSince:
 			values[i] = new(sql.NullTime)
-		case providercredential.FieldID, providercredential.FieldTenantID:
+		case providercredential.FieldID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -117,10 +125,11 @@ func (_m *ProviderCredential) assignValues(columns []string, values []any) error
 				_m.UpdatedAt = value.Time
 			}
 		case providercredential.FieldTenantID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+			if value, ok := values[i].(*sql.NullScanner); !ok {
 				return fmt.Errorf("unexpected type %T for field tenant_id", values[i])
-			} else if value != nil {
-				_m.TenantID = *value
+			} else if value.Valid {
+				_m.TenantID = new(uuid.UUID)
+				*_m.TenantID = *value.S.(*uuid.UUID)
 			}
 		case providercredential.FieldKind:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -174,6 +183,26 @@ func (_m *ProviderCredential) assignValues(columns []string, values []any) error
 					return fmt.Errorf("unmarshal field languages: %w", err)
 				}
 			}
+		case providercredential.FieldTestedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field tested_at", values[i])
+			} else if value.Valid {
+				_m.TestedAt = new(time.Time)
+				*_m.TestedAt = value.Time
+			}
+		case providercredential.FieldTestReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field test_reason", values[i])
+			} else if value.Valid {
+				_m.TestReason = value.String
+			}
+		case providercredential.FieldOkSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field ok_since", values[i])
+			} else if value.Valid {
+				_m.OkSince = new(time.Time)
+				*_m.OkSince = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -221,8 +250,10 @@ func (_m *ProviderCredential) String() string {
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
-	builder.WriteString("tenant_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
+	if v := _m.TenantID; v != nil {
+		builder.WriteString("tenant_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("kind=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Kind))
@@ -246,6 +277,19 @@ func (_m *ProviderCredential) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("languages=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Languages))
+	builder.WriteString(", ")
+	if v := _m.TestedAt; v != nil {
+		builder.WriteString("tested_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("test_reason=")
+	builder.WriteString(_m.TestReason)
+	builder.WriteString(", ")
+	if v := _m.OkSince; v != nil {
+		builder.WriteString("ok_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -22,6 +22,7 @@ const { data, loading, error, reload } = useAsync(() => api.admin.usage({ from: 
 watch(range, reload)
 
 const total = (kind: string) => data.value?.totals.find((u) => u.kind === kind)?.quantity ?? 0
+const platformShare = (kind: string) => data.value?.totals.find((u) => u.kind === kind)?.platform_quantity ?? 0
 const rows = computed(() =>
   [...(data.value?.days ?? [])].reverse().map((d) => ({ day: d.day, ...Object.fromEntries(kinds.map((k) => [k, d.usage.find((u) => u.kind === k)?.quantity ?? 0])) }) as Record<string, string | number>),
 )
@@ -40,7 +41,7 @@ const used = computed(() => !!data.value?.totals.some((u) => u.quantity))
     <div v-if="data" class="stack">
       <p class="small muted">{{ t('adm.usage.zone', { zone: data.timezone }) }} · {{ data.from }} – {{ data.to }}</p>
       <div class="tiles">
-        <StatTile v-for="k in kinds" :key="k" :label="t(`adm.usage.kinds.${k}`)" :value="fmt.number(total(k))" />
+        <StatTile v-for="k in kinds" :key="k" :label="t(`adm.usage.kinds.${k}`)" :value="fmt.number(total(k))" :note="platformShare(k) ? `${t('adm.usage.platform')} ${fmt.number(platformShare(k))}` : undefined" />
       </div>
       <section class="card">
         <div class="card-head"><h2>{{ t('adm.usage.chart') }}</h2></div>

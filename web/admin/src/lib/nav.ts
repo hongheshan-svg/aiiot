@@ -36,7 +36,7 @@ export const navigation: NavGroup[] = [
     items: [
       { id: 'agents', icon: 'sparkle', permission: 'agent.read' },
       { id: 'brand', icon: 'sun', permission: 'brand.read' },
-      { id: 'credentials', icon: 'link', permission: 'credential.read' },
+      { id: 'services', icon: 'link', permission: 'credential.read' },
       { id: 'usage', icon: 'gauge', permission: 'usage.read' },
     ],
   },

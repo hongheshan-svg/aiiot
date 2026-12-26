@@ -475,7 +475,7 @@ paths:
     patch:
       operationId: updateTenant
       tags: [tenants]
-      summary: Suspend or resume a tenant
+      summary: Change a tenant
       description: |
         Requires `tenant.manage`. A suspended tenant's app and console accounts are refused from
         their next request.
@@ -2569,7 +2569,7 @@ paths:
         - {"$ref": "#/components/parameters/TenantHeader"}
         - {"$ref": "#/components/parameters/Limit"}
         - {"$ref": "#/components/parameters/Cursor"}
-        - {"name": "kind", "in": "query", "description": "Of this kind.", "schema": {"type": "string", "enum": ["asr", "llm", "tts"]}}
+        - {"name": "kind", "in": "query", "description": "Of this kind.", "schema": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}}
       responses:
         '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialList"}}}}
         '400': {"$ref": "#/components/responses/BadRequest"}
@@ -2881,6 +2881,304 @@ paths:
         '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
         '404': [tenant.not_found]
         '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /services/catalog:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getServiceCatalog
+      tags: [credentials]
+      summary: "The kinds of outside services and the providers that can be set up"
+      description: "Requires `credential.read`. Providers describe their own forms; a kind without providers cannot be set up yet."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceCatalog"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /services:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getServiceOverview
+      tags: [credentials]
+      summary: "Which services are set up for the tenant and what is missing"
+      description: "Requires `credential.read`. Of a service of the platform only that it is used and its state are told."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceOverview"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /services/try:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: tryConversation
+      tags: [credentials]
+      summary: "Try one sentence through recognition, model and synthesis"
+      description: "Requires `credential.manage`. Uses what a device of the tenant would use, with a character template if one is named. Nothing is stored as a conversation; the usage is counted. Limited per account."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTry"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTryResult"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, agent.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /provider-credentials/test:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: testCredential
+      tags: [credentials]
+      summary: "Test a service with one small real call"
+      description: "Requires `credential.manage`. Tests the stored values of `credential_id`, or typed ones. While a secret is stored, typing `config` needs `secret` too. A test of exactly the stored values is kept as the status of the credential. A failing service is a result, not an error. Limited per account and audited."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTest"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTestResult"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, credential.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/services:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getPlatformServiceOverview
+      tags: [credentials]
+      summary: "Which services the platform has set up"
+      description: "Requires `platform_service.manage`, which only platform administrators have."
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceOverview"}}}}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/system:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getSystem
+      tags: [credentials]
+      summary: "Which drivers the server runs on and whether they answer"
+      description: "Requires `platform_service.manage`, which only platform administrators have. No address or secret is told: these are set in the configuration file."
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemStatus"}}}}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/provider-credentials:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listPlatformCredentials
+      tags: [credentials]
+      summary: "The platform's services, oldest first"
+      description: "Requires `platform_service.manage`, which only platform administrators have. No secret and no setting value is returned."
+      parameters:
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "kind", "in": "query", "description": "Of this kind.", "schema": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialList"}}}}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createPlatformCredential
+      tags: [credentials]
+      summary: "Add a service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have. As `createCredential`, for the default that tenants may use."
+      parameters:
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewCredential"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Credential"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '409': [request.idempotency_conflict, credential.name_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/provider-credentials/test:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    post:
+      operationId: testPlatformCredential
+      tags: [credentials]
+      summary: "Test a service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have. As `testCredential`."
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTest"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServiceTestResult"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [credential.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/provider-credentials/{credential_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CredentialId'
+    patch:
+      operationId: updatePlatformCredential
+      tags: [credentials]
+      summary: "Change a service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have. As `updateCredential`."
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Credential"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [credential.not_found]
+        '409': [credential.name_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deletePlatformCredential
+      tags: [credentials]
+      summary: "Delete a service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have."
+      responses:
+        '204': {"description": "Done."}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [credential.not_found]
         '429': [request.rate_limited]
         '500': [server.internal]
         '503': [server.unavailable]
@@ -3463,8 +3761,11 @@ components:
           $ref: '#/components/schemas/Password'
     Tenant:
       type: object
-      required: [id, name, slug, status, timezone, default_locale, created_at]
+      required: [id, name, slug, status, timezone, default_locale, created_at, platform_services]
       properties:
+        platform_services:
+          type: boolean
+          description: The tenant may use the services that the platform has set up, where it has none of its own.
         id:
           $ref: '#/components/schemas/Id'
         name:
@@ -3521,8 +3822,12 @@ components:
           description: Canonical BCP 47 default language of the tenant and brand; `zh-CN` when left out.
     TenantUpdate:
       type: object
-      required: [status]
+      required: []
+      minProperties: 1
       properties:
+        platform_services:
+          type: boolean
+          description: Allow the tenant to use the platform's services.
         status:
           type: string
           enum: [active, suspended]
@@ -3554,8 +3859,10 @@ components:
             type: string
     TenantContext:
       type: object
-      required: [id, name, slug, status, timezone, default_locale, created_at, brands]
+      required: [id, name, slug, status, timezone, default_locale, created_at, platform_services, brands]
       properties:
+        platform_services:
+          type: boolean
         id:
           $ref: '#/components/schemas/Id'
         name:
@@ -3956,9 +4263,9 @@ components:
     BrandSettings: {"type": "object", "required": ["id", "app_key", "logo_url", "custom_domain", "name", "primary_color", "secondary_color", "dark_mode", "activation_message", "support_url", "privacy_url", "terms_url", "terms_version", "features", "login_methods", "default_locale", "supported_locales", "localized", "phone_calling_codes", "regions", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "app_key": {"type": "string"}, "logo_url": {"type": "string"}, "custom_domain": {"type": ["string", "null"]}, "name": {"type": "string"}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}, "updated_at": {"type": "string", "format": "date-time"}}}
     BrandSettingsList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BrandSettings"}}, "next_cursor": {"type": "string"}}}
     BrandUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}}, "additionalProperties": false, "minProperties": 1}
-    Credential: {"type": "object", "required": ["id", "kind", "provider", "name", "enabled", "is_default", "languages", "secret_set", "config_fields", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["asr", "llm", "tts"]}, "provider": {"type": "string"}, "name": {"type": "string"}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}, "secret_set": {"type": "boolean"}, "config_fields": {"type": "array", "items": {"type": "string"}, "description": "Names of the settings that are set. Their values are not returned."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
+    Credential: {"type": "object", "required": ["id", "kind", "provider", "name", "enabled", "is_default", "languages", "secret_set", "config_fields", "created_at", "updated_at", "status"], "properties": {"status": {"$ref": "#/components/schemas/CredentialStatus"}, "id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "provider": {"type": "string"}, "name": {"type": "string"}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}, "secret_set": {"type": "boolean"}, "config_fields": {"type": "array", "items": {"type": "string"}, "description": "Names of the settings that are set. Their values are not returned."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
     CredentialList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Credential"}}, "next_cursor": {"type": "string"}}}
-    NewCredential: {"type": "object", "required": ["kind", "provider", "name"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts"]}, "provider": {"type": "string", "minLength": 1, "maxLength": 32}, "name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}
+    NewCredential: {"type": "object", "required": ["kind", "provider", "name"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "provider": {"type": "string", "minLength": 1, "maxLength": 32}, "name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}
     CredentialUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false, "minProperties": 1}
     AgentTemplate: {"type": "object", "required": ["id", "name", "avatar_url", "description", "persona_prompt", "greeting", "language", "voice_id", "memory_enabled", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "avatar_url": {"type": "string"}, "description": {"type": "string"}, "persona_prompt": {"type": "string"}, "greeting": {"type": "string"}, "language": {"type": "string"}, "voice_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "memory_enabled": {"type": "boolean"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}, "wake_reply": {"type": "boolean", "description": "Whether a wake word is answered, with the greeting or else a short phrase. True when a new template leaves it out."}}}
     AgentTemplateList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AgentTemplate"}}, "next_cursor": {"type": "string"}}}
@@ -3966,7 +4273,7 @@ components:
     AgentTemplateUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 24}, "avatar_url": {"type": "string", "description": "An `https` address or empty."}, "description": {"type": "string", "minLength": 0, "maxLength": 100}, "persona_prompt": {"type": "string", "minLength": 1, "maxLength": 2000}, "greeting": {"type": "string", "minLength": 0, "maxLength": 200}, "language": {"type": "string"}, "memory_enabled": {"type": "boolean"}, "voice_id": {"type": "string", "description": "A preset voice; empty for the default voice."}, "wake_reply": {"type": "boolean", "description": "Whether a wake word is answered, with the greeting or else a short phrase. True when a new template leaves it out."}}, "additionalProperties": false, "minProperties": 1}
     PresetVoice: {"type": "object", "required": ["id", "name", "gender", "language", "sample_url", "tags"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "gender": {"type": "string", "enum": ["female", "male", "child", "neutral"]}, "language": {"type": "string"}, "sample_url": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}}
     PresetVoiceList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/PresetVoice"}}, "next_cursor": {"type": "string"}}}
-    UsageAmount: {"type": "object", "required": ["kind", "quantity"], "properties": {"kind": {"type": "string"}, "quantity": {"type": "number"}}}
+    UsageAmount: {"type": "object", "required": ["kind", "quantity", "platform_quantity"], "properties": {"kind": {"type": "string"}, "quantity": {"type": "number"}, "platform_quantity": {"type": "number", "description": "The part of quantity done with the platform's account."}}}
     UsageDay: {"type": "object", "required": ["day", "usage"], "properties": {"day": {"type": "string", "format": "date"}, "usage": {"type": "array", "items": {"$ref": "#/components/schemas/UsageAmount"}}}}
     Usage: {"type": "object", "required": ["from", "to", "timezone", "days", "totals"], "properties": {"from": {"type": "string", "format": "date"}, "to": {"type": "string", "format": "date"}, "timezone": {"type": "string"}, "days": {"type": "array", "items": {"$ref": "#/components/schemas/UsageDay"}}, "totals": {"type": "array", "items": {"$ref": "#/components/schemas/UsageAmount"}}}}
     CategoryOwn: {"type": "object", "required": ["id", "key", "names", "icon", "color", "created_at", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "key": {"type": "string"}, "names": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 100}, "minProperties": 1, "maxProperties": 20, "description": "Display names by BCP 47 language tag."}, "icon": {"type": "string", "description": "An icon name of lower-case letters, digits, `_` and `-`, at most 64, or empty."}, "color": {"type": "string", "description": "`#RRGGBB` or empty."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
@@ -3981,3 +4288,18 @@ components:
     DeviceImportReport: {"type": "object", "required": ["dry_run", "total", "valid", "imported", "errors"], "properties": {"dry_run": {"type": "boolean"}, "total": {"type": "integer"}, "valid": {"type": "integer", "description": "Rows nothing is wrong with."}, "imported": {"type": "integer", "description": "0 for a dry run and when any row is refused."}, "errors": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceImportError"}}}}
     GroupNode: {"type": "object", "required": ["id", "parent_id", "name", "kind", "device_count", "subtree_device_count", "subtree_online_count", "subtree_alarmed_count"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "name": {"type": "string"}, "kind": {"type": "string"}, "device_count": {"type": "integer", "description": "Devices directly in the group."}, "subtree_device_count": {"type": "integer", "description": "In the group and all within it."}, "subtree_online_count": {"type": "integer"}, "subtree_alarmed_count": {"type": "integer", "description": "With an active alarm."}}}
     GroupTree: {"type": "object", "required": ["items", "next_cursor", "total", "ungrouped_device_count"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/GroupNode"}}, "next_cursor": {"type": "string"}, "total": {"type": "integer", "description": "All groups."}, "ungrouped_device_count": {"type": "integer"}}}
+    CredentialStatus: {"type": "object", "required": ["state"], "properties": {"state": {"type": "string", "enum": ["untested", "ok", "failing"], "description": "Of the last connection test of the stored values."}, "tested_at": {"type": "string", "format": "date-time"}, "ok_since": {"type": "string", "format": "date-time"}, "reason": {"$ref": "#/components/schemas/ServiceReason"}}}
+    ServiceReason: {"type": "string", "enum": ["wrong_key", "no_permission", "wrong_address", "quota", "network", "timeout", "unavailable", "invalid", "bad_response", "unsupported", "failed", "not_configured"], "description": "Why a call to a service failed."}
+    ServiceText: {"type": "object", "additionalProperties": {"type": "string"}, "description": "By BCP 47 language."}
+    ServiceField: {"type": "object", "required": ["id", "type", "secret", "required", "name"], "properties": {"id": {"type": "string", "description": "`secret` is the secret; others are members of `config`."}, "type": {"type": "string", "enum": ["string", "integer", "number", "boolean", "choice", "url", "host", "object"]}, "secret": {"type": "boolean"}, "required": {"type": "boolean"}, "default": {}, "choices": {"type": "array", "items": {"type": "object", "required": ["value", "name"], "properties": {"value": {"type": "string"}, "name": {"$ref": "#/components/schemas/ServiceText"}}}}, "name": {"$ref": "#/components/schemas/ServiceText"}, "help": {"$ref": "#/components/schemas/ServiceText"}, "schemes": {"type": "array", "items": {"type": "string"}}}}
+    ServiceProvider: {"type": "object", "required": ["name", "title", "purpose", "testable", "fields"], "properties": {"name": {"type": "string"}, "title": {"$ref": "#/components/schemas/ServiceText"}, "purpose": {"$ref": "#/components/schemas/ServiceText"}, "testable": {"type": "boolean"}, "fields": {"type": "array", "items": {"$ref": "#/components/schemas/ServiceField"}}}}
+    ServiceCatalog: {"type": "object", "required": ["kinds"], "properties": {"kinds": {"type": "array", "items": {"type": "object", "required": ["kind", "providers"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "providers": {"type": "array", "items": {"$ref": "#/components/schemas/ServiceProvider"}}}}}}}
+    ServiceState: {"type": "object", "required": ["kind", "providers", "source", "state"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "providers": {"type": "boolean", "description": "Whether there is any provider to set up."}, "source": {"type": "string", "enum": ["tenant", "platform", "development", "none"]}, "state": {"type": "string", "enum": ["not_configured", "disabled", "untested", "ok", "failing"]}, "provider": {"type": "string"}, "reason": {"$ref": "#/components/schemas/ServiceReason"}, "tested_at": {"type": "string", "format": "date-time"}, "ok_since": {"type": "string", "format": "date-time"}}}
+    ServiceFeature: {"type": "object", "required": ["feature", "ready", "missing"], "properties": {"feature": {"type": "string", "enum": ["conversation", "vision", "voiceprint", "sms_sign_in", "email", "push"]}, "ready": {"type": "boolean"}, "missing": {"type": "array", "items": {"type": "string", "description": "A kind of service, or `voice`."}}}}
+    ServiceOverview: {"type": "object", "required": ["platform_allowed", "kinds", "features"], "properties": {"platform_allowed": {"type": "boolean"}, "kinds": {"type": "array", "items": {"$ref": "#/components/schemas/ServiceState"}}, "features": {"type": "array", "items": {"$ref": "#/components/schemas/ServiceFeature"}}}}
+    SystemStatus: {"type": "object", "required": ["components"], "properties": {"components": {"type": "array", "items": {"type": "object", "required": ["component", "driver", "healthy"], "properties": {"component": {"type": "string"}, "driver": {"type": "string"}, "healthy": {"type": "boolean"}}}}}}
+    ServiceTest: {"type": "object", "required": [], "properties": {"credential_id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "provider": {"type": "string"}, "config": {"type": "object", "description": "Typed settings, instead of the stored ones."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "to": {"type": "string", "maxLength": 254, "description": "Who gets the test message: mail address, phone number or push token. Mail defaults to the account's own address."}, "voice": {"type": "string", "maxLength": 200}, "language": {"type": "string"}, "audio": {"type": "string", "description": "A recording to recognise, a base64 WAV file of at most 30 s."}}, "additionalProperties": false}
+    ServiceTestResult: {"type": "object", "required": ["ok", "duration_ms", "saved", "tested_at"], "properties": {"ok": {"type": "boolean"}, "reason": {"$ref": "#/components/schemas/ServiceReason"}, "message": {"type": "string", "description": "What the service said, cleaned and bounded; never the secret."}, "duration_ms": {"type": "integer"}, "text": {"type": "string", "description": "What was recognised or answered."}, "audio": {"type": "string", "description": "What was synthesised, a base64 WAV file."}, "saved": {"type": "boolean", "description": "The stored values were tested and the result is their status."}, "tested_at": {"type": "string", "format": "date-time"}}}
+    ServiceTry: {"type": "object", "required": [], "properties": {"agent_id": {"$ref": "#/components/schemas/Id"}, "language": {"type": "string"}, "text": {"type": "string", "maxLength": 500}, "audio": {"type": "string", "description": "A base64 WAV file of at most 30 s, instead of `text`."}}, "additionalProperties": false}
+    ServiceTryStage: {"type": "object", "required": ["stage", "source", "duration_ms", "ok"], "properties": {"stage": {"type": "string", "enum": ["asr", "llm", "tts"]}, "source": {"type": "string", "enum": ["tenant", "platform"]}, "provider": {"type": "string", "description": "Left out for the platform's."}, "duration_ms": {"type": "integer"}, "ok": {"type": "boolean"}, "reason": {"$ref": "#/components/schemas/ServiceReason"}, "message": {"type": "string"}}}
+    ServiceTryResult: {"type": "object", "required": ["heard", "reply", "stages"], "properties": {"heard": {"type": "string"}, "reply": {"type": "string"}, "stages": {"type": "array", "items": {"$ref": "#/components/schemas/ServiceTryStage"}}, "audio": {"type": "string", "description": "A base64 WAV file."}}}

@@ -13,7 +13,7 @@ const en: Messages = {
   },
   nav: {
     group: { hardware: 'Hardware', users: 'Users', settings: 'Brand and settings', system: 'System' },
-    overview: 'Overview', products: 'Products', characters: 'Characters', onboarding: 'Add hardware', catalog: 'Protocol catalog', categories: 'Categories', search: 'Find a device', brand: 'Branding', credentials: 'Vendor keys',
+    overview: 'Overview', products: 'Products', characters: 'Characters', onboarding: 'Add hardware', catalog: 'Protocol catalog', categories: 'Categories', search: 'Find a device', brand: 'Branding', services: 'Services',
     'app-users': 'App users', conversations: 'Conversations', agents: 'Characters', usage: 'Usage', admins: 'Accounts and roles', audit: 'Audit log', tenants: 'Tenants',
   },
   switcher: { label: 'Switch product line', all: 'All product lines', line: 'Product line', platform: 'Platform view', none: 'No product line yet' },

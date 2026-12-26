@@ -229,13 +229,17 @@ CREATE UNIQUE INDEX `product_tenant_id_id` ON `products` (`tenant_id`, `id`);
 -- Create index "product_one_default" to table: "products"
 CREATE UNIQUE INDEX `product_one_default` ON `products` (`tenant_id`) WHERE is_default;
 -- Create "provider_credentials" table
-CREATE TABLE `provider_credentials` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `kind` text NOT NULL, `provider` text NOT NULL, `name` text NOT NULL, `config` json NOT NULL, `secret` blob NULL, `enabled` bool NOT NULL DEFAULT (true), `is_default` bool NOT NULL DEFAULT (false), `languages` json NOT NULL, `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `provider_credentials_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
+CREATE TABLE `provider_credentials` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `kind` text NOT NULL, `provider` text NOT NULL, `name` text NOT NULL, `config` json NOT NULL, `secret` blob NULL, `enabled` bool NOT NULL DEFAULT (true), `is_default` bool NOT NULL DEFAULT (false), `languages` json NOT NULL, `tested_at` datetime NULL, `test_reason` text NOT NULL DEFAULT (''), `ok_since` datetime NULL, `tenant_id` uuid NULL, PRIMARY KEY (`id`), CONSTRAINT `provider_credentials_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "providercredential_tenant_id_id" to table: "provider_credentials"
 CREATE UNIQUE INDEX `providercredential_tenant_id_id` ON `provider_credentials` (`tenant_id`, `id`);
 -- Create index "providercredential_tenant_id_kind_name" to table: "provider_credentials"
 CREATE UNIQUE INDEX `providercredential_tenant_id_kind_name` ON `provider_credentials` (`tenant_id`, `kind`, `name`);
 -- Create index "providercredential_one_default" to table: "provider_credentials"
 CREATE UNIQUE INDEX `providercredential_one_default` ON `provider_credentials` (`tenant_id`, `kind`) WHERE is_default;
+-- Create index "providercredential_platform_name" to table: "provider_credentials"
+CREATE UNIQUE INDEX `providercredential_platform_name` ON `provider_credentials` (`kind`, `name`) WHERE tenant_id IS NULL;
+-- Create index "providercredential_platform_default" to table: "provider_credentials"
+CREATE UNIQUE INDEX `providercredential_platform_default` ON `provider_credentials` (`kind`) WHERE is_default AND tenant_id IS NULL;
 -- Create "refresh_tokens" table
 CREATE TABLE `refresh_tokens` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `token_hash` text NOT NULL, `family_id` uuid NOT NULL, `expires_at` datetime NOT NULL, `used_at` datetime NULL, `revoked_at` datetime NULL, `ip` text NOT NULL DEFAULT (''), `user_agent` text NOT NULL DEFAULT (''), `tenant_id` uuid NOT NULL, `user_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `refresh_tokens_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION, CONSTRAINT `refresh_tokens_end_users_user` FOREIGN KEY (`tenant_id`, `user_id`) REFERENCES `end_users` (`tenant_id`, `id`) ON DELETE CASCADE);
 -- Create index "refresh_tokens_token_hash_key" to table: "refresh_tokens"
@@ -265,15 +269,15 @@ CREATE UNIQUE INDEX `telemetrystate_tenant_id_id` ON `telemetry_states` (`tenant
 -- Create index "telemetrystate_device_id" to table: "telemetry_states"
 CREATE UNIQUE INDEX `telemetrystate_device_id` ON `telemetry_states` (`device_id`);
 -- Create "tenants" table
-CREATE TABLE `tenants` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `name` text NOT NULL, `slug` text NOT NULL, `status` text NOT NULL DEFAULT ('active'), `timezone` text NOT NULL DEFAULT ('Asia/Shanghai'), `default_locale` text NOT NULL DEFAULT ('zh-CN'), PRIMARY KEY (`id`));
+CREATE TABLE `tenants` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `name` text NOT NULL, `slug` text NOT NULL, `status` text NOT NULL DEFAULT ('active'), `timezone` text NOT NULL DEFAULT ('Asia/Shanghai'), `default_locale` text NOT NULL DEFAULT ('zh-CN'), `platform_services` bool NOT NULL DEFAULT (false), PRIMARY KEY (`id`));
 -- Create index "tenants_slug_key" to table: "tenants"
 CREATE UNIQUE INDEX `tenants_slug_key` ON `tenants` (`slug`);
 -- Create "usage_records" table
-CREATE TABLE `usage_records` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `day` text NOT NULL, `device_id` uuid NOT NULL, `asr_seconds` real NOT NULL DEFAULT (0), `tts_chars` integer NOT NULL DEFAULT (0), `llm_input_tokens` integer NOT NULL DEFAULT (0), `llm_output_tokens` integer NOT NULL DEFAULT (0), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `usage_records_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
+CREATE TABLE `usage_records` (`id` uuid NOT NULL, `created_at` datetime NOT NULL, `updated_at` datetime NOT NULL, `day` text NOT NULL, `device_id` uuid NOT NULL, `asr_seconds` real NOT NULL DEFAULT (0), `tts_chars` integer NOT NULL DEFAULT (0), `llm_input_tokens` integer NOT NULL DEFAULT (0), `llm_output_tokens` integer NOT NULL DEFAULT (0), `source` text NOT NULL DEFAULT ('tenant'), `tenant_id` uuid NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `usage_records_tenants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE NO ACTION);
 -- Create index "usagerecord_tenant_id_id" to table: "usage_records"
 CREATE UNIQUE INDEX `usagerecord_tenant_id_id` ON `usage_records` (`tenant_id`, `id`);
--- Create index "usagerecord_tenant_id_day_device_id" to table: "usage_records"
-CREATE UNIQUE INDEX `usagerecord_tenant_id_day_device_id` ON `usage_records` (`tenant_id`, `day`, `device_id`);
+-- Create index "usagerecord_tenant_id_day_device_id_source" to table: "usage_records"
+CREATE UNIQUE INDEX `usagerecord_tenant_id_day_device_id_source` ON `usage_records` (`tenant_id`, `day`, `device_id`, `source`);
 -- Create index "usagerecord_tenant_id_device_id_day" to table: "usage_records"
 CREATE INDEX `usagerecord_tenant_id_device_id_day` ON `usage_records` (`tenant_id`, `device_id`, `day`);
 -- Create "voices" table

@@ -20,9 +20,11 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 // TenantHeader is how a platform administrator, who has no tenant, names the
@@ -51,6 +53,12 @@ type Deps struct {
 	// "config" or "secret". Without it no credential can be created or changed
 	// in a way that matters.
 	CheckCredential func(context.Context, CredentialCheck) error
+	// OpenSecret opens the sealed secret of a set-up, to test it as stored.
+	OpenSecret serviceconf.Opener
+	// Probe tests a set-up with one small real call; Try tries a conversation
+	// for the tenant of the context. Without them neither is possible.
+	Probe Probe
+	Try   Try
 	// PublicAddressesOnly: the server refuses to connect to addresses that are
 	// not public when it calls a vendor, so a tenant may say where to call.
 	// False leaves that to platform administrators.
@@ -58,6 +66,12 @@ type Deps struct {
 	// Now is the clock of the API, nil for time.Now.
 	Now func() time.Time
 }
+
+// Probe tests a set-up of a service. Its answer carries no secret.
+type Probe func(ctx context.Context, kind service.Kind, provider string, cfg service.Config, in serviceconf.ProbeInput) serviceconf.ProbeResult
+
+// Try tries one sentence.
+type Try func(ctx context.Context, in serviceconf.TryInput) (serviceconf.TryResult, error)
 
 // CredentialCheck is a vendor credential as it is about to be stored.
 type CredentialCheck struct {

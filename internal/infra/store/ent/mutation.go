@@ -27902,6 +27902,9 @@ type ProviderCredentialMutation struct {
 	is_default      *bool
 	languages       *[]string
 	appendlanguages []string
+	tested_at       *time.Time
+	test_reason     *string
+	ok_since        *time.Time
 	clearedFields   map[string]struct{}
 	tenant          *uuid.UUID
 	clearedtenant   bool
@@ -28103,7 +28106,7 @@ func (m *ProviderCredentialMutation) TenantID() (r uuid.UUID, exists bool) {
 // OldTenantID returns the old "tenant_id" field's value of the ProviderCredential entity.
 // If the ProviderCredential object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ProviderCredentialMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+func (m *ProviderCredentialMutation) OldTenantID(ctx context.Context) (v *uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
 	}
@@ -28117,9 +28120,22 @@ func (m *ProviderCredentialMutation) OldTenantID(ctx context.Context) (v uuid.UU
 	return oldValue.TenantID, nil
 }
 
+// ClearTenantID clears the value of the "tenant_id" field.
+func (m *ProviderCredentialMutation) ClearTenantID() {
+	m.tenant = nil
+	m.clearedFields[providercredential.FieldTenantID] = struct{}{}
+}
+
+// TenantIDCleared returns if the "tenant_id" field was cleared in this mutation.
+func (m *ProviderCredentialMutation) TenantIDCleared() bool {
+	_, ok := m.clearedFields[providercredential.FieldTenantID]
+	return ok
+}
+
 // ResetTenantID resets all changes to the "tenant_id" field.
 func (m *ProviderCredentialMutation) ResetTenantID() {
 	m.tenant = nil
+	delete(m.clearedFields, providercredential.FieldTenantID)
 }
 
 // SetKind sets the "kind" field.
@@ -28438,6 +28454,140 @@ func (m *ProviderCredentialMutation) ResetLanguages() {
 	m.appendlanguages = nil
 }
 
+// SetTestedAt sets the "tested_at" field.
+func (m *ProviderCredentialMutation) SetTestedAt(t time.Time) {
+	m.tested_at = &t
+}
+
+// TestedAt returns the value of the "tested_at" field in the mutation.
+func (m *ProviderCredentialMutation) TestedAt() (r time.Time, exists bool) {
+	v := m.tested_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTestedAt returns the old "tested_at" field's value of the ProviderCredential entity.
+// If the ProviderCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProviderCredentialMutation) OldTestedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTestedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTestedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTestedAt: %w", err)
+	}
+	return oldValue.TestedAt, nil
+}
+
+// ClearTestedAt clears the value of the "tested_at" field.
+func (m *ProviderCredentialMutation) ClearTestedAt() {
+	m.tested_at = nil
+	m.clearedFields[providercredential.FieldTestedAt] = struct{}{}
+}
+
+// TestedAtCleared returns if the "tested_at" field was cleared in this mutation.
+func (m *ProviderCredentialMutation) TestedAtCleared() bool {
+	_, ok := m.clearedFields[providercredential.FieldTestedAt]
+	return ok
+}
+
+// ResetTestedAt resets all changes to the "tested_at" field.
+func (m *ProviderCredentialMutation) ResetTestedAt() {
+	m.tested_at = nil
+	delete(m.clearedFields, providercredential.FieldTestedAt)
+}
+
+// SetTestReason sets the "test_reason" field.
+func (m *ProviderCredentialMutation) SetTestReason(s string) {
+	m.test_reason = &s
+}
+
+// TestReason returns the value of the "test_reason" field in the mutation.
+func (m *ProviderCredentialMutation) TestReason() (r string, exists bool) {
+	v := m.test_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTestReason returns the old "test_reason" field's value of the ProviderCredential entity.
+// If the ProviderCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProviderCredentialMutation) OldTestReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTestReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTestReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTestReason: %w", err)
+	}
+	return oldValue.TestReason, nil
+}
+
+// ResetTestReason resets all changes to the "test_reason" field.
+func (m *ProviderCredentialMutation) ResetTestReason() {
+	m.test_reason = nil
+}
+
+// SetOkSince sets the "ok_since" field.
+func (m *ProviderCredentialMutation) SetOkSince(t time.Time) {
+	m.ok_since = &t
+}
+
+// OkSince returns the value of the "ok_since" field in the mutation.
+func (m *ProviderCredentialMutation) OkSince() (r time.Time, exists bool) {
+	v := m.ok_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOkSince returns the old "ok_since" field's value of the ProviderCredential entity.
+// If the ProviderCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProviderCredentialMutation) OldOkSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOkSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOkSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOkSince: %w", err)
+	}
+	return oldValue.OkSince, nil
+}
+
+// ClearOkSince clears the value of the "ok_since" field.
+func (m *ProviderCredentialMutation) ClearOkSince() {
+	m.ok_since = nil
+	m.clearedFields[providercredential.FieldOkSince] = struct{}{}
+}
+
+// OkSinceCleared returns if the "ok_since" field was cleared in this mutation.
+func (m *ProviderCredentialMutation) OkSinceCleared() bool {
+	_, ok := m.clearedFields[providercredential.FieldOkSince]
+	return ok
+}
+
+// ResetOkSince resets all changes to the "ok_since" field.
+func (m *ProviderCredentialMutation) ResetOkSince() {
+	m.ok_since = nil
+	delete(m.clearedFields, providercredential.FieldOkSince)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *ProviderCredentialMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -28446,7 +28596,7 @@ func (m *ProviderCredentialMutation) ClearTenant() {
 
 // TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
 func (m *ProviderCredentialMutation) TenantCleared() bool {
-	return m.clearedtenant
+	return m.TenantIDCleared() || m.clearedtenant
 }
 
 // TenantIDs returns the "tenant" edge IDs in the mutation.
@@ -28499,7 +28649,7 @@ func (m *ProviderCredentialMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProviderCredentialMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 14)
 	if m.created_at != nil {
 		fields = append(fields, providercredential.FieldCreatedAt)
 	}
@@ -28533,6 +28683,15 @@ func (m *ProviderCredentialMutation) Fields() []string {
 	if m.languages != nil {
 		fields = append(fields, providercredential.FieldLanguages)
 	}
+	if m.tested_at != nil {
+		fields = append(fields, providercredential.FieldTestedAt)
+	}
+	if m.test_reason != nil {
+		fields = append(fields, providercredential.FieldTestReason)
+	}
+	if m.ok_since != nil {
+		fields = append(fields, providercredential.FieldOkSince)
+	}
 	return fields
 }
 
@@ -28563,6 +28722,12 @@ func (m *ProviderCredentialMutation) Field(name string) (ent.Value, bool) {
 		return m.IsDefault()
 	case providercredential.FieldLanguages:
 		return m.Languages()
+	case providercredential.FieldTestedAt:
+		return m.TestedAt()
+	case providercredential.FieldTestReason:
+		return m.TestReason()
+	case providercredential.FieldOkSince:
+		return m.OkSince()
 	}
 	return nil, false
 }
@@ -28594,6 +28759,12 @@ func (m *ProviderCredentialMutation) OldField(ctx context.Context, name string) 
 		return m.OldIsDefault(ctx)
 	case providercredential.FieldLanguages:
 		return m.OldLanguages(ctx)
+	case providercredential.FieldTestedAt:
+		return m.OldTestedAt(ctx)
+	case providercredential.FieldTestReason:
+		return m.OldTestReason(ctx)
+	case providercredential.FieldOkSince:
+		return m.OldOkSince(ctx)
 	}
 	return nil, fmt.Errorf("unknown ProviderCredential field %s", name)
 }
@@ -28680,6 +28851,27 @@ func (m *ProviderCredentialMutation) SetField(name string, value ent.Value) erro
 		}
 		m.SetLanguages(v)
 		return nil
+	case providercredential.FieldTestedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTestedAt(v)
+		return nil
+	case providercredential.FieldTestReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTestReason(v)
+		return nil
+	case providercredential.FieldOkSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOkSince(v)
+		return nil
 	}
 	return fmt.Errorf("unknown ProviderCredential field %s", name)
 }
@@ -28710,8 +28902,17 @@ func (m *ProviderCredentialMutation) AddField(name string, value ent.Value) erro
 // mutation.
 func (m *ProviderCredentialMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(providercredential.FieldTenantID) {
+		fields = append(fields, providercredential.FieldTenantID)
+	}
 	if m.FieldCleared(providercredential.FieldSecret) {
 		fields = append(fields, providercredential.FieldSecret)
+	}
+	if m.FieldCleared(providercredential.FieldTestedAt) {
+		fields = append(fields, providercredential.FieldTestedAt)
+	}
+	if m.FieldCleared(providercredential.FieldOkSince) {
+		fields = append(fields, providercredential.FieldOkSince)
 	}
 	return fields
 }
@@ -28727,8 +28928,17 @@ func (m *ProviderCredentialMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *ProviderCredentialMutation) ClearField(name string) error {
 	switch name {
+	case providercredential.FieldTenantID:
+		m.ClearTenantID()
+		return nil
 	case providercredential.FieldSecret:
 		m.ClearSecret()
+		return nil
+	case providercredential.FieldTestedAt:
+		m.ClearTestedAt()
+		return nil
+	case providercredential.FieldOkSince:
+		m.ClearOkSince()
 		return nil
 	}
 	return fmt.Errorf("unknown ProviderCredential nullable field %s", name)
@@ -28770,6 +28980,15 @@ func (m *ProviderCredentialMutation) ResetField(name string) error {
 		return nil
 	case providercredential.FieldLanguages:
 		m.ResetLanguages()
+		return nil
+	case providercredential.FieldTestedAt:
+		m.ResetTestedAt()
+		return nil
+	case providercredential.FieldTestReason:
+		m.ResetTestReason()
+		return nil
+	case providercredential.FieldOkSince:
+		m.ResetOkSince()
 		return nil
 	}
 	return fmt.Errorf("unknown ProviderCredential field %s", name)
@@ -31985,20 +32204,21 @@ func (m *TelemetryStateMutation) ResetEdge(name string) error {
 // TenantMutation represents an operation that mutates the Tenant nodes in the graph.
 type TenantMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *uuid.UUID
-	created_at     *time.Time
-	updated_at     *time.Time
-	name           *string
-	slug           *string
-	status         *tenant.Status
-	timezone       *string
-	default_locale *string
-	clearedFields  map[string]struct{}
-	done           bool
-	oldValue       func(context.Context) (*Tenant, error)
-	predicates     []predicate.Tenant
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	name              *string
+	slug              *string
+	status            *tenant.Status
+	timezone          *string
+	default_locale    *string
+	platform_services *bool
+	clearedFields     map[string]struct{}
+	done              bool
+	oldValue          func(context.Context) (*Tenant, error)
+	predicates        []predicate.Tenant
 }
 
 var _ ent.Mutation = (*TenantMutation)(nil)
@@ -32357,6 +32577,42 @@ func (m *TenantMutation) ResetDefaultLocale() {
 	m.default_locale = nil
 }
 
+// SetPlatformServices sets the "platform_services" field.
+func (m *TenantMutation) SetPlatformServices(b bool) {
+	m.platform_services = &b
+}
+
+// PlatformServices returns the value of the "platform_services" field in the mutation.
+func (m *TenantMutation) PlatformServices() (r bool, exists bool) {
+	v := m.platform_services
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlatformServices returns the old "platform_services" field's value of the Tenant entity.
+// If the Tenant object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TenantMutation) OldPlatformServices(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlatformServices is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlatformServices requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlatformServices: %w", err)
+	}
+	return oldValue.PlatformServices, nil
+}
+
+// ResetPlatformServices resets all changes to the "platform_services" field.
+func (m *TenantMutation) ResetPlatformServices() {
+	m.platform_services = nil
+}
+
 // Where appends a list predicates to the TenantMutation builder.
 func (m *TenantMutation) Where(ps ...predicate.Tenant) {
 	m.predicates = append(m.predicates, ps...)
@@ -32391,7 +32647,7 @@ func (m *TenantMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TenantMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.created_at != nil {
 		fields = append(fields, tenant.FieldCreatedAt)
 	}
@@ -32412,6 +32668,9 @@ func (m *TenantMutation) Fields() []string {
 	}
 	if m.default_locale != nil {
 		fields = append(fields, tenant.FieldDefaultLocale)
+	}
+	if m.platform_services != nil {
+		fields = append(fields, tenant.FieldPlatformServices)
 	}
 	return fields
 }
@@ -32435,6 +32694,8 @@ func (m *TenantMutation) Field(name string) (ent.Value, bool) {
 		return m.Timezone()
 	case tenant.FieldDefaultLocale:
 		return m.DefaultLocale()
+	case tenant.FieldPlatformServices:
+		return m.PlatformServices()
 	}
 	return nil, false
 }
@@ -32458,6 +32719,8 @@ func (m *TenantMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldTimezone(ctx)
 	case tenant.FieldDefaultLocale:
 		return m.OldDefaultLocale(ctx)
+	case tenant.FieldPlatformServices:
+		return m.OldPlatformServices(ctx)
 	}
 	return nil, fmt.Errorf("unknown Tenant field %s", name)
 }
@@ -32515,6 +32778,13 @@ func (m *TenantMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDefaultLocale(v)
+		return nil
+	case tenant.FieldPlatformServices:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlatformServices(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Tenant field %s", name)
@@ -32586,6 +32856,9 @@ func (m *TenantMutation) ResetField(name string) error {
 	case tenant.FieldDefaultLocale:
 		m.ResetDefaultLocale()
 		return nil
+	case tenant.FieldPlatformServices:
+		m.ResetPlatformServices()
+		return nil
 	}
 	return fmt.Errorf("unknown Tenant field %s", name)
 }
@@ -32656,6 +32929,7 @@ type UsageRecordMutation struct {
 	addllm_input_tokens  *int64
 	llm_output_tokens    *int64
 	addllm_output_tokens *int64
+	source               *usagerecord.Source
 	clearedFields        map[string]struct{}
 	tenant               *uuid.UUID
 	clearedtenant        bool
@@ -33172,6 +33446,42 @@ func (m *UsageRecordMutation) ResetLlmOutputTokens() {
 	m.addllm_output_tokens = nil
 }
 
+// SetSource sets the "source" field.
+func (m *UsageRecordMutation) SetSource(u usagerecord.Source) {
+	m.source = &u
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *UsageRecordMutation) Source() (r usagerecord.Source, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the UsageRecord entity.
+// If the UsageRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageRecordMutation) OldSource(ctx context.Context) (v usagerecord.Source, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *UsageRecordMutation) ResetSource() {
+	m.source = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *UsageRecordMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -33233,7 +33543,7 @@ func (m *UsageRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageRecordMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.created_at != nil {
 		fields = append(fields, usagerecord.FieldCreatedAt)
 	}
@@ -33261,6 +33571,9 @@ func (m *UsageRecordMutation) Fields() []string {
 	if m.llm_output_tokens != nil {
 		fields = append(fields, usagerecord.FieldLlmOutputTokens)
 	}
+	if m.source != nil {
+		fields = append(fields, usagerecord.FieldSource)
+	}
 	return fields
 }
 
@@ -33287,6 +33600,8 @@ func (m *UsageRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.LlmInputTokens()
 	case usagerecord.FieldLlmOutputTokens:
 		return m.LlmOutputTokens()
+	case usagerecord.FieldSource:
+		return m.Source()
 	}
 	return nil, false
 }
@@ -33314,6 +33629,8 @@ func (m *UsageRecordMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldLlmInputTokens(ctx)
 	case usagerecord.FieldLlmOutputTokens:
 		return m.OldLlmOutputTokens(ctx)
+	case usagerecord.FieldSource:
+		return m.OldSource(ctx)
 	}
 	return nil, fmt.Errorf("unknown UsageRecord field %s", name)
 }
@@ -33385,6 +33702,13 @@ func (m *UsageRecordMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLlmOutputTokens(v)
+		return nil
+	case usagerecord.FieldSource:
+		v, ok := value.(usagerecord.Source)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSource(v)
 		return nil
 	}
 	return fmt.Errorf("unknown UsageRecord field %s", name)
@@ -33512,6 +33836,9 @@ func (m *UsageRecordMutation) ResetField(name string) error {
 		return nil
 	case usagerecord.FieldLlmOutputTokens:
 		m.ResetLlmOutputTokens()
+		return nil
+	case usagerecord.FieldSource:
+		m.ResetSource()
 		return nil
 	}
 	return fmt.Errorf("unknown UsageRecord field %s", name)

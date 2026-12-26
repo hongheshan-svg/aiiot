@@ -19,6 +19,7 @@ package anthropic
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -253,6 +254,15 @@ func (p *Provider) params(req llm.Request, names wire.Names) (sdk.BetaMessageNew
 			}
 		default:
 			return params, fmt.Errorf("message %d: unknown role %q", i, m.Role)
+		}
+		if m.Role == llm.RoleUser {
+			for _, img := range m.Images {
+				blocks = append(blocks, sdk.BetaContentBlockParamUnion{OfImage: &sdk.BetaImageBlockParam{
+					Source: sdk.BetaImageBlockParamSourceUnion{OfBase64: &sdk.BetaBase64ImageSourceParam{
+						Data: base64.StdEncoding.EncodeToString(img.Data), MediaType: sdk.BetaBase64ImageSourceMediaType(img.MediaType),
+					}},
+				}})
+			}
 		}
 		if m.Role != llm.RoleTool && m.Text != "" {
 			blocks = append(blocks, sdk.NewBetaTextBlock(m.Text))

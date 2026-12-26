@@ -4,6 +4,7 @@ import type {
   Account, AdminService, AgentTemplate, AppUser, AuditEntry, BrandSettings, Conversation, Credential, Cursored,
   NewAccount, PresetVoice, TemplateInput, TenantRecord, Transcript,
 } from '../admin'
+import { catalog, overview, system, test as testService } from './serviceConfig'
 import { requestContext } from '../context'
 import { ApiError } from '../services'
 import type { Agent, Id, Page } from '../types'
@@ -147,9 +148,10 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
     const credential = (kind: Credential['kind'], provider: string, name: string, fields: string[]): Credential => ({
       id: newId('cred'), kind, provider, name, enabled: true, is_default: true, languages: [], secret_set: true,
       config_fields: fields, created_at: ago(60 * 24 * 40), updated_at: ago(60 * 24 * 3),
+      status: { state: 'ok', tested_at: ago(60 * 24 * 2), ok_since: ago(60 * 24 * 30) },
     })
     const credentials = t.agents.length
-      ? [credential('asr', 'doubao', 'demo-asr', []), credential('llm', 'openai_compat', 'demo-llm', ['base_url', 'model']), credential('tts', 'doubao', 'demo-tts', ['resource_id'])]
+      ? [credential('asr', 'demo_speech', 'demo-asr', []), credential('llm', 'demo_model', 'demo-llm', ['base_url', 'model']), credential('tts', 'demo_speech', 'demo-tts', [])]
       : []
     return { people, audit, brands, credentials, ...seedTalk(t) }
   }
@@ -167,6 +169,13 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
       id: newId('audit'), created_at: ago(0), actor_type: 'admin', actor_id: host.me().id, actor_name: host.me().username,
       action, target_type, target_id, outcome: 'success', ip: '198.51.100.7', detail,
     })
+  }
+
+  /** The platform's default services, which only platform administrators see. */
+  const platformCredentials: Credential[] = []
+  const rowsOf = (platform?: boolean): Credential[] => {
+    if (platform) need('platform_service.manage')
+    return platform ? platformCredentials : extra().credentials
   }
 
   const need = (code: string) => {
@@ -229,7 +238,7 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
 
   const tenantRecord = (t: TenantData): TenantRecord => {
     let found = tenantStates.get(t.tenant.id)
-    if (!found) tenantStates.set(t.tenant.id, (found = { ...t.tenant, created_at: ago(60 * 24 * 200) }))
+    if (!found) tenantStates.set(t.tenant.id, (found = { ...t.tenant, created_at: ago(60 * 24 * 200), platform_services: false }))
     return found
   }
 
@@ -368,31 +377,31 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
         return brand
       }),
 
-    credentials: (query) =>
+    credentials: (query, platform) =>
       host.read('admin.credentials', () => {
         need('credential.read')
-        return page(extra().credentials.filter((c) => !query.kind || c.kind === query.kind), query)
+        return page(rowsOf(platform).filter((c) => !query.kind || c.kind === query.kind), query)
       }),
-    createCredential: (input) =>
+    createCredential: (input, platform) =>
       host.write('admin.createCredential', () => {
         need('credential.manage')
-        const all = extra().credentials
+        const all = rowsOf(platform)
         if (all.some((c) => c.kind === input.kind && c.name === input.name)) throw refuse(409, 'credential.name_taken', 'name')
         checkAddresses(input.config)
         if (input.is_default) for (const c of all) if (c.kind === input.kind) c.is_default = false
         const made: Credential = {
           id: newId('cred'), kind: input.kind, provider: input.provider, name: input.name, enabled: input.enabled ?? true,
           is_default: input.is_default ?? false, languages: input.languages ?? [], secret_set: !!input.secret,
-          config_fields: Object.keys(input.config ?? {}).sort(), created_at: ago(0), updated_at: ago(0),
+          config_fields: Object.keys(input.config ?? {}).sort(), created_at: ago(0), updated_at: ago(0), status: { state: 'untested' },
         }
         all.push(made)
         record('credential.create', 'credential', made.id)
         return made
       }),
-    updateCredential: (id, patch) =>
+    updateCredential: (id, patch, platform) =>
       host.write('admin.updateCredential', () => {
         need('credential.manage')
-        const all = extra().credentials
+        const all = rowsOf(platform)
         const found = all.find((c) => c.id === id)
         if (!found) throw new ApiError(404, 'credential.not_found')
         if (patch.name && all.some((c) => c.id !== id && c.kind === found.kind && c.name === patch.name)) throw refuse(409, 'credential.name_taken', 'name')
@@ -403,15 +412,46 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
         Object.assign(found, rest, { updated_at: ago(0) })
         if (secret !== undefined) found.secret_set = secret !== ''
         if (config) found.config_fields = Object.keys(config).sort()
+        if (secret !== undefined || config) found.status = { state: 'untested' }
         record('credential.update', 'credential', id)
         return found
       }),
-    removeCredential: (id) =>
+    removeCredential: (id, platform) =>
       host.write('admin.removeCredential', () => {
         need('credential.manage')
-        const e = extra()
-        e.credentials = e.credentials.filter((c) => c.id !== id)
+        const all = rowsOf(platform)
+        const at = all.findIndex((c) => c.id === id)
+        if (at >= 0) all.splice(at, 1)
         record('credential.delete', 'credential', id)
+      }),
+    serviceCatalog: () => host.read('admin.serviceCatalog', () => catalog),
+    serviceOverview: (platform) =>
+      host.read('admin.serviceOverview', () => {
+        need('credential.read')
+        if (platform) need('platform_service.manage')
+        const allowed = !!tenantRecord(data()).platform_services
+        return overview(platform ? [] : extra().credentials, platformCredentials, allowed, !!platform)
+      }),
+    testService: (input, platform) =>
+      host.write('admin.testService', () => {
+        need('credential.manage')
+        const result = testService(rowsOf(platform), input)
+        record('service.test', 'provider_credential', input.credential_id ?? '')
+        return result
+      }),
+    tryConversation: (input) =>
+      host.write('admin.tryConversation', () => {
+        need('credential.manage')
+        const heard = input.text ?? ''
+        return {
+          heard, reply: heard ? `OK: ${heard}` : '',
+          stages: [{ stage: 'llm' as const, source: 'tenant' as const, provider: 'demo_model', duration_ms: 420, ok: true }],
+        }
+      }),
+    systemStatus: () =>
+      host.read('admin.systemStatus', () => {
+        need('platform_service.manage')
+        return system
       }),
 
     templates: (query) => host.read('admin.templates', () => page(data().agents.map(template), query)),
@@ -447,17 +487,17 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
             day: date,
             usage: active && date <= day(0)
               ? [
-                  { kind: 'asr_seconds', quantity: Math.round(1800 * wave) },
-                  { kind: 'tts_chars', quantity: Math.round(9200 * wave) },
-                  { kind: 'llm_input_tokens', quantity: Math.round(41000 * wave) },
-                  { kind: 'llm_output_tokens', quantity: Math.round(7300 * wave) },
+                  { kind: 'asr_seconds', quantity: Math.round(1800 * wave), platform_quantity: 0 },
+                  { kind: 'tts_chars', quantity: Math.round(9200 * wave), platform_quantity: 0 },
+                  { kind: 'llm_input_tokens', quantity: Math.round(41000 * wave), platform_quantity: 0 },
+                  { kind: 'llm_output_tokens', quantity: Math.round(7300 * wave), platform_quantity: 0 },
                 ]
               : [],
           }
         })
         const sums = new Map<string, number>()
         for (const d of days) for (const u of d.usage) sums.set(u.kind, (sums.get(u.kind) ?? 0) + u.quantity)
-        return { from, to, timezone: data().tenant.timezone, days, totals: [...sums].map(([kind, quantity]) => ({ kind, quantity })) }
+        return { from, to, timezone: data().tenant.timezone, days, totals: [...sums].map(([kind, quantity]) => ({ kind, quantity, platform_quantity: 0 })) }
       }),
 
     accounts: (query) =>
@@ -512,6 +552,15 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
         const made = empty(tenant, { name: input.brand_name || input.name, logo_url: null, primary_color: '#2563eb', secondary_color: '#6d4ae0' })
         host.tenants.push(made)
         return tenantRecord(made)
+      }),
+    setPlatformServices: (id, allowed) =>
+      host.write('admin.setPlatformServices', () => {
+        need('tenant.manage')
+        const found = host.tenants.find((t) => t.tenant.id === id)
+        if (!found) throw new ApiError(404, 'tenant.not_found')
+        const changed = tenantRecord(found)
+        changed.platform_services = allowed
+        return changed
       }),
     setTenantStatus: (id, status) =>
       host.write('admin.setTenantStatus', () => {

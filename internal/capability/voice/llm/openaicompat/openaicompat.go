@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -143,6 +144,8 @@ type message struct {
 	ReasoningContent string     `json:"reasoning_content,omitempty"`
 	ToolCalls        []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID       string     `json:"tool_call_id,omitempty"`
+	// Parts replace Content in a message with pictures.
+	Parts []contentPart `json:"-"`
 }
 
 type toolCall struct {
@@ -156,6 +159,29 @@ type function struct {
 	Arguments string `json:"arguments"`
 }
 
+// contentPart is one piece of a message with pictures.
+type contentPart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *imageURL `json:"image_url,omitempty"`
+}
+
+type imageURL struct {
+	URL string `json:"url"`
+}
+
+// MarshalJSON sends Parts, when there are any, as the content.
+func (m message) MarshalJSON() ([]byte, error) {
+	type plain message
+	if m.Parts == nil {
+		return json.Marshal(plain(m))
+	}
+	return json.Marshal(struct {
+		plain
+		Content []contentPart `json:"content"`
+	}{plain(m), m.Parts})
+}
+
 // replay is the assistant message as it has to be sent back.
 type replay struct{ message message }
 
@@ -167,6 +193,18 @@ func (p *Provider) body(req llm.Request, names wire.Names) ([]byte, error) {
 	for i, m := range req.Messages {
 		switch m.Role {
 		case llm.RoleUser:
+			if len(m.Images) > 0 {
+				parts := []contentPart{}
+				for _, img := range m.Images {
+					parts = append(parts, contentPart{Type: "image_url", ImageURL: &imageURL{
+						URL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}})
+				}
+				if m.Text != "" {
+					parts = append(parts, contentPart{Type: "text", Text: m.Text})
+				}
+				messages = append(messages, message{Role: "user", Parts: parts})
+				continue
+			}
 			if m.Text != "" {
 				messages = append(messages, message{Role: "user", Content: m.Text})
 			}

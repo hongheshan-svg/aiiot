@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,7 +19,7 @@ import (
 func TestConsoleCredentialCheck(t *testing.T) {
 	sealer, err := crypto.NewSealer(make([]byte, 32))
 	require.NoError(t, err)
-	check := credentialCheck(sealer)
+	check := credentialCheck(sealer, driver.Env{})
 	tenant, id := uuid.New(), uuid.New()
 	typed := func(s string) *string { return &s }
 	compat := map[string]any{"base_url": "https://example.com/v1", "model": "m"}

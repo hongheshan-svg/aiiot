@@ -173,6 +173,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
           capabilities: [...new Set(categories.flatMap((c) => c.capabilities))],
           provisioning: [...new Set(categories.flatMap((c) => c.provisioning))],
           permissions: found.permissions,
+          may_set_vendor_address: found.may_set_vendor_address,
           categories,
         }
       },

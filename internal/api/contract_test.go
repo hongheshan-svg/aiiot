@@ -104,65 +104,76 @@ var adminUnreachable = map[string][]int{
 	"PATCH /products/{product_id}": {429, 503},
 	// Nothing of it can be refused.
 	"POST /products/{product_id}/apply-category-defaults": {422, 429, 503},
-	"GET /devices":                                      {429, 503},
-	"POST /devices":                                     {429},
-	"GET /devices/{device_id}":                          {422, 429, 503},
-	"PATCH /devices/{device_id}":                        {429, 503},
-	"PUT /devices/{device_id}/parent":                   {429, 503},
-	"GET /devices/{device_id}/data":                     {422, 429, 503},
-	"GET /devices/{device_id}/history":                  {429, 503},
-	"GET /devices/{device_id}/history/buckets":          {429, 503},
-	"POST /devices/{device_id}/properties":              {429},
-	"POST /devices/{device_id}/services/{service_id}":   {429},
-	"GET /devices/{device_id}/commands":                 {429, 503},
-	"DELETE /devices/{device_id}/commands/{command_id}": {422, 429, 503},
-	"GET /alarms":                                       {429, 503},
-	"POST /alarms/{alarm_id}/acknowledge":               {422, 429, 503},
-	"GET /alarm-rules":                                  {429, 503},
-	"POST /alarm-rules":                                 {429},
-	"PATCH /alarm-rules/{rule_id}":                      {429, 503},
-	"DELETE /alarm-rules/{rule_id}":                     {422, 429, 503},
-	"GET /groups":                                       {429, 503},
-	"POST /groups":                                      {429},
-	"GET /groups/{group_id}":                            {422, 429, 503},
-	"PATCH /groups/{group_id}":                          {429, 503},
-	"DELETE /groups/{group_id}":                         {422, 429, 503},
-	"POST /groups/{group_id}/devices":                   {429, 503},
-	"GET /overview":                                     {429, 503},
-	"GET /categories":                                   {429, 503},
-	"POST /categories":                                  {429},
-	"PATCH /categories/{category_id}":                   {429, 503},
-	"DELETE /categories/{category_id}":                  {422, 429, 503},
-	"GET /group-tree":                                   {429, 503},
-	"POST /devices/import":                              {429},
-	"POST /devices/{device_id}/reset":                   {429},
-	"POST /devices/{device_id}/delete":                  {429},
-	"GET /audit-logs":                                   {429, 503},
-	"GET /app-users":                                    {429, 503},
-	"POST /app-users/lookup":                            {429, 503},
-	"GET /app-users/{user_id}":                          {429, 503},
-	"PATCH /app-users/{user_id}":                        {429, 503},
-	"GET /app-users/{user_id}/devices":                  {429, 503},
-	"POST /app-users/{user_id}/erase":                   {429, 503},
-	"GET /conversations":                                {429, 503},
-	"GET /conversations/{session_id}":                   {429, 503},
-	"GET /conversations/{session_id}/messages":          {429, 503},
-	"GET /brands":                                       {429, 503},
-	"GET /brands/{brand_id}":                            {429, 503},
-	"PATCH /brands/{brand_id}":                          {429, 503},
-	"GET /provider-credentials":                         {429, 503},
-	"POST /provider-credentials":                        {429},
-	"PATCH /provider-credentials/{credential_id}":       {429, 503},
-	"DELETE /provider-credentials/{credential_id}":      {429, 503},
-	"GET /agent-templates":                              {429, 503},
-	"POST /agent-templates":                             {429},
-	"GET /agent-templates/{agent_id}":                   {429, 503},
-	"PATCH /agent-templates/{agent_id}":                 {429, 503},
-	"DELETE /agent-templates/{agent_id}":                {429, 503},
-	"GET /voices":                                       {429, 503},
-	"GET /usage":                                        {429, 503},
-	"GET /products/{product_id}/display":                {422, 429, 503},
-	"PUT /products/{product_id}/display":                {429, 503},
+	"GET /devices":                                          {429, 503},
+	"POST /devices":                                         {429},
+	"GET /devices/{device_id}":                              {422, 429, 503},
+	"PATCH /devices/{device_id}":                            {429, 503},
+	"PUT /devices/{device_id}/parent":                       {429, 503},
+	"GET /devices/{device_id}/data":                         {422, 429, 503},
+	"GET /devices/{device_id}/history":                      {429, 503},
+	"GET /devices/{device_id}/history/buckets":              {429, 503},
+	"POST /devices/{device_id}/properties":                  {429},
+	"POST /devices/{device_id}/services/{service_id}":       {429},
+	"GET /devices/{device_id}/commands":                     {429, 503},
+	"DELETE /devices/{device_id}/commands/{command_id}":     {422, 429, 503},
+	"GET /alarms":                                           {429, 503},
+	"POST /alarms/{alarm_id}/acknowledge":                   {422, 429, 503},
+	"GET /alarm-rules":                                      {429, 503},
+	"POST /alarm-rules":                                     {429},
+	"PATCH /alarm-rules/{rule_id}":                          {429, 503},
+	"DELETE /alarm-rules/{rule_id}":                         {422, 429, 503},
+	"GET /groups":                                           {429, 503},
+	"POST /groups":                                          {429},
+	"GET /groups/{group_id}":                                {422, 429, 503},
+	"PATCH /groups/{group_id}":                              {429, 503},
+	"DELETE /groups/{group_id}":                             {422, 429, 503},
+	"POST /groups/{group_id}/devices":                       {429, 503},
+	"GET /overview":                                         {429, 503},
+	"GET /categories":                                       {429, 503},
+	"POST /categories":                                      {429},
+	"PATCH /categories/{category_id}":                       {429, 503},
+	"DELETE /categories/{category_id}":                      {422, 429, 503},
+	"GET /group-tree":                                       {429, 503},
+	"POST /devices/import":                                  {429},
+	"POST /devices/{device_id}/reset":                       {429},
+	"POST /devices/{device_id}/delete":                      {429},
+	"GET /audit-logs":                                       {429, 503},
+	"GET /app-users":                                        {429, 503},
+	"POST /app-users/lookup":                                {429, 503},
+	"GET /app-users/{user_id}":                              {429, 503},
+	"PATCH /app-users/{user_id}":                            {429, 503},
+	"GET /app-users/{user_id}/devices":                      {429, 503},
+	"POST /app-users/{user_id}/erase":                       {429, 503},
+	"GET /conversations":                                    {429, 503},
+	"GET /conversations/{session_id}":                       {429, 503},
+	"GET /conversations/{session_id}/messages":              {429, 503},
+	"GET /brands":                                           {429, 503},
+	"GET /services/catalog":                                 {429, 503},
+	"GET /services":                                         {429, 503},
+	"GET /platform/services":                                {429, 503},
+	"GET /platform/system":                                  {429, 503},
+	"GET /platform/provider-credentials":                    {429, 503},
+	"POST /platform/provider-credentials":                   {429},
+	"PATCH /platform/provider-credentials/{credential_id}":  {429, 503},
+	"DELETE /platform/provider-credentials/{credential_id}": {429, 503},
+	"POST /provider-credentials/test":                       {503},
+	"POST /platform/provider-credentials/test":              {503},
+	"POST /services/try":                                    {503},
+	"GET /brands/{brand_id}":                                {429, 503},
+	"PATCH /brands/{brand_id}":                              {429, 503},
+	"GET /provider-credentials":                             {429, 503},
+	"POST /provider-credentials":                            {429},
+	"PATCH /provider-credentials/{credential_id}":           {429, 503},
+	"DELETE /provider-credentials/{credential_id}":          {429, 503},
+	"GET /agent-templates":                                  {429, 503},
+	"POST /agent-templates":                                 {429},
+	"GET /agent-templates/{agent_id}":                       {429, 503},
+	"PATCH /agent-templates/{agent_id}":                     {429, 503},
+	"DELETE /agent-templates/{agent_id}":                    {429, 503},
+	"GET /voices":                                           {429, 503},
+	"GET /usage":                                            {429, 503},
+	"GET /products/{product_id}/display":                    {422, 429, 503},
+	"PUT /products/{product_id}/display":                    {429, 503},
 	// No answer with a claim code is kept, so nothing is kept from running twice.
 	"POST /devices/{device_id}/claim-code":   {429, 503},
 	"DELETE /devices/{device_id}/claim-code": {422, 429, 503},
@@ -301,10 +312,15 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, root.do("PATCH", "/accounts/"+rootIn.Object("account")["id"].(string),
 		body{"grants": []string{"conversation.read"}}), 200, "")
 
+	platformRow := "/platform/provider-credentials/" + uuid.NewString()
 	signed := []struct{ method, path, body string }{
 		{"GET", "/me", ""}, {"PATCH", "/me", `{"locale":"en"}`}, {"PUT", "/me/password", `{}`}, {"GET", "/context", ""},
 		{"GET", "/tenants", ""}, {"POST", "/tenants", `{}`}, {"PATCH", tenantPath, `{}`},
 		{"GET", "/accounts", ""}, {"POST", "/accounts", `{}`}, {"PATCH", ops, `{}`}, {"PUT", ops + "/password", `{}`},
+		{"GET", "/platform/services", ""}, {"GET", "/platform/system", ""},
+		{"GET", "/platform/provider-credentials", ""}, {"POST", "/platform/provider-credentials", `{}`},
+		{"POST", "/platform/provider-credentials/test", `{}`},
+		{"PATCH", platformRow, `{}`}, {"DELETE", platformRow, ""},
 	}
 	signed = append(signed, consoleOperations()...)
 	for _, q := range signed {
@@ -312,7 +328,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 		if q.body != "" {
 			b = q.body
 		}
-		platformOnly := strings.HasPrefix(q.path, "/tenants")
+		platformOnly := strings.HasPrefix(q.path, "/tenants") || strings.HasPrefix(q.path, "/platform")
 		expect(t, anon.do(q.method, q.path, b), 401, "auth.token_invalid")
 		withHeader := eye
 		withHeader.tenant = f.id.String()
@@ -335,6 +351,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, root.do("PATCH", "/me", "{}"), 422, "request.validation_failed")
 	provokeConsole(t, e, inAcme)
 	expect(t, root.do("GET", "/tenants?limit=0", nil), 422, "request.validation_failed")
+	expect(t, root.do("GET", "/platform/provider-credentials?limit=0", nil), 422, "request.validation_failed")
 	expect(t, boss.do("GET", "/accounts?limit=0", nil), 422, "request.validation_failed")
 	expect(t, broken.do("GET", "/context", nil), 400, "request.malformed")
 	// A malformed list request, for the operations without a body.
@@ -379,7 +396,7 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 
 	// Permissions.
 	for _, q := range signed {
-		if strings.HasPrefix(q.path, "/tenants") || strings.HasPrefix(q.path, "/accounts") {
+		if strings.HasPrefix(q.path, "/tenants") || strings.HasPrefix(q.path, "/accounts") || strings.HasPrefix(q.path, "/platform") {
 			var b any
 			if q.body != "" {
 				b = q.body

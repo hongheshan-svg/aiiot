@@ -121,6 +121,60 @@ func (_u *ProviderCredentialUpdate) AppendLanguages(v []string) *ProviderCredent
 	return _u
 }
 
+// SetTestedAt sets the "tested_at" field.
+func (_u *ProviderCredentialUpdate) SetTestedAt(v time.Time) *ProviderCredentialUpdate {
+	_u.mutation.SetTestedAt(v)
+	return _u
+}
+
+// SetNillableTestedAt sets the "tested_at" field if the given value is not nil.
+func (_u *ProviderCredentialUpdate) SetNillableTestedAt(v *time.Time) *ProviderCredentialUpdate {
+	if v != nil {
+		_u.SetTestedAt(*v)
+	}
+	return _u
+}
+
+// ClearTestedAt clears the value of the "tested_at" field.
+func (_u *ProviderCredentialUpdate) ClearTestedAt() *ProviderCredentialUpdate {
+	_u.mutation.ClearTestedAt()
+	return _u
+}
+
+// SetTestReason sets the "test_reason" field.
+func (_u *ProviderCredentialUpdate) SetTestReason(v string) *ProviderCredentialUpdate {
+	_u.mutation.SetTestReason(v)
+	return _u
+}
+
+// SetNillableTestReason sets the "test_reason" field if the given value is not nil.
+func (_u *ProviderCredentialUpdate) SetNillableTestReason(v *string) *ProviderCredentialUpdate {
+	if v != nil {
+		_u.SetTestReason(*v)
+	}
+	return _u
+}
+
+// SetOkSince sets the "ok_since" field.
+func (_u *ProviderCredentialUpdate) SetOkSince(v time.Time) *ProviderCredentialUpdate {
+	_u.mutation.SetOkSince(v)
+	return _u
+}
+
+// SetNillableOkSince sets the "ok_since" field if the given value is not nil.
+func (_u *ProviderCredentialUpdate) SetNillableOkSince(v *time.Time) *ProviderCredentialUpdate {
+	if v != nil {
+		_u.SetOkSince(*v)
+	}
+	return _u
+}
+
+// ClearOkSince clears the value of the "ok_since" field.
+func (_u *ProviderCredentialUpdate) ClearOkSince() *ProviderCredentialUpdate {
+	_u.mutation.ClearOkSince()
+	return _u
+}
+
 // Mutation returns the ProviderCredentialMutation object of the builder.
 func (_u *ProviderCredentialUpdate) Mutation() *ProviderCredentialMutation {
 	return _u.mutation
@@ -185,9 +239,6 @@ func (_u *ProviderCredentialUpdate) check() error {
 			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
 		}
 	}
-	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "ProviderCredential.tenant"`)
-	}
 	return nil
 }
 
@@ -234,6 +285,21 @@ func (_u *ProviderCredentialUpdate) sqlSave(ctx context.Context) (_node int, err
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, providercredential.FieldLanguages, value)
 		})
+	}
+	if value, ok := _u.mutation.TestedAt(); ok {
+		_spec.SetField(providercredential.FieldTestedAt, field.TypeTime, value)
+	}
+	if _u.mutation.TestedAtCleared() {
+		_spec.ClearField(providercredential.FieldTestedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TestReason(); ok {
+		_spec.SetField(providercredential.FieldTestReason, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OkSince(); ok {
+		_spec.SetField(providercredential.FieldOkSince, field.TypeTime, value)
+	}
+	if _u.mutation.OkSinceCleared() {
+		_spec.ClearField(providercredential.FieldOkSince, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -347,6 +413,60 @@ func (_u *ProviderCredentialUpdateOne) AppendLanguages(v []string) *ProviderCred
 	return _u
 }
 
+// SetTestedAt sets the "tested_at" field.
+func (_u *ProviderCredentialUpdateOne) SetTestedAt(v time.Time) *ProviderCredentialUpdateOne {
+	_u.mutation.SetTestedAt(v)
+	return _u
+}
+
+// SetNillableTestedAt sets the "tested_at" field if the given value is not nil.
+func (_u *ProviderCredentialUpdateOne) SetNillableTestedAt(v *time.Time) *ProviderCredentialUpdateOne {
+	if v != nil {
+		_u.SetTestedAt(*v)
+	}
+	return _u
+}
+
+// ClearTestedAt clears the value of the "tested_at" field.
+func (_u *ProviderCredentialUpdateOne) ClearTestedAt() *ProviderCredentialUpdateOne {
+	_u.mutation.ClearTestedAt()
+	return _u
+}
+
+// SetTestReason sets the "test_reason" field.
+func (_u *ProviderCredentialUpdateOne) SetTestReason(v string) *ProviderCredentialUpdateOne {
+	_u.mutation.SetTestReason(v)
+	return _u
+}
+
+// SetNillableTestReason sets the "test_reason" field if the given value is not nil.
+func (_u *ProviderCredentialUpdateOne) SetNillableTestReason(v *string) *ProviderCredentialUpdateOne {
+	if v != nil {
+		_u.SetTestReason(*v)
+	}
+	return _u
+}
+
+// SetOkSince sets the "ok_since" field.
+func (_u *ProviderCredentialUpdateOne) SetOkSince(v time.Time) *ProviderCredentialUpdateOne {
+	_u.mutation.SetOkSince(v)
+	return _u
+}
+
+// SetNillableOkSince sets the "ok_since" field if the given value is not nil.
+func (_u *ProviderCredentialUpdateOne) SetNillableOkSince(v *time.Time) *ProviderCredentialUpdateOne {
+	if v != nil {
+		_u.SetOkSince(*v)
+	}
+	return _u
+}
+
+// ClearOkSince clears the value of the "ok_since" field.
+func (_u *ProviderCredentialUpdateOne) ClearOkSince() *ProviderCredentialUpdateOne {
+	_u.mutation.ClearOkSince()
+	return _u
+}
+
 // Mutation returns the ProviderCredentialMutation object of the builder.
 func (_u *ProviderCredentialUpdateOne) Mutation() *ProviderCredentialMutation {
 	return _u.mutation
@@ -424,9 +544,6 @@ func (_u *ProviderCredentialUpdateOne) check() error {
 			return &ValidationError{Name: "languages", err: fmt.Errorf(`ent: validator failed for field "ProviderCredential.languages": %w`, err)}
 		}
 	}
-	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "ProviderCredential.tenant"`)
-	}
 	return nil
 }
 
@@ -490,6 +607,21 @@ func (_u *ProviderCredentialUpdateOne) sqlSave(ctx context.Context) (_node *Prov
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, providercredential.FieldLanguages, value)
 		})
+	}
+	if value, ok := _u.mutation.TestedAt(); ok {
+		_spec.SetField(providercredential.FieldTestedAt, field.TypeTime, value)
+	}
+	if _u.mutation.TestedAtCleared() {
+		_spec.ClearField(providercredential.FieldTestedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TestReason(); ok {
+		_spec.SetField(providercredential.FieldTestReason, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OkSince(); ok {
+		_spec.SetField(providercredential.FieldOkSince, field.TypeTime, value)
+	}
+	if _u.mutation.OkSinceCleared() {
+		_spec.ClearField(providercredential.FieldOkSince, field.TypeTime)
 	}
 	_node = &ProviderCredential{config: _u.config}
 	_spec.Assign = _node.assignValues

@@ -103,6 +103,20 @@ func (_c *TenantCreate) SetNillableDefaultLocale(v *string) *TenantCreate {
 	return _c
 }
 
+// SetPlatformServices sets the "platform_services" field.
+func (_c *TenantCreate) SetPlatformServices(v bool) *TenantCreate {
+	_c.mutation.SetPlatformServices(v)
+	return _c
+}
+
+// SetNillablePlatformServices sets the "platform_services" field if the given value is not nil.
+func (_c *TenantCreate) SetNillablePlatformServices(v *bool) *TenantCreate {
+	if v != nil {
+		_c.SetPlatformServices(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *TenantCreate) SetID(v uuid.UUID) *TenantCreate {
 	_c.mutation.SetID(v)
@@ -180,6 +194,10 @@ func (_c *TenantCreate) defaults() error {
 		v := tenant.DefaultDefaultLocale
 		_c.mutation.SetDefaultLocale(v)
 	}
+	if _, ok := _c.mutation.PlatformServices(); !ok {
+		v := tenant.DefaultPlatformServices
+		_c.mutation.SetPlatformServices(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if tenant.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized tenant.DefaultID (forgotten import ent/runtime?)")
@@ -237,6 +255,9 @@ func (_c *TenantCreate) check() error {
 		if err := tenant.DefaultLocaleValidator(v); err != nil {
 			return &ValidationError{Name: "default_locale", err: fmt.Errorf(`ent: validator failed for field "Tenant.default_locale": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.PlatformServices(); !ok {
+		return &ValidationError{Name: "platform_services", err: errors.New(`ent: missing required field "Tenant.platform_services"`)}
 	}
 	return nil
 }
@@ -300,6 +321,10 @@ func (_c *TenantCreate) createSpec() (*Tenant, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.DefaultLocale(); ok {
 		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
 		_node.DefaultLocale = value
+	}
+	if value, ok := _c.mutation.PlatformServices(); ok {
+		_spec.SetField(tenant.FieldPlatformServices, field.TypeBool, value)
+		_node.PlatformServices = value
 	}
 	return _node, _spec
 }

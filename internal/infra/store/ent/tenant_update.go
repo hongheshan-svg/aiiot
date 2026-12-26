@@ -104,6 +104,20 @@ func (_u *TenantUpdate) SetNillableDefaultLocale(v *string) *TenantUpdate {
 	return _u
 }
 
+// SetPlatformServices sets the "platform_services" field.
+func (_u *TenantUpdate) SetPlatformServices(v bool) *TenantUpdate {
+	_u.mutation.SetPlatformServices(v)
+	return _u
+}
+
+// SetNillablePlatformServices sets the "platform_services" field if the given value is not nil.
+func (_u *TenantUpdate) SetNillablePlatformServices(v *bool) *TenantUpdate {
+	if v != nil {
+		_u.SetPlatformServices(*v)
+	}
+	return _u
+}
+
 // Mutation returns the TenantMutation object of the builder.
 func (_u *TenantUpdate) Mutation() *TenantMutation {
 	return _u.mutation
@@ -211,6 +225,9 @@ func (_u *TenantUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.DefaultLocale(); ok {
 		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.PlatformServices(); ok {
+		_spec.SetField(tenant.FieldPlatformServices, field.TypeBool, value)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{tenant.Label}
@@ -303,6 +320,20 @@ func (_u *TenantUpdateOne) SetDefaultLocale(v string) *TenantUpdateOne {
 func (_u *TenantUpdateOne) SetNillableDefaultLocale(v *string) *TenantUpdateOne {
 	if v != nil {
 		_u.SetDefaultLocale(*v)
+	}
+	return _u
+}
+
+// SetPlatformServices sets the "platform_services" field.
+func (_u *TenantUpdateOne) SetPlatformServices(v bool) *TenantUpdateOne {
+	_u.mutation.SetPlatformServices(v)
+	return _u
+}
+
+// SetNillablePlatformServices sets the "platform_services" field if the given value is not nil.
+func (_u *TenantUpdateOne) SetNillablePlatformServices(v *bool) *TenantUpdateOne {
+	if v != nil {
+		_u.SetPlatformServices(*v)
 	}
 	return _u
 }
@@ -443,6 +474,9 @@ func (_u *TenantUpdateOne) sqlSave(ctx context.Context) (_node *Tenant, err erro
 	}
 	if value, ok := _u.mutation.DefaultLocale(); ok {
 		_spec.SetField(tenant.FieldDefaultLocale, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PlatformServices(); ok {
+		_spec.SetField(tenant.FieldPlatformServices, field.TypeBool, value)
 	}
 	_node = &Tenant{config: _u.config}
 	_spec.Assign = _node.assignValues

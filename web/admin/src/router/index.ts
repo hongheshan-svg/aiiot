@@ -13,7 +13,7 @@ const platformPages: Record<string, () => Promise<unknown>> = {
   conversations: () => import('@/views/admin/Conversations.vue'),
   agents: () => import('@/views/admin/Agents.vue'),
   brand: () => import('@/views/admin/Brands.vue'),
-  credentials: () => import('@/views/admin/Credentials.vue'),
+  services: () => import('@/views/admin/Services.vue'),
   usage: () => import('@/views/admin/Usage.vue'),
   admins: () => import('@/views/admin/Accounts.vue'),
   audit: () => import('@/views/admin/Audit.vue'),

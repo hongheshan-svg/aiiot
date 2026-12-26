@@ -236,7 +236,7 @@ func (t *turn) ask(ctx context.Context, p *profile, req llm.Request, r *reader) 
 		})
 		watch.Stop()
 		if resp != nil {
-			t.c.recorder.use(p.Zone, Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens})
+			t.c.recorder.use(p.Zone, Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, Platform: p.LLM.Platform})
 		}
 		if err != nil && ctx.Err() == nil && context.Cause(sctx) != nil {
 			err = context.Cause(sctx)
@@ -440,7 +440,7 @@ func (c *conversation) summarise(p *profile) {
 				MaxTokens: summaryTokens,
 			}, nil)
 			if resp != nil {
-				c.recorder.use(p.Zone, Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens})
+				c.recorder.use(p.Zone, Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, Platform: p.LLM.Platform})
 			}
 			if err != nil {
 				return "", err

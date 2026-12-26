@@ -47,6 +47,7 @@ func (s *Service) Brand(ctx context.Context, appKey string) (*ent.Brand, error) 
 
 // Offers reports whether users of the brand can sign in this way: the brand
 // allows it and, for SMS, codes can be delivered.
-func (s *Service) Offers(b *ent.Brand, method string) bool {
-	return slices.Contains(b.LoginMethods, method) && (method != LoginSMS || s.sms != nil)
+func (s *Service) Offers(ctx context.Context, b *ent.Brand, method string) bool {
+	return slices.Contains(b.LoginMethods, method) &&
+		(method != LoginSMS || s.SMSAvailable(tenancy.WithTenant(ctx, b.TenantID)))
 }
