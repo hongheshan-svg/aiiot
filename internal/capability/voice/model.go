@@ -15,6 +15,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
@@ -343,7 +344,7 @@ func (t *turn) runTool(ctx context.Context, call llm.ToolCall, tools []Tool) (co
 	if i < 0 {
 		return "", errors.New("there is no such tool")
 	}
-	if tools[i].AdultOnly && !t.identified(ctx).Adult() {
+	if tools[i].AdultOnly && !t.adult(ctx) {
 		return "", errors.New("only an adult of the family may ask for this")
 	}
 	if len(call.Arguments) == 0 {
@@ -356,6 +357,32 @@ func (t *turn) runTool(ctx context.Context, call llm.ToolCall, tools []Tool) (co
 		err = errors.New("the tool did not answer in time")
 	}
 	return content, err
+}
+
+// adult reports whether an adult of the family said all of it. If the speaker
+// was found in the start of the utterance, the whole of it is compared again:
+// somebody else may have taken over.
+func (t *turn) adult(ctx context.Context) bool {
+	who := t.identified(ctx)
+	if !who.Adult() {
+		return false
+	}
+	if t.whole == nil {
+		return true
+	}
+	p := t.known()
+	if p == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.c.cfg.SpeakerTimeout)
+	defer cancel()
+	length := time.Duration(len(t.whole)) * time.Second / asr.SampleRate
+	all, err := t.c.speakers.Identify(ctx, speaker.Audio{PCM: t.whole, SampleRate: asr.SampleRate}, length, p.family)
+	if err != nil {
+		t.c.metrics.failure("speaker", "", err)
+		return false
+	}
+	return all.Status == speaker.Identified && all.Adult() && all.Member.ID == who.Member.ID
 }
 
 func truncate(s string, limit int) string {

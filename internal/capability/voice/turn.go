@@ -55,22 +55,27 @@ type turn struct {
 	since time.Time // the end of speech; written under mu by the loop
 
 	record  string          // of the user's words; differs from heard when a question went on
+	whole   []int16         // the utterance, if who was found in a part of it
 	heardBy *identification // who spoke, for the records
 
 	// A turn made ahead of the end of speech is held until it is confirmed.
 	gate    chan struct{} // closed on confirmation; nil for other turns
 	assumed *person       // who it took the speaker to be
 
-	mu      sync.Mutex
-	held    bool
-	marks   map[string]time.Time // of stages reached while held
-	waited  string               // what the first sound had to wait for
-	used    *profile             // see profile
-	latency map[string]int64
-	emotion string
-	tools   []Entry
-	outcome string
-	forget  bool // the model must not see this turn again
+	mu       sync.Mutex
+	held     bool
+	marks    map[string]time.Time // of stages reached while held
+	waited   string               // what the first sound had to wait for
+	used     *profile             // see profile
+	latency  map[string]int64
+	sounded  bool // a first frame has left
+	unvoiced bool // no voice was detected, so the end of speech is not known
+	unheard  int  // characters synthesised while held
+	wasted   bool // and thrown away
+	emotion  string
+	tools    []Entry
+	outcome  string
+	forget   bool // the model must not see this turn again
 }
 
 func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who *identification) *turn {
@@ -162,7 +167,13 @@ func (t *turn) firstSound(now time.Time) {
 	p := t.known()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.sounded = true
 	if t.kind != turnAnswer || t.since.IsZero() || p == nil {
+		return
+	}
+	if t.unvoiced {
+		// The end of speech was not seen: the time would be too short.
+		t.c.metrics.missing.WithLabelValues("no_voice", "").Inc()
 		return
 	}
 	waited := t.waited
@@ -364,9 +375,7 @@ func (t *turn) synthesiser() *synthesiser {
 		cached: func(s string) []int16 { return c.phrases.get(key(s)) },
 		keep:   func(s string, pcm []int16) { c.phrases.put(key(s), pcm) },
 		used: func(n int) {
-			if t.out.thrownAway() {
-				c.metrics.wasted.Add(float64(n))
-			}
+			t.synthesised(n)
 			if p := t.known(); p != nil {
 				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n), Platform: p.TTS.Platform})
 			}
@@ -374,6 +383,31 @@ func (t *turn) synthesiser() *synthesiser {
 		first: func() { t.stage(stageFirstAudio, time.Now()) },
 		sorry: func() string { return phraseTrouble.say(t.language()) },
 	}
+}
+
+// synthesised counts what was made while the answer was held: it is wasted if
+// the answer is thrown away, before or after this.
+func (t *turn) synthesised(n int) {
+	thrown := t.out.thrownAway()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch {
+	case t.wasted || thrown:
+		t.c.metrics.wasted.Add(float64(n))
+	case t.held:
+		t.unheard += n
+	}
+}
+
+// throwAway ends a held turn that will not be let out.
+func (t *turn) throwAway() {
+	t.out.stop()
+	t.cancel()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.wasted = true
+	t.c.metrics.wasted.Add(float64(t.unheard))
+	t.unheard = 0
 }
 
 // settle records what became of the turn. The loop calls it once, after the
@@ -388,6 +422,9 @@ func (t *turn) settle(interrupted bool) {
 		t.outcome = outcomeInterrupted
 	}
 	c.metrics.turns.WithLabelValues(t.outcome).Inc()
+	if t.kind == turnAnswer && !t.sounded {
+		c.metrics.missing.WithLabelValues("no_sound", t.outcome).Inc()
+	}
 	c.log.Debug("turn ended", "outcome", t.outcome, "latency_ms", t.latency)
 	if p == nil || t.kind == turnWake {
 		return // there is no agent to remember it, or nothing to remember

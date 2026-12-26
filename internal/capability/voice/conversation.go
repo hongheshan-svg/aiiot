@@ -12,6 +12,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/audio/opus"
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
 	"github.com/hongheshan-svg/aiiot/internal/core"
@@ -434,6 +435,7 @@ func (c *conversation) dropUtterance() {
 		c.utterance = nil
 		u.cancel()
 	}
+	c.carry = nil
 	c.line.release(c)
 	c.line = nil
 }
@@ -450,7 +452,7 @@ func (c *conversation) onRecognised(u *utterance, ev asr.Event) {
 			u.partialAt = now
 		}
 		c.activity = now
-		if s := c.spec; s != nil && s.u == u && ev.Type != asr.Final && text.Normalize(said) != text.Normalize(s.said) {
+		if s := c.spec; s != nil && s.u == u && ev.Type != asr.Final && !text.SameMeaning(said, s.said) {
 			c.discard(discardTextChanged)
 		}
 		// The synthesiser is connected while the child is still speaking.
@@ -535,6 +537,7 @@ func (c *conversation) accept(u *utterance, said string) {
 		}
 	}
 	if ignored {
+		c.carry = nil
 		c.discard(discardFinal)
 		if c.micOpen && c.mode != core.ListenManual {
 			c.listen(u.tail)
@@ -545,9 +548,11 @@ func (c *conversation) accept(u *utterance, said string) {
 	c.settleWake(followedSpeech)
 	who := u.speaker()
 	var t *turn
+	question := c.question(u, said)
 	if s := c.spec; s != nil && s.u == u {
 		switch {
-		case text.Normalize(s.said) != text.Normalize(said):
+		// Nothing is let out that the word filter has not seen as it was said.
+		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, who.now()):
 			c.discard(discardFinal)
 		case stale(*s.t.assumed, who.now()):
 			c.discard(discardSpeaker)
@@ -559,16 +564,20 @@ func (c *conversation) accept(u *utterance, said string) {
 	held := t != nil
 	if !held {
 		c.prepare()
-		t = c.newTurn(turnAnswer, c.question(said), time.Time{}, who)
+		t = c.newTurn(turnAnswer, question, time.Time{}, who)
 	}
 	c.carry = nil
 	t.record = said
+	if who != nil && who.speech < u.voice.Voiced() {
+		t.whole = u.audio // no more is added after the end
+	}
 	now := time.Now()
 	if !u.partialAt.IsZero() && !u.speech.IsZero() {
 		t.measure(stageFirstPartial, u.partialAt.Sub(u.speech))
 	}
 	_ = c.s.Send(core.Transcript{Role: core.RoleUser, Text: said})
 	_ = c.s.Send(core.Emotion{Name: text.Thinking, Text: text.Emoji(text.Thinking)})
+	t.unvoiced = u.voiceEnd.IsZero()
 	t.begin(u.speechEnd())
 	t.stage(stageEndpoint, u.ended)
 	t.stage(stageTranscript, now)
@@ -588,12 +597,26 @@ func (c *conversation) accept(u *utterance, said string) {
 	}
 }
 
+// passes reports whether the word filter lets through what was finally heard,
+// for an answer that was made ahead. If it does not, or cannot say at once, the
+// answer is made again and filtered there.
+func (c *conversation) passes(t *turn, said string, who person) bool {
+	p := t.known()
+	if p == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, moderationTimeout)
+	defer cancel()
+	v, err := c.moderate(ctx, p, moderation.Heard, said, who)
+	return err == nil && !v.Blocked
+}
+
 // trouble apologises for an utterance that could not be recognised, if there
 // was one.
 func (c *conversation) trouble(u *utterance) {
 	c.heardAwake = wakeRing{}
 	c.discard(discardDropped)
-	c.utterance = nil
+	c.utterance, c.carry = nil, nil
 	u.cancel()
 	if u.voice.Voiced() < realVoice || c.turn != nil {
 		if c.micOpen && c.mode != core.ListenManual {

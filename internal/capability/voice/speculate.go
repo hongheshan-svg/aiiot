@@ -30,8 +30,9 @@ const (
 	// continuation: speech that starts again so soon after the end of a
 	// question belongs to it.
 	continuation = 1500 * time.Millisecond
-	// carryFor bounds how long a cut off question waits for the rest.
-	carryFor = 15 * time.Second
+	// moderationTimeout bounds the check of the final text, which the loop waits
+	// for.
+	moderationTimeout = 200 * time.Millisecond
 )
 
 // The results of speculation, and why one was discarded, as metric labels.
@@ -55,10 +56,12 @@ type speculation struct {
 	voiced time.Duration // of u when it was started
 }
 
-// carried is a question whose speaker went on before it was answered.
+// carried is a question whose speaker went on before it was answered. It belongs
+// to the utterance that went on, and ends with it.
 type carried struct {
+	u    *utterance
 	said string
-	at   time.Time
+	who  *identification
 }
 
 // ahead is the confirmation silence of a text, or zero where the end is left to
@@ -125,8 +128,13 @@ func (c *conversation) speculate(u *utterance) {
 	u.tries++
 	who := u.speaker()
 	assumed := who.now()
+	// Waiting for the voice to be compared would cost the second that answering
+	// ahead is for. Without the result the answer uses nothing personal.
+	if assumed.guess {
+		assumed = nobody
+	}
 	c.prepare()
-	t := c.newTurn(turnAnswer, c.question(u.text), time.Time{}, who)
+	t := c.newTurn(turnAnswer, c.question(u, u.text), time.Time{}, who)
 	t.hold(assumed)
 	c.spec = &speculation{t: t, u: u, said: u.text, voiced: u.voice.Voiced()}
 	c.run(t.run)
@@ -139,25 +147,52 @@ func (c *conversation) discard(reason string) {
 		return
 	}
 	c.spec = nil
-	s.t.out.stop()
-	s.t.cancel()
+	s.t.throwAway()
 	c.metrics.speculation.WithLabelValues(speculationDiscarded, reason).Inc()
 }
 
-// question is what the model is asked, together with what was said before the
-// speaker went on.
-func (c *conversation) question(said string) string {
-	if c.carry == nil || time.Since(c.carry.at) > carryFor {
+// question is what the model is asked: what u said, after what was cut off when
+// it began.
+func (c *conversation) question(u *utterance, said string) string {
+	k := c.carry
+	if k == nil || k.u != u {
 		return said
 	}
-	return text.Join(c.carry.said, said)
+	if was, is := k.who.now(), u.who.now(); was.Status == speaker.Identified && !was.guess &&
+		!is.guess && (is.Status == speaker.Unknown || is.Status == speaker.Identified && is.Member.ID != was.Member.ID) {
+		return said // somebody else has the toy
+	}
+	return text.Join(k.said, said)
 }
 
-// barges reports whether what u said during a turn means that the speaker goes
-// on. In auto mode that is only asked before the answer plays, and a voice has
-// to be there: recognisers make words of noise.
+// barges reports whether what u said during a turn stops it. In auto mode that
+// is only asked before the answer plays, and then only the same speaker going on
+// counts: a voice has to be there, since recognisers make words of noise, soon
+// after the question, so that a television later does not take the answer away,
+// and not recognised as somebody else.
 func (c *conversation) barges(u *utterance, said string) bool {
-	return c.clearly(said) && (c.mode != core.ListenAuto || u.voice.Voiced() >= realVoice)
+	if !c.clearly(said) {
+		return false
+	}
+	if c.mode != core.ListenAuto {
+		return true
+	}
+	t := c.turn
+	if u.voice.Voiced() < realVoice ||
+		!t.since.IsZero() && !u.speech.IsZero() && u.speech.Sub(t.since) >= continuation {
+		return false
+	}
+	asked := t.who.now()
+	if asked.Status != speaker.Identified || asked.guess {
+		return true
+	}
+	is := u.who.now()
+	if u.who == nil || is.guess {
+		// Not compared yet: go on listening. Only of what has ended and is too
+		// short to compare nothing more will be known.
+		return !u.ended.IsZero() && u.voice.Voiced() < earlyVoice
+	}
+	return is.Status == speaker.Identified && is.Member.ID == asked.Member.ID
 }
 
 // bargeIn ends the turn because u talks over it. If u follows so closely that
@@ -169,18 +204,21 @@ func (c *conversation) bargeIn(u *utterance) {
 	}
 	if c.cfg.ConfirmSilence > 0 && u != nil && t.kind == turnAnswer && !t.since.IsZero() && !u.speech.IsZero() &&
 		u.speech.Sub(t.since) < continuation {
-		c.carry = &carried{said: t.heard, at: time.Now()}
+		c.carry = &carried{u: u, said: t.heard, who: t.who}
 		t.end(outcomeInterrupted, true) // the model sees it as part of the next
 	}
 	c.interrupt()
 }
 
-// stale reports whether an answer made for assumed must not be given to now:
-// what an adult may hear is not for a child, and a name must not be another's.
+// stale reports whether an answer made for assumed must not be given to now.
+// One made for a member of the family holds their name and what is remembered
+// about them, and goes to nobody who is not confirmed to be them.
 func stale(assumed, now person) bool {
-	other := assumed.Status == speaker.Identified && now.Status == speaker.Identified &&
-		assumed.Member.ID != now.Member.ID
-	return other || assumed.Adult() && !now.Adult()
+	if assumed.Status != speaker.Identified {
+		return false // nothing personal was used
+	}
+	return now.guess || now.Status != speaker.Identified || now.Member.ID != assumed.Member.ID ||
+		assumed.Adult() && !now.Adult()
 }
 
 // warm opens the connection to the model before it is needed.

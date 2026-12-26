@@ -164,7 +164,7 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 	}
 	var mu sync.Mutex
 	var waits []float64
-	var cut, failed int
+	var cut, failed, silent int
 	run := func(i int) {
 		pause := pauses[i%len(pauses)]
 		d, err := sim.NewDevice(sim.Config{Identity: identities[i], OTAURL: setup.CheckInURL, Transport: transport,
@@ -185,6 +185,7 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 		for _, turn := range result.Turns {
 			switch {
 			case turn.FirstAudioMS == nil:
+				silent++ // no time to tell of
 			case len(turn.STT) == 0 || turn.STT[len(turn.STT)-1] != want:
 				cut++ // answered before the child had finished
 			default:
@@ -217,8 +218,8 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 		}
 	}
 	counts := scrape(t, ops)
-	t.Logf("RESULT turns=%d p50=%.0f p95=%.0f p99=%.0f over900=%d cut=%d model_requests=%d %s",
-		len(waits), at(.5), at(.95), at(.99), over, cut, asked.Load(), counts)
+	t.Logf("RESULT turns=%d p50=%.0f p95=%.0f p99=%.0f over900=%d silent=%d cut=%d model_requests=%d %s",
+		len(waits), at(.5), at(.95), at(.99), over, silent, cut, asked.Load(), counts)
 }
 
 // scrape returns the speculation counters of the server.
@@ -229,7 +230,7 @@ func scrape(t *testing.T, ops string) string {
 	var out []string
 	for lines := bufio.NewScanner(res.Body); lines.Scan(); {
 		line := lines.Text()
-		if !strings.HasPrefix(line, "aiiot_voice_speculation") {
+		if !strings.HasPrefix(line, "aiiot_voice_speculation") && !strings.HasPrefix(line, "aiiot_voice_first_sound_missing") {
 			continue
 		}
 		name, value, _ := strings.Cut(line, " ")
