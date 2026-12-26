@@ -22,11 +22,20 @@ const (
 	// taken only when followAfter packets in a row confirm it, so that one
 	// forged packet cannot shut out all that follow.
 	maxStep = 100
-	// packetRate and packetBurst bound what one conversation may send. The
-	// firmware sends 17 to 50 packets a second, and the audio of a wake word at
-	// once.
-	packetRate  = 200
-	packetBurst = 400
+	// packetRate and packetBurst bound the audio of one conversation from the
+	// address it is heard from. The firmware sends 17 to 50 packets a second,
+	// and the audio of a wake word at once. Audio from any other address has a
+	// smaller budget and probes a small one, so that junk with the right SSRC,
+	// which is all it takes to be counted, spends only its own kind's. Junk with
+	// the forged source address of the device stays possible for somebody on the
+	// path, as does junk that spends the budget a probe or a change of address
+	// needs.
+	packetRate   = 200
+	packetBurst  = 400
+	strangeRate  = 50
+	strangeBurst = 100
+	probeRate    = 5
+	probeBurst   = 10
 	// followAfter is how many newer packets in a row must come from a new
 	// address before audio is taken from there, and followInterval how often at
 	// most an address moves, whether by audio or by a probe.
@@ -74,8 +83,9 @@ type Channel struct {
 	highest  uint32
 	seen     uint64 // bit i: highest-i has been taken
 	probed   uint32
-	tokens   float64
-	refilled time.Time
+	own      budget // of audio from heard
+	strange  budget // of audio from elsewhere
+	probes   budget
 	other    netip.AddrPort // where packets come from that do not count yet
 	otherSeq uint32         // the last of them
 	others   int
@@ -93,8 +103,10 @@ type Channel struct {
 }
 
 func newChannel(s *Server, ssrc uint32, o ChannelOptions) (*Channel, error) {
-	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now(), tokens: packetBurst}
-	c.refilled = c.opened
+	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now()}
+	c.own = newBudget(packetRate, packetBurst, c.opened)
+	c.strange = newBudget(strangeRate, strangeBurst, c.opened)
+	c.probes = newBudget(probeRate, probeBurst, c.opened)
 	if _, err := rand.Read(c.key[:]); err != nil {
 		return nil, err
 	}
@@ -163,14 +175,24 @@ func (c *Channel) Send(payload []byte) error {
 	return c.server.write(b, addr)
 }
 
-// allow takes one packet from the budget. c.mu is held.
-func (c *Channel) allow(now time.Time) bool {
-	c.tokens = min(c.tokens+now.Sub(c.refilled).Seconds()*packetRate, packetBurst)
-	c.refilled = now
-	if c.tokens < 1 {
+// budget is a token bucket of packets.
+type budget struct {
+	rate, burst, tokens float64
+	refilled            time.Time
+}
+
+func newBudget(rate, burst float64, now time.Time) budget {
+	return budget{rate: rate, burst: burst, tokens: burst, refilled: now}
+}
+
+// allow takes one packet from the budget.
+func (b *budget) allow(now time.Time) bool {
+	b.tokens = min(b.tokens+now.Sub(b.refilled).Seconds()*b.rate, b.burst)
+	b.refilled = now
+	if b.tokens < 1 {
 		return false
 	}
-	c.tokens--
+	b.tokens--
 	return true
 }
 
@@ -187,7 +209,14 @@ type packet struct {
 func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func() []byte) (before []packet, payload []byte, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || !c.allow(now) {
+	if c.closed {
+		return nil, nil, false
+	}
+	share := &c.own
+	if from != c.heard {
+		share = &c.strange
+	}
+	if !share.allow(now) {
 		return nil, nil, false
 	}
 	newest := h.seq > c.highest
@@ -241,7 +270,8 @@ func (c *Channel) confirm(p packet, from netip.AddrPort, now time.Time) ([]packe
 		c.followed = now
 	}
 	before := c.held
-	c.highest, c.seen = p.seq, 1
+	c.seen = c.seen<<min(p.seq-c.highest, 64) | 1
+	c.highest = p.seq
 	for _, q := range before {
 		if behind := p.seq - q.seq; behind < 64 {
 			c.seen |= 1 << behind
@@ -267,7 +297,7 @@ func (c *Channel) forget() { c.others, c.held = 0, nil }
 func (c *Channel) answer(b []byte, h header, from netip.AddrPort, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || !c.probe || !c.allow(now) || h.seq < c.probed || !hmac.Equal(b[headerSize:probeSize], c.tag(b[:headerSize])) {
+	if c.closed || !c.probe || !c.probes.allow(now) || h.seq < c.probed || !hmac.Equal(b[headerSize:probeSize], c.tag(b[:headerSize])) {
 		return false
 	}
 	// A repetition is answered, because the answer may have been lost, but

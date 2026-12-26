@@ -111,7 +111,7 @@ func TestProbeVectors(t *testing.T) {
 	key, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f")
 	ping, _ := hex.DecodeString("02000010112233440000000000000001daef4dd63a34feb152d16095500e9506")
 	pong, _ := hex.DecodeString("030000101122334400000000000000017cd8501761355f1009447bad2c4f8a56")
-	c := &Channel{probe: true, tokens: 10, mac: hmac.New(sha256.New, key)}
+	c := &Channel{probe: true, probes: newBudget(probeRate, probeBurst, time.Now()), mac: hmac.New(sha256.New, key)}
 	h, ok := parse(ping)
 	require.True(t, ok)
 	require.True(t, c.answer(ping, h, netip.MustParseAddrPort("127.0.0.1:1"), time.Now()))
@@ -251,6 +251,7 @@ func TestAddressFollowsWithoutProbes(t *testing.T) {
 func TestFloodIsBounded(t *testing.T) {
 	_, c, _ := setup(t, false)
 	from := netip.MustParseAddrPort("127.0.0.1:9")
+	c.heard = from
 	now := time.Now()
 	taken := 0
 	for i := range uint32(5000) {
@@ -317,7 +318,7 @@ func BenchmarkReceive(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		seq++
-		c.tokens = packetBurst
+		c.own.tokens = packetBurst
 		packet[12], packet[13], packet[14], packet[15] = byte(seq>>24), byte(seq>>16), byte(seq>>8), byte(seq)
 		s.handle(packet, from, &work)
 	}
@@ -348,7 +349,7 @@ func BenchmarkSocket(b *testing.B) {
 		seq++
 		sent++
 		c.mu.Lock()
-		c.tokens = packetBurst
+		c.own.tokens = packetBurst
 		c.mu.Unlock()
 		packet[12], packet[13], packet[14], packet[15] = byte(seq>>24), byte(seq>>16), byte(seq>>8), byte(seq)
 		_, _ = d.conn.Write(packet)

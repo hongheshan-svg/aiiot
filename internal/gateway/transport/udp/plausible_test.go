@@ -77,7 +77,7 @@ func TestForgeryCannotShutOutOrRedirect(t *testing.T) {
 }
 
 func TestLargeJumpNeedsConfirmation(t *testing.T) {
-	c := &Channel{tokens: packetBurst}
+	c := newTestChannel()
 	from, elsewhere := netip.MustParseAddrPort("127.0.0.1:1"), netip.MustParseAddrPort("127.0.0.1:2")
 	now := time.Now()
 	require.True(t, take(c, 1, from, now))
@@ -185,7 +185,7 @@ func TestForgedPacketsAmongRealOnes(t *testing.T) {
 // Noise from one address does not add up to a move, however much of it: the few
 // packets that pass by chance are not in a row.
 func TestNoiseBreaksTheRow(t *testing.T) {
-	c := &Channel{tokens: packetBurst}
+	c := newTestChannel()
 	now := time.Now()
 	home := netip.MustParseAddrPort("192.0.2.1:1000")
 	noisy := netip.MustParseAddrPort("192.0.2.2:2000")
@@ -201,4 +201,47 @@ func TestNoiseBreaksTheRow(t *testing.T) {
 func take(c *Channel, seq uint32, from netip.AddrPort, now time.Time) bool {
 	_, _, ok := c.accept(header{seq: seq}, from, now, func() []byte { return []byte{} })
 	return ok
+}
+
+// Whoever knows the SSRC can send junk from anywhere. It spends nothing of what
+// the device sends from its own address, and no probe's share.
+func TestJunkFromElsewhereShutsNothingOut(t *testing.T) {
+	s, c, in := voiced(t, true)
+	d, other := newDevice(t, s, c), newDevice(t, s, c)
+	d.send(t, d.packet(1, 0, voice(1)))
+	collect(t, in, 1)
+	junk := header{kind: typeAudio, ssrc: c.ssrc, seq: 5}
+	now := time.Now()
+	for range 10 * packetBurst {
+		_, _, ok := c.accept(junk, netip.MustParseAddrPort("192.0.2.9:9"), now, func() []byte { return nil })
+		require.False(t, ok)
+	}
+	for i := uint32(2); i <= 20; i++ {
+		_, _, ok := c.accept(header{seq: i}, c.heard, now, func() []byte { return nil })
+		require.True(t, ok, i)
+	}
+	other.send(t, other.ping(1))
+	require.Len(t, other.receive(t, time.Second), probeSize)
+}
+
+// A move forgets nothing of what has been taken.
+func TestNothingIsTakenTwiceAcrossAMove(t *testing.T) {
+	c := newTestChannel()
+	now := time.Now()
+	home := netip.MustParseAddrPort("192.0.2.1:1000")
+	moved := netip.MustParseAddrPort("192.0.2.2:2000")
+	for i := uint32(1); i <= 10; i++ {
+		require.True(t, take(c, i, home, now))
+	}
+	require.False(t, take(c, 11, moved, now))
+	require.False(t, take(c, 12, moved, now))
+	require.True(t, take(c, 13, moved, now))
+	for i := uint32(1); i <= 13; i++ {
+		require.False(t, take(c, i, moved, now), i)
+	}
+}
+
+func newTestChannel() *Channel {
+	now := time.Now()
+	return &Channel{own: newBudget(packetRate, packetBurst, now), strange: newBudget(strangeRate, strangeBurst, now)}
 }
