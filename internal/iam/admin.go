@@ -90,10 +90,6 @@ func (s *Service) AdminLogin(ctx context.Context, username, password string, c C
 	if err := s.Limit(ctx, "admin-login", c.source(), signInsPerAddress, signInWindow); err != nil {
 		return AdminSession{}, err
 	}
-	clear, err := s.attempt(ctx, "admin/"+username)
-	if err != nil {
-		return AdminSession{}, err
-	}
 	all := adminScope(ctx)
 	a, err := s.store.Client(all).AdminUser.Query().Where(adminuser.Username(username)).Only(all)
 	hash := ""
@@ -104,6 +100,12 @@ func (s *Service) AdminLogin(ctx context.Context, username, password string, c C
 		return AdminSession{}, fmt.Errorf("iam: find the account: %w", err)
 	default:
 		hash = a.PasswordHash
+	}
+	// Counted only now: a sign-in that fails because the database is away
+	// checks no password and must not use up the attempts of the account.
+	clear, err := s.attempt(ctx, "admin/"+username)
+	if err != nil {
+		return AdminSession{}, err
 	}
 	ok, err := s.verify(ctx, hash, password)
 	if err != nil {

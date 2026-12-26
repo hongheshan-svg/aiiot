@@ -3,11 +3,14 @@
 #
 #   sh deploy/cluster/test/heavy.sh [step ...]
 #
-# Without arguments every step runs. Reports and profiles go to OUT, which is
+# Without arguments every step but "smoke" runs; "smoke" is a small run of
+# about a minute that shows the script itself works. Reports and profiles go to OUT, which is
 # outside the repository by default: a profile can show secrets. Everything
 # stops, and the containers with it, when the machine has less than MIN_FREE_GB
 # available, when its load stays above MAX_LOAD, or when a step takes too long.
 # KEEP=1 leaves the cluster, and the devices registered in it, in place.
+# Writing a number to OUT/min_free_gb changes that limit while it runs; a very
+# high one stops it.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -38,6 +41,12 @@ load_average() { uptime | sed 's/.*load average[s]*: *//' | tr ',' ' ' | awk '{ 
 
 say() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/heavy.log"; }
 
+# Ends a background job with what it has started.
+end() {
+	for child in $(pgrep -P "$1" 2>/dev/null); do end "$child"; done
+	kill "$1" 2>/dev/null || true
+}
+
 stop_all() {
 	docker rm -f "$PROJECT-load" >/dev/null 2>&1 || true
 	if [ "${KEEP:-0}" = 1 ]; then
@@ -45,6 +54,8 @@ stop_all() {
 	else
 		compose --profile load down -v -t 5 >/dev/null 2>&1 || true
 	fi
+	left=$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" | wc -l | tr -d ' ')
+	echo "$(date +%H:%M:%S) stopped; $left containers of $PROJECT still running" | tee -a "$OUT/heavy.log"
 }
 
 # watch <seconds> <pid>: waits for the process and ends everything if the
@@ -55,17 +66,18 @@ watch() {
 	while kill -0 "$2" 2>/dev/null; do
 		free=$(available)
 		load=$(load_average)
+		if [ -s "$OUT/min_free_gb" ]; then MIN_FREE_GB=$(cat "$OUT/min_free_gb"); fi
 		if [ "$load" -gt "$MAX_LOAD" ]; then busy=$((busy + 1)); else busy=0; fi
 		if [ "$free" -lt "$MIN_FREE_GB" ] || [ "$busy" -ge 6 ]; then
 			say "stopping: ${free} GB available (limit $MIN_FREE_GB), load $load (limit $MAX_LOAD)"
-			kill "$2" 2>/dev/null || true
-			stop_all
+			end "$2"
+			[ -z "${profiler:-}" ] || end "$profiler"
 			exit 3
 		fi
 		if [ "$left" -le 0 ]; then
 			say "the step overran; load generator stopped"
 			docker rm -f "$PROJECT-load" >/dev/null 2>&1 || true
-			kill "$2" 2>/dev/null || true
+			end "$2"
 			return 2
 		fi
 		sleep 5
@@ -98,7 +110,7 @@ run() {
 			kill -0 "$runner" 2>/dev/null || exit 0
 			sleep 5
 		done
-		sleep 40
+		sleep "${PROFILE_AFTER:-40}"
 		if [ "$step" = storm-20k ]; then
 			compose kill aiiotd-2 >/dev/null 2>&1
 			say "$step: killed aiiotd-2"
@@ -109,11 +121,17 @@ run() {
 	status=0
 	watch "$STEP_SECONDS" "$runner" || status=$?
 	wait "$profiler" 2>/dev/null || true
+	for f in cpu.pprof heap.pprof goroutine.txt stats.txt; do
+		[ -s "$OUT/$step.$f" ] || say "$step: $f is missing"
+	done
 	say "$step: exit $status, $(available) GB available, load $(load_average)"
 }
 
 free=$(available)
 [ "$free" -ge "$MIN_FREE_GB" ] || { echo "only ${free} GB available" >&2; exit 3; }
+# Not to take down a cluster that someone else, such as the drills, is using.
+[ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ] ||
+	{ echo "containers of $PROJECT are running already" >&2; exit 1; }
 mkdir -p "$OUT"
 chmod 700 "$OUT"
 say "reports in $OUT"
@@ -128,6 +146,7 @@ compose stop aiiotd-2 aiiotd-3 >>"$OUT/up.log" 2>&1
 
 for s in $STEPS; do
 	case $s in
+	smoke) PROFILE_AFTER=5 run "$s" -toys 200 -talk 0.05 -pause 5s -dtus 20 -poll 1s -ramp 50 -settle 5s -duration 60s ;;
 	idle-5k) run "$s" -toys 5000 -ramp 250 -duration 90s ;;
 	idle-20k) run "$s" -toys 20000 -ramp 400 -duration 90s ;;
 	idle-50k) run "$s" -toys 50000 -ramp 500 -duration 90s ;;

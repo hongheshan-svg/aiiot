@@ -226,10 +226,6 @@ func (s *Service) Login(ctx context.Context, b *ent.Brand, email, password strin
 		return Session{}, err
 	}
 	tenant, _ := tenancy.Tenant(ctx)
-	clear, err := s.attempt(ctx, "user/"+tenant.String()+"/"+email)
-	if err != nil {
-		return Session{}, err
-	}
 	u, err := s.store.Client(ctx).EndUser.Query().Where(enduser.Email(email)).Only(ctx)
 	hash := ""
 	switch {
@@ -239,6 +235,11 @@ func (s *Service) Login(ctx context.Context, b *ent.Brand, email, password strin
 		return Session{}, fmt.Errorf("iam: find the user: %w", err)
 	case u.PasswordHash != nil:
 		hash = *u.PasswordHash
+	}
+	// Counted only now, so that an outage of the database uses up no attempts.
+	clear, err := s.attempt(ctx, "user/"+tenant.String()+"/"+email)
+	if err != nil {
+		return Session{}, err
 	}
 	ok, err := s.verify(ctx, hash, password)
 	if err != nil {

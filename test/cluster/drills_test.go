@@ -246,8 +246,9 @@ func TestLoseOneNATSServer(t *testing.T) {
 // Redis is lost. Devices that are connected stay and report; signing in,
 // check-ins and new toy connections go on, limits being counted by each node.
 // What must happen only once is refused for the moment: a request with an
-// idempotency key answers 503 with Retry-After, and a DTU cannot open a new
-// connection, whose replay protection is kept there. Nothing answers 500.
+// idempotency key, which every command of the admin API has to have, answers 503
+// with Retry-After, and a DTU cannot open a new connection, whose replay
+// protection is kept there. Nothing answers 500.
 //
 // Pass: that, and after Redis is back everything works again within a minute.
 func TestLoseRedis(t *testing.T) {
@@ -269,8 +270,6 @@ func TestLoseRedis(t *testing.T) {
 		header, status, err := admin.exchange(token, "POST", path, "drill-"+uuid.NewString(), write, nil)
 		require.Equal(t, http.StatusServiceUnavailable, status, "%v", err)
 		require.NotEmpty(t, header.Get("Retry-After"))
-		_, _, err = admin.exchange(token, "POST", path, "", write, nil)
-		require.NoError(t, err, "a command without an idempotency key")
 		require.Greater(t, samplesAfter(t, 2*time.Second), samples, "telemetry has stopped")
 		// The probe has dropped the first one, which cannot come back yet.
 		require.GreaterOrEqual(t, count(must(p.states(t))(t)), len(p.gateways)-1)
@@ -279,6 +278,7 @@ func TestLoseRedis(t *testing.T) {
 	for _, open := range []string{"read the device list", "sign in", "a toy checks in, connects and talks"} {
 		require.True(t, during[open], "%s without Redis", open)
 	}
+	require.False(t, during["command a connected device"])
 	require.False(t, during["a DTU connects"], "a new DTU connection without replay protection")
 	for what, works := range probe(t, p) {
 		require.True(t, works, "after Redis is back: %s", what)
