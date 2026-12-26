@@ -212,8 +212,10 @@ func TestProbesAndAddressChange(t *testing.T) {
 	for i := range uint32(10) {
 		other.send(t, d.packet(1+i, 0, []byte("moved")))
 	}
-	silent(t, in)
-	require.Equal(t, old, c.Addr(), "audio is not authenticated and moves nothing")
+	for range 10 {
+		expect(t, in, "moved")
+	}
+	require.Equal(t, old, c.Addr(), "audio is heard from there, but aims nothing")
 	other.send(t, ping) // replayed
 	require.Len(t, other.receive(t, time.Second), probeSize)
 	require.Equal(t, old, c.Addr(), "a replayed probe moves nothing")
@@ -240,7 +242,9 @@ func TestAddressFollowsWithoutProbes(t *testing.T) {
 		silent(t, in)
 		other.send(t, d.packet(2+i, 0, []byte("b")))
 	}
-	expect(t, in, "b")
+	for range followAfter {
+		expect(t, in, "b")
+	}
 	require.NotEqual(t, old, c.Addr())
 }
 
@@ -250,7 +254,7 @@ func TestFloodIsBounded(t *testing.T) {
 	now := time.Now()
 	taken := 0
 	for i := range uint32(5000) {
-		if c.accept(header{seq: i + 1}, from, now) {
+		if take(c, i+1, from, now) {
 			taken++
 		}
 	}
@@ -323,6 +327,7 @@ func BenchmarkSend(b *testing.B) {
 	s, c, _ := setup(b, false)
 	d := newDevice(b, s, c)
 	c.addr = d.conn.LocalAddr().(*net.UDPAddr).AddrPort()
+	c.heard = c.addr
 	payload := make([]byte, 120)
 	b.ReportAllocs()
 	for b.Loop() {

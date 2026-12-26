@@ -53,10 +53,12 @@ func (c *Client) Disconnect(ctx context.Context, device uuid.UUID) error {
 const RecheckSubject = "gw.recheck"
 
 // Recheck names the connections that are to look again: those of the devices of
-// a product, or without one of a tenant.
+// a product, or without one of a tenant. With Gateway, only what that gateway
+// knows of the devices behind it is to be read again.
 type Recheck struct {
 	Tenant  uuid.UUID `json:"tenant"`
 	Product uuid.UUID `json:"product,omitzero"`
+	Gateway uuid.UUID `json:"gateway,omitzero"`
 }
 
 // Recheck tells every node, which then checks its own connections a few at a

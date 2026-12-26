@@ -28,20 +28,19 @@ const (
 	packetRate  = 200
 	packetBurst = 400
 	// followAfter is how many newer packets in a row must come from a new
-	// address before a device without probes is followed there, and
-	// followInterval how often at most an address moves, probe or not.
+	// address before audio is taken from there, and followInterval how often at
+	// most an address moves, whether by audio or by a probe.
 	followAfter    = 3
 	followInterval = time.Second
 )
 
 // ChannelOptions configures a Channel.
 type ChannelOptions struct {
-	// Probe: the device sends authenticated probes, and only they move the
-	// address it is sent to once that is known.
+	// Probe: the device sends authenticated probes, and only they say where it
+	// is sent to.
 	Probe bool
 	// FrameDuration, if set, is that of the Opus packets the device sends.
-	// Without probes, a packet that does not decrypt to such a one counts for
-	// nothing.
+	// A packet that does not decrypt to such a one moves nothing.
 	FrameDuration time.Duration
 	// Deliver takes the audio of an accepted packet, which it owns. It is
 	// called from the goroutines that read the socket and must not block.
@@ -51,11 +50,13 @@ type ChannelOptions struct {
 // Channel is the media lane of one conversation: its key, its SSRC, the address
 // of the device and the sequence numbers of both directions.
 //
+// Where the device is sent to and where its audio is taken from are two things.
 // With probes, only a probe that is authenticated and newer than every one
-// before says where the device is, and audio counts from there only: a forged
-// packet moves nothing. Without probes, which older firmware does not send, the
-// address is that of the first plausible packet, and followAfter newer ones in
-// a row from another address move it.
+// before says where to send to. Audio is not authenticated: it is taken from
+// the address of the first plausible packet or of the last probe, and followAfter
+// newer plausible ones in a row from another address move that. Without probes,
+// which older firmware does not send, the device is sent to where its audio
+// comes from.
 type Channel struct {
 	server *Server
 	ssrc   uint32
@@ -68,7 +69,8 @@ type Channel struct {
 
 	mu       sync.Mutex
 	closed   bool
-	addr     netip.AddrPort
+	addr     netip.AddrPort // where the device is sent to
+	heard    netip.AddrPort // where its audio is taken from
 	highest  uint32
 	seen     uint64 // bit i: highest-i has been taken
 	probed   uint32
@@ -77,7 +79,9 @@ type Channel struct {
 	other    netip.AddrPort // where packets come from that do not count yet
 	otherSeq uint32         // the last of them
 	others   int
-	followed time.Time
+	held     []packet  // the last of them, to be delivered if they come to count
+	followed time.Time // when audio last moved heard
+	aimed    time.Time // when a probe last moved addr
 	mac      hash.Hash
 	sum      []byte
 
@@ -170,17 +174,34 @@ func (c *Channel) allow(now time.Time) bool {
 	return true
 }
 
-// accept decides about an audio packet from from and records it.
-func (c *Channel) accept(h header, from netip.AddrPort, now time.Time) bool {
+// packet is an audio packet that waits for others to confirm it.
+type packet struct {
+	seq, timestamp uint32
+	payload        []byte
+}
+
+// accept decides about an audio packet from from and records it. open decrypts
+// it, or returns nil if that is no audio; it is called only for a packet that
+// would move something, and what it returned is handed back. Packets that waited
+// for this one are returned in before and go first.
+func (c *Channel) accept(h header, from netip.AddrPort, now time.Time, open func() []byte) (before []packet, payload []byte, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || !c.allow(now) || c.probe && from != c.addr {
-		return false
+	if c.closed || !c.allow(now) {
+		return nil, nil, false
 	}
 	newest := h.seq > c.highest
-	home := !c.addr.IsValid() || from == c.addr
-	if !home || newest && h.seq-c.highest > maxStep {
-		return c.confirm(h.seq, from, now)
+	if from != c.heard || newest && h.seq-c.highest > maxStep {
+		if payload = open(); payload == nil {
+			if from == c.other {
+				c.forget() // not in a row
+			}
+			return nil, nil, false
+		}
+		if c.heard.IsValid() || h.seq > maxStep {
+			before, ok = c.confirm(packet{h.seq, h.timestamp, payload}, from, now)
+			return before, payload, ok
+		}
 	}
 	if newest {
 		c.seen = c.seen<<min(h.seq-c.highest, 64) | 1
@@ -188,36 +209,59 @@ func (c *Channel) accept(h header, from netip.AddrPort, now time.Time) bool {
 	} else {
 		behind := c.highest - h.seq
 		if behind >= window || c.seen&(1<<behind) != 0 {
-			return false
+			return nil, nil, false
 		}
 		c.seen |= 1 << behind
 	}
-	c.addr, c.others = from, 0
-	return true
+	c.hear(from)
+	return nil, payload, true
 }
 
 // confirm counts a packet that is from another address or far ahead, and takes
 // it once enough in a row agree. c.mu is held.
-func (c *Channel) confirm(seq uint32, from netip.AddrPort, now time.Time) bool {
-	if seq <= c.highest {
-		return false
+func (c *Channel) confirm(p packet, from netip.AddrPort, now time.Time) ([]packet, bool) {
+	if p.seq <= c.highest {
+		return nil, false
 	}
-	if from != c.other || seq <= c.otherSeq || seq-c.otherSeq > maxStep {
-		c.other, c.others = from, 0
+	if from != c.other || p.seq <= c.otherSeq || p.seq-c.otherSeq > maxStep {
+		c.other = from
+		c.forget()
 	}
-	c.otherSeq = seq
-	if c.others++; c.others < followAfter {
-		return false
-	}
-	if c.addr.IsValid() && from != c.addr {
-		if now.Sub(c.followed) < followInterval {
-			return false
+	c.otherSeq = p.seq
+	c.others++
+	moves := c.heard.IsValid() && from != c.heard
+	if c.others < followAfter || moves && now.Sub(c.followed) < followInterval {
+		if len(c.held) == followAfter-1 {
+			c.held = c.held[1:]
 		}
+		c.held = append(c.held, p)
+		return nil, false
+	}
+	if moves {
 		c.followed = now
 	}
-	c.addr, c.highest, c.seen, c.others = from, seq, 1, 0
-	return true
+	before := c.held
+	c.highest, c.seen = p.seq, 1
+	for _, q := range before {
+		if behind := p.seq - q.seq; behind < 64 {
+			c.seen |= 1 << behind
+		}
+	}
+	c.hear(from)
+	return before, true
 }
+
+// hear takes audio from from from now on. c.mu is held.
+func (c *Channel) hear(from netip.AddrPort) {
+	c.heard = from
+	if !c.probe {
+		c.addr = from
+	}
+	c.forget()
+}
+
+// forget drops what waits to be confirmed. c.mu is held.
+func (c *Channel) forget() { c.others, c.held = 0, nil }
 
 // answer checks a PING and, if it is genuine, builds the PONG in place.
 func (c *Channel) answer(b []byte, h header, from netip.AddrPort, now time.Time) bool {
@@ -236,9 +280,11 @@ func (c *Channel) answer(b []byte, h header, from netip.AddrPort, now time.Time)
 		switch {
 		case !c.addr.IsValid():
 			c.addr = from
-		case from != c.addr && now.Sub(c.followed) >= followInterval:
-			c.addr, c.followed, c.others = from, now, 0
+		case from != c.addr && now.Sub(c.aimed) >= followInterval:
+			c.addr, c.aimed = from, now
 		}
+		c.heard = from
+		c.forget()
 	}
 	b[0] = typePong
 	copy(b[headerSize:probeSize], c.tag(b[:headerSize]))

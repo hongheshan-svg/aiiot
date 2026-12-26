@@ -90,6 +90,9 @@ const (
 	// maxKeepalive bounds how long a silent connection lives. The firmware asks
 	// for 240 seconds.
 	maxKeepalive = 600
+	// ConnectTimeout is how long a connection has to send its CONNECT, a TLS
+	// handshake included; no more than HandshakeTimeout.
+	ConnectTimeout = 5 * time.Second
 	// maxPasswordBytes is far above a credential.
 	maxPasswordBytes = 1024
 )
@@ -255,23 +258,16 @@ func (s *Server) serve(l net.Listener, secure *tls.Config) {
 type login struct {
 	net.Conn
 	source netip.Addr // once known
-	spoke  atomic.Bool
+	// connected: it has sent a whole CONNECT. Fewer bytes than that cost
+	// nothing to send, and protect nothing.
+	connected atomic.Bool
 }
 
-// Read notes that the other side has said something, after the PROXY header.
-func (l *login) Read(p []byte) (int, error) {
-	n, err := l.Conn.Read(p)
-	if n > 0 {
-		l.spoke.Store(true)
-	}
-	return n, err
-}
-
-// evict closes the oldest connection that is logging in and has said nothing, of
-// that source if it is valid. s.mu is held.
+// evict closes the oldest connection that is logging in and has not sent its
+// CONNECT, of that source if it is valid. s.mu is held.
 func (s *Server) evict(source netip.Addr) bool {
 	for i, l := range s.opening {
-		if !l.spoke.Load() && (!source.IsValid() || l.source == source) {
+		if !l.connected.Load() && (!source.IsValid() || l.source == source) {
 			s.opening = slices.Delete(s.opening, i, i+1)
 			_ = l.Conn.Close()
 			return true
@@ -314,6 +310,7 @@ type conn struct {
 	remote    net.Addr
 	encrypted bool
 	opened    func() // once, when the device has proven who it is
+	login     *login
 	// client is set when it has, and then touched only by the goroutine that
 	// reads the connection.
 	client *client
@@ -353,7 +350,7 @@ func (s *Server) handle(l *login, secure *tls.Config) {
 			}
 		}
 	}()
-	_ = raw.SetDeadline(time.Now().Add(s.o.HandshakeTimeout))
+	_ = raw.SetDeadline(time.Now().Add(min(ConnectTimeout, s.o.HandshakeTimeout)))
 	remote := raw.RemoteAddr()
 	peer := addrOf(remote)
 	if slices.ContainsFunc(s.o.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(peer) }) {
@@ -378,7 +375,7 @@ func (s *Server) handle(l *login, secure *tls.Config) {
 		s.log.Debug("too many connections from one address", "remote", remote.String())
 		return
 	}
-	c := &conn{Conn: l, raw: raw, remote: remote, opened: opened}
+	c := &conn{Conn: l, raw: raw, remote: remote, opened: opened, login: l}
 	if secure != nil {
 		c.Conn, c.encrypted = tls.Server(l, secure), true
 	}

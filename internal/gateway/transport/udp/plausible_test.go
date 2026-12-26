@@ -57,9 +57,6 @@ func TestForgeryCannotShutOutOrRedirect(t *testing.T) {
 			silent(t, in)
 			require.False(t, c.Addr().IsValid())
 			if probe {
-				// Nor does audio before the device has shown where it is.
-				evil.send(t, evil.packet(2, 0, voice(0)))
-				silent(t, in)
 				d.send(t, d.ping(1))
 				require.Len(t, d.receive(t, time.Second), probeSize)
 			}
@@ -83,16 +80,16 @@ func TestLargeJumpNeedsConfirmation(t *testing.T) {
 	c := &Channel{tokens: packetBurst}
 	from, elsewhere := netip.MustParseAddrPort("127.0.0.1:1"), netip.MustParseAddrPort("127.0.0.1:2")
 	now := time.Now()
-	require.True(t, c.accept(header{seq: 1}, from, now))
-	require.False(t, c.accept(header{seq: 500}, from, now))
-	require.True(t, c.accept(header{seq: 2}, from, now), "one jump moves nothing")
-	require.False(t, c.accept(header{seq: 500}, from, now))
-	require.False(t, c.accept(header{seq: 501}, from, now))
-	require.True(t, c.accept(header{seq: 502}, from, now))
-	require.True(t, c.accept(header{seq: 503}, from, now))
+	require.True(t, take(c, 1, from, now))
+	require.False(t, take(c, 500, from, now))
+	require.True(t, take(c, 2, from, now), "one jump moves nothing")
+	require.False(t, take(c, 500, from, now))
+	require.False(t, take(c, 501, from, now))
+	require.True(t, take(c, 502, from, now))
+	require.True(t, take(c, 503, from, now))
 	// From elsewhere nothing counts until followed.
-	require.False(t, c.accept(header{seq: 504}, elsewhere, now))
-	require.True(t, c.accept(header{seq: 504}, from, now))
+	require.False(t, take(c, 504, elsewhere, now))
+	require.True(t, take(c, 504, from, now))
 }
 
 func TestProbeMovesAtMostOnceASecond(t *testing.T) {
@@ -106,4 +103,102 @@ func TestProbeMovesAtMostOnceASecond(t *testing.T) {
 	victim.send(t, a.ping(3))
 	require.NotNil(t, victim.receive(t, time.Second))
 	require.Equal(t, moved, c.Addr())
+}
+
+func collect(t *testing.T, in chan got, want ...int) {
+	t.Helper()
+	have, expected := []string{}, []string{}
+	for _, n := range want {
+		expected = append(expected, string(voice(n)))
+		select {
+		case g := <-in:
+			have = append(have, string(g.payload))
+		case <-time.After(2 * time.Second):
+			t.Fatalf("only %v of %v arrived", have, want)
+		}
+	}
+	require.ElementsMatch(t, expected, have)
+	silent(t, in)
+}
+
+// The firmware repeats a lost PING only a second later: the opening words
+// arrive meanwhile and count, while nothing is sent anywhere yet.
+func TestNothingIsLostWhenTheFirstPingIs(t *testing.T) {
+	s, c, in := voiced(t, true)
+	d := newDevice(t, s, c)
+	for i := 1; i <= 5; i++ {
+		d.send(t, d.packet(uint32(i), 0, voice(i)))
+	}
+	collect(t, in, 1, 2, 3, 4, 5)
+	require.False(t, c.Addr().IsValid(), "audio aims nothing")
+}
+
+// A NAT that changes while a child speaks: the next PING is 15 s away.
+func TestRebindDuringSpeechLosesNothing(t *testing.T) {
+	s, c, in := voiced(t, true)
+	d := newDevice(t, s, c)
+	d.send(t, d.ping(1))
+	require.Len(t, d.receive(t, time.Second), probeSize)
+	old := c.Addr()
+	d.send(t, d.packet(1, 0, voice(1)))
+	collect(t, in, 1)
+	moved, evil := newDevice(t, s, c), newDevice(t, s, c)
+	for i := 2; i <= 6; i++ {
+		// Forged packets between the real ones take nothing away.
+		evil.send(t, evil.packet(uint32(i+1000), 0, []byte{0xff, 0xff}))
+		moved.send(t, d.packet(uint32(i), 0, voice(i)))
+	}
+	collect(t, in, 2, 3, 4, 5, 6)
+	require.Equal(t, old, c.Addr(), "the downlink waits for a PING")
+	moved.send(t, d.packet(4, 0, voice(4)))
+	silent(t, in)
+}
+
+// What is sent without the key decrypts to noise, which counts for nothing.
+func TestForgedPacketsAmongRealOnes(t *testing.T) {
+	for _, probe := range []bool{true, false} {
+		for _, forged := range []int{1, 3} {
+			t.Run(fmt.Sprint("probe=", probe, " forged=", forged), func(t *testing.T) {
+				s, c, in := voiced(t, probe)
+				d, evil := newDevice(t, s, c), newDevice(t, s, c)
+				d.send(t, d.packet(1, 0, voice(1)))
+				collect(t, in, 1)
+				if probe {
+					d.send(t, d.ping(1))
+					require.Len(t, d.receive(t, time.Second), probeSize)
+				}
+				home := c.Addr()
+				for i := range forged {
+					evil.send(t, evil.packet(uint32(2+i), 0, []byte{0xff, byte(i)}))
+				}
+				for i := 2; i <= 8; i++ {
+					d.send(t, d.packet(uint32(i), 0, voice(i)))
+					evil.send(t, evil.packet(uint32(i+1), 0, []byte{0xff, 0x00}))
+				}
+				collect(t, in, 2, 3, 4, 5, 6, 7, 8)
+				require.Equal(t, home, c.Addr())
+			})
+		}
+	}
+}
+
+// Noise from one address does not add up to a move, however much of it: the few
+// packets that pass by chance are not in a row.
+func TestNoiseBreaksTheRow(t *testing.T) {
+	c := &Channel{tokens: packetBurst}
+	now := time.Now()
+	home := netip.MustParseAddrPort("192.0.2.1:1000")
+	noisy := netip.MustParseAddrPort("192.0.2.2:2000")
+	require.True(t, take(c, 1, home, now))
+	for i := uint32(2); i < 20; i += 2 {
+		require.False(t, take(c, i, noisy, now))
+		_, _, ok := c.accept(header{seq: i + 1}, noisy, now, func() []byte { return nil })
+		require.False(t, ok)
+	}
+	require.Equal(t, home, c.heard)
+}
+
+func take(c *Channel, seq uint32, from netip.AddrPort, now time.Time) bool {
+	_, _, ok := c.accept(header{seq: seq}, from, now, func() []byte { return []byte{} })
+	return ok
 }

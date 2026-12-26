@@ -173,19 +173,29 @@ func (s *Server) handle(b []byte, from netip.AddrPort, work *scratch) {
 		_ = s.write(b, from)
 		return
 	}
-	if !c.probe && c.frame > 0 {
-		var head [2]byte
-		work.crypt(c.block, b[:headerSize], head[:min(h.length, 2)], b[headerSize:headerSize+min(h.length, 2)])
-		if !opusPlausible(head, h.length, c.frame) {
-			s.rejected.Add(1)
-			return
-		}
+	decrypt := func() []byte {
+		payload := make([]byte, h.length)
+		work.crypt(c.block, b[:headerSize], payload, b[headerSize:])
+		return payload
 	}
-	if !c.accept(h, from, now) {
+	before, payload, ok := c.accept(h, from, now, func() []byte {
+		payload := decrypt()
+		var head [2]byte
+		copy(head[:], payload)
+		if c.frame > 0 && !opusPlausible(head, h.length, c.frame) {
+			return nil
+		}
+		return payload
+	})
+	if !ok {
 		s.rejected.Add(1)
 		return
 	}
-	payload := make([]byte, h.length)
-	work.crypt(c.block, b[:headerSize], payload, b[headerSize:])
+	if payload == nil {
+		payload = decrypt()
+	}
+	for _, p := range before {
+		c.taker(p.payload, p.timestamp)
+	}
 	c.taker(payload, h.timestamp)
 }

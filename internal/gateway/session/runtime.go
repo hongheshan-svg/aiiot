@@ -330,10 +330,16 @@ func (t *ticket) Serve(l transport.Link) {
 	newSession(t, l).run()
 }
 
-// source is the address of a remote without its port, or all of it.
+// source is the address of a remote without its port, of an IPv6 one its /64,
+// which one holder has at will; without an address, all of it.
 func source(remote string) string {
 	if a, err := netip.ParseAddrPort(remote); err == nil {
-		return a.Addr().String()
+		addr := a.Addr().Unmap()
+		if addr.Is6() {
+			p, _ := addr.Prefix(64)
+			return p.String()
+		}
+		return addr.String()
 	}
 	return remote
 }

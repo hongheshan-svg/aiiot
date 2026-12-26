@@ -43,6 +43,9 @@ func (h *hook) Provides(b byte) bool {
 // OnConnect refuses what no device does and would let a client leave something
 // behind.
 func (h *hook) OnConnect(cl *mochi.Client, pk packets.Packet) error {
+	if c, ok := cl.Net.Conn.(*conn); ok {
+		c.login.connected.Store(true)
+	}
 	if pk.Connect.WillFlag {
 		return errors.New("mqtt: a will is not accepted")
 	}

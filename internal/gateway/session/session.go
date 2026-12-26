@@ -25,6 +25,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
@@ -926,6 +927,14 @@ func (s *session) verify(target uuid.UUID, m core.Message) downlink.Code {
 		return s.code(err)
 	case d.Status == entdevice.StatusDisabled:
 		return downlink.CodeOffline
+	}
+	active, err := s.r.store.Client(ctx).Product.Query().
+		Where(product.ID(d.ProductID), product.StatusEQ(product.StatusActive)).Exist(ctx)
+	switch {
+	case err != nil && s.ctx.Err() != nil, err == nil && !active:
+		return downlink.CodeOffline
+	case err != nil:
+		return s.code(err)
 	}
 	return ""
 }

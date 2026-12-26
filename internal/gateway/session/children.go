@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,7 +68,8 @@ type children struct {
 	now        func() time.Time
 	log        *slog.Logger
 
-	mu     sync.Mutex // held while the list is read
+	stale  atomic.Bool // the list is to be read again before it is used
+	mu     sync.Mutex  // held while the list is read
 	list   map[string]*child
 	loaded time.Time // last success
 	tried  time.Time
@@ -101,6 +103,9 @@ func (c *children) find(ctx context.Context, address string, activate bool) (_ c
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
+	if c.stale.Swap(false) {
+		c.loaded, c.tried = time.Time{}, time.Time{}
+	}
 	found, ok := c.list[address]
 	if (!ok || now.Sub(c.loaded) >= rosterTTL) && now.Sub(c.tried) >= rosterRetry {
 		err = c.load(ctx, now) // on failure an old list is better than none

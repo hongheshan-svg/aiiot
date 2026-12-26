@@ -119,6 +119,12 @@ p {
   flex-direction: column;
   align-items: flex-start;
 }
+/* A long choice wraps instead of running out of the card. */
+.transports :deep(.el-radio) {
+  height: auto;
+  margin-right: 0;
+  white-space: normal;
+}
 dd.row {
   align-content: center;
 }

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 )
@@ -27,7 +29,13 @@ func (r *Runtime) rechecks(m *bus.Msg) {
 	var named []*session
 	r.mu.Lock()
 	for s := range r.sessions {
-		if p := s.peer; p.Device.TenantID == what.Tenant && (what.Product == [16]byte{} || p.Product.ID == what.Product) {
+		p := s.peer
+		if p.Device.TenantID != what.Tenant || what.Gateway != uuid.Nil && p.Device.DeviceID != what.Gateway {
+			continue
+		}
+		// A device behind a gateway may be of any product of the tenant.
+		s.children.stale.Store(true)
+		if what.Gateway == uuid.Nil && (what.Product == uuid.Nil || p.Product.ID == what.Product) {
 			named = append(named, s)
 		}
 	}

@@ -3,6 +3,7 @@ package mqtt_test
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"testing"
@@ -64,4 +65,38 @@ func proxied(more func(*mqtt.Options)) func(*mqtt.Options) {
 		o.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
 		more(o)
 	}
+}
+
+// A connection that says something but never logs in keeps no place from
+// another of its address: only a whole CONNECT does.
+func TestHalfAConnectKeepsNoPlace(t *testing.T) {
+	a := newAcceptor()
+	_, address := start(t, a, func(o *mqtt.Options) { o.MaxOpening = 16 })
+	var idle []net.Conn
+	for range 2 {
+		c, err := net.Dial("tcp", address)
+		require.NoError(t, err)
+		defer c.Close()
+		_, err = c.Write([]byte{0x10})
+		require.NoError(t, err)
+		idle = append(idle, c)
+	}
+	time.Sleep(50 * time.Millisecond)
+	_, _, err := connect(t, address, "honest", nil)
+	require.NoError(t, err)
+	require.True(t, closed(idle[0]))
+}
+
+// And it is not given long to finish one.
+func TestConnectDeadline(t *testing.T) {
+	a := newAcceptor()
+	_, address := start(t, a, func(o *mqtt.Options) { o.HandshakeTimeout = time.Minute })
+	c, err := net.Dial("tcp", address)
+	require.NoError(t, err)
+	defer c.Close()
+	_, err = c.Write([]byte{0x10})
+	require.NoError(t, err)
+	require.NoError(t, c.SetReadDeadline(time.Now().Add(mqtt.ConnectTimeout+2*time.Second)))
+	_, err = c.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.EOF)
 }

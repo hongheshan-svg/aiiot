@@ -16,6 +16,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -713,6 +714,10 @@ func init() {
 				// Its connection ends now, not at its next renewal of presence.
 				if err := d.Downlink.Disconnect(c.Context(), id); err != nil {
 					d.Infra.Log.Warn("could not tell a session to end", "device", id.String(), "error", err)
+				}
+				if current.ParentID != nil {
+					// It has no session of its own: its gateway is told.
+					recheck(c.Context(), d, downlink.Recheck{Tenant: c.Tenant, Gateway: *current.ParentID})
 				}
 			}
 			out, err := oneDevice(c.Context(), d, id)
