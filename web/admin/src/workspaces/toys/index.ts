@@ -19,6 +19,13 @@ const toys: Workspace = {
     conversationsEntry,
     appUsersEntry,
     firmwareEntry,
+    {
+      id: 'wake',
+      icon: 'bell',
+      permission: 'product.read',
+      page: () => import('@/views/wake/WakePage.vue'),
+      visible: (l) => l.capabilities.includes('voice'),
+    },
   ],
   dashboard: () => import('./Dashboard.vue'),
   list: {

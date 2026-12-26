@@ -1,7 +1,7 @@
 const zh = {
   name: 'AI 玩具', device: '玩具', devices: '玩具', tagline: '会聊天的玩具：角色、对话和家长',
   category: { ai_toy: 'AI 玩具' },
-  menu: { screens: '组态画面', dashboard: '看板', devices: '玩具', products: '产品', characters: '角色', conversations: '对话记录', 'app-users': 'App 用户（家长）', firmware: '固件与升级' },
+  menu: { wake: '唤醒词', screens: '组态画面', dashboard: '看板', devices: '玩具', products: '产品', characters: '角色', conversations: '对话记录', 'app-users': 'App 用户（家长）', firmware: '固件与升级' },
   placeholder: {
     conversations: '这里将按玩具、角色和时间查找对话记录。单个玩具的对话已经可以在它的页面里看。',
     'app-users': '这里将查看家长账号和他们绑定的玩具，处理导出与删除数据的请求。',
@@ -30,7 +30,7 @@ const zh = {
 const en: typeof zh = {
   name: 'AI toys', device: 'Toy', devices: 'Toys', tagline: 'Talking toys: characters, conversations and parents',
   category: { ai_toy: 'AI toy' },
-  menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Toys', products: 'Products', characters: 'Characters', conversations: 'Conversations', 'app-users': 'App users (parents)', firmware: 'Firmware' },
+  menu: { wake: 'Wake words', screens: 'Screens', dashboard: 'Dashboard', devices: 'Toys', products: 'Products', characters: 'Characters', conversations: 'Conversations', 'app-users': 'App users (parents)', firmware: 'Firmware' },
   placeholder: {
     conversations: 'Conversations will be searchable by toy, character and time. A single toy’s conversations are already on its page.',
     'app-users': 'Parent accounts and their toys will be listed here, with data export and deletion requests.',
