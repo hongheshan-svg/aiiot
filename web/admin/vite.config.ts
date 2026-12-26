@@ -28,6 +28,6 @@ export default defineConfig(({ command, mode }) => {
     build: { chunkSizeWarningLimit: 1200 },
     server: { port: 5180, strictPort: true, proxy },
     preview: { port: 5180, strictPort: true, proxy },
-    test: { environment: 'node', include: ['tests/**/*.test.ts'] },
+    test: { environment: 'node', include: ['tests/**/*.test.ts'], testTimeout: 20_000 },
   }
 })

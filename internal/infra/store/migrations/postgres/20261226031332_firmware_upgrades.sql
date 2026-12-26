@@ -2,8 +2,8 @@
 ALTER TABLE "devices" ADD COLUMN "component_versions" jsonb NULL;
 -- Modify "ota_campaigns" table
 ALTER TABLE "ota_campaigns" ADD COLUMN "name" character varying NOT NULL DEFAULT '', ADD COLUMN "reinstall" boolean NOT NULL DEFAULT false, ADD COLUMN "restart" boolean NOT NULL DEFAULT false, ADD COLUMN "window_start" character varying NOT NULL DEFAULT '', ADD COLUMN "window_end" character varying NOT NULL DEFAULT '', ADD COLUMN "timezone" character varying NOT NULL DEFAULT '', ADD COLUMN "failure_percent" bigint NOT NULL DEFAULT 20, ADD COLUMN "failure_minimum" bigint NOT NULL DEFAULT 10, ADD COLUMN "pause_reason" character varying NOT NULL DEFAULT '', ADD COLUMN "started_at" timestamptz NULL, ADD COLUMN "finished_at" timestamptz NULL;
--- Modify "firmwares" table
-ALTER TABLE "firmwares" ALTER COLUMN "release_notes" TYPE jsonb, ALTER COLUMN "release_notes" DROP DEFAULT, DROP COLUMN "force", ADD COLUMN "kind" character varying NOT NULL DEFAULT 'esp', ADD COLUMN "chip" character varying NOT NULL DEFAULT '', ADD COLUMN "project_name" character varying NOT NULL DEFAULT '', ADD COLUMN "min_version" character varying NOT NULL DEFAULT '', ADD COLUMN "released_at" timestamptz NULL;
+-- Modify "firmwares" table. Nothing could write release notes before.
+ALTER TABLE "firmwares" ALTER COLUMN "release_notes" DROP DEFAULT, ALTER COLUMN "release_notes" TYPE jsonb USING '{}'::jsonb, DROP COLUMN "force", ADD COLUMN "kind" character varying NOT NULL DEFAULT 'esp', ADD COLUMN "chip" character varying NOT NULL DEFAULT '', ADD COLUMN "project_name" character varying NOT NULL DEFAULT '', ADD COLUMN "min_version" character varying NOT NULL DEFAULT '', ADD COLUMN "released_at" timestamptz NULL;
 -- Drop index "otarecord_campaign_id_device_id" from table: "ota_records"
 DROP INDEX "otarecord_campaign_id_device_id";
 -- Modify "ota_records" table
