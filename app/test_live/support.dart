@@ -65,6 +65,7 @@ class Toy {
     required String product,
     required String mac,
     int turns = 1,
+    String? wakeWord,
   }) async {
     final directory = env('AIIOT_LIVE_DIR');
     final process = await Process.start('$directory/aiiot-sim', [
@@ -78,6 +79,8 @@ class Toy {
       '$turns',
       '--expect',
       turns == 0 ? '' : 'stt,llm,tts,audio',
+      // Wakes with this word, sending its sound, before the first turn.
+      if (wakeWord != null) ...['--wake-word', wakeWord],
       '--linger',
       '10m',
     ]);

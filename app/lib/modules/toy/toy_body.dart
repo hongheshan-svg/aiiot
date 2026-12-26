@@ -18,6 +18,8 @@ import 'device_orb.dart';
 import 'toy_paths.dart';
 import 'toy_providers.dart';
 import 'toy_strings.dart';
+import 'wake/data/wake_providers.dart';
+import 'wake/wake_strings.dart';
 
 /// The top of a toy's page: its orb and how it is.
 class ToyHeader extends StatelessWidget {
@@ -76,6 +78,9 @@ class ToyBody extends ConsumerWidget {
       for (final property in device.properties)
         if (property.id != 'volume') property,
     ];
+    // Shown only when the server offers it for this toy.
+    final wake = ref.watch(wakeProvider(device.id)).value;
+    final wakeStrings = WakeStrings.of(context);
     return Column(
       children: [
         GroupCard(
@@ -89,6 +94,20 @@ class ToyBody extends ConsumerWidget {
               onTap: () => context.go(ToyPaths.sessions(device.id)),
             ),
             _CharacterRow(device),
+            if (wake != null)
+              ListRow(
+                key: const Key('detail.wakeWord'),
+                title: wakeStrings.title,
+                icon: AppIcons.mic,
+                tone: IconTone.green,
+                value: switch (wake.sensitivity.toJson()) {
+                  'low' => wakeStrings.low,
+                  'medium' => wakeStrings.medium,
+                  'high' => wakeStrings.high,
+                  _ => page.strings.unknownValue,
+                },
+                onTap: () => context.go(ToyPaths.wake(device.id)),
+              ),
             if (ref.watch(brandProvider).has(BrandFeature.voiceprint))
               ListRow(
                 key: const Key('detail.voiceLock'),

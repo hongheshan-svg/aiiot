@@ -184,5 +184,12 @@ abstract class ProductModule extends FeatureRoutes {
   /// What deleting the account removes besides devices and records.
   List<String> deletionNotes(BuildContext context, WidgetRef ref) => const [];
 
+  /// What removing [device] from the account deletes besides its records.
+  List<String> unbindNotes(
+    BuildContext context,
+    WidgetRef ref,
+    DeviceDetail device,
+  ) => const [];
+
   BindingGuide? get bindingGuide => null;
 }
