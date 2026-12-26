@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'product_summary.freezed.dart';
 part 'product_summary.g.dart';
 
-abstract final class _Scalar87 {
+abstract final class _Scalar120 {
   static mapped1.String read(Object? value) {
-    if (!_matches12(value) || value == null) {
+    if (!_matches13(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar87 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches12(wire)) {
+    if (!_matches13(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -64,8 +64,8 @@ class const ProductSummary({
   factory ProductSummary.fromJson(Map<String, Object?> json) =>
       _$ProductSummaryFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar87.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar87.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar120.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar120.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -79,5 +79,5 @@ class const ProductSummary({
   };
 }
 
-bool _matches12(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches13(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

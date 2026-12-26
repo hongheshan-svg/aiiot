@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'email_register_request.freezed.dart';
 part 'email_register_request.g.dart';
 
-abstract final class _Scalar55 {
+abstract final class _Scalar88 {
   static mapped1.String read(Object? value) {
-    if (!_matches8(value) || value == null) {
+    if (!_matches9(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar55 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches8(wire)) {
+    if (!_matches9(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -59,9 +59,9 @@ class const EmailRegisterRequest({
   factory EmailRegisterRequest.fromJson(Map<String, Object?> json) =>
       _$EmailRegisterRequestFromJson(json);
 
-  static mapped1.String _read_nickname(Object? value) => _Scalar55.read(value);
+  static mapped1.String _read_nickname(Object? value) => _Scalar88.read(value);
   static Object? _write_nickname(mapped1.String value) =>
-      _Scalar55.write(value);
+      _Scalar88.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -75,8 +75,8 @@ class const EmailRegisterRequest({
   };
 }
 
-bool _matches8(Object? value) => (_matches9(value));
-bool _matches9(Object? value) =>
+bool _matches9(Object? value) => (_matches10(value));
+bool _matches10(Object? value) =>
     (value is! String || (value.runes.length >= 1)) &&
     (value is! String || (value.runes.length <= 32)) &&
     ((value is String));

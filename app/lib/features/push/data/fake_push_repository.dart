@@ -1,6 +1,5 @@
 import '../../../core/api/api.dart';
 import '../../../core/fake/fake_client.dart';
-import '../../../core/push/push_models.dart';
 import '../domain/push_repository.dart';
 
 class FakePushRepository implements PushRepository {
@@ -15,17 +14,17 @@ class FakePushRepository implements PushRepository {
       throw ApiException.known(ErrorCode.requestValidationFailed, 422);
 
   @override
-  Future<void> register(String installationId, PushPhone phone) =>
-      _client.call((backend, account) {
-        if (!_installation.hasMatch(installationId) || phone.token.isEmpty) {
-          _invalid();
-        }
-        // The same phone or token under another account moves to this one.
-        backend.phones.removeWhere(
-          (_, other) => other.phone.token == phone.token,
-        );
-        backend.phones[installationId] = (user: account.user.id, phone: phone);
-      });
+  Future<void> register(
+    String installationId,
+    PushPhoneRegistration$Request phone,
+  ) => _client.call((backend, account) {
+    if (!_installation.hasMatch(installationId) || phone.token.isEmpty) {
+      _invalid();
+    }
+    // The same phone or token under another account moves to this one.
+    backend.phones.removeWhere((_, other) => other.phone.token == phone.token);
+    backend.phones[installationId] = (user: account.user.id, phone: phone);
+  });
 
   @override
   Future<void> unregister(String installationId) =>
@@ -40,24 +39,31 @@ class FakePushRepository implements PushRepository {
       _client.call((backend, account) => account.push);
 
   @override
-  Future<PushPreferences> update(PushPreferencesPatch patch) =>
-      _client.call((backend, account) {
-        final severity = patch.minSeverity;
-        if (severity != null && !pushSeverities.contains(severity)) _invalid();
-        for (final time in [patch.quietStart, patch.quietEnd]) {
-          if (time != null && !_time.hasMatch(time)) _invalid();
-        }
-        return account.push = account.push.copyWith(
-          enabled: patch.enabled,
-          minSeverity: severity,
-          quietEnabled: patch.quietEnabled,
-          quietStart: patch.quietStart,
-          quietEnd: patch.quietEnd,
-          timezone: patch.timezone == null
-              ? null
-              : () => patch.timezone!.isEmpty ? null : patch.timezone,
-        );
-      });
+  Future<PushPreferences> update(PushPreferencesUpdate update) => _client.call((
+    backend,
+    account,
+  ) {
+    final severity = update.minSeverity;
+    if (severity is PushPreferencesUpdateMinSeverityUnknown) _invalid();
+    final quiet = update.quietHours;
+    for (final time in [quiet?.start, quiet?.end]) {
+      if (time != null && !_time.hasMatch(time)) _invalid();
+    }
+    final current = account.push;
+    final zone = update.timezone;
+    return account.push = current.copyWith(
+      enabled: update.enabled ?? current.enabled,
+      minSeverity: severity == null
+          ? current.minSeverity
+          : PushPreferencesMinSeverity.fromJson(severity.toJson()),
+      quietHours: current.quietHours.copyWith(
+        enabled: quiet?.enabled ?? current.quietHours.enabled,
+        start: quiet?.start ?? current.quietHours.start,
+        end: quiet?.end ?? current.quietHours.end,
+      ),
+      timezone: zone == null ? current.timezone : (zone.isEmpty ? null : zone),
+    );
+  });
 
   @override
   Future<void> setMuted(String deviceId, {required bool muted}) =>

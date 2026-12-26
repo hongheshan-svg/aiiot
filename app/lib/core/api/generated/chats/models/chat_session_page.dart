@@ -11,9 +11,9 @@ import 'chat_session.dart';
 part 'chat_session_page.freezed.dart';
 part 'chat_session_page.g.dart';
 
-abstract final class _Scalar365 {
+abstract final class _Scalar399 {
   static mapped1.String read(Object? value) {
-    if (!_matches41(value) || value == null) {
+    if (!_matches42(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar365 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches41(wire)) {
+    if (!_matches42(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -61,9 +61,9 @@ class const ChatSessionPage({
       _$ChatSessionPageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar365.read(value);
+      _Scalar399.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar365.write(value);
+      _Scalar399.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -77,5 +77,5 @@ class const ChatSessionPage({
   };
 }
 
-bool _matches41(Object? value) => (_matches16(value));
-bool _matches16(Object? value) => ((value is String));
+bool _matches42(Object? value) => (_matches17(value));
+bool _matches17(Object? value) => ((value is String));

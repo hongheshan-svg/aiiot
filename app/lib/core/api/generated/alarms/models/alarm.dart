@@ -12,24 +12,7 @@ import 'alarm_severity.dart';
 part 'alarm.freezed.dart';
 part 'alarm.g.dart';
 
-abstract final class _Scalar204 {
-  static mapped1.String read(Object? value) {
-    if (!_matches21(value) || value == null) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return mapped2.stringFromJson(value as String);
-  }
-
-  static String write(mapped1.String value) {
-    final String wire = mapped2.stringToJson(value);
-    if (!_matches21(wire)) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return wire;
-  }
-}
-
-abstract final class _Scalar205 {
+abstract final class _Scalar237 {
   static mapped1.String read(Object? value) {
     if (!_matches22(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -40,6 +23,23 @@ abstract final class _Scalar205 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
     if (!_matches22(wire)) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return wire;
+  }
+}
+
+abstract final class _Scalar238 {
+  static mapped1.String read(Object? value) {
+    if (!_matches23(value) || value == null) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return mapped2.stringFromJson(value as String);
+  }
+
+  static String write(mapped1.String value) {
+    final String wire = mapped2.stringToJson(value);
+    if (!_matches23(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -175,11 +175,11 @@ class const Alarm({
 
   factory Alarm.fromJson(Map<String, Object?> json) => _$AlarmFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar204.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar204.write(value);
-  static mapped1.String _read_deviceId(Object? value) => _Scalar205.read(value);
+  static mapped1.String _read_id(Object? value) => _Scalar237.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar237.write(value);
+  static mapped1.String _read_deviceId(Object? value) => _Scalar238.read(value);
   static Object? _write_deviceId(mapped1.String value) =>
-      _Scalar205.write(value);
+      _Scalar238.write(value);
   static AlarmSeverity _read_severity(Object? value) =>
       AlarmSeverity.fromJson(value);
   static Object? _write_severity(AlarmSeverity value) => value.toJson();
@@ -216,6 +216,6 @@ class const Alarm({
   };
 }
 
-bool _matches21(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
-bool _matches22(Object? value) => (_matches1(value));
+bool _matches22(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));
+bool _matches23(Object? value) => (_matches2(value));

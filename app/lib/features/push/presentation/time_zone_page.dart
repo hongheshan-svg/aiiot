@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
-import '../../../core/push/push_models.dart';
 import '../../../core/push/time_zones.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
@@ -40,7 +39,7 @@ class _TimeZonePageState extends ConsumerState<TimeZonePage> {
   Future<void> _choose(String zone) async {
     final controller = ref.read(pushPreferencesProvider.notifier);
     try {
-      await controller.change(PushPreferencesPatch(timezone: zone));
+      await controller.change(PushPreferencesUpdate(timezone: zone));
     } on ApiException catch (error) {
       if (mounted) showError(context, error);
       return;

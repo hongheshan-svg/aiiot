@@ -20,10 +20,10 @@ import 'models/member_create.dart' as models show MemberCreate;
 import 'models/member_page.dart' as models show MemberPage;
 import 'models/member_update.dart' as models show MemberUpdate;
 
-abstract final class _Scalar1 {
+abstract final class _Scalar34 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches1(wire)) {
+    if (!_matches2(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -173,7 +173,7 @@ class MembersClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(memberId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(memberId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -184,7 +184,7 @@ class MembersClient {
       validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>(
-      "/members/" + Uri.encodeComponent((_Scalar1.write(memberId)).toString()),
+      "/members/" + Uri.encodeComponent((_Scalar34.write(memberId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -225,7 +225,7 @@ class MembersClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(memberId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(memberId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -242,7 +242,7 @@ class MembersClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/members/" + Uri.encodeComponent((_Scalar1.write(memberId)).toString()),
+      "/members/" + Uri.encodeComponent((_Scalar34.write(memberId)).toString()),
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
@@ -294,7 +294,7 @@ class MembersClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(memberId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(memberId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -328,7 +328,7 @@ class MembersClient {
     formData.fields.add(MapEntry("consent", consent.toString()));
     final response = await _transport.request<dynamic>(
       "/members/" +
-          Uri.encodeComponent((_Scalar1.write(memberId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(memberId)).toString()) +
           "/voiceprint",
       options: _options,
       data: formData,
@@ -370,7 +370,7 @@ class MembersClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(memberId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(memberId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -382,7 +382,7 @@ class MembersClient {
     );
     await _transport.request<dynamic>(
       "/members/" +
-          Uri.encodeComponent((_Scalar1.write(memberId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(memberId)).toString()) +
           "/voiceprint",
       options: _options,
       cancelToken: cancelToken,
@@ -390,4 +390,4 @@ class MembersClient {
   }
 }
 
-bool _matches1(Object? value) => ((value is String));
+bool _matches2(Object? value) => ((value is String));

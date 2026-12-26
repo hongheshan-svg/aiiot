@@ -27,20 +27,20 @@ $DeviceFirmwareCopyWith<DeviceFirmware> get copyWith => _$DeviceFirmwareCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as DeviceFirmware;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceFirmware&&(identical(other.currentVersion, _this.currentVersion) || other.currentVersion == _this.currentVersion)&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.upgradeStatus, _this.upgradeStatus) || other.upgradeStatus == _this.upgradeStatus)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeviceFirmware&&(identical(other.currentVersion, _this.currentVersion) || other.currentVersion == _this.currentVersion)&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.upgradeStatus, _this.upgradeStatus) || other.upgradeStatus == _this.upgradeStatus)&&(identical(other.upgradeReason, _this.upgradeReason) || other.upgradeReason == _this.upgradeReason)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as DeviceFirmware;
-  return Object.hash(runtimeType,_this.currentVersion,_this.available,_this.upgradeStatus,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.currentVersion,_this.available,_this.upgradeStatus,_this.upgradeReason,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as DeviceFirmware;
-  return 'DeviceFirmware(currentVersion: ${_this.currentVersion}, available: ${_this.available}, upgradeStatus: ${_this.upgradeStatus}, additionalProperties: ${_this.additionalProperties})';
+  return 'DeviceFirmware(currentVersion: ${_this.currentVersion}, available: ${_this.available}, upgradeStatus: ${_this.upgradeStatus}, upgradeReason: ${_this.upgradeReason}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $DeviceFirmwareCopyWith<$Res>  {
   factory $DeviceFirmwareCopyWith(DeviceFirmware value, $Res Function(DeviceFirmware) _then) = _$DeviceFirmwareCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "current_version", includeIfNull: false) String? currentVersion,@JsonKey(includeIfNull: false) FirmwareRelease? available,@JsonKey(name: "upgrade_status", includeIfNull: false, fromJson: DeviceFirmware._read_upgradeStatus, toJson: DeviceFirmware._write_upgradeStatus) FirmwareUpgradeStatus? upgradeStatus,@JsonKey(readValue: DeviceFirmware._extras, fromJson: DeviceFirmware._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "current_version", includeIfNull: false) String? currentVersion,@JsonKey(includeIfNull: false) FirmwareRelease? available,@JsonKey(name: "upgrade_status", includeIfNull: false, fromJson: DeviceFirmware._read_upgradeStatus, toJson: DeviceFirmware._write_upgradeStatus) FirmwareUpgradeStatus? upgradeStatus,@JsonKey(name: "upgrade_reason", includeIfNull: false) String? upgradeReason,@JsonKey(readValue: DeviceFirmware._extras, fromJson: DeviceFirmware._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,12 +68,13 @@ class _$DeviceFirmwareCopyWithImpl<$Res>
 
 /// Create a copy of DeviceFirmware
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? currentVersion = freezed,Object? available = freezed,Object? upgradeStatus = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? currentVersion = freezed,Object? available = freezed,Object? upgradeStatus = freezed,Object? upgradeReason = freezed,Object? additionalProperties = null,}) {
   return _then(DeviceFirmware(
 currentVersion: freezed == currentVersion ? _self.currentVersion : currentVersion // ignore: cast_nullable_to_non_nullable
 as String?,available: freezed == available ? _self.available : available // ignore: cast_nullable_to_non_nullable
 as FirmwareRelease?,upgradeStatus: freezed == upgradeStatus ? _self.upgradeStatus : upgradeStatus // ignore: cast_nullable_to_non_nullable
-as FirmwareUpgradeStatus?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as FirmwareUpgradeStatus?,upgradeReason: freezed == upgradeReason ? _self.upgradeReason : upgradeReason // ignore: cast_nullable_to_non_nullable
+as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

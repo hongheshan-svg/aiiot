@@ -128,6 +128,9 @@ start_server() {
   export AIIOT_VOICE__WAKE_CONSENT_VERSION=test-recording-1
   export AIIOT_VOICE__WAKE_CHECK_CONSENT_VERSION=test-check-1
   export AIIOT_VOICE__SETTINGS_MAX_AGE=1s
+  # Pushes are sent at once, and by the demo channel into data/dev-push.jsonl.
+  export AIIOT_PUSH__INTERVAL=500ms
+  export AIIOT_PUSH__MERGE_WINDOW=0s
 
   echo '== prepare'
   app_key=live-app
@@ -171,6 +174,12 @@ _enable_wake_check() {
   token="$(printf '{"username":"run-admin","password":"%s"}' "$password" |
     curl -fsS -H 'Content-Type: application/json' --data @- "$base/api/admin/v1/auth/login")"
   token="$(_field access_token "$token")"
+  # The demo push channel. Through the API: the server has the data directory it
+  # writes to, which `aiiotd credential set` does not give it.
+  curl -fsS -o /dev/null -H @<(printf 'Authorization: Bearer %s' "$token") \
+    -H 'Content-Type: application/json' \
+    --data '{"kind":"push","provider":"fake","name":"demo-push"}' \
+    "$base/api/admin/v1/provider-credentials"
   # The token goes through a file descriptor, not the command line.
   products="$(curl -fsS -H @<(printf 'Authorization: Bearer %s' "$token") \
     "$base/api/admin/v1/products?limit=100")"

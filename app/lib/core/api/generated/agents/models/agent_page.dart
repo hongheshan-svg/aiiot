@@ -11,9 +11,9 @@ import 'agent.dart';
 part 'agent_page.freezed.dart';
 part 'agent_page.g.dart';
 
-abstract final class _Scalar287 {
+abstract final class _Scalar321 {
   static mapped1.String read(Object? value) {
-    if (!_matches28(value) || value == null) {
+    if (!_matches29(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar287 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches28(wire)) {
+    if (!_matches29(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -61,9 +61,9 @@ class const AgentPage({
       _$AgentPageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar287.read(value);
+      _Scalar321.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar287.write(value);
+      _Scalar321.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -77,5 +77,5 @@ class const AgentPage({
   };
 }
 
-bool _matches28(Object? value) => (_matches16(value));
-bool _matches16(Object? value) => ((value is String));
+bool _matches29(Object? value) => (_matches17(value));
+bool _matches17(Object? value) => ((value is String));

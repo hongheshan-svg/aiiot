@@ -9,10 +9,10 @@ import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 import 'models/alarm.dart' as models show Alarm;
 import 'models/alarm_page.dart' as models show AlarmPage;
 
-abstract final class _Scalar1 {
+abstract final class _Scalar34 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches1(wire)) {
+    if (!_matches2(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -68,7 +68,7 @@ class AlarmsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -80,7 +80,7 @@ class AlarmsClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/alarms",
       options: _options,
       queryParameters: <String, Object?>{
@@ -182,7 +182,7 @@ class AlarmsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(alarmId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(alarmId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -194,7 +194,7 @@ class AlarmsClient {
     );
     final response = await _transport.request<dynamic>(
       "/alarms/" +
-          Uri.encodeComponent((_Scalar1.write(alarmId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(alarmId)).toString()) +
           "/acknowledge",
       options: _options,
       cancelToken: cancelToken,
@@ -203,4 +203,4 @@ class AlarmsClient {
   }
 }
 
-bool _matches1(Object? value) => ((value is String));
+bool _matches2(Object? value) => ((value is String));

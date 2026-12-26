@@ -10,10 +10,10 @@ import 'models/chat_message_page.dart' as models show ChatMessagePage;
 import 'models/chat_session.dart' as models show ChatSession;
 import 'models/chat_session_page.dart' as models show ChatSessionPage;
 
-abstract final class _Scalar1 {
+abstract final class _Scalar34 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches1(wire)) {
+    if (!_matches2(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -64,7 +64,7 @@ class ChatsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -76,7 +76,7 @@ class ChatsClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/sessions",
       options: _options,
       queryParameters: <String, Object?>{
@@ -128,7 +128,7 @@ class ChatsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(sessionId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(sessionId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -140,7 +140,7 @@ class ChatsClient {
     );
     final response = await _transport.request<dynamic>(
       "/sessions/" +
-          Uri.encodeComponent((_Scalar1.write(sessionId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(sessionId)).toString()) +
           "/messages",
       options: _options,
       queryParameters: <String, Object?>{
@@ -186,7 +186,7 @@ class ChatsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(sessionId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(sessionId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -198,7 +198,7 @@ class ChatsClient {
     );
     final response = await _transport.request<dynamic>(
       "/sessions/" +
-          Uri.encodeComponent((_Scalar1.write(sessionId)).toString()),
+          Uri.encodeComponent((_Scalar34.write(sessionId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -237,7 +237,7 @@ class ChatsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(sessionId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(sessionId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -249,11 +249,11 @@ class ChatsClient {
     );
     await _transport.request<dynamic>(
       "/sessions/" +
-          Uri.encodeComponent((_Scalar1.write(sessionId)).toString()),
+          Uri.encodeComponent((_Scalar34.write(sessionId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
   }
 }
 
-bool _matches1(Object? value) => ((value is String));
+bool _matches2(Object? value) => ((value is String));

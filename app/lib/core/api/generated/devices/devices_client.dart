@@ -30,10 +30,10 @@ import 'models/wake_sensitivity_request.dart'
     as models
     show WakeSensitivityRequest;
 
-abstract final class _Scalar1 {
+abstract final class _Scalar34 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches1(wire)) {
+    if (!_matches2(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -197,7 +197,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -208,7 +208,7 @@ class DevicesClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/devices/" + Uri.encodeComponent((_Scalar1.write(deviceId)).toString()),
+      "/devices/" + Uri.encodeComponent((_Scalar34.write(deviceId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -258,7 +258,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -275,7 +275,7 @@ class DevicesClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/devices/" + Uri.encodeComponent((_Scalar1.write(deviceId)).toString()),
+      "/devices/" + Uri.encodeComponent((_Scalar34.write(deviceId)).toString()),
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
@@ -325,7 +325,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -337,7 +337,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/children",
       options: _options,
       queryParameters: <String, Object?>{
@@ -404,7 +404,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -416,7 +416,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/history",
       options: _options,
       queryParameters: <String, Object?>{
@@ -469,7 +469,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -481,7 +481,7 @@ class DevicesClient {
     );
     await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/binding",
       options: _options,
       cancelToken: cancelToken,
@@ -518,7 +518,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -530,7 +530,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/shadow",
       options: _options,
       cancelToken: cancelToken,
@@ -580,7 +580,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -598,7 +598,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/properties",
       options: _options,
       data: convert.jsonEncode(body),
@@ -645,7 +645,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -657,7 +657,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/services",
       options: _options,
       queryParameters: <String, Object?>{
@@ -713,7 +713,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     if (const {'', '.', '..'}.contains(Uri.encodeComponent(serviceId))) {
@@ -735,7 +735,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/services/" +
           Uri.encodeComponent(serviceId) +
           "/invoke",
@@ -754,7 +754,8 @@ class DevicesClient {
   /// `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
   /// this operation to follow it.
   ///
-  /// Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+  /// Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+  /// a gateway.
   Future<models.DeviceFirmware> getDeviceFirmware({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -784,7 +785,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -796,7 +797,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/firmware",
       options: _options,
       cancelToken: cancelToken,
@@ -810,7 +811,7 @@ class DevicesClient {
   ///
   /// Owner only. Starts an upgrade to the release that `getDeviceFirmware` reports as
   /// `available`; no other version can be chosen. An online device is told to restart and
-  /// fetch the firmware. An offline device takes it at its next start, and `upgrade_status`
+  /// fetch the firmware, at once or when its conversation ends. An offline device takes it at its next start, and `upgrade_status`
   /// stays `pending` until then. An upgrade that was started and never completes becomes
   /// `failed` after a time the server chooses, and can be started again.
   ///
@@ -818,7 +819,8 @@ class DevicesClient {
   /// device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
   /// `downloading`.
   ///
-  /// Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+  /// Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+  /// a gateway.
   Future<models.DeviceFirmware> upgradeDeviceFirmware({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -851,7 +853,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -867,7 +869,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/firmware/upgrade",
       options: _options,
       cancelToken: cancelToken,
@@ -909,7 +911,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -921,7 +923,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word",
       options: _options,
       cancelToken: cancelToken,
@@ -964,7 +966,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -982,7 +984,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word/sensitivity",
       options: _options,
       data: convert.jsonEncode(body),
@@ -1026,7 +1028,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -1044,7 +1046,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word/recording-consent",
       options: _options,
       data: convert.jsonEncode(body),
@@ -1087,7 +1089,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -1099,7 +1101,7 @@ class DevicesClient {
     );
     await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word/recording-consent",
       options: _options,
       cancelToken: cancelToken,
@@ -1139,7 +1141,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -1157,7 +1159,7 @@ class DevicesClient {
     );
     final response = await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word/second-check-consent",
       options: _options,
       data: convert.jsonEncode(body),
@@ -1200,7 +1202,7 @@ class DevicesClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(deviceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(deviceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -1212,7 +1214,7 @@ class DevicesClient {
     );
     await _transport.request<dynamic>(
       "/devices/" +
-          Uri.encodeComponent((_Scalar1.write(deviceId)).toString()) +
+          Uri.encodeComponent((_Scalar34.write(deviceId)).toString()) +
           "/wake-word/second-check-consent",
       options: _options,
       cancelToken: cancelToken,
@@ -1220,4 +1222,4 @@ class DevicesClient {
   }
 }
 
-bool _matches1(Object? value) => ((value is String));
+bool _matches2(Object? value) => ((value is String));

@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/api.dart';
 import '../../../core/api/api_providers.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/push/push_gateway.dart';
-import '../../../core/push/push_models.dart';
+
 import '../../../core/session/session_store.dart';
 import '../domain/push_repository.dart';
 import 'fake_push_repository.dart';
@@ -11,9 +11,11 @@ import 'http_push_repository.dart';
 
 final pushRepositoryProvider = Provider<PushRepository>((ref) {
   ref.watch(currentUserIdProvider);
-  return ref.watch(appConfigProvider).isFake
-      ? FakePushRepository(ref.watch(fakeClientProvider))
-      : HttpPushRepository(ref.watch(apiDioProvider));
+  return selectBackend(
+    ref,
+    fake: FakePushRepository.new,
+    http: HttpPushRepository.new,
+  );
 });
 
 /// What the system allows. Read again when the app comes back to the front.
@@ -52,10 +54,10 @@ class PushPreferencesController extends AsyncNotifier<PushPreferences> {
     return done;
   }
 
-  Future<void> change(PushPreferencesPatch patch) {
+  Future<void> change(PushPreferencesUpdate update) {
     final repository = ref.read(pushRepositoryProvider);
     return _serially(() async {
-      final answer = await repository.update(patch);
+      final answer = await repository.update(update);
       if (ref.mounted) state = AsyncData(answer);
     });
   }

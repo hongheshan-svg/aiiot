@@ -11,24 +11,7 @@ import 'voice_lock.dart';
 part 'device_update.freezed.dart';
 part 'device_update.g.dart';
 
-abstract final class _Scalar177 {
-  static mapped1.String read(Object? value) {
-    if (!_matches19(value) || value == null) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return mapped2.stringFromJson(value as String);
-  }
-
-  static String write(mapped1.String value) {
-    final String wire = mapped2.stringToJson(value);
-    if (!_matches19(wire)) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return wire;
-  }
-}
-
-abstract final class _Scalar178 {
+abstract final class _Scalar210 {
   static mapped1.String read(Object? value) {
     if (!_matches20(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -39,6 +22,23 @@ abstract final class _Scalar178 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
     if (!_matches20(wire)) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return wire;
+  }
+}
+
+abstract final class _Scalar211 {
+  static mapped1.String read(Object? value) {
+    if (!_matches21(value) || value == null) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return mapped2.stringFromJson(value as String);
+  }
+
+  static String write(mapped1.String value) {
+    final String wire = mapped2.stringToJson(value);
+    if (!_matches21(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -94,16 +94,16 @@ class const DeviceUpdate({
       _$DeviceUpdateFromJson(json);
 
   static mapped1.String? _read_name(Object? value) =>
-      value == null ? null : _Scalar177.read(value);
+      value == null ? null : _Scalar210.read(value);
   static Object? _write_name(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar177.write(item),
+    final item => _Scalar210.write(item),
   };
   static mapped1.String? _read_agentId(Object? value) =>
-      value == null ? null : _Scalar178.read(value);
+      value == null ? null : _Scalar211.read(value);
   static Object? _write_agentId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar178.write(item),
+    final item => _Scalar211.write(item),
   };
   static VoiceLock? _read_voiceLock(Object? value) =>
       value == null ? null : VoiceLock.fromJson(value);
@@ -121,10 +121,10 @@ class const DeviceUpdate({
   };
 }
 
-bool _matches19(Object? value) => (_matches18(value));
-bool _matches18(Object? value) =>
+bool _matches20(Object? value) => (_matches19(value));
+bool _matches19(Object? value) =>
     (value is! String || (value.runes.length >= 1)) &&
     (value is! String || (value.runes.length <= 32)) &&
     ((value is String));
-bool _matches20(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches21(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

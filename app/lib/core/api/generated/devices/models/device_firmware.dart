@@ -31,6 +31,10 @@ class const DeviceFirmware({
   )
   final FirmwareUpgradeStatus? upgradeStatus,
 
+  /// Why a `pending` upgrade is not offered to the device. `insecure_link`: the device connects without encryption, and its product does not allow control over such a link. `unusable_address`: the server has no HTTPS address it could give the device.
+  @JsonKey(name: "upgrade_reason", includeIfNull: false)
+  final String? upgradeReason,
+
   @JsonKey(
     readValue: DeviceFirmware._extras,
     fromJson: DeviceFirmware._readExtras,
@@ -42,6 +46,7 @@ class const DeviceFirmware({
     "current_version",
     "available",
     "upgrade_status",
+    "upgrade_reason",
   };
 
   factory DeviceFirmware.fromJson(Map<String, Object?> json) =>

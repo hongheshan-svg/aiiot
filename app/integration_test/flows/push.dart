@@ -81,7 +81,8 @@ Future<void> pushes(Robot r, Plant plant) async {
     await r.tapKey('segment.critical');
     await r.until(
       'the level on the server',
-      () async => (await repository.preferences()).minSeverity == 'critical',
+      () async =>
+          (await repository.preferences()).minSeverity.toJson() == 'critical',
     );
     await r.shot('notifications');
     await r.reveal(byKey('push.unmute.${plant.pump}'));

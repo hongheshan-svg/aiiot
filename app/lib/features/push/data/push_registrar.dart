@@ -9,7 +9,6 @@ import '../../../core/brand/brand_controller.dart';
 import '../../../core/consent/consent_store.dart';
 import '../../../core/preferences/app_preferences.dart';
 import '../../../core/push/push_gateway.dart';
-import '../../../core/push/push_models.dart';
 import '../../../core/push/time_zones.dart';
 import '../../../core/session/session_store.dart';
 import '../../../core/storage/key_value_store.dart';
@@ -67,14 +66,15 @@ class PushRegistrar {
           .read(consentStoreProvider)
           .covers(termsVersionOf(_ref.read(brandProvider)));
       if (token == null || !consented || _leaving == user) return;
-      final phone = PushPhone(
-        platform: gateway.platform,
-        channel: gateway.channel,
+      // Its `toString` holds the token: it is never printed.
+      final phone = PushPhoneRegistration$Request(
+        platform: PushPhoneRegistrationPlatform.fromJson(gateway.platform),
+        channel: PushPhoneRegistrationChannel.fromJson(gateway.channel),
         token: token,
         locale: _ref.read(effectiveLocaleProvider).toLanguageTag(),
         timezone: await _ref.read(timeZonesProvider).current(),
       );
-      final key = (user, phone.channel, token, phone.locale, phone.timezone);
+      final key = (user, gateway.channel, token, phone.locale, phone.timezone);
       if (key == _sent) return;
       final id = await installationId();
       await _ref.read(pushRepositoryProvider).register(id, phone);

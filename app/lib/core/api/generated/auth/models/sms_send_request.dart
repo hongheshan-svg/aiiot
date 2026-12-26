@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'sms_send_request.freezed.dart';
 part 'sms_send_request.g.dart';
 
-abstract final class _Scalar45 {
+abstract final class _Scalar78 {
   static mapped1.String read(Object? value) {
-    if (!_matches6(value) || value == null) {
+    if (!_matches7(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar45 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches6(wire)) {
+    if (!_matches7(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -54,8 +54,8 @@ class const SmsSendRequest({
   factory SmsSendRequest.fromJson(Map<String, Object?> json) =>
       _$SmsSendRequestFromJson(json);
 
-  static mapped1.String _read_phone(Object? value) => _Scalar45.read(value);
-  static Object? _write_phone(mapped1.String value) => _Scalar45.write(value);
+  static mapped1.String _read_phone(Object? value) => _Scalar78.read(value);
+  static Object? _write_phone(mapped1.String value) => _Scalar78.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -69,8 +69,8 @@ class const SmsSendRequest({
   };
 }
 
-bool _matches6(Object? value) => (_matches5(value));
-bool _matches5(Object? value) =>
+bool _matches7(Object? value) => (_matches6(value));
+bool _matches6(Object? value) =>
     (value is! String ||
         (RegExp("^\\+[1-9][0-9]{6,14}\$", unicode: true).hasMatch(value))) &&
     ((value is String));

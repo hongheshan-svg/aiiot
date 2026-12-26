@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'user_update.freezed.dart';
 part 'user_update.g.dart';
 
-abstract final class _Scalar77 {
+abstract final class _Scalar110 {
   static mapped1.String read(Object? value) {
-    if (!_matches11(value) || value == null) {
+    if (!_matches12(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar77 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches11(wire)) {
+    if (!_matches12(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -67,10 +67,10 @@ class const UserUpdate({
       _$UserUpdateFromJson(json);
 
   static mapped1.String? _read_nickname(Object? value) =>
-      value == null ? null : _Scalar77.read(value);
+      value == null ? null : _Scalar110.read(value);
   static Object? _write_nickname(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar77.write(item),
+    final item => _Scalar110.write(item),
   };
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
@@ -85,8 +85,8 @@ class const UserUpdate({
   };
 }
 
-bool _matches11(Object? value) => (_matches9(value));
-bool _matches9(Object? value) =>
+bool _matches12(Object? value) => (_matches10(value));
+bool _matches10(Object? value) =>
     (value is! String || (value.runes.length >= 1)) &&
     (value is! String || (value.runes.length <= 32)) &&
     ((value is String));

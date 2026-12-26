@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/push/push_gateway.dart';
-import '../../../core/push/push_models.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -47,7 +46,7 @@ class NotificationsPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String current,
-    PushPreferencesPatch Function(String) patch,
+    PushPreferencesUpdate Function(String) update,
   ) async {
     final [hour, minute] = current.split(':').map(int.parse).toList();
     final controller = ref.read(pushPreferencesProvider.notifier);
@@ -63,7 +62,7 @@ class NotificationsPage extends ConsumerWidget {
     String two(int value) => '$value'.padLeft(2, '0');
     await _try(
       context,
-      controller.change(patch('${two(picked.hour)}:${two(picked.minute)}')),
+      controller.change(update('${two(picked.hour)}:${two(picked.minute)}')),
     );
   }
 
@@ -90,8 +89,8 @@ class NotificationsPage extends ConsumerWidget {
         ? ref.watch(pushPermissionProvider).value
         : null;
     final controller = ref.read(pushPreferencesProvider.notifier);
-    void change(PushPreferencesPatch patch) =>
-        unawaited(_try(context, controller.change(patch)));
+    void change(PushPreferencesUpdate update) =>
+        unawaited(_try(context, controller.change(update)));
     Widget note(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.note,
@@ -103,7 +102,10 @@ class NotificationsPage extends ConsumerWidget {
     );
 
     Future<void> enable(bool on) async {
-      await _try(context, controller.change(PushPreferencesPatch(enabled: on)));
+      await _try(
+        context,
+        controller.change(PushPreferencesUpdate(enabled: on)),
+      );
       // Never true where the app cannot receive: there is no permission.
       if (on && permission == PushPermission.notAsked && context.mounted) {
         await askForPushes(context, ref);
@@ -161,12 +163,15 @@ class NotificationsPage extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
             child: SegmentedControl<String>(
               segments: {
-                for (final code in pushSeverities)
-                  code: strings.severityChoice(code),
+                for (final level in PushPreferencesMinSeverityValue.values)
+                  level.value: strings.severityChoice(level.value),
               },
-              selected: value.minSeverity,
-              onChanged: (code) =>
-                  change(PushPreferencesPatch(minSeverity: code)),
+              selected: value.minSeverity.toJson(),
+              onChanged: (code) => change(
+                PushPreferencesUpdate(
+                  minSeverity: PushPreferencesUpdateMinSeverity.fromJson(code),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.l),
@@ -177,36 +182,45 @@ class NotificationsPage extends ConsumerWidget {
                 title: strings.quiet,
                 trailing: AppSwitch(
                   key: const Key('push.quiet'),
-                  value: value.quietEnabled,
+                  value: value.quietHours.enabled,
                   semanticLabel: strings.quiet,
-                  onChanged: (on) =>
-                      change(PushPreferencesPatch(quietEnabled: on)),
+                  onChanged: (on) => change(
+                    const PushPreferencesUpdate().copyWith(
+                      quietHours: PushPreferencesUpdateQuietHours(enabled: on),
+                    ),
+                  ),
                 ),
               ),
-              if (value.quietEnabled) ...[
+              if (value.quietHours.enabled) ...[
                 ListRow(
                   key: const Key('push.quiet.start'),
                   title: strings.quietStart,
-                  value: value.quietStart,
+                  value: value.quietHours.start,
                   onTap: () => unawaited(
                     _pickTime(
                       context,
                       ref,
-                      value.quietStart,
-                      (time) => PushPreferencesPatch(quietStart: time),
+                      value.quietHours.start,
+                      (time) => const PushPreferencesUpdate().copyWith(
+                        quietHours: PushPreferencesUpdateQuietHours(
+                          start: time,
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 ListRow(
                   key: const Key('push.quiet.end'),
                   title: strings.quietEnd,
-                  value: value.quietEnd,
+                  value: value.quietHours.end,
                   onTap: () => unawaited(
                     _pickTime(
                       context,
                       ref,
-                      value.quietEnd,
-                      (time) => PushPreferencesPatch(quietEnd: time),
+                      value.quietHours.end,
+                      (time) => const PushPreferencesUpdate().copyWith(
+                        quietHours: PushPreferencesUpdateQuietHours(end: time),
+                      ),
                     ),
                   ),
                 ),
@@ -220,7 +234,8 @@ class NotificationsPage extends ConsumerWidget {
             ],
           ),
           note(strings.quietNote),
-          if (value.quietEnabled && value.quietStart == value.quietEnd)
+          if (value.quietHours.enabled &&
+              value.quietHours.start == value.quietHours.end)
             note(strings.quietNone),
         ],
         SectionHeader(strings.muted),

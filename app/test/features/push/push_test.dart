@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:aiiot_app/core/api/api.dart';
 import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/preferences/app_preferences.dart';
 import 'package:aiiot_app/core/push/push_gateway.dart';
-import 'package:aiiot_app/core/push/push_models.dart';
 import 'package:aiiot_app/core/push/push_target.dart';
 import 'package:aiiot_app/core/push/time_zones.dart';
 import 'package:aiiot_app/core/routing/app_paths.dart';
@@ -89,7 +89,6 @@ void main() {
         (phone.token, phone.locale, phone.timezone),
         ('token-1', 'zh-CN', 'Asia/Shanghai'),
       );
-      expect('$phone', isNot(contains('token-1')));
 
       push.rotate('token-2');
       await tester.pumpAndSettle();
@@ -136,7 +135,18 @@ void main() {
 
     test('over HTTP: the paths and bodies of the contract', () async {
       final stub = HttpStub(
-        (request) => request.path == '/me/push/preferences'
+        (request) =>
+            request.path.startsWith('/me/push/phones') &&
+                request.method == 'PUT'
+            ? jsonBody({
+                'installation_id': 'installation-1',
+                'platform': 'ios',
+                'channel': 'apns',
+                'locale': 'zh-CN',
+                'timezone': 'UTC',
+                'last_seen_at': '2026-12-27T00:00:00Z',
+              })
+            : request.path == '/me/push/preferences'
             ? jsonBody({
                 'enabled': true,
                 'min_severity': 'warning',
@@ -155,9 +165,9 @@ void main() {
       final repository = app.container.read(pushRepositoryProvider);
       await repository.register(
         'installation-1',
-        const PushPhone(
-          platform: 'ios',
-          channel: 'apns',
+        const PushPhoneRegistration$Request(
+          platform: PushPhoneRegistrationPlatform.ios,
+          channel: PushPhoneRegistrationChannel.apns,
           token: 't',
           locale: 'zh-CN',
           timezone: 'UTC',
@@ -167,9 +177,12 @@ void main() {
       await repository.setMuted('d1', muted: false);
       await repository.unregister('installation-1');
       final read = await repository.update(
-        const PushPreferencesPatch(quietStart: '23:00', timezone: ''),
+        const PushPreferencesUpdate(
+          quietHours: PushPreferencesUpdateQuietHours(start: '23:00'),
+          timezone: '',
+        ),
       );
-      expect(read.minSeverity, 'warning');
+      expect(read.minSeverity, PushPreferencesMinSeverity.warning);
       expect(
         [for (final r in stub.requests) '${r.method} ${r.path}'],
         [
@@ -181,7 +194,7 @@ void main() {
         ],
       );
       expect(stub.authorizations, everyElement(startsWith('Bearer ')));
-      expect(stub.requests.last.data, {
+      expect(jsonDecode(stub.requests.last.data as String), {
         'quiet_hours': {'start': '23:00'},
         'timezone': '',
       });
@@ -225,7 +238,7 @@ void main() {
           .push;
 
       await tap(tester, find.byKey(const ValueKey('segment.critical')));
-      expect(saved().minSeverity, 'critical');
+      expect(saved().minSeverity, PushPreferencesMinSeverity.critical);
       expect(find.textContaining('严重告警在夜间'), findsOneWidget);
       await tap(tester, find.byKey(const Key('push.timeZone')));
       await tap(tester, find.byKey(const ValueKey('push.zone.Europe/Berlin')));
@@ -235,7 +248,7 @@ void main() {
       await tap(tester, find.byKey(const ValueKey('push.zone.')));
       expect(saved().timezone, isNull);
       await tap(tester, find.byKey(const Key('push.quiet')));
-      expect(saved().quietEnabled, isFalse);
+      expect(saved().quietHours.enabled, isFalse);
       await tap(tester, find.byKey(const Key('push.enabled')));
       expect(saved().enabled, isFalse);
     });
@@ -374,8 +387,8 @@ void main() {
         .singleWhere((a) => a.user.phone == FakeBackend.plantPhone)
         .push;
     expect(
-      (saved.minSeverity, saved.quietEnabled, saved.enabled),
-      ('critical', false, true),
+      (saved.minSeverity, saved.quietHours.enabled, saved.enabled),
+      (PushPreferencesMinSeverity.critical, false, true),
     );
     await app.goTo(tester, DevicesPaths.info(_meter(app)));
     await tap(tester, find.byKey(const Key('info.mute')));

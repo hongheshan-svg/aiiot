@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'user.freezed.dart';
 part 'user.g.dart';
 
-abstract final class _Scalar67 {
+abstract final class _Scalar100 {
   static mapped1.String read(Object? value) {
-    if (!_matches10(value) || value == null) {
+    if (!_matches11(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar67 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches10(wire)) {
+    if (!_matches11(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -90,8 +90,8 @@ class const User({
 
   factory User.fromJson(Map<String, Object?> json) => _$UserFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar67.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar67.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar100.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar100.write(value);
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
   static Object? _write_createdAt(DateTime value) =>
@@ -109,5 +109,5 @@ class const User({
   };
 }
 
-bool _matches10(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches11(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

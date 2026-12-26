@@ -31,40 +31,52 @@ class PushBanner extends StatelessWidget {
           child: Semantics(
             liveRegion: true,
             container: true,
-            child: AppCard(
-              onTap: onOpen,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    spacing: AppSpacing.xs,
-                    children: [
-                      AppIcon(AppIcons.bell, color: context.colors.primaryText),
-                      Expanded(
-                        child: Text(
-                          strings.banner(kind),
-                          style: context.text.row,
+            // Set off from the cards it floats over, in dark mode too.
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+              foregroundDecoration: BoxDecoration(
+                border: Border.all(color: context.colors.faint),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+              ),
+              child: AppCard(
+                margin: EdgeInsets.zero,
+                onTap: onOpen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      spacing: AppSpacing.xs,
+                      children: [
+                        AppIcon(
+                          AppIcons.bell,
+                          color: context.colors.primaryText,
                         ),
-                      ),
-                    ],
-                  ),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: AppSpacing.l,
-                    children: [
-                      TextLink(
-                        key: const Key('push.banner.close'),
-                        label: strings.bannerClose,
-                        onPressed: onClose,
-                      ),
-                      TextLink(
-                        key: const Key('push.banner.open'),
-                        label: strings.bannerOpen,
-                        onPressed: onOpen,
-                      ),
-                    ],
-                  ),
-                ],
+                        Expanded(
+                          child: Text(
+                            strings.banner(kind),
+                            style: context.text.row,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: AppSpacing.l,
+                      children: [
+                        TextLink(
+                          key: const Key('push.banner.close'),
+                          label: strings.bannerClose,
+                          onPressed: onClose,
+                        ),
+                        TextLink(
+                          key: const Key('push.banner.open'),
+                          label: strings.bannerOpen,
+                          onPressed: onOpen,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
