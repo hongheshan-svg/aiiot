@@ -2,6 +2,9 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'wake_recording_lapsed_reason.dart';
+import 'wake_recording_state.dart';
+
 part 'wake_recording.freezed.dart';
 part 'wake_recording.g.dart';
 
@@ -12,6 +15,34 @@ part 'wake_recording.g.dart';
   disallowUnrecognizedKeys: false,
 )
 class const WakeRecording({
+  /// lapsed: agreed to, not withdrawn, and no longer counting. Shown to the owner only; others get none.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: WakeRecording._read_state,
+    toJson: WakeRecording._write_state,
+  )
+  required final WakeRecordingState state,
+
+  /// Set when lapsed.
+  @JsonKey(
+    name: "lapsed_reason",
+    required: true,
+    fromJson: WakeRecording._read_lapsedReason,
+    toJson: WakeRecording._write_lapsedReason,
+  )
+  required final WakeRecordingLapsedReason? lapsedReason,
+
+  /// How long a recording is kept from when it is made, as configured now; part of a day counts as one.
+  @JsonKey(
+    name: "retention_days",
+    required: true,
+    disallowNullValue: true,
+    fromJson: WakeRecording._read_retentionDays,
+    toJson: WakeRecording._write_retentionDays,
+  )
+  required final int retentionDays,
+
   /// Recordings made under an earlier consent text.
   @JsonKey(
     name: "earlier_count",
@@ -57,6 +88,9 @@ class const WakeRecording({
   final Map<String, Object?> additionalProperties = const {},
 }) with _$WakeRecording {
   static const _knownKeys = <String>{
+    "state",
+    "lapsed_reason",
+    "retention_days",
     "earlier_count",
     "earlier_covered",
     "available",
@@ -69,6 +103,15 @@ class const WakeRecording({
   factory WakeRecording.fromJson(Map<String, Object?> json) =>
       _$WakeRecordingFromJson(json);
 
+  static WakeRecordingState _read_state(Object? value) =>
+      WakeRecordingState.fromJson(value);
+  static Object? _write_state(WakeRecordingState value) => value.toJson();
+  static WakeRecordingLapsedReason? _read_lapsedReason(Object? value) =>
+      value == null ? null : WakeRecordingLapsedReason.fromJson(value);
+  static Object? _write_lapsedReason(WakeRecordingLapsedReason? value) =>
+      value?.toJson();
+  static int _read_retentionDays(Object? value) => value as int;
+  static Object? _write_retentionDays(int value) => value;
   static int _read_earlierCount(Object? value) => value as int;
   static Object? _write_earlierCount(int value) => value;
   static DateTime? _read_grantedAt(Object? value) =>

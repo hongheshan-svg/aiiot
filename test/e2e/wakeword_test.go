@@ -138,7 +138,7 @@ func wakeStatistics(t *testing.T, db config.Store) {
 	await("followed_by_speech", 2)
 	require.Zero(t, totals()["second_check_accepted"].(float64)+totals()["second_check_rejected"].(float64)+
 		totals()["second_check_failed"].(float64), "the parent has not agreed to the check")
-	a.call(200, "PUT", path+"/second-check-consent", map[string]any{"version": "e2e-check"})
+	a.call(200, "PUT", path+"/second-check-consent", map[string]any{"version": "e2e-check", "provider": "fake"})
 	play()
 	await("wakes", 3)
 	require.Eventually(t, func() bool {

@@ -219,24 +219,42 @@ func wakeScenario(t *testing.T, s *store.Store) {
 	// enabling brings nothing back.
 	expect(t, boss.do("PUT", product+"/wake-settings", settings), 200, "")
 	second := path + "/second-check-consent"
-	expect(t, parent.do("PUT", second, body{"version": "old"}), 409, "wake_check.consent_outdated")
+	checkAgreed := body{"version": checkText, "provider": "first"}
+	state := func(r apitest.Response, consent, want string, reason any) {
+		require.Equal(t, want, r.Object(consent)["state"], consent)
+		require.Equal(t, reason, r.Object(consent)["lapsed_reason"], consent)
+	}
+	state(expect(t, parent.do("GET", path, nil), 200, ""), "second_check", "none", nil)
+	expect(t, parent.do("PUT", second, body{"version": checkText}), 422, "request.validation_failed")
+	expect(t, parent.do("PUT", second, body{"version": checkText, "provider": "second"}), 409, "wake_check.provider_changed")
+	require.Zero(t, w.db().WakeCheckConsent.Query().CountX(w.f.ctx), "nothing was recorded")
+	expect(t, parent.do("PUT", second, body{"version": "old", "provider": "first"}), 409, "wake_check.consent_outdated")
 	expect(t, parent.do("PUT", second, body{}), 422, "request.validation_failed")
 	expect(t, parent.do("PUT", second, "{"), 400, "request.malformed")
-	expect(t, other.do("PUT", second, body{"version": checkText}), 403, "device.owner_required")
+	expect(t, other.do("PUT", second, body{"version": checkText, "provider": "first"}), 403, "device.owner_required")
 	expect(t, other.do("DELETE", second, nil), 403, "device.owner_required")
-	view = expect(t, parent.do("PUT", second, body{"version": checkText}), 200, "")
+	view = expect(t, parent.do("PUT", second, checkAgreed), 200, "")
 	require.Equal(t, true, view.Object("second_check")["granted"])
 	require.Equal(t, "speech_provider", view.Object("second_check")["sent_to"])
 	require.Equal(t, "The first company", view.Object("second_check")["provider_name"])
 	require.Equal(t, false, view.Object("second_check")["kept_by_platform"])
+	require.Equal(t, "first", view.Object("second_check")["provider_id"])
+	state(view, "second_check", "given", nil)
 	// Another provider: the parent has not agreed to that one.
 	use("second")
 	view = expect(t, parent.do("GET", path, nil), 200, "")
 	require.Equal(t, false, view.Object("second_check")["granted"])
 	require.Equal(t, "The second company", view.Object("second_check")["provider_name"])
+	state(view, "second_check", "lapsed", "provider_changed")
+	state(expect(t, other.do("GET", path, nil), 200, ""), "second_check", "none", nil)
+	expect(t, parent.do("PUT", second, checkAgreed), 409, "wake_check.provider_changed")
+	later := wakeword.New(w.s, w.e.Blob, w.e.Sealer, w.devices, nil, wakeword.Options{CheckConsentVersion: "check-2"})
+	why, err := later.CheckLapsed(w.f.ctx, toy.ID, "first")
+	require.NoError(t, err)
+	require.Equal(t, wakeword.TextChanged, why)
 	vendor.Store(nil)
 	require.Equal(t, false, expect(t, parent.do("GET", path, nil), 200, "").Object("second_check")["available"])
-	expect(t, parent.do("PUT", second, body{"version": checkText}), 409, "wake_check.unavailable")
+	expect(t, parent.do("PUT", second, checkAgreed), 409, "wake_check.unavailable")
 	use("first")
 	require.Equal(t, true, expect(t, parent.do("GET", path, nil), 200, "").Object("second_check")["granted"])
 
@@ -254,7 +272,17 @@ func wakeScenario(t *testing.T, s *store.Store) {
 		require.Equal(t, n, r.Object("recording")["earlier_count"])
 		require.Equal(t, covered, r.Object("recording")["earlier_covered"])
 	}
-	earlier(expect(t, parent.do("GET", path, nil), 200, ""), 1, false)
+	view = expect(t, parent.do("GET", path, nil), 200, "")
+	earlier(view, 1, false)
+	state(view, "recording", "lapsed", "text_changed")
+	require.Equal(t, false, view.Object("recording")["granted"])
+	require.Equal(t, float64(180), view.Object("recording")["retention_days"])
+	// Lapsed is told with nothing recorded too.
+	require.Equal(t, 1, w.db().WakeSample.Delete().ExecX(w.f.ctx))
+	state(expect(t, parent.do("GET", path, nil), 200, ""), "recording", "lapsed", "text_changed")
+	saved, err = older.Record(w.f.ctx, under, make([]int16, 160), 16000)
+	require.NoError(t, err)
+	require.True(t, saved)
 	earlier(expect(t, parent.do("PUT", consent, agreed), 200, ""), 1, false)
 	exportable := func() int {
 		return len(expect(t, boss.do("GET", product+"/wake-samples", nil), 200, "").JSON["items"].([]any))
@@ -264,7 +292,7 @@ func wakeScenario(t *testing.T, s *store.Store) {
 	require.Equal(t, 1, exportable())
 	require.Equal(t, float64(1), expect(t, eye.do("GET", product+"/wake-recordings", nil), 200, "").JSON["second_check_devices"])
 	expect(t, parent.do("DELETE", second, nil), 204, "")
-	expect(t, parent.do("PUT", second, body{"version": checkText}), 200, "")
+	expect(t, parent.do("PUT", second, checkAgreed), 200, "")
 	expect(t, parent.do("PUT", consent, agreed), 200, "")
 	require.True(t, record())
 	require.Equal(t, 1, w.db().AuditLog.Query().Where(auditlog.Action("wake_check.consent_revoke")).CountX(w.f.ctx))
@@ -288,7 +316,7 @@ func wakeScenario(t *testing.T, s *store.Store) {
 	require.Equal(t, false, view.Object("recording")["granted"])
 	expect(t, boss.do("PUT", product+"/wake-settings", body{"model_id": nil, "sensitivity": "medium", "second_check": false}), 200, "")
 	require.Equal(t, false, expect(t, parent.do("GET", path, nil), 200, "").Object("second_check")["available"])
-	expect(t, parent.do("PUT", second, body{"version": checkText}), 409, "wake_check.unavailable")
+	expect(t, parent.do("PUT", second, checkAgreed), 409, "wake_check.unavailable")
 	expect(t, boss.do("PUT", product+"/wake-settings", settings), 200, "")
 
 	// Statistics.

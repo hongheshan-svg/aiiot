@@ -46,7 +46,11 @@ class _WakeConsentPageState extends ConsumerState<WakeConsentPage> {
   void _leave() =>
       context.canPop() ? context.pop() : context.go(ToyPaths.wake(_id));
 
-  Future<void> _agree(String version, {required bool include}) async {
+  Future<void> _agree(
+    String version, {
+    required String? provider,
+    required bool include,
+  }) async {
     if (_busy) return;
     final strings = WakeStrings.of(context);
     final uncertain = CoreStrings.of(context).resultUncertain;
@@ -57,6 +61,7 @@ class _WakeConsentPageState extends ConsumerState<WakeConsentPage> {
       await controller.grant(
         widget.kind,
         version: version,
+        provider: provider,
         includeEarlier: include,
       );
       showMessageOn(overlay, strings.turnedOn);
@@ -71,6 +76,8 @@ class _WakeConsentPageState extends ConsumerState<WakeConsentPage> {
         context,
         outdated
             ? strings.textChanged
+            : error.matches(ErrorCode.wakeCheckProviderChanged)
+            ? strings.providerChanged
             : error.outcomeUnknown
             ? uncertain
             : errorMessage(context, error),
@@ -136,7 +143,10 @@ class _WakeConsentPageState extends ConsumerState<WakeConsentPage> {
           _section(strings.explanationTitle, [
             if (_recording) ...[
               strings.recordingWhat,
-              strings.recordingKept,
+              strings.recordingKept(
+                value.recording.retentionDays,
+                AppFormats.of(context).number(value.recording.retentionDays),
+              ),
               strings.recordingRevoke,
             ] else ...[
               strings.checkPurpose(check.providerName),
@@ -193,8 +203,14 @@ class _WakeConsentPageState extends ConsumerState<WakeConsentPage> {
             key: const Key('wake.agree'),
             label: strings.agree,
             busy: _busy,
-            onPressed: () =>
-                unawaited(_agree(version!, include: earlier > 0 && include)),
+            onPressed: () => unawaited(
+              _agree(
+                version!,
+                // The one this page is showing.
+                provider: _recording ? null : check.providerId,
+                include: earlier > 0 && include,
+              ),
+            ),
           ),
           AppButton(
             key: const Key('wake.decline'),

@@ -97,7 +97,7 @@ func TestSecondCheckFollowsTheSetUpInForce(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, want, id)
 			require.Equal(t, "The company of "+want, name)
-			_, err = wakes.GrantCheck(w.ctx, user, w.ref.DeviceID, "check-1", id, nothing)
+			_, err = wakes.GrantCheck(w.ctx, user, w.ref.DeviceID, "check-1", id, id, nothing)
 			require.NoError(t, err)
 		}
 		check := func() (wakeword.Counts, []voice.Usage) {

@@ -20,7 +20,9 @@ import 'models/invoke_service_request.dart' as models show InvokeServiceRequest;
 import 'models/invoke_service_result.dart' as models show InvokeServiceResult;
 import 'models/property_values.dart' as models show PropertyValues;
 import 'models/thing_service_page.dart' as models show ThingServicePage;
-import 'models/wake_consent_request.dart' as models show WakeConsentRequest;
+import 'models/wake_check_consent_request.dart'
+    as models
+    show WakeCheckConsentRequest;
 import 'models/wake_recording_consent_request.dart'
     as models
     show WakeRecordingConsentRequest;
@@ -1131,7 +1133,7 @@ class DevicesClient {
 
     /// The device's id.
     required mapped1.String deviceId,
-    required models.WakeConsentRequest body,
+    required models.WakeCheckConsentRequest body,
   }) async {
     if (const {
       '',

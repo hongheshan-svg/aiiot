@@ -21,29 +21,50 @@ import (
 type wakeRecordingBody struct {
 	// Available: the server has a consent text; its version is what agreeing
 	// names.
-	Available bool       `json:"available"`
-	Version   *string    `json:"version"`
-	Granted   bool       `json:"granted"`
-	GrantedAt *time.Time `json:"granted_at"`
-	Count     int        `json:"count"`
+	Available bool    `json:"available"`
+	Version   *string `json:"version"`
+	consentState
+	Count int `json:"count"`
+	// RetentionDays is how long a recording is kept from when it is made.
+	RetentionDays int `json:"retention_days"`
 	// EarlierCount of them were recorded under an earlier text. They are not
 	// used unless EarlierCovered.
 	EarlierCount   int  `json:"earlier_count"`
 	EarlierCovered bool `json:"earlier_covered"`
 }
 
+// consentState is where one consent of a device stands.
+type consentState struct {
+	Granted   bool       `json:"granted"`
+	GrantedAt *time.Time `json:"granted_at"`
+	// State is none, given or lapsed: agreed to, not withdrawn and no longer
+	// counting, for LapsedReason.
+	State        string  `json:"state"`
+	LapsedReason *string `json:"lapsed_reason"`
+}
+
+func (s *consentState) set(grantedAt *time.Time, lapsed wakeword.Lapse) {
+	switch {
+	case grantedAt != nil:
+		s.Granted, s.GrantedAt, s.State = true, utc(grantedAt), "given"
+	case lapsed != "":
+		s.State, s.LapsedReason = "lapsed", nullable(string(lapsed))
+	}
+}
+
 // wakeCheckBody is the consent to the second check: the audio of a wake word
 // goes to a provider of kind SentTo, named ProviderName where that is known, to
 // tell whether the word was said. The platform does not keep it.
 type wakeCheckBody struct {
-	Available      bool       `json:"available"`
-	Version        *string    `json:"version"`
-	Granted        bool       `json:"granted"`
-	GrantedAt      *time.Time `json:"granted_at"`
-	Purpose        string     `json:"purpose"`
-	SentTo         string     `json:"sent_to"`
-	ProviderName   *string    `json:"provider_name"`
-	KeptByPlatform bool       `json:"kept_by_platform"`
+	Available bool    `json:"available"`
+	Version   *string `json:"version"`
+	consentState
+	Purpose string `json:"purpose"`
+	SentTo  string `json:"sent_to"`
+	// ProviderID is what agreeing names, ProviderName what a parent reads.
+	ProviderID     *string `json:"provider_id"`
+	ProviderName   *string `json:"provider_name"`
+	KeptByPlatform bool    `json:"kept_by_platform"`
 }
 
 type wakeWordBody struct {
@@ -85,6 +106,19 @@ func (b *recordingConsentRequest) Validate(f *rest.Fields) {
 	(&consentRequest{Version: b.Version}).Validate(f)
 }
 
+type checkConsentRequest struct {
+	Version *string `json:"version"`
+	// Provider is the provider_id that the parent was shown.
+	Provider *string `json:"provider"`
+}
+
+func (b *checkConsentRequest) Validate(f *rest.Fields) {
+	(&consentRequest{Version: b.Version}).Validate(f)
+	if f.Required("provider", b.Provider) {
+		f.Length("provider", *b.Provider, 1, 64)
+	}
+}
+
 type consentRequest struct {
 	Version *string `json:"version"`
 }
@@ -116,6 +150,8 @@ func checkError(err error) error {
 		return rest.E(http.StatusConflict, "wake_check.unavailable")
 	case errors.Is(err, wakeword.ErrOutdated):
 		return rest.E(http.StatusConflict, "wake_check.consent_outdated")
+	case errors.Is(err, wakeword.ErrProviderChanged):
+		return rest.E(http.StatusConflict, "wake_check.provider_changed")
 	}
 	return wakeError(err)
 }
@@ -135,6 +171,8 @@ func init() {
 				Sensitivity: p.Sensitivity, Chosen: nullable(p.Chosen), Default: p.Default}
 			version := wakes.Options().ConsentVersion
 			out.Recording.Available, out.Recording.Version = version != "", nullable(version)
+			day := 24 * time.Hour
+			out.Recording.RetentionDays = int((wakes.Options().Retention + day - 1) / day)
 			check := wakes.Options().CheckConsentVersion
 			settings, err := wakes.Settings(ctx, a.Device.ProductID)
 			if err != nil {
@@ -145,23 +183,36 @@ func init() {
 				return rest.Response{}, err
 			}
 			out.SecondCheck = wakeCheckBody{Available: check != "" && settings.SecondCheck && provider != "",
-				Version: nullable(check), Purpose: "wake_word_check", SentTo: "speech_provider", ProviderName: nullable(name)}
+				Version: nullable(check), Purpose: "wake_word_check", SentTo: "speech_provider",
+				ProviderID: nullable(provider), ProviderName: nullable(name)}
+			out.Recording.State, out.SecondCheck.State = "none", "none"
 			// What was agreed to and recorded is the owner's to know.
 			if a.Owner() {
 				agreed, err := wakes.CheckConsent(ctx, a.Device.ID, provider)
 				if err != nil {
 					return rest.Response{}, err
 				}
-				if agreed != nil {
-					out.SecondCheck.Granted, out.SecondCheck.GrantedAt = true, utc(&agreed.GrantedAt)
+				why, err := wakes.CheckLapsed(ctx, a.Device.ID, provider)
+				if err != nil {
+					return rest.Response{}, err
 				}
+				var at *time.Time
+				if agreed != nil {
+					at = &agreed.GrantedAt
+				}
+				out.SecondCheck.set(at, why)
 				consent, err := wakes.Consent(ctx, a.Device.ID)
 				if err != nil {
 					return rest.Response{}, err
 				}
-				if consent != nil {
-					out.Recording.Granted, out.Recording.GrantedAt = true, utc(&consent.GrantedAt)
+				if why, err = wakes.Lapsed(ctx, a.Device.ID); err != nil {
+					return rest.Response{}, err
 				}
+				at = nil
+				if consent != nil {
+					at = &consent.GrantedAt
+				}
+				out.Recording.set(at, why)
 				if out.Recording.Count, err = wakes.Recordings(ctx, a.Device.ID); err != nil {
 					return rest.Response{}, err
 				}
@@ -256,7 +307,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			var in consentRequest
+			var in checkConsentRequest
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
@@ -264,7 +315,7 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			_, err = wakes.GrantCheck(c.Context(), c.User.ID, a.Device.ID, *in.Version, provider,
+			_, err = wakes.GrantCheck(c.Context(), c.User.ID, a.Device.ID, *in.Version, *in.Provider, provider,
 				audit(c, a, "wake_check.consent_grant", *in.Version))
 			if err != nil {
 				return rest.Response{}, checkError(err)

@@ -32,7 +32,7 @@ func (w *world) secondCheck(t *testing.T, on bool) {
 
 func (w *world) agree(t *testing.T) {
 	t.Helper()
-	_, err := w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, vendor, nothing)
+	_, err := w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, vendor, vendor, nothing)
 	require.NoError(t, err)
 }
 
@@ -46,13 +46,13 @@ func (w *world) may(t *testing.T) bool {
 func TestTheSecondCheckNeedsItsOwnConsent(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		w := newWorld(t, s, checkOptions())
-		_, err := w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, vendor, nothing)
+		_, err := w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, vendor, vendor, nothing)
 		require.ErrorIs(t, err, wakeword.ErrUnavailable, "not offered while the product has the check off")
 		w.secondCheck(t, true)
 		require.False(t, w.may(t), "off by default")
 		w.grant(t)
 		require.False(t, w.may(t), "agreeing to recordings is not agreeing to the check")
-		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, "check-0", vendor, nothing)
+		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, "check-0", vendor, vendor, nothing)
 		require.ErrorIs(t, err, wakeword.ErrOutdated)
 		w.agree(t)
 		require.True(t, w.may(t))
@@ -120,12 +120,47 @@ func TestAnotherProviderNeedsAgreeingAgain(t *testing.T) {
 		c, err := w.wakes.CheckConsent(w.ctx, w.device, "another")
 		require.NoError(t, err)
 		require.Nil(t, c)
-		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, "another", nothing)
+		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, "another", "another", nothing)
 		require.NoError(t, err)
 		require.True(t, may("another"))
 		require.False(t, may(vendor))
-		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, "", nothing)
+		_, err = w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, "", "", nothing)
 		require.ErrorIs(t, err, wakeword.ErrUnavailable, "nobody to name, nothing to agree to")
+	})
+}
+
+// What was agreed to and no longer counts says why, until it is withdrawn.
+func TestLapsedCheckConsent(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w := newWorld(t, s, checkOptions())
+		w.secondCheck(t, true)
+		lapsed := func(svc *wakeword.Service, provider string) wakeword.Lapse {
+			l, err := svc.CheckLapsed(w.ctx, w.device, provider)
+			require.NoError(t, err)
+			return l
+		}
+		require.Empty(t, lapsed(w.wakes, vendor), "nothing was agreed to")
+		w.agree(t)
+		require.Empty(t, lapsed(w.wakes, vendor))
+		require.Equal(t, wakeword.ProviderChanged, lapsed(w.wakes, "another"))
+		require.Equal(t, wakeword.ProviderChanged, lapsed(w.wakes, ""))
+		for _, version := range []string{"check-2", ""} {
+			o := checkOptions()
+			o.CheckConsentVersion = version
+			next := wakeword.New(s, w.blob, nil, w.devices, nil, o)
+			require.Equal(t, wakeword.TextChanged, lapsed(next, vendor))
+			require.Equal(t, wakeword.TextChanged, lapsed(next, "another"), "a new text is read first")
+		}
+
+		_, err := w.wakes.GrantCheck(w.ctx, w.user, w.device, checkVersion, vendor, "another", nothing)
+		require.ErrorIs(t, err, wakeword.ErrProviderChanged, "another than the one that was shown")
+		c, err := w.wakes.CheckConsent(w.ctx, w.device, "another")
+		require.NoError(t, err)
+		require.Nil(t, c, "and nothing was recorded")
+		require.Equal(t, wakeword.ProviderChanged, lapsed(w.wakes, "another"))
+
+		require.NoError(t, w.wakes.RevokeCheck(w.ctx, w.user, w.device, nothing))
+		require.Empty(t, lapsed(w.wakes, "another"))
 	})
 }
 

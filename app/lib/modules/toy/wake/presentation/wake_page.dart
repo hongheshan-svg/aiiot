@@ -38,10 +38,6 @@ class _WakePageState extends ConsumerState<WakePage> {
   /// The level being saved, to show it chosen at once.
   String? _saving;
 
-  /// The cloud check was on while this page was open, and nobody here turned it
-  /// off: if it is off now, it no longer counts.
-  bool _checkWasOn = false;
-
   String get _id => widget.deviceId;
 
   WakeController get _controller => ref.read(wakeProvider(_id).notifier);
@@ -108,7 +104,6 @@ class _WakePageState extends ConsumerState<WakePage> {
     final strings = WakeStrings.of(context);
     final formats = AppFormats.of(context);
     final controller = _controller;
-    if (kind == WakeConsentKind.check) _checkWasOn = false;
     return _change(
       () => controller.revoke(kind),
       kind == WakeConsentKind.check
@@ -312,13 +307,13 @@ class _WakePageState extends ConsumerState<WakePage> {
                   Localizations.localeOf(context).languageCode,
                 ) !=
             null;
-    if (check.granted) _checkWasOn = true;
-    if (!offered && !check.granted) return null;
+    final lapsed = check.state == WakeCheckState.lapsed;
+    if (!offered && !check.granted && !lapsed) return null;
     return _card(
       key: const Key('wake.check'),
       title: strings.checkTitle,
       on: check.granted,
-      canSwitch: true,
+      canSwitch: offered || check.granted,
       onChanged: (on) => on
           ? _ask(WakeConsentKind.check)
           : unawaited(_turnOff(WakeConsentKind.check)),
@@ -326,8 +321,26 @@ class _WakePageState extends ConsumerState<WakePage> {
         _text(strings.checkPurpose(check.providerName)),
         if (!check.keptByPlatform) _text(strings.checkNotKept),
         _text(strings.checkAgainNote),
-        if (_checkWasOn && !check.granted) _warning(strings.checkLapsed),
+        if (lapsed)
+          _warning(
+            [
+              check.lapsedReason == WakeCheckLapsedReason.providerChanged
+                  ? strings.checkProviderLapsed
+                  : strings.checkTextLapsed,
+              if (offered) strings.agreeAgain,
+            ].join(' '),
+          ),
         if (check.granted && !check.available) _warning(strings.checkNotInUse),
+        // It would count again if what changed changed back.
+        if (lapsed)
+          AppButton(
+            key: const Key('wake.withdraw'),
+            label: strings.withdraw,
+            kind: AppButtonKind.dangerText,
+            onPressed: _busy
+                ? null
+                : () => unawaited(_turnOff(WakeConsentKind.check)),
+          ),
       ],
     );
   }
@@ -348,9 +361,9 @@ class _WakePageState extends ConsumerState<WakePage> {
                 ) !=
             null;
     final count = recording.count;
-    if (!offered && !recording.granted && count == 0) return null;
+    final lapsed = recording.state == WakeRecordingState.lapsed;
+    if (!offered && !recording.granted && !lapsed && count == 0) return null;
     final earlier = recording.earlierCount;
-    final lapsed = !recording.granted && recording.available && earlier > 0;
     return _card(
       key: const Key('wake.recording'),
       title: strings.recordingTitle,
@@ -361,7 +374,12 @@ class _WakePageState extends ConsumerState<WakePage> {
           : unawaited(_turnOff(WakeConsentKind.recording, count: count)),
       children: [
         _text(strings.recordingWhat),
-        _text(strings.recordingKept),
+        _text(
+          strings.recordingKept(
+            recording.retentionDays,
+            formats.number(recording.retentionDays),
+          ),
+        ),
         _text(strings.recordingRevoke),
         Text(
           strings.recordingCount(formats.number(count)),

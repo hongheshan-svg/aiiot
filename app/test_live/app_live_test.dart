@@ -610,7 +610,11 @@ void main() {
       expect(wake.secondCheck.available, isTrue);
       expect(wake.secondCheck.version, 'test-check-1');
       expect(wake.secondCheck.granted, isFalse);
+      expect(wake.secondCheck.providerId, 'fake');
       expect(wake.secondCheck.providerName, 'Test recogniser');
+      expect(wake.secondCheck.state, WakeCheckState.none);
+      expect(wake.recording.state, WakeRecordingState.none);
+      expect(wake.recording.retentionDays, 180);
       expect(wake.secondCheck.keptByPlatform, isFalse);
       // The other product has the check off.
       expect((await wakes().get(closedToy)).secondCheck.available, isFalse);
@@ -631,15 +635,32 @@ void main() {
         (WakeConsentKind.recording, ErrorCode.wakeRecordingConsentOutdated),
       ]) {
         await expectLater(
-          wakes().grant(openToy, kind, version: 'an-older-text'),
+          wakes().grant(
+            openToy,
+            kind,
+            version: 'an-older-text',
+            provider: 'fake',
+          ),
           throwsCode(code),
         );
       }
+      await expectLater(
+        wakes().grant(
+          openToy,
+          WakeConsentKind.check,
+          version: 'test-check-1',
+          provider: 'another',
+        ),
+        throwsCode(ErrorCode.wakeCheckProviderChanged),
+      );
+      expect((await wakes().get(openToy)).secondCheck.granted, isFalse);
       var wake = await wakes().grant(
         openToy,
         WakeConsentKind.check,
         version: 'test-check-1',
+        provider: 'fake',
       );
+      expect(wake.secondCheck.state, WakeCheckState.given);
       expect(wake.secondCheck.granted, isTrue);
       expect(wake.recording.granted, isFalse);
       wake = await wakes().grant(
@@ -685,6 +706,7 @@ void main() {
         openToy,
         WakeConsentKind.check,
         version: 'test-check-1',
+        provider: 'fake',
       );
       await wakes().grant(
         openToy,
