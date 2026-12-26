@@ -17,6 +17,7 @@ import '../features/auth/auth_routes.dart';
 import '../features/consent/consent_routes.dart';
 import '../features/devices/devices_routes.dart';
 import '../features/profile/profile_routes.dart';
+import '../features/push/push_routes.dart';
 import 'sections.dart';
 import 'shell.dart';
 
@@ -30,6 +31,7 @@ List<FeatureRoutes> _features(ModuleRegistry modules) => [
   DevicesRoutes(others: [const AlarmsRoutes(), ...modules.all]),
   ...modules.all,
   const ProfileRoutes(),
+  const PushRoutes(),
 ];
 
 /// The locations that need no session.

@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/robot.dart';
+import 'push.dart';
 
 const _gatewayCode = String.fromEnvironment('PHONE_GATEWAY_CODE');
 const _openGatewayCode = String.fromEnvironment('PHONE_OPEN_GATEWAY_CODE');
@@ -79,6 +80,8 @@ Future<void> claiming(Robot r, Plant plant) async {
     await r.shot('gateway');
     await r.back();
     await r.at(AppPaths.devices);
+    // The first device that can raise alarms.
+    await allowingPushes(r);
 
     // With more than one kind of device, the neutral page comes first.
     await r.tapKey('devices.add');

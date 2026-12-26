@@ -20,9 +20,12 @@ enum _Shown { active, past }
 
 /// Alarms of all devices, or of one and what is behind it.
 class AlarmsPage extends ConsumerStatefulWidget {
-  const AlarmsPage({this.deviceId, super.key});
+  const AlarmsPage({this.deviceId, this.highlight, super.key});
 
   final String? deviceId;
+
+  /// The alarm to point out, from a notification.
+  final String? highlight;
 
   @override
   ConsumerState<AlarmsPage> createState() => _AlarmsPageState();
@@ -30,6 +33,67 @@ class AlarmsPage extends ConsumerStatefulWidget {
 
 class _AlarmsPageState extends ConsumerState<AlarmsPage> {
   _Shown _shown = _Shown.active;
+
+  /// Where the highlighted card is.
+  final _highlighted = GlobalKey();
+
+  /// How many pages of each list are searched for it.
+  static const _searchPages = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    _findLater();
+  }
+
+  @override
+  void didUpdateWidget(AlarmsPage old) {
+    super.didUpdateWidget(old);
+    if (old.highlight != widget.highlight) _findLater();
+  }
+
+  void _findLater() {
+    if (widget.highlight == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_find(widget.highlight!));
+    });
+  }
+
+  /// Shows the list that has [id] and scrolls to it, or says it is gone.
+  Future<void> _find(String id) async {
+    for (final shown in _Shown.values) {
+      final provider = alarmsProvider((
+        device: widget.deviceId,
+        active: shown == _Shown.active,
+      ));
+      final subscription = ref.listenManual(provider, (_, _) {});
+      try {
+        var paged = await ref.read(provider.future);
+        for (var page = 1; mounted; page++) {
+          if (paged.items.any((alarm) => alarm.id == id)) {
+            setState(() => _shown = shown);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final context = _highlighted.currentContext;
+              if (context != null) {
+                unawaited(Scrollable.ensureVisible(context, alignment: 0.2));
+              }
+            });
+            return;
+          }
+          if (!paged.hasMore || page >= _searchPages) break;
+          await ref.read(provider.notifier).loadMore();
+          paged = ref.read(provider).value ?? paged;
+        }
+      } on ApiException {
+        // The page shows the failure.
+        return;
+      } finally {
+        subscription.close();
+      }
+      if (!mounted) return;
+    }
+    if (mounted) showMessage(context, AlarmsStrings.of(context).gone);
+  }
 
   AlarmFilter get _filter =>
       (device: widget.deviceId, active: _shown == _Shown.active);
@@ -74,6 +138,10 @@ class _AlarmsPageState extends ConsumerState<AlarmsPage> {
                 onRefresh: _refresh,
                 onLoadMore: ref.read(alarmsProvider(_filter).notifier).loadMore,
                 child: ListView(
+                  // All built, so that the highlighted one can be scrolled to.
+                  scrollCacheExtent: widget.highlight == null
+                      ? null
+                      : const ScrollCacheExtent.pixels(100000),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(
                     top: AppSpacing.xs,
@@ -100,8 +168,10 @@ class _AlarmsPageState extends ConsumerState<AlarmsPage> {
                     ],
                     for (final alarm in value.items)
                       Padding(
+                        key: alarm.id == widget.highlight ? _highlighted : null,
                         padding: const EdgeInsets.only(bottom: AppSpacing.m),
                         child: AlarmCard(
+                          highlighted: alarm.id == widget.highlight,
                           alarm: alarm,
                           filter: _filter,
                           // The contract gives no role with an alarm: known
@@ -127,7 +197,12 @@ class _AlarmsPageState extends ConsumerState<AlarmsPage> {
                   ],
                 ),
               ),
-              AsyncValue(error: _?, isLoading: false) => ErrorView(
+              AsyncValue(:final error?, isLoading: false) => ErrorView(
+                message:
+                    error is ApiException &&
+                        error.matches(ErrorCode.deviceNotFound)
+                    ? strings.deviceGone
+                    : null,
                 onRetry: () => ref.invalidate(alarmsProvider(_filter)),
               ),
               _ => const LoadingView(),

@@ -54,8 +54,8 @@ final tokenRefresherProvider = Provider<TokenRefresher>((ref) {
   );
 });
 
-/// The generated client over the fully configured dio.
-final appApiProvider = Provider<AppApi>((ref) {
+/// The fully configured dio, for what the generated client does not cover.
+final apiDioProvider = Provider<Dio>((ref) {
   final dio = _buildDio(ref);
   dio.interceptors.add(
     AuthInterceptor(
@@ -64,8 +64,13 @@ final appApiProvider = Provider<AppApi>((ref) {
       refresher: ref.watch(tokenRefresherProvider),
     ),
   );
-  return AppApi(dio);
+  return dio;
 });
+
+/// The generated client over [apiDioProvider].
+final appApiProvider = Provider<AppApi>(
+  (ref) => AppApi(ref.watch(apiDioProvider)),
+);
 
 /// The fake counterpart of [appApiProvider]: same token rules, no network.
 final fakeClientProvider = Provider<FakeClient>(

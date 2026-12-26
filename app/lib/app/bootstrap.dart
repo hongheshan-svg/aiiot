@@ -13,6 +13,7 @@ import '../core/session/session_store.dart';
 import '../core/storage/key_value_store.dart';
 import 'app.dart';
 import 'modules.dart';
+import 'push.dart';
 
 /// Restores what earlier launches saved, so the first frame already has the
 /// right brand, language and page. Nothing here waits for the network.
@@ -30,6 +31,7 @@ Future<void> bootstrap() async {
       plainStoreProvider.overrideWithValue(plainStore),
       initialBrandProvider.overrideWithValue(brand),
       modulesOverride(),
+      pushOverride(),
     ],
     // Pages offer a retry button; silent retries would hide errors.
     retry: (_, _) => null,

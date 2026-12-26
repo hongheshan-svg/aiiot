@@ -38,6 +38,7 @@ class AlarmCard extends ConsumerStatefulWidget {
     required this.filter,
     this.canAcknowledge = true,
     this.showDevice = true,
+    this.highlighted = false,
     this.onOpen,
     super.key,
   });
@@ -50,6 +51,9 @@ class AlarmCard extends ConsumerStatefulWidget {
   /// False for a member of the device, who may not.
   final bool canAcknowledge;
   final bool showDevice;
+
+  /// The one a notification led to.
+  final bool highlighted;
   final VoidCallback? onOpen;
 
   @override
@@ -88,7 +92,7 @@ class _AlarmCardState extends ConsumerState<AlarmCard> {
         ? colors.primaryText
         : colors.warning;
     final acknowledged = alarm.acknowledgedAt;
-    return AppCard(
+    final card = AppCard(
       key: ValueKey('alarm.${alarm.id}'),
       onTap: widget.onOpen,
       child: Column(
@@ -142,6 +146,21 @@ class _AlarmCardState extends ConsumerState<AlarmCard> {
               ),
             ),
         ],
+      ),
+    );
+    if (!widget.highlighted) return card;
+    return Semantics(
+      container: true,
+      selected: true,
+      label: strings.fromNotification,
+      child: DecoratedBox(
+        key: const Key('alarm.highlighted'),
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(color: colors.primary, width: 2),
+          borderRadius: BorderRadius.circular(AppRadii.card),
+        ),
+        child: card,
       ),
     );
   }

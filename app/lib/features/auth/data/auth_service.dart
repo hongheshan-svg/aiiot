@@ -3,16 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/session/session_store.dart';
+import '../../push/data/push_registrar.dart';
 import '../domain/auth_repository.dart';
 import 'auth_repository_provider.dart';
 
 /// Signs users in and out. The router follows [SessionStore], so callers do not
 /// navigate.
 class AuthService {
-  const AuthService(this._repository, this._store);
+  const AuthService(this._repository, this._store, {this.beforeSignOut});
 
   final AuthRepository _repository;
   final SessionStore _store;
+
+  /// What needs the session to clean up. Must not throw or hang.
+  final Future<void> Function()? beforeSignOut;
 
   Future<void> loginWithSms({required String phone, required String code}) =>
       _start(_repository.loginWithSms(phone: phone, code: code));
@@ -37,6 +41,9 @@ class AuthService {
   /// Always succeeds on the device. When the server cannot be reached the
   /// refresh token stays valid there until it expires.
   Future<void> signOut() async {
+    if (_store.current == null) return;
+    await beforeSignOut?.call();
+    // It may have refreshed the token, or found the session over.
     final session = _store.current;
     if (session == null) return;
     await _store.end(SessionEnd.signedOut);
@@ -55,5 +62,6 @@ final authServiceProvider = Provider<AuthService>(
   (ref) => AuthService(
     ref.watch(authRepositoryProvider),
     ref.watch(sessionStoreProvider),
+    beforeSignOut: () => ref.read(pushRegistrarProvider).leave(),
   ),
 );
