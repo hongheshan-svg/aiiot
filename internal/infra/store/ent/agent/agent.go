@@ -36,6 +36,8 @@ const (
 	FieldGreeting = "greeting"
 	// FieldWakeReply holds the string denoting the wake_reply field in the database.
 	FieldWakeReply = "wake_reply"
+	// FieldInstantReply holds the string denoting the instant_reply field in the database.
+	FieldInstantReply = "instant_reply"
 	// FieldLanguage holds the string denoting the language field in the database.
 	FieldLanguage = "language"
 	// FieldVoiceID holds the string denoting the voice_id field in the database.
@@ -99,6 +101,7 @@ var Columns = []string{
 	FieldPersonaPrompt,
 	FieldGreeting,
 	FieldWakeReply,
+	FieldInstantReply,
 	FieldLanguage,
 	FieldVoiceID,
 	FieldLlmProfileID,
@@ -142,6 +145,8 @@ var (
 	DefaultGreeting string
 	// DefaultWakeReply holds the default value on creation for the "wake_reply" field.
 	DefaultWakeReply bool
+	// DefaultInstantReply holds the default value on creation for the "instant_reply" field.
+	DefaultInstantReply bool
 	// DefaultLanguage holds the default value on creation for the "language" field.
 	DefaultLanguage string
 	// LanguageValidator is a validator for the "language" field. It is called by the builders before save.
@@ -210,6 +215,11 @@ func ByGreeting(opts ...sql.OrderTermOption) OrderOption {
 // ByWakeReply orders the results by the wake_reply field.
 func ByWakeReply(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWakeReply, opts...).ToFunc()
+}
+
+// ByInstantReply orders the results by the instant_reply field.
+func ByInstantReply(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInstantReply, opts...).ToFunc()
 }
 
 // ByLanguage orders the results by the language field.

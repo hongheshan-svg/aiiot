@@ -556,6 +556,8 @@ export interface Agent {
   memory_enabled: boolean
   /** Whether a wake word is answered; yes when left out. */
   wake_reply?: boolean
+  /** Whether answers are started before the end of speech is certain; yes when left out. */
+  instant_reply?: boolean
   is_template: boolean
   /** Gap: names of the products that use it by default. */
   default_for: string[]

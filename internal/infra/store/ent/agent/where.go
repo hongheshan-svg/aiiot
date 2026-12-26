@@ -106,6 +106,11 @@ func WakeReply(v bool) predicate.Agent {
 	return predicate.Agent(sql.FieldEQ(FieldWakeReply, v))
 }
 
+// InstantReply applies equality check predicate on the "instant_reply" field. It's identical to InstantReplyEQ.
+func InstantReply(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldEQ(FieldInstantReply, v))
+}
+
 // Language applies equality check predicate on the "language" field. It's identical to LanguageEQ.
 func Language(v string) predicate.Agent {
 	return predicate.Agent(sql.FieldEQ(FieldLanguage, v))
@@ -594,6 +599,16 @@ func WakeReplyEQ(v bool) predicate.Agent {
 // WakeReplyNEQ applies the NEQ predicate on the "wake_reply" field.
 func WakeReplyNEQ(v bool) predicate.Agent {
 	return predicate.Agent(sql.FieldNEQ(FieldWakeReply, v))
+}
+
+// InstantReplyEQ applies the EQ predicate on the "instant_reply" field.
+func InstantReplyEQ(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldEQ(FieldInstantReply, v))
+}
+
+// InstantReplyNEQ applies the NEQ predicate on the "instant_reply" field.
+func InstantReplyNEQ(v bool) predicate.Agent {
+	return predicate.Agent(sql.FieldNEQ(FieldInstantReply, v))
 }
 
 // LanguageEQ applies the EQ predicate on the "language" field.

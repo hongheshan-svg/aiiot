@@ -56,6 +56,7 @@ async function run() {
       <div><el-button type="primary" :loading="running" @click="run">{{ t('adm.svc.try.run') }}</el-button></div>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <div v-if="result" class="stack" role="status">
+        <el-alert v-if="result.too_slow" type="warning" :closable="false" show-icon :title="t('adm.svc.try.tooSlow')" />
         <el-table :data="result.stages">
           <el-table-column :label="t('adm.svc.try.stage')" min-width="130">
             <template #default="{ row }">{{ t(`adm.svc.kinds.${row.stage}`) }}</template>
@@ -64,7 +65,11 @@ async function run() {
             <template #default="{ row }">{{ row.source === 'platform' ? t('adm.svc.sources.platform') : row.provider ? props.title(row.stage, row.provider) : '—' }}</template>
           </el-table-column>
           <el-table-column :label="t('adm.svc.try.time')" width="120" align="right">
-            <template #default="{ row }"><span class="num">{{ fmt.number(row.duration_ms) }} ms</span></template>
+            <template #default="{ row }">
+              <span class="num">{{ fmt.number(row.duration_ms) }} ms</span>
+              <div v-if="row.first_ms" class="small muted">{{ t('adm.svc.try.first', { ms: fmt.number(row.first_ms) }) }}</div>
+              <el-tag v-if="row.too_slow" type="warning" disable-transitions>{{ t('adm.svc.tooSlowTag') }}</el-tag>
+            </template>
           </el-table-column>
           <el-table-column :label="t('adm.status')" min-width="160">
             <template #default="{ row }">

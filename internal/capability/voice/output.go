@@ -71,6 +71,9 @@ type output struct {
 	encoded  bool       // no more packets will come
 	stopped  bool
 	opened   bool
+	// While held nothing reaches the device; deferred is what would have.
+	held     bool
+	deferred []func()
 	epoch    context.Context // ends when the text so far is discarded
 	discards context.CancelCauseFunc
 	base     context.Context
@@ -90,6 +93,30 @@ func newOutput(ctx context.Context, s capability.Session, media core.AudioParams
 	}
 	o.epoch, o.discards = context.WithCancelCause(ctx)
 	return o
+}
+
+// hold keeps everything back until release. It is called before use.
+func (o *output) hold() { o.held = true }
+
+// release lets out what was held.
+func (o *output) release() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.held = false
+	if !o.stopped {
+		for _, f := range o.deferred {
+			f()
+		}
+	}
+	o.deferred = nil
+	signal(o.wake)
+}
+
+// thrownAway reports whether the reply was stopped without ever being let out.
+func (o *output) thrownAway() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.held && o.stopped
 }
 
 // say adds a piece of text.
@@ -116,7 +143,11 @@ func (o *output) finish() {
 func (o *output) send(m core.Message) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !o.stopped {
+	switch {
+	case o.stopped:
+	case o.held:
+		o.deferred = append(o.deferred, func() { _ = o.s.Send(m) })
+	default:
 		_ = o.s.Send(m) // a closed session ends the context
 	}
 }
@@ -139,6 +170,9 @@ func (o *output) discard() {
 func (o *output) drop() {
 	o.discards(errDiscarded)
 	o.pending, o.owed, o.packets = nil, nil, nil
+	if o.held {
+		return // nothing has gone out, and what waits in the gateway is not ours
+	}
 	// Frames that the gateway had not passed on do not count as sent.
 	n := min(o.s.DiscardMedia(), o.run)
 	o.run -= n
@@ -266,6 +300,9 @@ func (o *output) step(now time.Time) (wait time.Duration, done bool) {
 		if o.stopped {
 			return 0, true
 		}
+		if o.held {
+			return 0, false
+		}
 		if len(o.packets) == 0 {
 			return 0, o.encoded
 		}
@@ -301,9 +338,17 @@ func (o *output) step(now time.Time) (wait time.Duration, done bool) {
 func (o *output) show(s string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.stopped {
-		return
+	switch {
+	case o.stopped:
+	case o.held:
+		o.deferred = append(o.deferred, func() { o.showLocked(s) })
+	default:
+		o.showLocked(s)
 	}
+}
+
+// showLocked is show with o.mu held.
+func (o *output) showLocked(s string) {
 	if !o.opened {
 		o.opened = true
 		if o.opening != nil {

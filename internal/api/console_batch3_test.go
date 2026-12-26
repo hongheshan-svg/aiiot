@@ -413,6 +413,11 @@ func TestConsoleThirdBatch(t *testing.T) {
 		require.Equal(t, false, w.get("/agent-templates/" + id).JSON["wake_reply"])
 		r = expect(t, w.ops.do("POST", "/agent-templates", body{"name": "B", "persona_prompt": "kind", "wake_reply": false}), 201, "")
 		require.Equal(t, false, r.JSON["wake_reply"])
+
+		require.Equal(t, true, r.JSON["instant_reply"])
+		r = expect(t, w.ops.do("PATCH", "/agent-templates/"+id, body{"instant_reply": false}), 200, "")
+		require.Equal(t, false, r.JSON["instant_reply"])
+		require.Equal(t, false, w.get("/agent-templates/" + id).JSON["instant_reply"])
 	})
 
 	t.Run("long messages and addresses of app users", func(t *testing.T) {

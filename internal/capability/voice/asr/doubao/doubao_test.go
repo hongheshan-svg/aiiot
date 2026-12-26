@@ -148,7 +148,7 @@ func TestSession(t *testing.T) {
 		require.JSONEq(t, `{"user":{"uid":"device-1"},
 			"audio":{"format":"pcm","codec":"raw","rate":16000,"bits":16,"channel":1},
 			"request":{"model_name":"bigmodel","enable_itn":true,"enable_punc":true,"enable_nonstream":false,
-				"show_utterances":true,"result_type":"full","end_window_size":800}}`, string(request))
+				"show_utterances":true,"result_type":"full","end_window_size":500}}`, string(request))
 		for seq := int32(1); ; seq++ {
 			msgType, flags, serial, payload, err := s.recv()
 			if err != nil {
@@ -172,7 +172,9 @@ func TestSession(t *testing.T) {
 		}
 		s.drain()
 	})
-	s := open(t, t.Context(), endpoint(url))
+	cfg := endpoint(url)
+	cfg.ChunkMS = 200
+	s := open(t, t.Context(), cfg)
 
 	pcm := make([]int16, 960) // 60 ms, as a device sends it
 	for i := range pcm {

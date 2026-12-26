@@ -196,7 +196,7 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
 
   const template = (a: Agent): AgentTemplate => ({
     id: a.id, name: a.name, avatar_url: a.avatar_url, description: a.description, persona_prompt: a.persona_prompt, greeting: a.greeting,
-    language: a.language, voice_id: a.voice_id || null, memory_enabled: a.memory_enabled, wake_reply: a.wake_reply ?? true, created_at: ago(60 * 24 * 60), updated_at: ago(60 * 24),
+    language: a.language, voice_id: a.voice_id || null, memory_enabled: a.memory_enabled, wake_reply: a.wake_reply ?? true, instant_reply: a.instant_reply ?? true, created_at: ago(60 * 24 * 60), updated_at: ago(60 * 24),
   })
 
   function saveTemplate(input: Partial<TemplateInput>, id?: string): AgentTemplate {

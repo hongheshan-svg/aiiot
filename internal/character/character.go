@@ -71,6 +71,9 @@ type Fields struct {
 	// WakeReply: whether a wake word is answered. Only templates take it; a new
 	// character answers.
 	WakeReply *bool
+	// InstantReply: whether answers are started before the end of speech is
+	// certain. Only templates take it; a new character does.
+	InstantReply *bool
 }
 
 // Get returns a character that the user may see: a template or their own.

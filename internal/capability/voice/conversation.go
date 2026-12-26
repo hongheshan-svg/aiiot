@@ -77,6 +77,8 @@ type conversation struct {
 	decoder    *opus.Decoder
 	utterance  *utterance
 	turn       *turn
+	spec       *speculation // the answer made ahead of the end of utterance
+	carry      *carried     // a question that goes on
 	line       *line
 	vendorLive bool // the recogniser sends text before the end
 	failures   int  // of recognition, in a row
@@ -276,6 +278,7 @@ func (c *conversation) tick(now time.Time) time.Time {
 				return now
 			}
 			earliest(at)
+			c.speculate(u)
 		}
 	}
 	if !c.greetAt.IsZero() && c.turn == nil {
@@ -327,6 +330,7 @@ func (c *conversation) onOpen(mode core.ListenMode) {
 	c.woken, c.greeted, c.closed = false, true, 0
 	c.heardAwake.take(time.Now())
 	c.listen(nil)
+	c.warm()
 }
 
 // onWakeWord: the device has heard its wake word. The firmware then waits for
@@ -370,13 +374,22 @@ func (c *conversation) onFrame(f core.MediaFrame) {
 		return
 	}
 	u.hear(pcm, time.Now())
+	if s := c.spec; s != nil && s.u == u && u.voice.Voiced()-s.voiced >= resumed {
+		c.discard(discardSpeech)
+		c.prepare()
+	}
 	// An answer to a wake word that is not audible yet gives way to the first
 	// sound: once the device plays, it no longer hears.
 	if t := c.turn; t != nil && t.kind == turnWake && !t.out.playing() && u.voice.Voiced() >= realVoice {
 		c.interrupt()
 	}
 	if c.turn != nil && u.ended.IsZero() && (!c.vendorLive || u.err != nil) && u.voice.Run() >= bargeInVoice {
-		c.interrupt()
+		c.bargeIn(u)
+	}
+	// Text may have come before there was enough voice to go by.
+	if c.turn != nil && c.mode == core.ListenAuto && c.utterance == u && u.ended.IsZero() && u.text != "" &&
+		c.barges(u, u.text) {
+		c.bargeIn(u)
 	}
 }
 
@@ -416,6 +429,7 @@ func (c *conversation) listen(head []int16) {
 // dropUtterance forgets what is being heard, and what was prepared for it.
 func (c *conversation) dropUtterance() {
 	c.heardAwake = wakeRing{}
+	c.discard(discardDropped)
 	if u := c.utterance; u != nil {
 		c.utterance = nil
 		u.cancel()
@@ -436,17 +450,24 @@ func (c *conversation) onRecognised(u *utterance, ev asr.Event) {
 			u.partialAt = now
 		}
 		c.activity = now
+		if s := c.spec; s != nil && s.u == u && ev.Type != asr.Final && text.Normalize(said) != text.Normalize(s.said) {
+			c.discard(discardTextChanged)
+		}
+		// The synthesiser is connected while the child is still speaking.
+		if c.cfg.SpeculateSilence > 0 && c.turn == nil && u.ended.IsZero() {
+			c.prepare()
+		}
 	}
 	switch ev.Type {
 	case asr.Partial:
 		c.vendorLive = true
-		if c.turn != nil && c.clearly(said) {
-			c.interrupt()
+		if c.turn != nil && c.barges(u, said) {
+			c.bargeIn(u)
 		}
 	case asr.EndOfUtterance:
 		c.vendorLive = true
 		// With push-to-talk, only the button ends an utterance.
-		if u.mode == core.ListenManual || !u.ended.IsZero() || said == "" {
+		if u.mode == core.ListenManual || !u.ended.IsZero() || said == "" || !c.vendorEndCounts(u, said) {
 			return
 		}
 		u.ended = now
@@ -509,11 +530,12 @@ func (c *conversation) accept(u *utterance, said string) {
 	c.failures = 0
 	ignored := said == "" || !text.Speakable(said)
 	if !ignored && c.turn != nil {
-		if ignored = !c.clearly(said); !ignored {
-			c.interrupt()
+		if ignored = !c.barges(u, said); !ignored {
+			c.bargeIn(u)
 		}
 	}
 	if ignored {
+		c.discard(discardFinal)
 		if c.micOpen && c.mode != core.ListenManual {
 			c.listen(u.tail)
 		}
@@ -521,19 +543,47 @@ func (c *conversation) accept(u *utterance, said string) {
 	}
 	c.greetAt = time.Time{}
 	c.settleWake(followedSpeech)
-	u.speaker()
-	c.prepare()
+	who := u.speaker()
+	var t *turn
+	if s := c.spec; s != nil && s.u == u {
+		switch {
+		case text.Normalize(s.said) != text.Normalize(said):
+			c.discard(discardFinal)
+		case stale(*s.t.assumed, who.now()):
+			c.discard(discardSpeaker)
+		default:
+			t, c.spec = s.t, nil
+			t.heardBy = who
+		}
+	}
+	held := t != nil
+	if !held {
+		c.prepare()
+		t = c.newTurn(turnAnswer, c.question(said), time.Time{}, who)
+	}
+	c.carry = nil
+	t.record = said
 	now := time.Now()
-	t := c.newTurn(turnAnswer, said, u.speechEnd(), u.who)
 	if !u.partialAt.IsZero() && !u.speech.IsZero() {
 		t.measure(stageFirstPartial, u.partialAt.Sub(u.speech))
 	}
-	t.stage(stageEndpoint, u.ended)
-	t.stage(stageTranscript, now)
 	_ = c.s.Send(core.Transcript{Role: core.RoleUser, Text: said})
 	_ = c.s.Send(core.Emotion{Name: text.Thinking, Text: text.Emoji(text.Thinking)})
-	c.start(t)
-	if c.micOpen && c.mode == core.ListenRealtime {
+	t.begin(u.speechEnd())
+	t.stage(stageEndpoint, u.ended)
+	t.stage(stageTranscript, now)
+	if held {
+		c.turn = t
+		c.metrics.speculation.WithLabelValues(speculationUsed, "").Inc()
+		t.confirm()
+	} else {
+		c.metrics.speculation.WithLabelValues(speculationNone, "").Inc()
+		c.start(t)
+	}
+	// In auto mode the device records until the answer starts to play, and a
+	// child who goes on meanwhile is heard.
+	if c.micOpen && (c.mode == core.ListenRealtime ||
+		c.mode == core.ListenAuto && c.cfg.ConfirmSilence > 0 && c.vendorLive) {
 		c.listen(u.tail)
 	}
 }
@@ -542,6 +592,7 @@ func (c *conversation) accept(u *utterance, said string) {
 // was one.
 func (c *conversation) trouble(u *utterance) {
 	c.heardAwake = wakeRing{}
+	c.discard(discardDropped)
 	c.utterance = nil
 	u.cancel()
 	if u.voice.Voiced() < realVoice || c.turn != nil {

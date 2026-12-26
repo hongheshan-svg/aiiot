@@ -1,0 +1,202 @@
+package voice
+
+// Answering within a second. The end of speech is only certain after about half
+// a second of silence, and a model and a synthesiser need about as long again,
+// so both are started after a short pause already, with the text so far. Such a
+// turn is held: nothing of it reaches the device, no tool runs and nothing is
+// recorded until the end is confirmed and the text still means the same.
+// Otherwise it is thrown away. See docs/latency.md.
+
+import (
+	"context"
+	"time"
+
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
+	"github.com/hongheshan-svg/aiiot/internal/core"
+)
+
+const (
+	// maxSpeculations bounds what an utterance with many pauses may cost.
+	maxSpeculations = 2
+	// textStable is how long a text must not have changed to be taken as the
+	// whole of it.
+	textStable = 100 * time.Millisecond
+	// resumed is how much new voice after a pause means that speech goes on.
+	resumed = 60 * time.Millisecond
+	// noisy: we still hear voice, so a vendor that reports the end hears better.
+	noisy = 100 * time.Millisecond
+	// continuation: speech that starts again so soon after the end of a
+	// question belongs to it.
+	continuation = 1500 * time.Millisecond
+	// carryFor bounds how long a cut off question waits for the rest.
+	carryFor = 15 * time.Second
+)
+
+// The results of speculation, and why one was discarded, as metric labels.
+const (
+	speculationUsed      = "used"
+	speculationDiscarded = "discarded"
+	speculationNone      = "none" // an answer that was not made ahead
+
+	discardSpeech      = "speech"
+	discardTextChanged = "text_changed"
+	discardFinal       = "final_differs"
+	discardSpeaker     = "speaker"
+	discardDropped     = "dropped"
+)
+
+// speculation is the turn that is being made ahead of the end of an utterance.
+type speculation struct {
+	t      *turn
+	u      *utterance
+	said   string        // the text it answers
+	voiced time.Duration // of u when it was started
+}
+
+// carried is a question whose speaker went on before it was answered.
+type carried struct {
+	said string
+	at   time.Time
+}
+
+// ahead is the confirmation silence of a text, or zero where the end is left to
+// the vendor and the other rules.
+func (u *utterance) ahead() time.Duration {
+	cfg := u.c.cfg
+	if cfg.ConfirmSilence == 0 || u.mode == core.ListenManual || u.err != nil || u.text == "" {
+		return 0
+	}
+	switch text.Completeness(u.text, u.c.language()) {
+	case text.Unfinished:
+		return cfg.ConfirmSilenceUnfinished
+	case text.Ended:
+		return cfg.ConfirmSilenceComplete
+	}
+	return cfg.ConfirmSilence
+}
+
+// vendorEndCounts decides whether the vendor's end of an utterance is taken at
+// its word. A child who pauses in the middle of a sentence is waited for.
+func (c *conversation) vendorEndCounts(u *utterance, said string) bool {
+	if c.cfg.ConfirmSilence == 0 {
+		return true
+	}
+	switch text.Completeness(said, c.language()) {
+	case text.Unfinished:
+		return false
+	case text.Ended:
+		return true
+	}
+	s := u.voice.Silence()
+	return s < noisy || s >= c.cfg.ConfirmSilence
+}
+
+func (c *conversation) language() string {
+	if p := c.loader.peek(); p != nil {
+		return p.Language
+	}
+	return c.s.Language()
+}
+
+// speculate starts an answer ahead if it is time.
+func (c *conversation) speculate(u *utterance) {
+	after := c.cfg.SpeculateSilence
+	if after == 0 || c.spec != nil || c.turn != nil || u.mode == core.ListenManual || u.err != nil ||
+		u.text == "" || u.tries >= maxSpeculations {
+		return
+	}
+	// A recogniser is behind: its text is missing the last words until it
+	// changes after the voice has stopped. If it does not, wait a little longer
+	// before taking it to be all.
+	if !u.textAt.After(u.voiceEnd) {
+		after += textStable
+	}
+	if u.voice.Silence() < after {
+		return
+	}
+	p := c.loader.peek()
+	// With a lock the answer depends on who speaks, which is not yet known.
+	if p == nil || p.lock != speaker.LockOff || p.NoInstantReply || !text.Speakable(u.text) ||
+		text.Completeness(u.text, p.Language) == text.Unfinished {
+		return
+	}
+	u.tries++
+	who := u.speaker()
+	assumed := who.now()
+	c.prepare()
+	t := c.newTurn(turnAnswer, c.question(u.text), time.Time{}, who)
+	t.hold(assumed)
+	c.spec = &speculation{t: t, u: u, said: u.text, voiced: u.voice.Voiced()}
+	c.run(t.run)
+}
+
+// discard throws away the answer made ahead, if there is one.
+func (c *conversation) discard(reason string) {
+	s := c.spec
+	if s == nil {
+		return
+	}
+	c.spec = nil
+	s.t.out.stop()
+	s.t.cancel()
+	c.metrics.speculation.WithLabelValues(speculationDiscarded, reason).Inc()
+}
+
+// question is what the model is asked, together with what was said before the
+// speaker went on.
+func (c *conversation) question(said string) string {
+	if c.carry == nil || time.Since(c.carry.at) > carryFor {
+		return said
+	}
+	return text.Join(c.carry.said, said)
+}
+
+// barges reports whether what u said during a turn means that the speaker goes
+// on. In auto mode that is only asked before the answer plays, and a voice has
+// to be there: recognisers make words of noise.
+func (c *conversation) barges(u *utterance, said string) bool {
+	return c.clearly(said) && (c.mode != core.ListenAuto || u.voice.Voiced() >= realVoice)
+}
+
+// bargeIn ends the turn because u talks over it. If u follows so closely that
+// it is the same question going on, the next answer is to both.
+func (c *conversation) bargeIn(u *utterance) {
+	t := c.turn
+	if t == nil {
+		return
+	}
+	if c.cfg.ConfirmSilence > 0 && u != nil && t.kind == turnAnswer && !t.since.IsZero() && !u.speech.IsZero() &&
+		u.speech.Sub(t.since) < continuation {
+		c.carry = &carried{said: t.heard, at: time.Now()}
+		t.end(outcomeInterrupted, true) // the model sees it as part of the next
+	}
+	c.interrupt()
+}
+
+// stale reports whether an answer made for assumed must not be given to now:
+// what an adult may hear is not for a child, and a name must not be another's.
+func stale(assumed, now person) bool {
+	other := assumed.Status == speaker.Identified && now.Status == speaker.Identified &&
+		assumed.Member.ID != now.Member.ID
+	return other || assumed.Adult() && !now.Adult()
+}
+
+// warm opens the connection to the model before it is needed.
+func (c *conversation) warm() {
+	if c.cfg.SpeculateSilence == 0 {
+		return
+	}
+	c.run(func() {
+		p, err := c.loader.get(c.ctx)
+		if err != nil {
+			return
+		}
+		if w, ok := p.LLM.Provider.(llm.Warmer); ok {
+			ctx, cancel := context.WithTimeout(c.ctx, c.cfg.ReplyTimeout)
+			defer cancel()
+			w.Warm(ctx)
+		}
+	})
+}

@@ -52,6 +52,9 @@ func (t *turn) answer() error {
 		return err
 	}
 	who := t.who.now()
+	if t.assumed != nil {
+		who = *t.assumed
+	}
 	guest := false
 	if p.lock != speaker.LockOff {
 		who = t.identified(ctx)
@@ -138,6 +141,10 @@ func (t *turn) answer() error {
 		if resp.StopReason != llm.StopToolUse || round >= maxRounds {
 			break
 		}
+		if !t.confirmed(ctx) {
+			return ctx.Err()
+		}
+		t.waitedFor("tool")
 		results := t.runTools(ctx, resp.Message.ToolCalls, tools)
 		if ctx.Err() != nil {
 			return ctx.Err()

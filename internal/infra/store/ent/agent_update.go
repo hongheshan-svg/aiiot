@@ -121,6 +121,20 @@ func (_u *AgentUpdate) SetNillableWakeReply(v *bool) *AgentUpdate {
 	return _u
 }
 
+// SetInstantReply sets the "instant_reply" field.
+func (_u *AgentUpdate) SetInstantReply(v bool) *AgentUpdate {
+	_u.mutation.SetInstantReply(v)
+	return _u
+}
+
+// SetNillableInstantReply sets the "instant_reply" field if the given value is not nil.
+func (_u *AgentUpdate) SetNillableInstantReply(v *bool) *AgentUpdate {
+	if v != nil {
+		_u.SetInstantReply(*v)
+	}
+	return _u
+}
+
 // SetLanguage sets the "language" field.
 func (_u *AgentUpdate) SetLanguage(v string) *AgentUpdate {
 	_u.mutation.SetLanguage(v)
@@ -309,6 +323,9 @@ func (_u *AgentUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.WakeReply(); ok {
 		_spec.SetField(agent.FieldWakeReply, field.TypeBool, value)
 	}
+	if value, ok := _u.mutation.InstantReply(); ok {
+		_spec.SetField(agent.FieldInstantReply, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(agent.FieldLanguage, field.TypeString, value)
 	}
@@ -479,6 +496,20 @@ func (_u *AgentUpdateOne) SetWakeReply(v bool) *AgentUpdateOne {
 func (_u *AgentUpdateOne) SetNillableWakeReply(v *bool) *AgentUpdateOne {
 	if v != nil {
 		_u.SetWakeReply(*v)
+	}
+	return _u
+}
+
+// SetInstantReply sets the "instant_reply" field.
+func (_u *AgentUpdateOne) SetInstantReply(v bool) *AgentUpdateOne {
+	_u.mutation.SetInstantReply(v)
+	return _u
+}
+
+// SetNillableInstantReply sets the "instant_reply" field if the given value is not nil.
+func (_u *AgentUpdateOne) SetNillableInstantReply(v *bool) *AgentUpdateOne {
+	if v != nil {
+		_u.SetInstantReply(*v)
 	}
 	return _u
 }
@@ -700,6 +731,9 @@ func (_u *AgentUpdateOne) sqlSave(ctx context.Context) (_node *Agent, err error)
 	}
 	if value, ok := _u.mutation.WakeReply(); ok {
 		_spec.SetField(agent.FieldWakeReply, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.InstantReply(); ok {
+		_spec.SetField(agent.FieldInstantReply, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Language(); ok {
 		_spec.SetField(agent.FieldLanguage, field.TypeString, value)

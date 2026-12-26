@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -76,7 +77,10 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 		}
 	}()
 	// stage runs one stage and reports whether to go on.
+	// first is set by do to the time of its first output.
+	var first time.Duration
 	stage := func(kind service.Kind, name string, platform bool, ready error, do func(context.Context) (Usage, error)) bool {
+		first = 0
 		st := serviceconf.TryStage{Stage: kind, Provider: name, Platform: platform}
 		start := time.Now()
 		err := ready
@@ -89,6 +93,8 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 			used = append(used, u)
 		}
 		st.Duration = time.Since(start)
+		st.First, st.TooSlow = first, beyondBudget(kind, first)
+		out.TooSlow = out.TooSlow || st.TooSlow
 		if err != nil {
 			var message string
 			if errors.Is(err, errNotConfigured) {
@@ -106,7 +112,8 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 	out.Heard = strings.TrimSpace(in.Text)
 	if len(in.Audio) > 0 {
 		ok := stage(service.ASR, v.ASR.Name, v.ASR.Platform, v.ASR.Err, func(ctx context.Context) (Usage, error) {
-			heard, u, err := Recognize(ctx, v.ASR.Provider, v.Language, in.Audio)
+			heard, u, tail, err := recognize(ctx, v.ASR.Provider, v.Language, in.Audio)
+			first = tail
 			out.Heard = heard
 			return Usage{RecognizedSeconds: u.Audio.Seconds()}, err
 		})
@@ -120,7 +127,13 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 			System:   systemPrompt(&profile{SettingsValue: v, lock: speaker.LockOff}, person{}, false, "", "", time.Now()),
 			Messages: []llm.Message{{Role: llm.RoleUser, Text: out.Heard}},
 		}
-		resp, err := v.LLM.Provider.Stream(ctx, req, nil)
+		asked := time.Now()
+		resp, err := v.LLM.Provider.Stream(ctx, req, func(string) error {
+			if first == 0 {
+				first = max(time.Since(asked), 1)
+			}
+			return nil
+		})
 		var u Usage
 		if resp != nil {
 			u = Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens}
@@ -140,10 +153,19 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 	stage(service.TTS, v.TTS.Name, v.TTS.Platform, ready, func(ctx context.Context) (Usage, error) {
 		say := []rune(out.Reply)
 		say = say[:min(len(say), maxTryReply)]
-		pcm, u, err := Synthesize(ctx, v.TTS.Provider, tts.Options{Voice: v.Voice, Language: v.Language, SampleRate: TryRate}, string(say))
+		pcm, u, until, err := synthesize(ctx, v.TTS.Provider, tts.Options{Voice: v.Voice, Language: v.Language, SampleRate: TryRate}, string(say))
+		first = until
 		out.Audio = pcm
 		return Usage{SynthesizedCharacters: int64(u.Characters)}, err
 	})
+	// Each may pass alone and the two together not.
+	var reply time.Duration
+	for _, s := range out.Stages {
+		if s.Stage != service.ASR {
+			reply += s.First
+		}
+	}
+	out.TooSlow = out.TooSlow || reply > replyBudget
 	return out, nil
 }
 
@@ -186,10 +208,17 @@ func (t *Trial) settings(ctx context.Context, in serviceconf.TryInput) (*Setting
 
 // Recognize recognises one utterance of 16 kHz mono audio.
 func Recognize(ctx context.Context, p asr.Provider, language string, pcm []int16) (string, asr.Usage, error) {
+	heard, u, _, err := recognize(ctx, p, language, pcm)
+	return heard, u, err
+}
+
+// recognize also reports how long after the end of the audio the text was final.
+func recognize(ctx context.Context, p asr.Provider, language string, pcm []int16) (string, asr.Usage, time.Duration, error) {
 	s, err := p.Open(ctx, asr.Options{Language: language})
 	if err != nil {
-		return "", asr.Usage{}, err
+		return "", asr.Usage{}, 0, err
 	}
+	var finished atomic.Int64 // when the audio had been handed over
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -201,6 +230,7 @@ func Recognize(ctx context.Context, p asr.Provider, language string, pcm []int16
 			}
 			rest = rest[n:]
 		}
+		finished.Store(time.Now().UnixNano())
 		_ = s.Finish()
 	}()
 	defer func() {
@@ -211,10 +241,14 @@ func Recognize(ctx context.Context, p asr.Provider, language string, pcm []int16
 	for {
 		ev, err := s.Recv()
 		if errors.Is(err, io.EOF) {
-			return heard, s.Usage(), nil
+			var tail time.Duration
+			if at := finished.Load(); at != 0 {
+				tail = max(time.Since(time.Unix(0, at)), 1)
+			}
+			return heard, s.Usage(), tail, nil
 		}
 		if err != nil {
-			return heard, s.Usage(), err
+			return heard, s.Usage(), 0, err
 		}
 		heard = ev.Text
 	}
@@ -222,29 +256,38 @@ func Recognize(ctx context.Context, p asr.Provider, language string, pcm []int16
 
 // Synthesize speaks one piece of text.
 func Synthesize(ctx context.Context, p tts.Provider, opts tts.Options, say string) ([]int16, tts.Usage, error) {
+	pcm, u, _, err := synthesize(ctx, p, opts, say)
+	return pcm, u, err
+}
+
+// synthesize also reports how long it took to the first audio.
+func synthesize(ctx context.Context, p tts.Provider, opts tts.Options, say string) (pcm []int16, u tts.Usage, first time.Duration, err error) {
+	start := time.Now()
 	s, err := p.Open(ctx, opts)
 	if err != nil {
-		return nil, tts.Usage{}, err
+		return nil, tts.Usage{}, 0, err
 	}
 	defer func() { _ = s.Close() }()
 	if err := s.Write(say); err == nil {
 		err = s.Finish()
 		if err != nil {
-			return nil, s.Usage(), err
+			return nil, s.Usage(), 0, err
 		}
 	}
-	var pcm []int16
 	for {
 		ev, err := s.Recv()
 		if errors.Is(err, io.EOF) {
-			return pcm, s.Usage(), nil
+			return pcm, s.Usage(), first, nil
 		}
 		if err != nil {
-			return pcm, s.Usage(), err
+			return pcm, s.Usage(), first, err
+		}
+		if first == 0 && len(ev.PCM) > 0 {
+			first = max(time.Since(start), 1)
 		}
 		pcm = append(pcm, ev.PCM...)
 		if len(pcm) > 10*60*opts.SampleRate {
-			return pcm, s.Usage(), &provider.Error{Kind: provider.KindBadResponse, Message: "too much audio"}
+			return pcm, s.Usage(), first, &provider.Error{Kind: provider.KindBadResponse, Message: "too much audio"}
 		}
 	}
 }

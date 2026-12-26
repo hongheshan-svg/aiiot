@@ -32,6 +32,11 @@ type TryStage struct {
 	Provider string
 	Platform bool
 	Duration time.Duration
+	// First is the time to the first output: the final text after the audio
+	// ended, the model's first text, the first audio. Zero if there was none.
+	// TooSlow: that alone is more than an answer within a second leaves to it.
+	First   time.Duration
+	TooSlow bool
 	// Reason of a failure, empty when the stage worked. Message is the
 	// service's own words, cleaned.
 	Reason  service.Reason
@@ -43,5 +48,7 @@ type TryResult struct {
 	Heard  string
 	Reply  string
 	Stages []TryStage
-	Audio  []int16 // mono at TryRate
+	// TooSlow: with these services the toy cannot answer within a second.
+	TooSlow bool
+	Audio   []int16 // mono at TryRate
 }

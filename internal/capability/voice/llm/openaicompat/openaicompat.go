@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
@@ -60,6 +61,10 @@ type Config struct {
 	// OmitStreamOptions is for servers that reject stream_options; usage is
 	// then reported only if the server sends it anyway.
 	OmitStreamOptions bool `json:"omit_stream_options,omitempty"`
+	// Thinking is "" or "auto" (default: off where the server is known to take the
+	// switch, Volcengine Ark, because a spoken answer cannot wait for it),
+	// "off" to always send thinking.type=disabled, or "model" to send nothing.
+	Thinking string `json:"thinking,omitempty"`
 	// IdleTimeoutMS bounds the silence in the stream. Default 30000.
 	IdleTimeoutMS int `json:"idle_timeout_ms,omitempty"`
 
@@ -97,6 +102,30 @@ type Provider struct {
 	idle     time.Duration
 	client   *http.Client
 	log      *slog.Logger
+	warmed   atomic.Int64 // unix time of the last Warm
+}
+
+// warmEvery is below the time an idle connection is kept.
+const warmEvery = 30 * time.Second
+
+// Warm implements llm.Warmer: a request without a key, which the server refuses
+// and bills nothing for, leaves the connection open for the next one. All
+// conversations share it, so it runs at most once in warmEvery.
+func (p *Provider) Warm(ctx context.Context) {
+	now, last := time.Now().Unix(), p.warmed.Load()
+	if now-last < int64(warmEvery/time.Second) || !p.warmed.CompareAndSwap(last, now) {
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, p.endpoint, nil)
+	if err != nil {
+		return
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBody))
+	_ = resp.Body.Close()
 }
 
 // New returns a provider. logger may be nil.
@@ -113,6 +142,15 @@ func New(cfg Config, logger *slog.Logger) (*Provider, error) {
 	}
 	if cfg.MaxTokens < 0 || cfg.IdleTimeoutMS < 0 {
 		return nil, errors.New("openai_compat: max_tokens and idle_timeout_ms must not be negative")
+	}
+	switch cfg.Thinking {
+	case "", "auto", "model", "off":
+	default:
+		return nil, fmt.Errorf("openai_compat: unknown thinking %q", cfg.Thinking)
+	}
+	// https://docs.volcengine.com/docs/ark/deep-thinking, read 2026-12-26.
+	if (cfg.Thinking == "" || cfg.Thinking == "auto") && (strings.HasSuffix(u.Hostname(), ".volces.com") || strings.HasSuffix(u.Hostname(), ".bytepluses.com")) {
+		cfg.Thinking = "off"
 	}
 	if cfg.MaxTokens == 0 {
 		cfg.MaxTokens = DefaultMaxTokens
@@ -242,7 +280,10 @@ func (p *Provider) body(req llm.Request, names wire.Names) ([]byte, error) {
 	}
 
 	body := map[string]any{}
-	maps.Copy(body, p.cfg.ExtraBody)
+	if p.cfg.Thinking == "off" {
+		body["thinking"] = map[string]any{"type": "disabled"}
+	}
+	maps.Copy(body, p.cfg.ExtraBody) // what the operator writes there wins
 	delete(body, "tools")
 	body["model"] = p.cfg.Model
 	body["messages"] = messages

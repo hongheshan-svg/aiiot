@@ -52,10 +52,20 @@ type turn struct {
 	at    time.Time
 	heard string
 	who   *identification
-	since time.Time // the end of speech
+	since time.Time // the end of speech; written under mu by the loop
+
+	record  string          // of the user's words; differs from heard when a question went on
+	heardBy *identification // who spoke, for the records
+
+	// A turn made ahead of the end of speech is held until it is confirmed.
+	gate    chan struct{} // closed on confirmation; nil for other turns
+	assumed *person       // who it took the speaker to be
 
 	mu      sync.Mutex
-	used    *profile // see profile
+	held    bool
+	marks   map[string]time.Time // of stages reached while held
+	waited  string               // what the first sound had to wait for
+	used    *profile             // see profile
 	latency map[string]int64
 	emotion string
 	tools   []Entry
@@ -65,14 +75,14 @@ type turn struct {
 
 func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who *identification) *turn {
 	t := &turn{
-		c: c, kind: kind, heard: heard, since: since, who: who, line: c.line,
+		c: c, kind: kind, heard: heard, record: heard, since: since, who: who, heardBy: who, line: c.line,
 		id: store.NewID(), at: time.Now().UTC().Truncate(time.Microsecond),
 		latency: map[string]int64{}, outcome: outcomeCompleted,
 	}
 	c.line = nil
 	t.ctx, t.cancel = context.WithCancel(c.ctx)
 	t.out = newOutput(t.ctx, c.s, c.media.Down, c.cfg.PlayoutLead, func() {
-		t.stage(stageFirstFrame, time.Now())
+		t.firstSound(time.Now())
 		c.post(func() { c.onSpeaking(t) })
 	})
 	return t
@@ -80,10 +90,86 @@ func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who
 
 // stage records the time of a stage, once.
 func (t *turn) stage(name string, at time.Time) {
-	if t.since.IsZero() {
+	t.mu.Lock()
+	since, held := t.since, t.held
+	if held {
+		if _, ok := t.marks[name]; !ok {
+			t.marks[name] = at
+		}
+	}
+	t.mu.Unlock()
+	if !held && !since.IsZero() {
+		t.measure(name, at.Sub(since))
+	}
+}
+
+// hold keeps everything of the turn back until confirm, and has it take the
+// speaker to be who is assumed.
+func (t *turn) hold(assumed person) {
+	t.held, t.marks, t.assumed = true, map[string]time.Time{}, &assumed
+	t.gate = make(chan struct{})
+	t.out.hold()
+}
+
+// begin sets the moment from which the child waits.
+func (t *turn) begin(since time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.since = since
+}
+
+// confirm lets a held turn out.
+func (t *turn) confirm() {
+	t.mu.Lock()
+	t.held = false
+	marks := t.marks
+	t.mu.Unlock()
+	for name, at := range marks {
+		t.stage(name, at)
+	}
+	close(t.gate)
+	t.out.release()
+}
+
+// confirmed waits until the turn may have effects. It reports false if the turn
+// ended first.
+func (t *turn) confirmed(ctx context.Context) bool {
+	if t.gate == nil {
+		return true
+	}
+	select {
+	case <-t.gate:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// waitedFor notes that the first sound had to wait, so that such turns are
+// counted apart.
+func (t *turn) waitedFor(what string) {
+	if t.out.playing() {
 		return
 	}
-	t.measure(name, at.Sub(t.since))
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.waited = what
+}
+
+// firstSound is called, with the output locked, right before the first frame.
+func (t *turn) firstSound(now time.Time) {
+	t.stage(stageFirstFrame, now)
+	p := t.known()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.kind != turnAnswer || t.since.IsZero() || p == nil {
+		return
+	}
+	waited := t.waited
+	if waited == "" {
+		waited = "none"
+	}
+	t.c.metrics.firstSound.WithLabelValues(p.ASR.Name, p.LLM.Name, p.TTS.Name, waited).Observe(max(now.Sub(t.since), 0).Seconds())
 }
 
 func (t *turn) measure(name string, d time.Duration) {
@@ -278,6 +364,9 @@ func (t *turn) synthesiser() *synthesiser {
 		cached: func(s string) []int16 { return c.phrases.get(key(s)) },
 		keep:   func(s string, pcm []int16) { c.phrases.put(key(s), pcm) },
 		used: func(n int) {
+			if t.out.thrownAway() {
+				c.metrics.wasted.Add(float64(n))
+			}
 			if p := t.known(); p != nil {
 				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n), Platform: p.TTS.Platform})
 			}
@@ -303,14 +392,14 @@ func (t *turn) settle(interrupted bool) {
 	if p == nil || t.kind == turnWake {
 		return // there is no agent to remember it, or nothing to remember
 	}
-	who := t.who.now()
+	who := t.heardBy.now()
 	member := uuid.Nil
 	if who.Status == speaker.Identified && !who.guess {
 		member = who.Member.ID
 	}
 	var entries []Entry
-	if t.heard != "" {
-		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.heard, Member: member})
+	if t.record != "" {
+		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.record, Member: member})
 	}
 	if all != "" || t.heard != "" {
 		entries = append(entries, t.tools...)
@@ -348,6 +437,12 @@ func (c *conversation) identify(u *utterance) *identification {
 	}
 	id := &identification{done: make(chan struct{}), speech: u.voice.Voiced()}
 	id.before, _ = c.speakers.Last()
+	// What was made of the start of this utterance is the better guess.
+	if early := u.who; early != nil {
+		if p := early.now(); !p.guess && p.Status == speaker.Identified {
+			id.before = p.Result
+		}
+	}
 	pcm := u.audio
 	c.run(func() {
 		defer close(id.done)
@@ -398,6 +493,11 @@ func (id *identification) now() person {
 func (t *turn) identified(ctx context.Context) person {
 	if t.who == nil {
 		return nobody
+	}
+	select {
+	case <-t.who.done:
+	default:
+		t.waitedFor("speaker")
 	}
 	late := time.NewTimer(time.Until(t.at.Add(t.c.cfg.SpeakerTimeout)))
 	defer late.Stop()

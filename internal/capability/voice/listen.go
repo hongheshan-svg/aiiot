@@ -96,6 +96,8 @@ type utterance struct {
 	partialAt time.Time // the first text
 	err       error     // the recogniser failed; only the voice is tracked
 
+	tries int // answers started ahead of the end
+
 	ended time.Time // zero while listening
 	tail  []int16   // audio that came after the end
 	who   *identification
@@ -206,7 +208,10 @@ func (u *utterance) hear(pcm []int16, now time.Time) {
 	}
 	if u.c.d.recognizesSpeakers() {
 		u.audio = append(u.audio, pcm...)
-		if u.who == nil && u.voice.Voiced() >= earlyVoice && u.voice.Silence() >= earlyPause {
+		// From the first second of speech, so that nothing waits for it, and
+		// again in a pause if much has been said since.
+		v := u.voice.Voiced()
+		if v >= earlyVoice && (u.who == nil || u.voice.Silence() >= earlyPause && v > u.who.speech*3/2) {
 			u.who = u.c.identify(u)
 		}
 	}
@@ -249,6 +254,9 @@ func (u *utterance) over(now time.Time) (reason string, next time.Time) {
 			next = t
 		}
 		return !now.Before(t)
+	}
+	if need := u.ahead(); need > 0 && u.voice.Silence() >= need && earliest(u.textAt.Add(textStable)) {
+		return "silence", next
 	}
 	if earliest(u.lastFrame.Add(cfg.FallbackSilence)) {
 		return "no_audio", next // the device stopped sending without a word

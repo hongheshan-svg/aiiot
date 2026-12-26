@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"io"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +32,8 @@ type Script struct {
 	PerChar time.Duration
 	// Delay is waited before each segment, ChunkDelay before each audio event.
 	Delay, ChunkDelay time.Duration
+	// Jitter varies Delay by up to this much either way.
+	Jitter time.Duration
 	// OpenErr fails Open.
 	OpenErr error
 	// Err ends the session on reaching the piece with index FailAt.
@@ -59,6 +62,7 @@ func init() {
 		var cfg struct {
 			PerCharMS int `json:"per_char_ms"`
 			DelayMS   int `json:"delay_ms"`
+			JitterMS  int `json:"jitter_ms"`
 		}
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, err
@@ -66,6 +70,7 @@ func init() {
 		return New(Script{
 			PerChar: time.Duration(cfg.PerCharMS) * time.Millisecond,
 			Delay:   time.Duration(cfg.DelayMS) * time.Millisecond,
+			Jitter:  time.Duration(cfg.JitterMS) * time.Millisecond,
 		}), nil
 	})
 }
@@ -143,7 +148,11 @@ func (s *Session) speak(script Script) error {
 				return speech.ErrClosed
 			}
 		}
-		if !s.wait(script.Delay) {
+		delay := script.Delay
+		if script.Jitter > 0 {
+			delay = max(delay-script.Jitter+rand.N(2*script.Jitter), 0)
+		}
+		if !s.wait(delay) {
 			return speech.ErrClosed
 		}
 		if script.Err != nil && index == script.FailAt {

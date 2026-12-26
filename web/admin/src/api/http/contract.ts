@@ -121,10 +121,10 @@ export type Schemas = {
   CredentialList: { items: Array<Schemas['Credential']>; next_cursor: string }
   NewCredential: { kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
   CredentialUpdate: { name?: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
-  AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string; wake_reply?: boolean }
+  AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string; instant_reply?: boolean; wake_reply?: boolean }
   AgentTemplateList: { items: Array<Schemas['AgentTemplate']>; next_cursor: string }
-  NewAgentTemplate: { name: string; avatar_url?: string; description?: string; persona_prompt: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; wake_reply?: boolean }
-  AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; wake_reply?: boolean }
+  NewAgentTemplate: { name: string; avatar_url?: string; description?: string; persona_prompt: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; instant_reply?: boolean; wake_reply?: boolean }
+  AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; instant_reply?: boolean; wake_reply?: boolean }
   PresetVoice: { id: Schemas['Id']; name: string; gender: 'female' | 'male' | 'child' | 'neutral'; language: string; sample_url: string; tags: Array<string> }
   PresetVoiceList: { items: Array<Schemas['PresetVoice']>; next_cursor: string }
   UsageAmount: { kind: string; quantity: number; platform_quantity: number }
@@ -153,10 +153,10 @@ export type Schemas = {
   ServiceOverview: { platform_allowed: boolean; kinds: Array<Schemas['ServiceState']>; features: Array<Schemas['ServiceFeature']> }
   SystemStatus: { components: Array<{ component: string; driver: string; healthy: boolean }> }
   ServiceTest: { credential_id?: Schemas['Id']; kind?: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider?: string; config?: Record<string, unknown>; secret?: string; to?: string; voice?: string; language?: string; audio?: string }
-  ServiceTestResult: { ok: boolean; reason?: Schemas['ServiceReason']; message?: string; duration_ms: number; text?: string; audio?: string; saved: boolean; tested_at: string }
+  ServiceTestResult: { ok: boolean; reason?: Schemas['ServiceReason']; message?: string; duration_ms: number; first_ms?: number; too_slow?: boolean; text?: string; audio?: string; saved: boolean; tested_at: string }
   ServiceTry: { agent_id?: Schemas['Id']; language?: string; text?: string; audio?: string }
-  ServiceTryStage: { stage: 'asr' | 'llm' | 'tts'; source: 'tenant' | 'platform'; provider?: string; duration_ms: number; ok: boolean; reason?: Schemas['ServiceReason']; message?: string }
-  ServiceTryResult: { heard: string; reply: string; stages: Array<Schemas['ServiceTryStage']>; audio?: string }
+  ServiceTryStage: { stage: 'asr' | 'llm' | 'tts'; source: 'tenant' | 'platform'; provider?: string; duration_ms: number; first_ms?: number; too_slow?: boolean; ok: boolean; reason?: Schemas['ServiceReason']; message?: string }
+  ServiceTryResult: { heard: string; reply: string; stages: Array<Schemas['ServiceTryStage']>; too_slow?: boolean; audio?: string }
   WakeModel: { id: Schemas['Id']; wake_word_id: Schemas['Id']; version: string; engine: string; chip: string; notes: string; state: 'draft' | 'released' | 'withdrawn'; size: number; sha256: string; created_at: string; updated_at: string }
   WakeWord: { id: Schemas['Id']; product_id: Schemas['Id']; text: string; language: string; status: 'active' | 'retired'; models: Array<Schemas['WakeModel']>; created_at: string }
   WakeWordList: { items: Array<Schemas['WakeWord']> }

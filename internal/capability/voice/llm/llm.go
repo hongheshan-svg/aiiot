@@ -158,3 +158,10 @@ type Provider interface {
 	// and the Usage seen so far, for metering.
 	Stream(ctx context.Context, req Request, onText func(delta string) error) (*Response, error)
 }
+
+// Warmer is a Provider that can open its connection ahead of a request, so that
+// the request does not wait for the handshake. Warm returns when done and says
+// nothing about failures: the request will.
+type Warmer interface {
+	Warm(ctx context.Context)
+}

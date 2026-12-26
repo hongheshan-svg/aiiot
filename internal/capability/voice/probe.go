@@ -76,7 +76,8 @@ func probe(ctx context.Context, kind service.Kind, name string, cfg service.Conf
 		if len(pcm) == 0 {
 			pcm = sampleSound()
 		}
-		out.Text, _, err = Recognize(ctx, p, in.Language, pcm)
+		out.Text, _, out.First, err = recognize(ctx, p, in.Language, pcm)
+		out.TooSlow = beyondBudget(kind, out.First)
 		return err
 	case service.TTS:
 		p, err := tts.Open(ctx, name, vendor, env)
@@ -91,7 +92,8 @@ func probe(ctx context.Context, kind service.Kind, name string, cfg service.Conf
 		if voice == "" {
 			voice = d.SampleVoice
 		}
-		out.Audio, _, err = Synthesize(ctx, p, tts.Options{Voice: voice, Language: in.Language, SampleRate: TryRate}, say)
+		out.Audio, _, out.First, err = synthesize(ctx, p, tts.Options{Voice: voice, Language: in.Language, SampleRate: TryRate}, say)
+		out.TooSlow = beyondBudget(kind, out.First)
 		if err == nil && len(out.Audio) == 0 {
 			err = &provider.Error{Kind: provider.KindBadResponse, Provider: name, Message: "no audio came"}
 		}
@@ -106,7 +108,14 @@ func probe(ctx context.Context, kind service.Kind, name string, cfg service.Conf
 			message.Text = "Which colour is this picture? Reply with one word."
 			message.Images = []llm.Image{{MediaType: "image/png", Data: samplePicture()}}
 		}
-		resp, err := p.Stream(ctx, llm.Request{Messages: []llm.Message{message}, MaxTokens: probeTokens}, nil)
+		asked := time.Now()
+		resp, err := p.Stream(ctx, llm.Request{Messages: []llm.Message{message}, MaxTokens: probeTokens}, func(string) error {
+			if out.First == 0 {
+				out.First = max(time.Since(asked), 1)
+			}
+			return nil
+		})
+		out.TooSlow = kind == service.LLM && beyondBudget(kind, out.First)
 		if err != nil {
 			return err
 		}
