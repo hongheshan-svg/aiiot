@@ -30,7 +30,7 @@
 
 | 页面上的项 | 填什么 |
 | --- | --- |
-| 接口地址 | 方舟的 OpenAI 兼容根地址，不含 `/chat/completions`。常见为 `https://ark.cn-beijing.volces.com/api/v3`（**未核实**，以方舟控制台给出的为准） |
+| 接口地址 | 方舟的 OpenAI 兼容根地址，不含 `/chat/completions`。常见为 `https://ark.cn-beijing.volces.com/api/v3`（2026-12-26 确认可连通；以方舟控制台给出的为准） |
 | 模型或接入点 ID | 控制台里开通的模型 ID 或推理接入点 ID |
 | API Key | 方舟的 API Key（与语音的密钥不是同一个） |
 | 附加请求字段 | 模型默认先思考、回答太慢时用来关掉思考；字段名以方舟文档为准（**未核实**） |
