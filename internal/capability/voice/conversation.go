@@ -515,7 +515,7 @@ func (c *conversation) endUtterance(u *utterance, reason string) {
 	case u.err != nil:
 		c.accept(u, u.text)
 	case u.heard() && c.turn == nil:
-		u.speaker()
+		u.speaker(true)
 		c.prepare()
 	}
 }
@@ -551,22 +551,32 @@ func (c *conversation) accept(u *utterance, said string) {
 	}
 	c.greetAt = time.Time{}
 	c.settleWake(followedSpeech)
-	who := u.speaker()
+	who := u.speaker(true)
 	if who != nil {
 		who.end = u.speechEnd()
 	}
 	var t *turn
 	question := c.question(u, said)
 	if s := c.spec; s != nil && s.u == u {
+		// A guest's answer was made without anything of anybody, so whoever
+		// speaks may have it; one made for a member goes to nobody else.
+		asked := who.now()
+		if s.t.asGuest {
+			asked = nobody
+		}
 		switch {
 		// Nothing is let out that the word filter has not seen as it was said.
-		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, s.t.limit(who.now())):
+		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, s.t.limit(asked)):
 			c.discard(discardFinal)
+		// Only a soft lock lets a guest in, and a member who is known in time
+		// gets an answer of their own.
+		case s.t.asGuest && (!c.soft() || c.inTime(u) && who.passesLock()):
+			c.discard(discardSpeaker)
 		// Nobody is let past a lock by an answer made ahead: what was heard in
 		// the end has to pass too.
-		case c.locked() && !who.passesLock():
+		case !s.t.asGuest && c.locked() && !who.passesLock():
 			c.discard(discardSpeaker)
-		case stale(*s.t.assumed, who.now()):
+		case !s.t.asGuest && stale(*s.t.assumed, who.now()):
 			c.discard(discardSpeaker)
 		default:
 			t, c.spec = s.t, nil
@@ -578,14 +588,17 @@ func (c *conversation) accept(u *utterance, said string) {
 		c.prepare()
 		t = c.newTurn(turnAnswer, question, time.Time{}, who)
 		t.part = partly(u, who)
+		t.long = whole(u.audio, u.voice.Silence())
 	}
 	c.carry = nil
 	t.record = said
 	if who != nil {
 		who.whole = who.speech >= u.voice.Voiced()
-		if !who.whole {
+		if !who.whole && !held {
 			t.whole = u.audio // no more is added after the end
 		}
+		// A long utterance may be of two people: nothing is learnt from it.
+		who.whole = who.whole && t.long == nil
 	}
 	now := time.Now()
 	if !u.partialAt.IsZero() && !u.speech.IsZero() {

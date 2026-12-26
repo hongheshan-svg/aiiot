@@ -34,6 +34,9 @@ type MemoryKey struct {
 	// MemberID is a member of the family, for what the agent knows about that
 	// person; zero is what it knows about the device's conversations.
 	MemberID uuid.UUID
+	// MemberRevision is that of the member when they were heard: a summary of
+	// what an earlier voiceprint heard is not kept.
+	MemberRevision int
 }
 
 // Exchange is what was said in one turn, as the model remembers it. Either side
@@ -49,6 +52,8 @@ type Exchange struct {
 	// Private: from an earlier conversation and somebody's own, so only for the
 	// model when Owner is surely the one speaking.
 	Private bool
+	// Revision is that of the member when they were heard.
+	Revision int
 }
 
 // Memory is what an agent remembers from earlier conversations.
@@ -78,6 +83,8 @@ type Entry struct {
 	MemberName string
 	// Sure: what only Member may be reminded of.
 	Sure bool
+	// Revision is that of the member when they were heard.
+	Revision int
 }
 
 // Usage is what vendors charge for.
@@ -312,27 +319,35 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 				return fmt.Errorf("voice: save chat: %w", err)
 			}
 		}
-		// A member deleted meanwhile is named and not referred to.
+		// Words of a member whose voiceprint or who themselves was deleted since
+		// they were heard are named and not referred to, and marked as sure:
+		// sure of nobody, so that no memory takes them.
 		var spoke []uuid.UUID
 		for _, e := range entries {
 			if e.Member != uuid.Nil {
 				spoke = append(spoke, e.Member)
 			}
 		}
-		var members []uuid.UUID
+		revisions := map[uuid.UUID]int{}
 		if len(spoke) > 0 {
-			if members, err = db.FamilyMember.Query().Where(familymember.IDIn(spoke...)).IDs(ctx); err != nil {
+			members, err := db.FamilyMember.Query().Where(familymember.IDIn(spoke...)).All(ctx)
+			if err != nil {
 				return fmt.Errorf("voice: who spoke: %w", err)
+			}
+			for _, m := range members {
+				revisions[m.ID] = m.VoiceRevision
 			}
 		}
 		rows := make([]*ent.ChatMessageCreate, len(entries))
 		for i, e := range entries {
 			rows[i] = db.ChatMessage.Create().SetID(e.ID).SetCreatedAt(e.At).SetSessionID(c.ID).SetRole(e.Role).
 				SetText(e.Text).SetEmotion(e.Emotion).SetToolName(e.ToolName).SetSpeakerName(e.MemberName)
-			if slices.Contains(members, e.Member) {
+			revision, there := revisions[e.Member]
+			there = there && revision == e.Revision
+			if there {
 				rows[i].SetSpeakerMemberID(e.Member)
 			}
-			if e.Sure {
+			if e.Sure || e.Member != uuid.Nil && !there {
 				rows[i].SetSpeakerSure(true)
 			}
 			if len(e.Latency) > 0 {
@@ -363,14 +378,14 @@ func (a archive) SaveSummary(ctx context.Context, c Chat, k MemoryKey, summary s
 		}
 	}
 	if k.MemberID != uuid.Nil {
-		return a.saveMemory(ctx, c, k.MemberID, summary)
+		return a.saveMemory(ctx, c, k.MemberID, k.MemberRevision, summary)
 	}
 	return a.store.Client(ctx).ChatSession.Update().Where(chatsession.ID(c.ID)).SetSummary(summary).Exec(ctx)
 }
 
 // saveMemory replaces what a chat remembers of one member. Of a member whose
 // voiceprint is gone meanwhile nothing is kept.
-func (a archive) saveMemory(ctx context.Context, c Chat, member uuid.UUID, summary string) error {
+func (a archive) saveMemory(ctx context.Context, c Chat, member uuid.UUID, revision int, summary string) error {
 	err := a.store.WithTx(ctx, func(ctx context.Context, db *ent.Client) error {
 		// Whoever removes a member or a voiceprint locks the owner too.
 		if err := stillOwner(ctx, db, c); err != nil {
@@ -378,6 +393,10 @@ func (a archive) saveMemory(ctx context.Context, c Chat, member uuid.UUID, summa
 		}
 		enrolled, err := db.Voiceprint.Query().Where(voiceprint.MemberID(member)).Exist(ctx)
 		if err != nil || !enrolled {
+			return err
+		}
+		same, err := db.FamilyMember.Query().Where(familymember.ID(member), familymember.VoiceRevision(revision)).Exist(ctx)
+		if err != nil || !same {
 			return err
 		}
 		chat, err := db.ChatSession.Query().Where(chatsession.ID(c.ID)).Exist(ctx)

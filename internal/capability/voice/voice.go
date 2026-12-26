@@ -150,6 +150,8 @@ type Capability struct {
 	metrics *metrics
 	phrases *phraseAudio
 	broken  brokenVoices
+	// failing: speaker services that are not waited for.
+	failing breaker
 	// wakeChecks holds a place for each second check that runs on this node.
 	wakeChecks chan struct{}
 }

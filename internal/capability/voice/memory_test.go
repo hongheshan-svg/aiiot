@@ -74,6 +74,23 @@ func TestMemoryByMember(t *testing.T) {
 		require.NoError(t, a.SaveSummary(w.ctx, chat, of(mum), "too late"))
 		require.Zero(t, w.c.ChatMemory.Query().CountX(w.ctx))
 
+		// A voiceprint made again is not the one the words were heard by: they
+		// are not saved as its member's, and neither is a summary of them.
+		kim := enrolled("Kim")
+		w.c.FamilyMember.UpdateOneID(kim).AddVoiceRevision(1).ExecX(w.ctx)
+		turn(kim, true, "before the new print")
+		require.NoError(t, a.SaveSummary(w.ctx, chat, of(kim), "old"))
+		require.Zero(t, w.c.ChatMemory.Query().CountX(w.ctx))
+		// Words of a member who is deleted by the time they are stored are
+		// nobody's, the household's included.
+		ann := enrolled("Ann")
+		w.c.FamilyMember.DeleteOneID(ann).ExecX(w.ctx)
+		turn(ann, false, "said as she left")
+		for _, e := range recall(key).Recent {
+			require.NotContains(t, e.User, "before the new print")
+			require.NotContains(t, e.User, "as she left")
+		}
+
 		// Removing the member, or the conversations (as unbinding and deleting
 		// the account do), removes the memories.
 		for _, remove := range []func(){

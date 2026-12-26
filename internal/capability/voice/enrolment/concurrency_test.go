@@ -54,7 +54,7 @@ func TestDeletionDuringAnEnrolmentStands(t *testing.T) {
 		wg.Go(func() {
 			// The deletion wins when the enrolment began before it.
 			if err := f.s.Enrol(f.ctx, f.user, m.ID, rec, time.Now()); err != nil {
-				require.ErrorIs(t, err, voiceprint.ErrNotFound)
+				require.ErrorIs(t, err, voiceprint.ErrUnavailable)
 			}
 			enrolled = time.Now()
 		})
@@ -127,4 +127,29 @@ func TestFeatureOff(t *testing.T) {
 	l, err := f.s.Lock(f.ctx, f.device)
 	require.NoError(t, err)
 	require.Equal(t, speaker.LockOff, l)
+}
+
+type deleting struct {
+	*fake.Embedder
+	do func()
+}
+
+func (d *deleting) Embed(ctx context.Context, a speaker.Audio) (speaker.Embedding, error) {
+	if d.do != nil {
+		d.do()
+		d.do = nil
+	}
+	return d.Embedder.Embed(ctx, a)
+}
+
+// An enrolment overtaken by the deletion of the voiceprint asks to try again:
+// the member is still there.
+func TestEnrolmentOvertakenByADeletion(t *testing.T) {
+	f := newFamily(t, storetest.New(t))
+	m := f.enrol(t, "A", "adult", speaker.Vector{1, 0, 0, 0})
+	f.s.Embedder = &deleting{Embedder: fake.New(fake.Answer{Vector: speaker.Vector{1, 0, 0, 0}}), do: func() {
+		require.NoError(t, f.s.Delete(f.ctx, f.user, m.ID))
+	}}
+	err := f.s.Enrol(f.ctx, f.user, m.ID, [][]byte{recording(), recording(), recording()}, time.Now())
+	require.ErrorIs(t, err, voiceprint.ErrUnavailable)
 }

@@ -337,10 +337,14 @@ func (s *Service) Enrol(ctx context.Context, userID, memberID uuid.UUID, files [
 		now, err := c.FamilyMember.Query().Where(familymember.ID(memberID), familymember.OwnerUserID(userID)).Only(ctx)
 		// Consent was given for the member as they were, and a deletion since
 		// this enrolment began stands.
-		if ent.IsNotFound(err) || err == nil && (now.Role != member.Role || now.VoiceRevision != member.VoiceRevision) {
+		if ent.IsNotFound(err) || err == nil && now.Role != member.Role {
 			return voiceprint.ErrNotFound
 		} else if err != nil {
 			return err
+		}
+		// The member is there: trying again is all it takes.
+		if now.VoiceRevision != member.VoiceRevision {
+			return fmt.Errorf("%w: a deletion overtook the enrolment", voiceprint.ErrUnavailable)
 		}
 		prints, err := ownedPrints(ctx, c, userID)
 		if err != nil {
@@ -543,7 +547,8 @@ func (s *Service) Members(ctx context.Context, d core.DeviceRef) ([]speaker.Memb
 			continue
 		}
 		m := p.Edges.Member
-		out = append(out, speaker.Member{ID: m.ID, Name: m.Name, Role: speaker.Role(m.Role), Model: p.Model, Vector: v})
+		out = append(out, speaker.Member{ID: m.ID, Name: m.Name, Role: speaker.Role(m.Role), Model: p.Model, Vector: v,
+			Revision: m.VoiceRevision})
 	}
 	return out, nil
 }

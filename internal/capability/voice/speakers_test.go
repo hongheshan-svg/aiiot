@@ -266,7 +266,8 @@ func TestSoftLockAndShortUtterances(t *testing.T) {
 	}
 }
 
-// With a lock an answer is made ahead too, but only for a voice that passes.
+// With a lock an answer is made ahead too: under a strict one only for a voice
+// that passes, under a soft one a guest's for any other.
 func TestAnswerAheadWithALock(t *testing.T) {
 	for _, l := range []speaker.Lock{speaker.LockSoft, speaker.LockStrict} {
 		for name, c := range map[string]struct {
@@ -285,7 +286,11 @@ func TestAnswerAheadWithALock(t *testing.T) {
 				b.quiet(1500 * ms)
 				time.Sleep(5 * time.Second)
 				b.close()
-				require.Equal(t, c.used, b.speculations("used"), "%s %s", name, l)
+				want := c.used
+				if l == speaker.LockSoft {
+					want = 1
+				}
+				require.Equal(t, want, b.speculations("used"), "%s %s", name, l)
 				switch {
 				case c.used == 1:
 					require.Contains(t, b.llm.Requests()[0].System, "Anna", "%s %s", name, l)
@@ -294,7 +299,7 @@ func TestAnswerAheadWithALock(t *testing.T) {
 					require.NotContains(t, b.script(), "Dogs")
 				default:
 					r := b.llm.Requests()
-					require.Len(t, r, 1, "%s %s: nothing was made ahead", name, l)
+					require.Len(t, r, 1, "%s %s", name, l)
 					require.Contains(t, r[0].System, "You do not know this voice")
 				}
 			})

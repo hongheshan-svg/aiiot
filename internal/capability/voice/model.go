@@ -58,7 +58,13 @@ func (t *turn) answer() error {
 	}
 	who = t.limit(who)
 	guest := false
-	if p.lock != speaker.LockOff {
+	switch {
+	case t.asGuest:
+		guest = true
+		who = person{Result: speaker.Result{Status: speaker.Unknown}}
+		t.admit(true)
+		t.end(outcomeCompleted, false)
+	case p.lock != speaker.LockOff:
 		who = t.admitting(ctx)
 		// A word too short to compare passes a lock only within a running
 		// conversation.
@@ -86,6 +92,8 @@ func (t *turn) answer() error {
 			t.end(outcomeCompleted, false)
 		}
 	}
+
+	who = t.wholly(ctx, who)
 
 	verdict, err := c.moderate(ctx, p, moderation.Heard, t.heard, who)
 	if err != nil {
@@ -385,6 +393,9 @@ func (t *turn) adult(ctx context.Context) bool {
 	if !who.Adult() {
 		return false
 	}
+	if t.long != nil {
+		return t.wholly(ctx, who).Adult()
+	}
 	if t.whole == nil {
 		return true
 	}
@@ -478,6 +489,10 @@ const summaryPrompt = `You keep the memory of a talking toy. Merge the old notes
 
 // summarise shortens the history in the background if it has become long.
 func (c *conversation) summarise(p *profile) {
+	revisions := map[uuid.UUID]int{}
+	for _, m := range p.family {
+		revisions[m.ID] = m.Revision
+	}
 	c.run(func() {
 		err := p.history.fold(c.cfg.MemoryTurns, func(old string, turns []Exchange, _ uuid.UUID) (string, error) {
 			if !p.Remember || p.LLM.Err != nil {
@@ -506,6 +521,7 @@ func (c *conversation) summarise(p *profile) {
 		}, func(member uuid.UUID, summary string) {
 			k := p.history.chat.Key
 			k.MemberID = member
+			k.MemberRevision = revisions[k.MemberID]
 			c.recorder.summary(p.history.chat, k, summary)
 		})
 		if err != nil && p.Remember && c.ctx.Err() == nil {

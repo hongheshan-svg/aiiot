@@ -125,6 +125,9 @@ type Member struct {
 	Role  Role
 	Model string // that computed Vector
 	Vector
+	// Revision counts the deletions of the member's voiceprint: what was
+	// remembered by an earlier one is not this one's.
+	Revision int
 }
 
 // Members is the source of a family's voiceprints.

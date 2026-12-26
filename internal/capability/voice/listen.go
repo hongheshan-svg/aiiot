@@ -103,9 +103,10 @@ type utterance struct {
 
 	tries int // answers started ahead of the end
 
-	ended time.Time // zero while listening
-	tail  []int16   // audio that came after the end
-	who   *identification
+	ended    time.Time // zero while listening
+	tail     []int16   // audio that came after the end
+	who      *identification
+	compares int // how often who was looked for
 }
 
 func (c *conversation) newUtterance() *utterance {
@@ -214,19 +215,29 @@ func (u *utterance) hear(pcm []int16, now time.Time) {
 	if u.c.d.recognizesSpeakers() {
 		u.audio = append(u.audio, pcm...)
 		v := u.voice.Voiced()
-		if u.who == nil && v >= earlyVoice || u.who != nil && u.worthComparing() && u.voice.Silence() >= comparePause {
-			u.who = u.c.identify(u)
+		if u.who == nil && v >= earlyVoice ||
+			u.who != nil && u.compares < maxOnTheWay && u.worthComparing() && u.voice.Silence() >= comparePause {
+			u.compare()
 		}
 	}
 }
 
+// maxOnTheWay is how many comparisons an utterance gets before it has ended: it
+// always gets one of its end.
+const maxOnTheWay = 3
+
 // speaker returns the search for who spoke, starting it unless the one there
-// is has heard all of the utterance.
-func (u *utterance) speaker() *identification {
-	if u.who == nil || u.worthComparing() {
-		u.who = u.c.identify(u)
+// is has heard all of the utterance. final: the utterance has ended.
+func (u *utterance) speaker(final bool) *identification {
+	if u.who == nil || (final || u.compares < maxOnTheWay) && u.worthComparing() {
+		u.compare()
 	}
 	return u.who
+}
+
+func (u *utterance) compare() {
+	u.compares++
+	u.who = u.c.identify(u)
 }
 
 // worthComparing reports whether so much was said since the last comparison

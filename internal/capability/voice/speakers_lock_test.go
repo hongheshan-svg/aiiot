@@ -141,3 +141,50 @@ func TestComparedAudioIsBounded(t *testing.T) {
 	require.Equal(t, int16(18), got[len(got)-1])
 	require.Len(t, compared(pcm[:16000], 0), 16000)
 }
+
+// With a soft lock and a service that hangs, a guest's answer is made at the
+// pause, and after a few failures nothing waits for the service at all.
+func TestHangingServiceUnderASoftLock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := quick(t, asrfake.New(asrfake.Say("Tell me about dogs"), asrfake.Say("Tell me about cats")),
+			llmfake.New(llmfake.Text("Dogs bark."), llmfake.Text("Cats purr.")))
+		e := speakerfake.New(speakerfake.Answer{Vector: mom.Vector, Delay: time.Hour})
+		b.d.Embedder, b.d.Members, b.d.Locks = e, family{mom, mia}, lock(speaker.LockSoft)
+		b.connect()
+		for i := range 2 {
+			b.open(core.ListenAuto)
+			b.speak(1200 * ms)
+			b.quiet(1500 * ms)
+			b.stopped(i + 1)
+			time.Sleep(time.Second)
+		}
+		b.close()
+		require.Equal(t, 2.0, b.speculations("used"))
+		for _, r := range b.llm.Requests() {
+			require.Contains(t, r.System, "You do not know this voice")
+			require.NotContains(t, r.System, "Anna")
+			require.Empty(t, r.Tools)
+		}
+		require.LessOrEqual(t, len(e.Calls()), 3, "a failing service is still asked every time")
+	})
+}
+
+// A member who is known soon after the pause gets their own answer in place of
+// the guest's.
+func TestMemberReplacesTheGuestInTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := quick(t, asrfake.New(asrfake.Say("Tell me about dogs")),
+			llmfake.New(llmfake.Text("Dogs bark."), llmfake.Text("Dogs bark.")))
+		b.d.Embedder = speakerfake.New(speakerfake.Answer{Vector: mia.Vector, Delay: 120 * ms})
+		b.d.Members, b.d.Locks = family{mom, mia}, lock(speaker.LockSoft)
+		b.connect()
+		b.open(core.ListenAuto)
+		b.speak(1200 * ms)
+		b.quiet(1500 * ms)
+		time.Sleep(5 * time.Second)
+		b.close()
+		r := b.llm.Requests()
+		require.Contains(t, r[len(r)-1].System, "Mia, a child of the family, is speaking")
+		require.Equal(t, 1.0, b.speculations("used"))
+	})
+}

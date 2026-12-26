@@ -193,6 +193,7 @@ type history struct {
 	mu        sync.Mutex
 	recalled  map[uuid.UUID]bool // members (zero: everyone) whose memory is loaded
 	summaries map[uuid.UUID]string
+	revisions map[uuid.UUID]int // of the members as last seen
 	turns     []Exchange
 	folding   bool
 	forgot    int // how often somebody was forgotten
@@ -202,6 +203,7 @@ func newHistory(k MemoryKey) *history {
 	return &history{
 		chat:     Chat{ID: store.NewID(), Key: k, StartedAt: time.Now().UTC().Truncate(time.Microsecond)},
 		recalled: map[uuid.UUID]bool{}, summaries: map[uuid.UUID]string{},
+		revisions: map[uuid.UUID]int{},
 	}
 }
 
@@ -229,6 +231,11 @@ func (h *history) recall(ctx context.Context, d *Deps, p *profile) error {
 			v, err := d.Moderator.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: e.User, Language: p.Language, Child: true})
 			return err != nil || v.Blocked
 		})
+		for i := range recent {
+			if n := slices.IndexFunc(p.family, func(m speaker.Member) bool { return m.ID == recent[i].Owner }); n >= 0 {
+				recent[i].Revision = p.family[n].Revision
+			}
+		}
 		h.mu.Lock()
 		h.recalled[id] = true
 		h.summaries[id] = m.Summary
@@ -243,22 +250,31 @@ func (h *history) recall(ctx context.Context, d *Deps, p *profile) error {
 // forget drops what is held of anybody who is not one of the family any more:
 // a member or a voiceprint removed is not to be heard of again.
 func (h *history) forget(family []speaker.Member) {
-	known := map[uuid.UUID]bool{uuid.Nil: true}
+	now := map[uuid.UUID]int{uuid.Nil: 0}
 	for _, m := range family {
-		known[m.ID] = true
+		now[m.ID] = m.Revision
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// A member as they were: there, with the same voiceprint.
+	same := func(id uuid.UUID, revision int) bool {
+		r, ok := now[id]
+		return ok && r == revision
+	}
 	n := len(h.turns)
-	h.turns = slices.DeleteFunc(h.turns, func(e Exchange) bool { return !known[e.Owner] })
+	h.turns = slices.DeleteFunc(h.turns, func(e Exchange) bool {
+		_, there := now[e.Member]
+		return !there || e.Owner != uuid.Nil && !same(e.Owner, e.Revision)
+	})
 	forgot := n != len(h.turns)
 	for id := range h.recalled {
-		if !known[id] {
+		if !same(id, h.revisions[id]) {
 			delete(h.recalled, id)
 			delete(h.summaries, id)
 			forgot = true
 		}
 	}
+	h.revisions = now
 	if forgot {
 		h.forgot++
 	}

@@ -35,6 +35,9 @@ const (
 	// moderationTimeout bounds the check of the final text, which the loop waits
 	// for.
 	moderationTimeout = 200 * time.Millisecond
+	// memberLatest is how long after the end of speech the answer to a member
+	// may still be started in place of a guest's and be heard within the second.
+	memberLatest = 250 * time.Millisecond
 )
 
 // The results of speculation, and why one was discarded, as metric labels.
@@ -108,6 +111,10 @@ func (c *conversation) language() string {
 // speculate starts an answer ahead if it is time.
 func (c *conversation) speculate(u *utterance) {
 	after := c.cfg.SpeculateSilence
+	// A guest's answer gives way to a member's while there is time for that.
+	if s := c.spec; s != nil && s.u == u && s.t.asGuest && u.tries < maxSpeculations && c.inTime(u) && u.who.passesLock() {
+		c.discard(discardSpeaker)
+	}
 	if after == 0 || c.spec != nil || c.turn != nil || u.mode == core.ListenManual || u.err != nil ||
 		u.text == "" || u.tries >= maxSpeculations {
 		return
@@ -126,10 +133,13 @@ func (c *conversation) speculate(u *utterance) {
 		text.Completeness(u.text, p.Language) == text.Unfinished {
 		return
 	}
-	who := u.speaker()
-	// With a lock the answer depends on who speaks: nothing is made ahead until
-	// the voice has been compared and passes, which a later frame tries again.
-	if p.lock != speaker.LockOff && !who.passesLock() {
+	who := u.speaker(false)
+	// With a lock the answer depends on who speaks. A soft one answers anybody,
+	// so while the voice is not known to pass, the answer made ahead is a
+	// guest's. A strict one makes nothing ahead until it passes, which a later
+	// frame tries again.
+	guest := p.lock == speaker.LockSoft && !who.passesLock()
+	if p.lock == speaker.LockStrict && !who.passesLock() {
 		return
 	}
 	u.tries++
@@ -139,10 +149,20 @@ func (c *conversation) speculate(u *utterance) {
 	c.prepare()
 	t := c.newTurn(turnAnswer, c.question(u, u.text), time.Time{}, who)
 	t.part = partly(u, who)
+	t.long = whole(u.audio, u.voice.Silence())
+	if guest {
+		assumed = nobody
+		t.asGuest = true
+	}
 	assumed.part = t.part
 	t.hold(assumed)
 	c.spec = &speculation{t: t, u: u, said: u.text, voiced: u.voice.Voiced()}
 	c.run(t.run)
+}
+
+// inTime reports whether an answer started now may still replace a guest's.
+func (c *conversation) inTime(u *utterance) bool {
+	return u.voice.Silence() <= memberLatest
 }
 
 // discard throws away the answer made ahead, if there is one.
@@ -180,6 +200,12 @@ func (id *identification) passesLock() bool {
 func (c *conversation) strict() bool {
 	p := c.loader.peek()
 	return p != nil && p.lock == speaker.LockStrict
+}
+
+// soft reports whether the device answers strangers as guests.
+func (c *conversation) soft() bool {
+	p := c.loader.peek()
+	return p != nil && p.lock == speaker.LockSoft
 }
 
 // question is what the model is asked: what u said, after what was cut off when

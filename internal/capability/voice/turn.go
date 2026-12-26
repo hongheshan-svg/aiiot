@@ -62,8 +62,15 @@ type turn struct {
 	// admitted: the lock let the turn through. guest: a soft one did, as
 	// somebody unknown.
 	admitted, guest bool
-	part            bool            // see person; set before the turn starts
-	heardBy         *identification // who spoke, for the records
+	// long is all of an utterance that is longer than one comparison hears;
+	// fits is the member whose voice all of it was found to be.
+	long    []int16
+	checked sync.Once
+	fits    uuid.UUID
+	// asGuest: made ahead for somebody unknown, whoever turns out to speak.
+	asGuest bool
+	part    bool            // see person; set before the turn starts
+	heardBy *identification // who spoke, for the records
 
 	// A turn made ahead of the end of speech is held until it is confirmed.
 	gate    chan struct{} // closed on confirmation; nil for other turns
@@ -468,20 +475,29 @@ func (t *turn) settle(interrupted bool) {
 	if t.guest {
 		who = person{Result: speaker.Result{Status: speaker.Unknown}}
 	}
-	member := uuid.Nil
-	if who.Status == speaker.Identified && !who.Reused {
-		member = who.Member.ID
-	}
-	var name string
-	if member != uuid.Nil {
-		name = who.Member.Name
-	}
-	// Whose memory it is: only of somebody surely heard.
+	// Whose memory it is: only of somebody surely heard, in all they said.
 	owner := t.limit(who).recalls()
+	if t.long != nil && t.fits != owner {
+		owner = uuid.Nil
+	}
+	said := who
+	// Somebody deleted since they were heard: their words go to the store as
+	// theirs, which keeps them under nobody and out of every memory, and are
+	// not remembered here.
+	if !t.guest && who.Status != speaker.Identified && t.heardBy.ready() &&
+		t.heardBy.result.Status == speaker.Identified {
+		said = person{Result: t.heardBy.result}
+		said.Reused, owner, t.forget = false, uuid.Nil, true
+	}
+	member, revision := uuid.Nil, 0
+	var name string
+	if said.Status == speaker.Identified && !said.Reused {
+		member, revision, name = said.Member.ID, said.Member.Revision, said.Member.Name
+	}
 	var entries []Entry
 	if t.record != "" {
 		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.record,
-			Member: member, MemberName: name, Sure: owner != uuid.Nil})
+			Member: member, MemberName: name, Revision: revision, Sure: owner != uuid.Nil})
 	}
 	if all != "" || t.heard != "" {
 		entries = append(entries, t.tools...)
@@ -497,7 +513,7 @@ func (t *turn) settle(interrupted bool) {
 	}
 	c.recorder.turn(p.history.chat, entries)
 	if !t.forget {
-		p.history.add(Exchange{User: t.heard, Assistant: model, Member: member, Owner: owner})
+		p.history.add(Exchange{User: t.heard, Assistant: model, Member: member, Owner: owner, Revision: revision})
 		c.summarise(p)
 	}
 }
@@ -517,6 +533,8 @@ type identification struct {
 	// revision is that of the family that was compared with.
 	revision uint64
 	loader   *loader
+	// down: the service is failing, so nothing waits for this result.
+	down bool
 }
 
 // current checks what was found against the family as it is now: a comparison
@@ -528,7 +546,7 @@ func (id *identification) current(r speaker.Result) speaker.Result {
 	}
 	if r.Status == speaker.Identified {
 		i := slices.IndexFunc(p.family, func(m speaker.Member) bool { return m.ID == r.Member.ID })
-		if i < 0 {
+		if i < 0 || p.family[i].Revision != r.Member.Revision {
 			return speaker.Result{Status: speaker.Unavailable}
 		}
 		r.Member = p.family[i]
@@ -565,6 +583,80 @@ func compared(pcm []int16, silence time.Duration) []int16 {
 		pcm = pcm[extra:]
 	}
 	return pcm
+}
+
+// maxWindows bounds the comparisons that check all of a long utterance.
+const maxWindows = 5
+
+// whole is what was said in an utterance, if that is more than one comparison
+// hears, and nil otherwise.
+func whole(pcm []int16, silence time.Duration) []int16 {
+	samples := func(d time.Duration) int { return int(d.Milliseconds()) * asr.SampleRate / 1000 }
+	if cut := samples(silence - compareTail); cut > 0 && cut < len(pcm) {
+		pcm = pcm[:len(pcm)-cut]
+	}
+	if len(pcm) <= samples(compareWindow) {
+		return nil
+	}
+	return pcm
+}
+
+// windows cuts audio into consecutive pieces of at most compareWindow each, or
+// longer ones if there would be more than maxWindows of those.
+func windows(pcm []int16) [][]int16 {
+	window := int(compareWindow.Seconds()) * asr.SampleRate
+	n := min((len(pcm)+window-1)/window, maxWindows)
+	return slices.Collect(slices.Chunk(pcm, (len(pcm)+n-1)/n))
+}
+
+// wholly takes the certainty from who unless every part of a long utterance
+// is their voice: whoever finished it, somebody else may have said the rest.
+// Then they count as a child, and nothing of a member's memory is used.
+func (t *turn) wholly(ctx context.Context, who person) person {
+	if t.long == nil || who.Status != speaker.Identified || !who.Sure {
+		return who
+	}
+	t.checked.Do(func() {
+		if t.c.allOf(ctx, t.long, who.Member.ID, t.known()) {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			t.fits = who.Member.ID
+		}
+	})
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fits != who.Member.ID {
+		who.Sure = false
+	}
+	return who
+}
+
+// allOf reports whether every window of pcm is the member's voice.
+func (c *conversation) allOf(ctx context.Context, pcm []int16, member uuid.UUID, p *profile) bool {
+	if p == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.SpeakerTimeout)
+	defer cancel()
+	// Not the conversation's recognizer: these are not who spoke last.
+	r := speaker.NewRecognizer(c.d.Embedder, c.d.SpeakerOptions)
+	parts := windows(pcm)
+	fit := make([]bool, len(parts))
+	var wg sync.WaitGroup
+	for i, part := range parts {
+		wg.Go(func() {
+			c.guard(func() {
+				length := time.Duration(len(part)) * time.Second / asr.SampleRate
+				res, err := r.Identify(ctx, speaker.Audio{PCM: part, SampleRate: asr.SampleRate}, length, p.family)
+				if err != nil && c.ctx.Err() == nil {
+					c.metrics.failure("speaker", "", err)
+				}
+				fit[i] = err == nil && res.Status == speaker.Identified && res.Member.ID == member
+			})
+		})
+	}
+	wg.Wait()
+	return !slices.Contains(fit, false)
 }
 
 // identify starts the search.
@@ -609,6 +701,19 @@ func (c *conversation) identify(u *utterance) *identification {
 		compare()
 		return id
 	}
+	// Under a lock turns wait for the result, so a failing service is
+	// remembered.
+	if p.lock != speaker.LockOff {
+		tenant := c.s.Device().TenantID
+		send, probe := c.failing.ask(tenant)
+		id.down = probe || !send
+		if !send {
+			id.result = speaker.Result{Status: speaker.Unavailable}
+			close(id.done)
+			return id
+		}
+		compare = c.watched(tenant, probe, id, compare)
+	}
 	c.comparing++
 	c.run(func() {
 		compare()
@@ -622,6 +727,21 @@ func (c *conversation) identify(u *utterance) *identification {
 		})
 	})
 	return id
+}
+
+// watched tells the breaker how a comparison went. One that takes longer than a
+// locked device waits has failed as soon as that time is over.
+func (c *conversation) watched(tenant uuid.UUID, probe bool, id *identification, compare func()) func() {
+	return func() {
+		slow := time.AfterFunc(lockDecision, func() { c.failing.report(tenant, false) })
+		compare()
+		if probe {
+			c.failing.probedBy(tenant)
+		}
+		if slow.Stop() && c.ctx.Err() == nil {
+			c.failing.report(tenant, id.result.Status != speaker.Unavailable)
+		}
+	}
 }
 
 // person is who is speaking, as far as it is known.
@@ -705,6 +825,9 @@ func (t *turn) identifiedBy(ctx context.Context, by time.Time) person {
 	select {
 	case <-t.who.done:
 	default:
+		if t.who.down {
+			return nobody
+		}
 		t.waitedFor("speaker")
 	}
 	late := time.NewTimer(time.Until(by))
