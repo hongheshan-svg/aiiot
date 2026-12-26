@@ -55,3 +55,33 @@ func TestSecretsAndNamesOfResults(t *testing.T) {
 	require.JSONEq(t, `{"<field 1>":"<number>","<field 2>":"<string, 1>"}`, string(public))
 	require.Contains(t, string(full), planted)
 }
+
+// What a second review got past.
+func TestMoreSecretNames(t *testing.T) {
+	for _, name := range []string{"Passw0rd", "wifi_pass", "pairCode", "bind_code", "one_time_code", "pass", "密码", "wifi密码",
+		"密碼", "口令", "验证码", "激活码", "认领码", "配对码", "绑定码", "令牌", "密钥"} {
+		require.True(t, SecretName(name), name)
+	}
+	for _, name := range []string{"bypass", "passed", "compass", "pass_count"} {
+		require.False(t, SecretName(name), name)
+	}
+}
+
+func TestMoreSecretsInWords(t *testing.T) {
+	for _, s := range []string{
+		"password was " + planted, "the password " + planted, "pass word " + planted, "PIN: " + planted, "pin is " + planted,
+		"激活码 " + planted, "激活码" + planted, "密码设置为" + planted, "密碼：" + planted, "password＝" + planted,
+		"password:\r" + planted, "password: a\r" + planted, "passw0rd " + planted,
+	} {
+		require.NotContains(t, Scrub(s), planted, s)
+	}
+	for _, s := range []string{"spinning 3", "the gpio is 4", "a passenger", "请输入密码"} {
+		require.Equal(t, s, Scrub(s))
+	}
+}
+
+func TestMCPErrorCodeIsNoFreeText(t *testing.T) {
+	e := MCP([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":"it is `+planted+`","message":"x"}}`), &Tools{})
+	public, full := render(e.Body, true)
+	require.NotContains(t, string(public)+string(full), planted)
+}

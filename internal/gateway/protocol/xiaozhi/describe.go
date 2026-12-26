@@ -24,11 +24,11 @@ import (
 var (
 	_ protocol.FrameDescriber = (*adapter)(nil)
 
-	features = tap.Object(map[string]tap.Rule{"mcp": tap.Value, "aec": tap.Value, "glyph_push": tap.Value,
-		"mcp_20260728": tap.Value, "udp_probe": tap.Value})
-	textFont = tap.Object(map[string]tap.Rule{"bundle": tap.Value, "charset": tap.Value, "size": tap.Value, "bpp": tap.Value})
-	sound    = tap.Object(map[string]tap.Rule{"format": tap.Value, "sample_rate": tap.Value, "channels": tap.Value,
-		"frame_duration": tap.Value})
+	features = tap.Object(map[string]tap.Rule{"mcp": tap.Ident, "aec": tap.Ident, "glyph_push": tap.Ident,
+		"udp_probe": tap.Ident, "mcp_20260728": tap.Ident})
+	textFont = tap.Object(map[string]tap.Rule{"bundle": tap.Ident, "charset": tap.Ident, "size": tap.Ident, "bpp": tap.Ident})
+	sound    = tap.Object(map[string]tap.Rule{"format": tap.Enum("opus", "pcm"), "sample_rate": tap.Ident, "channels": tap.Ident,
+		"frame_duration": tap.Ident})
 )
 
 // message is the rule of the messages of one type, and the kind they are.
@@ -195,6 +195,8 @@ type exchange struct {
 	at     time.Time
 	header http.Header
 	body   []byte
+	// own is the client id on record of the device.
+	own string
 }
 
 // show adds a request and its answer to the stream of a watched device.
@@ -203,7 +205,9 @@ func (a *adapter) show(tenant, deviceID uuid.UUID, kind, name string, x exchange
 	if w == nil {
 		return
 	}
-	// With the MAC address it gets an active device its token.
+	// With the MAC address it gets an active device its token. The one on
+	// record is the device's own; the one of the request may be anybody's.
+	w.WithholdOwn(x.own)
 	w.Withhold(x.header.Get("Client-Id"))
 	body := map[string]any{"headers": headers(x.header)}
 	if len(x.body) > 0 {
@@ -242,5 +246,6 @@ func (a *adapter) showKnown(c caller, kind, name string, x exchange, rule tap.Ru
 	if err != nil || st.Device == nil {
 		return
 	}
+	x.own = st.Device.ClientID
 	a.show(c.target.product.TenantID, st.Device.ID, kind, name, x, rule, status, answer)
 }

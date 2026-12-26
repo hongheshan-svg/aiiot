@@ -284,11 +284,16 @@ var (
 	bearerPattern = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+`)
 	tokenPattern  = regexp.MustCompile(`\b(eyJ[\w-]*\.[\w-]*\.[\w-]*|(d1|art1|urt1)\.[\w.-]{16,})`)
 	// What follows the word for a secret is taken for it, to the end of the
-	// line: secrets hold spaces, and people say them in sentences.
-	pairPattern = regexp.MustCompile(`(?i)((?:password|passwd|pwd|passcode|passphrase|secret|token|api[ _-]?key|` +
-		`access[ _-]?key|authorization|psk|hmac|challenge|[_-]key|wskey|\botp\b|claim[ _-]?code|activation[ _-]?code|` +
-		`verification[ _-]?code|ssid|wi-?fi[ _-]?name|密码|口令|密钥|令牌|验证码|激活码|认领码|wi-?fi ?名称)` +
-		`[a-z_]*["']?\s*(?:=|:|：|\bis\b|是|为)\s*)[^\r\n]+`)
+	// line: secrets hold spaces, and people say them in sentences. After the
+	// words of pairPattern something that joins has to stand in between; after
+	// those of saidPattern nothing needs to.
+	pairPattern = regexp.MustCompile(`(?i)((?:secret|token|api[ _-]?key|access[ _-]?key|authorization|psk|hmac|challenge|` +
+		`[_-]key|wskey|\bpin\b|ssid|wi-?fi[ _-]?name|密钥|密鑰|令牌|wi-?fi ?名称)` +
+		`[a-z_]*["']?\s*(?:=|＝|:|：|\b(?:is|was)\b|是|为)\s*)[^\n]+`)
+	saidPattern = regexp.MustCompile(`(?i)((?:(?:passw(?:or|0r)d|pass word|passwd|pwd|passcode|passphrase|\botp\b|` +
+		`claim[ _-]?code|activation[ _-]?code|verification[ _-]?code)[a-z_]*` +
+		`(?:["']?\s*(?:[=＝:：]|\b(?:is|was)\b|是|为)\s*|\s+)` +
+		`|(?:密码|密碼|口令|验证码|驗證碼|激活码|认领码)\s*(?:(?:[=＝:：]|是|为)\s*)?))[^\s=＝:：][^\n]*`)
 	opaquePattern = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
 	uuidPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
@@ -302,6 +307,7 @@ func Scrub(s string) string {
 	s = bearerPattern.ReplaceAllString(s, "$1 "+redacted)
 	s = tokenPattern.ReplaceAllString(s, redacted)
 	s = pairPattern.ReplaceAllString(s, "${1}"+redacted)
+	s = saidPattern.ReplaceAllString(s, "${1}"+redacted)
 	return opaquePattern.ReplaceAllStringFunc(s, func(m string) string {
 		if uuidPattern.MatchString(m) || !strings.ContainsFunc(m, unicode.IsDigit) {
 			return m
@@ -362,7 +368,8 @@ func SecretName(name string) bool {
 	for _, part := range []string{"password", "passwd", "passcode", "passphrase", "secret", "token", "credential",
 		"authorization", "challenge", "hmac", "apikey", "accesskey", "privatekey", "wifikey", "wskey", "cookie",
 		"signature", "claimcode", "activationcode", "verifycode", "verificationcode", "authcode", "pairingcode",
-		"clientid", "wifiname"} {
+		"clientid", "wifiname", "passw0rd", "wifipass", "paircode", "bindcode", "onetimecode",
+		"密码", "密碼", "口令", "密钥", "密鑰", "令牌", "验证码", "驗證碼", "激活码", "认领码", "配对码", "绑定码"} {
 		if strings.Contains(joined, part) {
 			return true
 		}
@@ -374,7 +381,7 @@ func SecretName(name string) bool {
 			return true
 		}
 	}
-	return w[len(w)-1] == "key" || strings.HasSuffix(joined, "pwd") || joined == "code"
+	return w[len(w)-1] == "key" || strings.HasSuffix(joined, "pwd") || joined == "code" || joined == "pass"
 }
 
 // Decode reads one JSON value, keeping numbers as they are written. ok is false
