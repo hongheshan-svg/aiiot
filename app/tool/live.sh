@@ -34,4 +34,4 @@ AIIOT_LIVE_BASE_URL="$base" \
   AIIOT_LIVE_GATEWAY_CODE="$gateway_code" \
   AIIOT_LIVE_OPEN_GATEWAY_CODE="$open_code" \
   AIIOT_LIVE_BOX_CODE="$box_code" \
-  flutter test test_live --reporter expanded
+  flutter test test_live/app_live_test.dart --reporter expanded

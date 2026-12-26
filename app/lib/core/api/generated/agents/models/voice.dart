@@ -14,9 +14,9 @@ import 'voice_status.dart';
 part 'voice.freezed.dart';
 part 'voice.g.dart';
 
-abstract final class _Scalar308 {
+abstract final class _Scalar342 {
   static mapped1.String read(Object? value) {
-    if (!_matches32(value) || value == null) {
+    if (!_matches33(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -24,7 +24,7 @@ abstract final class _Scalar308 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches32(wire)) {
+    if (!_matches33(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -127,8 +127,8 @@ class const Voice({
 
   factory Voice.fromJson(Map<String, Object?> json) => _$VoiceFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar308.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar308.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar342.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar342.write(value);
   static VoiceGender _read_gender(Object? value) => VoiceGender.fromJson(value);
   static Object? _write_gender(VoiceGender value) => value.toJson();
   static VoiceKind _read_kind(Object? value) => VoiceKind.fromJson(value);
@@ -155,5 +155,5 @@ class const Voice({
   };
 }
 
-bool _matches32(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches33(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

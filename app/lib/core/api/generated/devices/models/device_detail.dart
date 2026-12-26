@@ -19,9 +19,9 @@ import 'voice_lock.dart';
 part 'device_detail.freezed.dart';
 part 'device_detail.g.dart';
 
-abstract final class _Scalar97 {
+abstract final class _Scalar130 {
   static mapped1.String read(Object? value) {
-    if (!_matches14(value) || value == null) {
+    if (!_matches15(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -29,7 +29,7 @@ abstract final class _Scalar97 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches14(wire)) {
+    if (!_matches15(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -221,8 +221,8 @@ class const DeviceDetail({
   factory DeviceDetail.fromJson(Map<String, Object?> json) =>
       _$DeviceDetailFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar97.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar97.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar130.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar130.write(value);
   static DeviceStatus _read_status(Object? value) =>
       DeviceStatus.fromJson(value);
   static Object? _write_status(DeviceStatus value) => value.toJson();
@@ -264,5 +264,5 @@ class const DeviceDetail({
   };
 }
 
-bool _matches14(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches15(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

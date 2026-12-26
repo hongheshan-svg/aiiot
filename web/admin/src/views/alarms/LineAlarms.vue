@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
+import type { Alarm } from '@/api/types'
 import AsyncState from '@/components/AsyncState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { act } from '@/lib/actions'
@@ -26,6 +27,12 @@ const { data, loading, error, reload, refresh } = useAsync(() => api.alarms.list
 watch(which, () => reload())
 useAutoRefresh(refresh, ALARM_REFRESH_MS)
 const shown = computed(() => (data.value ?? []).filter((a) => !level.value || a.level === level.value))
+
+// Counts of people, never names.
+function pushed(p?: Alarm['push']) {
+  const parts = (['sent', 'failed', 'waiting'] as const).filter((k) => p?.[k]).map((k) => t(`alarms.push_${k}`, { n: p![k] }))
+  return parts.join(' · ') || '—'
+}
 
 async function acknowledge(id: string) {
   if (await act(() => api.alarms.acknowledge(id))) await reload()
@@ -60,6 +67,9 @@ async function acknowledge(id: string) {
           </el-table-column>
           <el-table-column :label="t('alarms.since')" min-width="120">
             <template #default="{ row }">{{ fmt.relative(row.started_at) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('alarms.push')" min-width="160">
+            <template #default="{ row }"><span class="muted">{{ pushed(row.push) }}</span></template>
           </el-table-column>
           <el-table-column min-width="130" align="right">
             <template #default="{ row }">

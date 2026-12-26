@@ -162,5 +162,11 @@ extension FakeDevices on FakeBackend {
     account.devices.removeWhere(gone.contains);
     account.sessions.removeWhere((session) => ids.contains(session.deviceId));
     account.alarms.removeWhere((alarm) => ids.contains(alarm.deviceId));
+    account.push = account.push.copyWith(
+      mutedDeviceIds: [
+        for (final id in account.push.mutedDeviceIds)
+          if (!ids.contains(id)) id,
+      ],
+    );
   }
 }

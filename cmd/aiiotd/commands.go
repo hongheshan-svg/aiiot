@@ -106,7 +106,7 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 	roles := app.RoleRegistry{
 		config.RoleGateway: gateway.New,
 		config.RoleAPI:     api.NewWith(apiOptions...),
-		config.RoleWorker:  worker.New,
+		config.RoleWorker:  worker.NewWith(openSecrets(inf)),
 	}
 	components, err := roles.Build(inf.Config.Roles, app.Host{
 		Infra:   inf,

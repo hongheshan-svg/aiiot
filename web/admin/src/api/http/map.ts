@@ -128,6 +128,7 @@ export function alarmFrom(a: Schemas['Alarm']): Alarm {
     active: a.active,
     started_at: a.first_at,
     acknowledged: !!a.acknowledged_at,
+    push: a.push,
   }
 }
 

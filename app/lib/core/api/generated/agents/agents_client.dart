@@ -24,10 +24,10 @@ import 'models/voice.dart' as models show Voice;
 import 'models/voice_kind.dart' as models show VoiceKind;
 import 'models/voice_page.dart' as models show VoicePage;
 
-abstract final class _Scalar1 {
+abstract final class _Scalar34 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches1(wire)) {
+    if (!_matches2(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -178,7 +178,7 @@ class AgentsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(agentId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(agentId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -189,7 +189,7 @@ class AgentsClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/agents/" + Uri.encodeComponent((_Scalar1.write(agentId)).toString()),
+      "/agents/" + Uri.encodeComponent((_Scalar34.write(agentId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -228,7 +228,7 @@ class AgentsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(agentId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(agentId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -239,7 +239,7 @@ class AgentsClient {
       validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>(
-      "/agents/" + Uri.encodeComponent((_Scalar1.write(agentId)).toString()),
+      "/agents/" + Uri.encodeComponent((_Scalar34.write(agentId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -279,7 +279,7 @@ class AgentsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(agentId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(agentId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -296,7 +296,7 @@ class AgentsClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/agents/" + Uri.encodeComponent((_Scalar1.write(agentId)).toString()),
+      "/agents/" + Uri.encodeComponent((_Scalar34.write(agentId)).toString()),
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
@@ -486,7 +486,7 @@ class AgentsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(voiceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(voiceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -497,7 +497,7 @@ class AgentsClient {
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/voices/" + Uri.encodeComponent((_Scalar1.write(voiceId)).toString()),
+      "/voices/" + Uri.encodeComponent((_Scalar34.write(voiceId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
@@ -540,7 +540,7 @@ class AgentsClient {
       '',
       '.',
       '..',
-    }.contains(Uri.encodeComponent((_Scalar1.write(voiceId)).toString()))) {
+    }.contains(Uri.encodeComponent((_Scalar34.write(voiceId)).toString()))) {
       throw ArgumentError('Invalid path segment.');
     }
     final _options = (options ?? Options()).copyWith(
@@ -551,11 +551,11 @@ class AgentsClient {
       validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>(
-      "/voices/" + Uri.encodeComponent((_Scalar1.write(voiceId)).toString()),
+      "/voices/" + Uri.encodeComponent((_Scalar34.write(voiceId)).toString()),
       options: _options,
       cancelToken: cancelToken,
     );
   }
 }
 
-bool _matches1(Object? value) => ((value is String));
+bool _matches2(Object? value) => ((value is String));

@@ -157,6 +157,19 @@ func NewID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
 // IsDuplicate reports a violated unique index.
 func IsDuplicate(err error) bool { return sqlgraph.IsUniqueConstraintError(err) }
 
+// IsConflict reports that a transaction lost to another one and may well
+// succeed if it is run again: a deadlock or a failed serialisation on
+// PostgreSQL, a busy or locked database on SQLite.
+func IsConflict(err error) bool {
+	var pg interface{ SQLState() string }
+	if errors.As(err, &pg) {
+		return pg.SQLState() == "40001" || pg.SQLState() == "40P01"
+	}
+	var lite interface{ Code() int }
+	// The low byte of a SQLite result code: busy and locked.
+	return errors.As(err, &lite) && (lite.Code()&0xff == 5 || lite.Code()&0xff == 6)
+}
+
 // IsBadReference reports a violated foreign key: a write that refers to a row
 // that is missing or belongs to another tenant, or the delete of a row that is
 // still referred to.

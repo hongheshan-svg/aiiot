@@ -12,9 +12,9 @@ import 'region.dart';
 part 'brand.freezed.dart';
 part 'brand.g.dart';
 
-abstract final class _Scalar19 {
+abstract final class _Scalar52 {
   static mapped1.String read(Object? value) {
-    if (!_matches2(value) || value == null) {
+    if (!_matches3(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -22,16 +22,16 @@ abstract final class _Scalar19 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches2(wire)) {
+    if (!_matches3(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
   }
 }
 
-abstract final class _Scalar21 {
+abstract final class _Scalar54 {
   static mapped1.String read(Object? value) {
-    if (!_matches4(value) || value == null) {
+    if (!_matches5(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -39,7 +39,7 @@ abstract final class _Scalar21 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches4(wire)) {
+    if (!_matches5(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -164,17 +164,17 @@ class const Brand({
   factory Brand.fromJson(Map<String, Object?> json) => _$BrandFromJson(json);
 
   static mapped1.String _read_primaryColor(Object? value) =>
-      _Scalar19.read(value);
+      _Scalar52.read(value);
   static Object? _write_primaryColor(mapped1.String value) =>
-      _Scalar19.write(value);
+      _Scalar52.write(value);
   static mapped1.String? _read_secondaryColor(Object? value) => switch (value) {
     null => null,
-    final item => _Scalar21.read(item),
+    final item => _Scalar54.read(item),
   };
   static Object? _write_secondaryColor(mapped1.String? value) =>
       switch (value) {
         null => null,
-        final item => _Scalar21.write(item),
+        final item => _Scalar54.write(item),
       };
   static DarkMode _read_darkMode(Object? value) => DarkMode.fromJson(value);
   static Object? _write_darkMode(DarkMode value) => value.toJson();
@@ -193,9 +193,9 @@ class const Brand({
   };
 }
 
-bool _matches2(Object? value) => (_matches3(value));
-bool _matches3(Object? value) =>
+bool _matches3(Object? value) => (_matches4(value));
+bool _matches4(Object? value) =>
     (value is! String ||
         (RegExp("^#[0-9A-Fa-f]{6}\$", unicode: true).hasMatch(value))) &&
     ((value is String));
-bool _matches4(Object? value) => (_matches3(value));
+bool _matches5(Object? value) => (_matches4(value));

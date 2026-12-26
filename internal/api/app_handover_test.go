@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -107,6 +108,11 @@ func (x *handover) history(u app, id, extra string) []any {
 	return append(points, buckets...)
 }
 
+var idRE = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+
+// withoutIDs is an answer without its random ids, which may hold any digits.
+func withoutIDs(raw []byte) string { return idRE.ReplaceAllString(string(raw), "id") }
+
 // nothing checks every read of a user for anything that values name, and that
 // there is no alarm, value or conversation of the devices to be seen.
 func (x *handover) nothing(u app, ids []string, values ...string) {
@@ -115,7 +121,7 @@ func (x *handover) nothing(u app, ids []string, values ...string) {
 	clean := func(path string) (int, string, map[string]any) {
 		r := u.do("GET", path, nil)
 		for _, v := range values {
-			require.NotContains(t, string(r.Raw), v, "GET %s", path)
+			require.NotContains(t, withoutIDs(r.Raw), v, "GET %s", path)
 		}
 		return r.Status, string(r.Raw), r.JSON
 	}
@@ -132,7 +138,7 @@ func (x *handover) nothing(u app, ids []string, values ...string) {
 				raw, err := json.Marshal(item)
 				require.NoError(t, err)
 				for _, v := range values {
-					require.NotContains(t, string(raw), v, "GET %s", path)
+					require.NotContains(t, withoutIDs(raw), v, "GET %s", path)
 				}
 				out = append(out, item)
 			}

@@ -9,24 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'agent.freezed.dart';
 part 'agent.g.dart';
 
-abstract final class _Scalar271 {
-  static mapped1.String read(Object? value) {
-    if (!_matches26(value) || value == null) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return mapped2.stringFromJson(value as String);
-  }
-
-  static String write(mapped1.String value) {
-    final String wire = mapped2.stringToJson(value);
-    if (!_matches26(wire)) {
-      throw ArgumentError("Invalid String wire value.");
-    }
-    return wire;
-  }
-}
-
-abstract final class _Scalar279 {
+abstract final class _Scalar305 {
   static mapped1.String read(Object? value) {
     if (!_matches27(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
@@ -37,6 +20,23 @@ abstract final class _Scalar279 {
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
     if (!_matches27(wire)) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return wire;
+  }
+}
+
+abstract final class _Scalar313 {
+  static mapped1.String read(Object? value) {
+    if (!_matches28(value) || value == null) {
+      throw ArgumentError("Invalid String wire value.");
+    }
+    return mapped2.stringFromJson(value as String);
+  }
+
+  static String write(mapped1.String value) {
+    final String wire = mapped2.stringToJson(value);
+    if (!_matches28(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -139,15 +139,15 @@ class const Agent({
 
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar271.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar271.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar305.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar305.write(value);
   static mapped1.String? _read_voiceId(Object? value) => switch (value) {
     null => null,
-    final item => _Scalar279.read(item),
+    final item => _Scalar313.read(item),
   };
   static Object? _write_voiceId(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar279.write(item),
+    final item => _Scalar313.write(item),
   };
   static DateTime _read_createdAt(Object? value) =>
       DateTime.parse(value as String).toUtc();
@@ -170,6 +170,6 @@ class const Agent({
   };
 }
 
-bool _matches26(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
-bool _matches27(Object? value) => (_matches1(value));
+bool _matches27(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));
+bool _matches28(Object? value) => (_matches2(value));

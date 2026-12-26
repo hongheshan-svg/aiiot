@@ -25,11 +25,9 @@ const (
 func init() {
 	notify.RegisterSMS(Name, func(_ context.Context, _ notify.Config, env notify.Env) (notify.SMS, error) { return open(env) })
 	notify.RegisterMail(Name, func(_ context.Context, _ notify.Config, env notify.Env) (notify.Mailer, error) { return open(env) })
-	notify.RegisterPush(Name, func(_ context.Context, _ notify.Config, env notify.Env) (notify.Pusher, error) { return open(env) })
 	for kind, title := range map[service.Kind]service.Text{
 		service.SMS:   service.T("演示短信（写入文件）", "Demo text messages (written to a file)"),
 		service.Email: service.T("演示邮件（写入文件）", "Demo mail (written to a file)"),
-		service.Push:  service.T("演示推送（写入文件）", "Demo push (written to a file)"),
 	} {
 		service.Describe(service.Provider{Name: Name, Kinds: []service.Kind{kind}, Title: title, Testable: true,
 			Purpose: service.T("不发送任何内容，只写入数据目录下的文件。仅用于开发。",
@@ -60,11 +58,6 @@ func (o *outbox) SendCode(_ context.Context, m notify.Code) error {
 
 func (o *outbox) Send(_ context.Context, m notify.Mail) error {
 	return o.add(map[string]string{"to": m.To, "subject": m.Subject, "text": m.Text})
-}
-
-// Push implements notify.Pusher.
-func (o *outbox) Push(_ context.Context, m notify.Push) error {
-	return o.add(map[string]string{"token": m.Token, "title": m.Title, "body": m.Body})
 }
 
 func (o *outbox) add(entry map[string]string) error {

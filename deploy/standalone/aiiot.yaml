@@ -187,6 +187,17 @@ log:
   level: info           # debug | info | warn | error
   format: text          # text | json
 
+push:                   # alarms to phones, see docs/push.md
+  interval: 5s          # how often a worker looks for what is to be sent
+  merge_window: 10s     # a first push waits for more from the same gateway (critical: 2s)
+  repeat_after: 15m     # a critical alarm nobody acknowledged, once more
+  repeat_window: 30m    # the same rule, device and property, per person
+  hourly_cap: 10        # per person; critical alarms aside
+  max_phones: 10        # per account
+  max_attempts: 6       # critical alarms are tried until they are too old
+  max_age: 24h          # older alarms are not pushed
+  retention: 720h       # of the record of what was sent
+
 firmware:               # firmware upgrades, see docs/firmware.md
   max_size: 33554432    # largest image, bytes
   max_downloads: 32     # at once on one node

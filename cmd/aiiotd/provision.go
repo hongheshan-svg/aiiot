@@ -29,6 +29,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
+	"github.com/hongheshan-svg/aiiot/internal/infra/push"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entagent "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
@@ -248,7 +249,7 @@ func checkCredential(ctx context.Context, env driver.Env, kind, name string, set
 	case "email":
 		_, err = notify.OpenMail(ctx, name, notify.Config(cfg), env)
 	case "push":
-		_, err = notify.OpenPush(ctx, name, notify.Config(cfg), env)
+		_, err = push.Open(ctx, name, push.Config(cfg), env)
 	default:
 		return fmt.Errorf("--kind must be asr, llm or tts, not %q", kind)
 	}
@@ -320,7 +321,9 @@ func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	if err := checkCredential(ctx, driver.Env{}, p.kind, p.provider, settings, secret); err != nil {
+	// Opening only validates and writes nothing; the development senders still
+	// want a directory named.
+	if err := checkCredential(ctx, driver.Env{DataDir: os.TempDir()}, p.kind, p.provider, settings, secret); err != nil {
 		return uuid.Nil, err
 	}
 	sealed, err := credential.Seal(sealer, tenantID, id, secret)

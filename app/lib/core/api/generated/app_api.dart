@@ -13,6 +13,7 @@ import 'exports.dart'
         DevicesClient,
         MeClient,
         MembersClient,
+        PushClient,
         UploadsClient;
 
 export 'exports.dart';
@@ -38,5 +39,6 @@ final class AppApi {
   late final clients.DevicesClient devices = clients.DevicesClient(_client);
   late final clients.MeClient me = clients.MeClient(_client);
   late final clients.MembersClient members = clients.MembersClient(_client);
+  late final clients.PushClient push = clients.PushClient(_client);
   late final clients.UploadsClient uploads = clients.UploadsClient(_client);
 }

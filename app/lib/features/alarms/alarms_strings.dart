@@ -38,6 +38,11 @@ abstract class AlarmsStrings {
   String acknowledgedByUser(String when);
   String acknowledgedByStaff(String when);
   String get acknowledged;
+
+  /// Said by a screen reader of the alarm a notification led to.
+  String get fromNotification;
+  String get gone;
+  String get deviceGone;
 }
 
 class _AlarmsStringsZh extends AlarmsStrings {
@@ -86,6 +91,12 @@ class _AlarmsStringsZh extends AlarmsStrings {
   String acknowledgedByStaff(String when) => '已由厂家人员确认 · $when';
   @override
   String get acknowledged => '已确认';
+  @override
+  String get fromNotification => '通知指向的告警';
+  @override
+  String get gone => '这条告警已经不在了';
+  @override
+  String get deviceGone => '这台设备已经不在你的账号里';
 }
 
 class _AlarmsStringsEn extends AlarmsStrings {
@@ -137,4 +148,10 @@ class _AlarmsStringsEn extends AlarmsStrings {
       'Acknowledged by the vendor · $when';
   @override
   String get acknowledged => 'Acknowledged';
+  @override
+  String get fromNotification => 'The alarm from your notification';
+  @override
+  String get gone => 'This alarm is no longer there';
+  @override
+  String get deviceGone => 'This device is no longer in your account';
 }

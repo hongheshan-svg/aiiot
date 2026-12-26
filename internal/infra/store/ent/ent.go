@@ -39,6 +39,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushevent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushmute"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushpreference"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushqueue"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
@@ -141,6 +147,12 @@ func checkColumn(t, c string) error {
 			pendingcommand.Table:      pendingcommand.ValidColumn,
 			product.Table:             product.ValidColumn,
 			providercredential.Table:  providercredential.ValidColumn,
+			pushdelivery.Table:        pushdelivery.ValidColumn,
+			pushevent.Table:           pushevent.ValidColumn,
+			pushmute.Table:            pushmute.ValidColumn,
+			pushphone.Table:           pushphone.ValidColumn,
+			pushpreference.Table:      pushpreference.ValidColumn,
+			pushqueue.Table:           pushqueue.ValidColumn,
 			refreshtoken.Table:        refreshtoken.ValidColumn,
 			telemetrysample.Table:     telemetrysample.ValidColumn,
 			telemetryseries.Table:     telemetryseries.ValidColumn,

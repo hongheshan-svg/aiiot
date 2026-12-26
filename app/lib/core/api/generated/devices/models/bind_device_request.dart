@@ -9,9 +9,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'bind_device_request.freezed.dart';
 part 'bind_device_request.g.dart';
 
-abstract final class _Scalar174 {
+abstract final class _Scalar207 {
   static mapped1.String read(Object? value) {
-    if (!_matches17(value) || value == null) {
+    if (!_matches18(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -19,7 +19,7 @@ abstract final class _Scalar174 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches17(wire)) {
+    if (!_matches18(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -57,10 +57,10 @@ class const BindDeviceRequest({
       _$BindDeviceRequestFromJson(json);
 
   static mapped1.String? _read_name(Object? value) =>
-      value == null ? null : _Scalar174.read(value);
+      value == null ? null : _Scalar207.read(value);
   static Object? _write_name(mapped1.String? value) => switch (value) {
     null => null,
-    final item => _Scalar174.write(item),
+    final item => _Scalar207.write(item),
   };
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
@@ -75,8 +75,8 @@ class const BindDeviceRequest({
   };
 }
 
-bool _matches17(Object? value) => (_matches18(value));
-bool _matches18(Object? value) =>
+bool _matches18(Object? value) => (_matches19(value));
+bool _matches19(Object? value) =>
     (value is! String || (value.runes.length >= 1)) &&
     (value is! String || (value.runes.length <= 32)) &&
     ((value is String));

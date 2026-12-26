@@ -84,6 +84,7 @@ flutter build apk --debug --target-platform android-arm64 \
   --dart-define=AIIOT_API_BASE_URL="$base" \
   --dart-define=AIIOT_APP_KEY="$app_key" \
   --dart-define=AIIOT_AUTOFILL=false \
+  --dart-define=AIIOT_FAKE_PUSH=true \
   --dart-define=PHONE_GATEWAY_CODE="$gateway_code" \
   --dart-define=PHONE_OPEN_GATEWAY_CODE="$open_code" \
   --dart-define=PHONE_BOX_CODE="$box_code" \

@@ -462,6 +462,10 @@ const en: Messages = {
   },
   alarms: {
     title: 'Alarms',
+    push: 'Phone push',
+    push_sent: 'Sent: {n}',
+    push_failed: 'Failed: {n}',
+    push_waiting: 'Waiting: {n}',
     subtitle: 'What is wrong now, what was, and the rules behind it',
     active: 'Active',
     all: 'All',

@@ -457,6 +457,10 @@ const zh = {
   },
   alarms: {
     title: '告警',
+    push: '手机推送',
+    push_sent: '已推送 {n} 人',
+    push_failed: '失败 {n} 人',
+    push_waiting: '等待 {n} 人',
     subtitle: '正在发生的和历史告警，以及触发它们的规则',
     active: '进行中',
     all: '全部',

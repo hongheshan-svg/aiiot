@@ -79,6 +79,14 @@ class FakeAccount {
   User user;
   final String? password;
 
+  PushPreferences push = const PushPreferences(
+    enabled: true,
+    minSeverity: PushPreferencesMinSeverity.info,
+    quietHours: QuietHours(enabled: true, start: '22:00', end: '08:00'),
+    timezone: null,
+    mutedDeviceIds: [],
+  );
+
   /// Newest first.
   final List<Alarm> alarms;
   final List<FakeDevice> devices;
@@ -143,6 +151,10 @@ class FakeBackend {
 
   final DateTime Function() now;
   final Map<String, FakeAccount> accounts = {};
+
+  /// Registered for pushes, by installation id.
+  final Map<String, ({String user, PushPhoneRegistration$Request phone})>
+  phones = {};
   final List<Agent> templates = [];
   final List<Voice> voices = [];
 

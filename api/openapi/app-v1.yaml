@@ -77,6 +77,8 @@ tags:
     description: Devices bound to the user.
   - name: alarms
     description: Alarms of my devices.
+  - name: push
+    description: Phones that alarms are pushed to, and what their users want.
   - name: agents
     description: Characters a device can play, and the voices they speak with.
   - name: members
@@ -2572,6 +2574,238 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /me/push/phones/{installation_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - name: installation_id
+        in: path
+        required: true
+        description: A random id that the app makes when it is first installed and keeps.
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{8,64}$'
+    put:
+      operationId: registerPushPhone
+      tags: [push]
+      summary: Register or update this phone
+      description: |
+        Called at every launch, after sign-in, and when the token, the language or the time zone
+        changes. The phone belongs to the sign-in of the access token: signing out, the end of the
+        session and disabling or deleting the account remove it. The same installation or token
+        under another account moves to that account. An account keeps at most 10 phones; the one
+        seen longest ago goes. The token is a secret and is never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushPhoneRegistration'
+      responses:
+        '200':
+          description: The phone, without its token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushPhone'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: removePushPhone
+      tags: [push]
+      summary: Stop pushing to this phone
+      description: Succeeds also when there is nothing to remove.
+      responses:
+        '204':
+          description: Removed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /me/push/preferences:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getPushPreferences
+      tags: [push]
+      summary: What is pushed to me
+      responses:
+        '200':
+          description: The preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushPreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updatePushPreferences
+      tags: [push]
+      summary: Change what is pushed to me
+      description: |
+        Only the members that are given change. Critical alarms are pushed at any time; the others
+        that fall into the quiet hours are summed up in one push when those end. Switching pushes
+        off, muting a device and `min_severity` hold for critical alarms too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushPreferencesUpdate'
+      responses:
+        '200':
+          description: The preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushPreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/push-mute:
+    parameters:
+      - $ref: '#/components/parameters/AppKey'
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    put:
+      operationId: muteDevicePush
+      tags: [push]
+      summary: Do not push alarms of this device to me
+      description: |
+        For owners and members, each for themselves. A gateway and the devices behind it are muted
+        one by one. The mute ends with the access during which it was set.
+      responses:
+        '204':
+          description: Muted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: unmuteDevicePush
+      tags: [push]
+      summary: Push alarms of this device to me again
+      responses:
+        '204':
+          description: Not muted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled]
+        '404': [device.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2840,6 +3074,60 @@ components:
             request_id: 01JFYE4M6V9Q
 
   schemas:
+    PushPhoneRegistration:
+      type: object
+      additionalProperties: false
+      required: [platform, channel, token, locale, timezone]
+      properties:
+        platform: {type: string, enum: [ios, android]}
+        channel: {type: string, enum: [apns, fcm, jpush], description: "`apns` with `ios` only; `jpush` takes JPush's registration ID as the token."}
+        token: {type: string, minLength: 1, maxLength: 4096, writeOnly: true}
+        locale: {type: string, description: A BCP 47 tag.}
+        timezone: {type: string, description: An IANA name.}
+    PushPhone:
+      type: object
+      additionalProperties: false
+      required: [installation_id, platform, channel, locale, timezone, last_seen_at]
+      properties:
+        installation_id: {type: string}
+        platform: {type: string, enum: [ios, android]}
+        channel: {type: string, enum: [apns, fcm, jpush]}
+        locale: {type: string}
+        timezone: {type: string}
+        last_seen_at: {type: string, format: date-time}
+    QuietHours:
+      type: object
+      additionalProperties: false
+      required: [enabled, start, end]
+      properties:
+        enabled: {type: boolean}
+        start: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        end: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$', description: "May be earlier than `start`: the hours cross midnight. The same as `start`: none."}
+    PushPreferences:
+      type: object
+      additionalProperties: false
+      required: [enabled, min_severity, quiet_hours, timezone, muted_device_ids]
+      properties:
+        enabled: {type: boolean}
+        min_severity: {type: string, enum: [info, warning, critical]}
+        quiet_hours: {$ref: '#/components/schemas/QuietHours'}
+        timezone: {type: [string, "null"], description: "Of the quiet hours. Null: that of the phone seen last."}
+        muted_device_ids: {type: array, items: {$ref: '#/components/schemas/Id'}}
+    PushPreferencesUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        enabled: {type: boolean}
+        min_severity: {type: string, enum: [info, warning, critical]}
+        quiet_hours:
+          type: object
+          additionalProperties: false
+          properties:
+            enabled: {type: boolean}
+            start: {type: string}
+            end: {type: string}
+        timezone: {type: string, description: "An IANA name; empty follows the phone again."}
     Id:
       type: string
       format: uuid

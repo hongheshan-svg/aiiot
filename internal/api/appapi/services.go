@@ -17,6 +17,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/devicecontrol"
 	"github.com/hongheshan-svg/aiiot/internal/family"
 	"github.com/hongheshan-svg/aiiot/internal/imagestore"
+	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/push"
 	"github.com/hongheshan-svg/aiiot/internal/voicelib"
 )
 
@@ -29,6 +31,7 @@ type services struct {
 	chats      *chat.Service
 	images     *imagestore.Store
 	accounts   *account.Deleter
+	push       *push.Service
 	trash      blobtrash.Bin
 }
 
@@ -45,6 +48,15 @@ func newServices(d *Deps) services {
 		family:  &family.Service{Store: inf.Store, Moderate: d.Moderator},
 		chats:   &chat.Service{Store: inf.Store, Trash: trash},
 		images:  imagestore.New(inf.Store, inf.Blob, log, d.Now),
+	}
+	var cfg config.Push
+	if inf.Config != nil {
+		cfg = inf.Config.Push
+	}
+	var err error
+	// Without metrics to register there is nothing that can fail.
+	if s.push, err = push.New(inf.Store, push.Options{Config: cfg, Log: log, Now: d.Now}); err != nil {
+		panic(err)
 	}
 	s.characters = &character.Service{Store: inf.Store, Voices: s.voices, Moderate: d.Moderator}
 	s.accounts = &account.Deleter{Store: inf.Store, IAM: d.IAM, Devices: s.devices, Characters: s.characters,

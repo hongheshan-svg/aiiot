@@ -15,9 +15,12 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/cards.dart';
+import '../../../core/widgets/controls.dart';
 import '../../../core/widgets/inputs.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/overlays.dart';
+import '../../push/data/push_providers.dart';
+import '../../push/push_strings.dart';
 import '../data/devices_repository_provider.dart';
 import 'device_controllers.dart';
 import 'device_words.dart';
@@ -237,6 +240,10 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
                 ListRow(title: title, value: value),
           ],
         ),
+        if (module.raisesAlarms) ...[
+          const SizedBox(height: AppSpacing.l),
+          _MuteRow(deviceId: _id, gateway: device.childCount > 0),
+        ],
         const SizedBox(height: AppSpacing.xxl),
         // A device behind a gateway has no binding of its own to remove.
         if (device.parentId != null)
@@ -258,6 +265,47 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
                 ? null
                 : () => unawaited(_unbind(device, strings, notes)),
           ),
+      ],
+    );
+  }
+}
+
+/// Whether this device's alarms are pushed to the user. Owners and members
+/// each choose for themselves.
+class _MuteRow extends ConsumerWidget {
+  const _MuteRow({required this.deviceId, required this.gateway});
+
+  final String deviceId;
+  final bool gateway;
+
+  Future<void> _set(BuildContext context, WidgetRef ref, bool muted) async {
+    try {
+      await ref
+          .read(pushPreferencesProvider.notifier)
+          .setMuted(deviceId, muted: muted);
+    } on ApiException catch (error) {
+      if (context.mounted) showError(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = PushStrings.of(context);
+    final preferences = ref.watch(pushPreferencesProvider).value;
+    // Not offered while it cannot be read.
+    if (preferences == null) return const SizedBox.shrink();
+    return GroupCard(
+      children: [
+        ListRow(
+          title: strings.mute,
+          subtitle: gateway ? strings.muteGatewayNote : strings.muteNote,
+          trailing: AppSwitch(
+            key: const Key('info.mute'),
+            value: preferences.mutedDeviceIds.contains(deviceId),
+            semanticLabel: strings.mute,
+            onChanged: (muted) => unawaited(_set(context, ref, muted)),
+          ),
+        ),
       ],
     );
   }

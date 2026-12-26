@@ -9,14 +9,20 @@ class AlarmsRoutes extends FeatureRoutes {
   // Before `:deviceId`, which would take `alarms` for a device.
   @override
   List<RouteBase> get devicesTab => [
-    fullPage('alarms', (_) => const AlarmsPage()),
+    fullPage(
+      'alarms',
+      (state) => AlarmsPage(highlight: state.uri.queryParameters['alarm']),
+    ),
   ];
 
   @override
   List<RouteBase> get underDevice => [
     fullPage(
       'alarms',
-      (state) => AlarmsPage(deviceId: state.pathParameters['deviceId']),
+      (state) => AlarmsPage(
+        deviceId: state.pathParameters['deviceId'],
+        highlight: state.uri.queryParameters['alarm'],
+      ),
     ),
   ];
 }

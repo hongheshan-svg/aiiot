@@ -11,9 +11,9 @@ import 'alarm.dart';
 part 'alarm_page.freezed.dart';
 part 'alarm_page.g.dart';
 
-abstract final class _Scalar223 {
+abstract final class _Scalar256 {
   static mapped1.String read(Object? value) {
-    if (!_matches23(value) || value == null) {
+    if (!_matches24(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -21,7 +21,7 @@ abstract final class _Scalar223 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches23(wire)) {
+    if (!_matches24(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -61,9 +61,9 @@ class const AlarmPage({
       _$AlarmPageFromJson(json);
 
   static mapped1.String _read_nextCursor(Object? value) =>
-      _Scalar223.read(value);
+      _Scalar256.read(value);
   static Object? _write_nextCursor(mapped1.String value) =>
-      _Scalar223.write(value);
+      _Scalar256.write(value);
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
@@ -77,5 +77,5 @@ class const AlarmPage({
   };
 }
 
-bool _matches23(Object? value) => (_matches16(value));
-bool _matches16(Object? value) => ((value is String));
+bool _matches24(Object? value) => (_matches17(value));
+bool _matches17(Object? value) => ((value is String));

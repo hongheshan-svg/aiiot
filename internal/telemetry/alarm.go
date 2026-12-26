@@ -11,6 +11,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushevent"
 )
 
 // RuleCache keeps the enabled rules of products for a while, so that an edited
@@ -111,6 +112,12 @@ func evaluate(ctx context.Context, c *ent.Client, rules []*ent.AlarmRule, device
 				active, err = c.Alarm.Create().SetRuleID(r.ID).SetDeviceID(device.DeviceID).SetProperty(r.Property).
 					SetSeverity(alarm.Severity(r.Severity)).SetFirstAt(v.at).SetRaisedAt(v.received).SetLastAt(v.at).SetValue(n).Save(ctx)
 				if err != nil {
+					return changes, err
+				}
+				// The outbox of the push: in the same transaction, and no more
+				// than that, so that raising stays cheap (see internal/push).
+				if err := c.PushEvent.Create().SetAlarmID(active.ID).SetStage(pushevent.StageFirst).
+					SetDueAt(v.received).Exec(ctx); err != nil {
 					return changes, err
 				}
 				changes.Raised++

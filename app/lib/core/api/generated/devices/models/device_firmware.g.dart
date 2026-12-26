@@ -13,6 +13,7 @@ DeviceFirmware _$DeviceFirmwareFromJson(Map<String, dynamic> json) =>
           ? null
           : FirmwareRelease.fromJson(json['available'] as Map<String, dynamic>),
       upgradeStatus: DeviceFirmware._read_upgradeStatus(json['upgrade_status']),
+      upgradeReason: json['upgrade_reason'] as String?,
       additionalProperties:
           DeviceFirmware._extras(json, 'additionalProperties') == null
           ? const {}
@@ -28,4 +29,5 @@ Map<String, dynamic> _$DeviceFirmwareToJson(DeviceFirmware instance) =>
       'upgrade_status': ?DeviceFirmware._write_upgradeStatus(
         instance.upgradeStatus,
       ),
+      'upgrade_reason': ?instance.upgradeReason,
     };

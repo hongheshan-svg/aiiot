@@ -12,9 +12,9 @@ import 'voiceprint.dart';
 part 'member.freezed.dart';
 part 'member.g.dart';
 
-abstract final class _Scalar334 {
+abstract final class _Scalar368 {
   static mapped1.String read(Object? value) {
-    if (!_matches35(value) || value == null) {
+    if (!_matches36(value) || value == null) {
       throw ArgumentError("Invalid String wire value.");
     }
     return mapped2.stringFromJson(value as String);
@@ -22,7 +22,7 @@ abstract final class _Scalar334 {
 
   static String write(mapped1.String value) {
     final String wire = mapped2.stringToJson(value);
-    if (!_matches35(wire)) {
+    if (!_matches36(wire)) {
       throw ArgumentError("Invalid String wire value.");
     }
     return wire;
@@ -97,8 +97,8 @@ class const Member({
 
   factory Member.fromJson(Map<String, Object?> json) => _$MemberFromJson(json);
 
-  static mapped1.String _read_id(Object? value) => _Scalar334.read(value);
-  static Object? _write_id(mapped1.String value) => _Scalar334.write(value);
+  static mapped1.String _read_id(Object? value) => _Scalar368.read(value);
+  static Object? _write_id(mapped1.String value) => _Scalar368.write(value);
   static MemberRole _read_role(Object? value) => MemberRole.fromJson(value);
   static Object? _write_role(MemberRole value) => value.toJson();
   static DateTime _read_createdAt(Object? value) =>
@@ -122,5 +122,5 @@ class const Member({
   };
 }
 
-bool _matches35(Object? value) => (_matches1(value));
-bool _matches1(Object? value) => ((value is String));
+bool _matches36(Object? value) => (_matches2(value));
+bool _matches2(Object? value) => ((value is String));

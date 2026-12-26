@@ -66,6 +66,18 @@ type Tx struct {
 	Product *ProductClient
 	// ProviderCredential is the client for interacting with the ProviderCredential builders.
 	ProviderCredential *ProviderCredentialClient
+	// PushDelivery is the client for interacting with the PushDelivery builders.
+	PushDelivery *PushDeliveryClient
+	// PushEvent is the client for interacting with the PushEvent builders.
+	PushEvent *PushEventClient
+	// PushMute is the client for interacting with the PushMute builders.
+	PushMute *PushMuteClient
+	// PushPhone is the client for interacting with the PushPhone builders.
+	PushPhone *PushPhoneClient
+	// PushPreference is the client for interacting with the PushPreference builders.
+	PushPreference *PushPreferenceClient
+	// PushQueue is the client for interacting with the PushQueue builders.
+	PushQueue *PushQueueClient
 	// RefreshToken is the client for interacting with the RefreshToken builders.
 	RefreshToken *RefreshTokenClient
 	// TelemetrySample is the client for interacting with the TelemetrySample builders.
@@ -254,6 +266,12 @@ func (tx *Tx) init() {
 	tx.PendingCommand = NewPendingCommandClient(tx.config)
 	tx.Product = NewProductClient(tx.config)
 	tx.ProviderCredential = NewProviderCredentialClient(tx.config)
+	tx.PushDelivery = NewPushDeliveryClient(tx.config)
+	tx.PushEvent = NewPushEventClient(tx.config)
+	tx.PushMute = NewPushMuteClient(tx.config)
+	tx.PushPhone = NewPushPhoneClient(tx.config)
+	tx.PushPreference = NewPushPreferenceClient(tx.config)
+	tx.PushQueue = NewPushQueueClient(tx.config)
 	tx.RefreshToken = NewRefreshTokenClient(tx.config)
 	tx.TelemetrySample = NewTelemetrySampleClient(tx.config)
 	tx.TelemetrySeries = NewTelemetrySeriesClient(tx.config)

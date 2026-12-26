@@ -87,6 +87,24 @@ type Product func(*sql.Selector)
 // ProviderCredential is the predicate function for providercredential builders.
 type ProviderCredential func(*sql.Selector)
 
+// PushDelivery is the predicate function for pushdelivery builders.
+type PushDelivery func(*sql.Selector)
+
+// PushEvent is the predicate function for pushevent builders.
+type PushEvent func(*sql.Selector)
+
+// PushMute is the predicate function for pushmute builders.
+type PushMute func(*sql.Selector)
+
+// PushPhone is the predicate function for pushphone builders.
+type PushPhone func(*sql.Selector)
+
+// PushPreference is the predicate function for pushpreference builders.
+type PushPreference func(*sql.Selector)
+
+// PushQueue is the predicate function for pushqueue builders.
+type PushQueue func(*sql.Selector)
+
 // RefreshToken is the predicate function for refreshtoken builders.
 type RefreshToken func(*sql.Selector)
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 )
 
@@ -113,6 +114,9 @@ func (s *Service) SetAppUserStatus(ctx context.Context, actor Actor, id uuid.UUI
 			return err
 		}
 		if !active {
+			if _, err := c.PushPhone.Delete().Where(pushphone.UserID(id)).Exec(ctx); err != nil {
+				return err
+			}
 			if err := onDisable(ctx); err != nil {
 				return err
 			}

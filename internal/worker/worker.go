@@ -17,9 +17,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/push"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 	"github.com/hongheshan-svg/aiiot/internal/wakeword"
 )
 
@@ -46,12 +49,23 @@ type role struct {
 	silent   device.PresenceSweeper
 	upgrades *firmware.Service // nil without a database and a configuration
 
+	pushes    *push.Service // nil without a database and a configuration
+	pushEvery time.Duration
+
 	stop context.CancelFunc
 	jobs sync.WaitGroup
 }
 
-// New builds the worker role.
-func New(h app.Host) (app.Component, error) {
+// New builds the worker role. It cannot open the secrets of services, so it
+// pushes only through those that have none.
+func New(h app.Host) (app.Component, error) { return build(h, nil) }
+
+// NewWith is New with a way to open the secrets of services, for pushing.
+func NewWith(open serviceconf.Opener) app.RoleConstructor {
+	return func(h app.Host) (app.Component, error) { return build(h, open) }
+}
+
+func build(h app.Host, open serviceconf.Opener) (app.Component, error) {
 	r := &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval, objects: h.Infra.Blob, samples: h.Infra.TSDB,
 		every: retentionInterval,
 		removed: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "aiiot", Subsystem: "telemetry",
@@ -67,6 +81,16 @@ func New(h app.Host) (app.Component, error) {
 				AttemptTimeout: c.AttemptTimeout, PendingTimeout: c.PendingTimeout, Log: r.log,
 			})
 		}
+	}
+	if c := h.Infra.Config; c != nil && r.store != nil {
+		env := driver.Env{NodeID: c.Node.ID, DataDir: c.DataDir, Logger: r.log.With("component", "push")}
+		var err error
+		r.pushes, err = push.New(r.store, push.Options{Config: c.Push, Log: env.Logger, Metrics: h.Metrics,
+			Devices: device.New(r.store, h.Infra.KV, device.Options{}), Senders: push.Senders(r.store, open, env)})
+		if err != nil {
+			return nil, fmt.Errorf("worker: push: %w", err)
+		}
+		r.pushEvery = c.Push.Interval
 	}
 	if h.Metrics != nil {
 		if err := h.Metrics.Register(r.removed); err != nil {
@@ -94,6 +118,12 @@ func (r *role) Start(context.Context) error {
 	}
 	if r.upgrades != nil {
 		r.jobs.Go(func() { repeat(ctx, r.upgrades.SweepInterval(r.interval), r.overdue) })
+	}
+	if r.pushes != nil && r.pushEvery > 0 {
+		// Critical alarms in a loop of their own, so that they wait for nothing.
+		r.jobs.Go(func() { repeat(ctx, min(r.pushEvery, time.Second), r.pushCritical) })
+		r.jobs.Go(func() { repeat(ctx, r.pushEvery, r.push) })
+		r.jobs.Go(func() { repeat(ctx, r.every, r.cleanPushes) })
 	}
 	if r.samples != nil && r.retention > 0 {
 		// On its own: the first removal after the retention is set may take long.
@@ -124,6 +154,20 @@ func (r *role) overdue(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		r.log.Warn("could not sweep the firmware upgrades", "error", err)
+	}
+}
+
+// pushCritical and push begin to send the alarms that are due. Every worker
+// node does it: each takes what it sends under a lease. Neither waits for the
+// users to be served.
+func (r *role) pushCritical(ctx context.Context) { r.pushes.Urgent(ctx) }
+
+func (r *role) push(ctx context.Context) { r.pushes.Rest(ctx) }
+
+// cleanPushes removes the old records of pushes.
+func (r *role) cleanPushes(ctx context.Context) {
+	if err := r.pushes.Clean(ctx); err != nil && ctx.Err() == nil {
+		r.log.Warn("could not remove old push records", "error", err)
 	}
 }
 
@@ -197,6 +241,9 @@ func (r *role) Stop(ctx context.Context) error {
 	go func() {
 		defer close(done)
 		r.jobs.Wait()
+		if r.pushes != nil {
+			r.pushes.Wait()
+		}
 	}()
 	select {
 	case <-done:

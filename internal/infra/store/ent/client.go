@@ -43,6 +43,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushevent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushmute"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushpreference"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushqueue"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
@@ -119,6 +125,18 @@ type Client struct {
 	Product *ProductClient
 	// ProviderCredential is the client for interacting with the ProviderCredential builders.
 	ProviderCredential *ProviderCredentialClient
+	// PushDelivery is the client for interacting with the PushDelivery builders.
+	PushDelivery *PushDeliveryClient
+	// PushEvent is the client for interacting with the PushEvent builders.
+	PushEvent *PushEventClient
+	// PushMute is the client for interacting with the PushMute builders.
+	PushMute *PushMuteClient
+	// PushPhone is the client for interacting with the PushPhone builders.
+	PushPhone *PushPhoneClient
+	// PushPreference is the client for interacting with the PushPreference builders.
+	PushPreference *PushPreferenceClient
+	// PushQueue is the client for interacting with the PushQueue builders.
+	PushQueue *PushQueueClient
 	// RefreshToken is the client for interacting with the RefreshToken builders.
 	RefreshToken *RefreshTokenClient
 	// TelemetrySample is the client for interacting with the TelemetrySample builders.
@@ -187,6 +205,12 @@ func (c *Client) init() {
 	c.PendingCommand = NewPendingCommandClient(c.config)
 	c.Product = NewProductClient(c.config)
 	c.ProviderCredential = NewProviderCredentialClient(c.config)
+	c.PushDelivery = NewPushDeliveryClient(c.config)
+	c.PushEvent = NewPushEventClient(c.config)
+	c.PushMute = NewPushMuteClient(c.config)
+	c.PushPhone = NewPushPhoneClient(c.config)
+	c.PushPreference = NewPushPreferenceClient(c.config)
+	c.PushQueue = NewPushQueueClient(c.config)
 	c.RefreshToken = NewRefreshTokenClient(c.config)
 	c.TelemetrySample = NewTelemetrySampleClient(c.config)
 	c.TelemetrySeries = NewTelemetrySeriesClient(c.config)
@@ -321,6 +345,12 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PendingCommand:      NewPendingCommandClient(cfg),
 		Product:             NewProductClient(cfg),
 		ProviderCredential:  NewProviderCredentialClient(cfg),
+		PushDelivery:        NewPushDeliveryClient(cfg),
+		PushEvent:           NewPushEventClient(cfg),
+		PushMute:            NewPushMuteClient(cfg),
+		PushPhone:           NewPushPhoneClient(cfg),
+		PushPreference:      NewPushPreferenceClient(cfg),
+		PushQueue:           NewPushQueueClient(cfg),
 		RefreshToken:        NewRefreshTokenClient(cfg),
 		TelemetrySample:     NewTelemetrySampleClient(cfg),
 		TelemetrySeries:     NewTelemetrySeriesClient(cfg),
@@ -382,6 +412,12 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PendingCommand:      NewPendingCommandClient(cfg),
 		Product:             NewProductClient(cfg),
 		ProviderCredential:  NewProviderCredentialClient(cfg),
+		PushDelivery:        NewPushDeliveryClient(cfg),
+		PushEvent:           NewPushEventClient(cfg),
+		PushMute:            NewPushMuteClient(cfg),
+		PushPhone:           NewPushPhoneClient(cfg),
+		PushPreference:      NewPushPreferenceClient(cfg),
+		PushQueue:           NewPushQueueClient(cfg),
 		RefreshToken:        NewRefreshTokenClient(cfg),
 		TelemetrySample:     NewTelemetrySampleClient(cfg),
 		TelemetrySeries:     NewTelemetrySeriesClient(cfg),
@@ -431,10 +467,11 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup,
 		c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware,
 		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
-		c.ProviderCredential, c.RefreshToken, c.TelemetrySample, c.TelemetrySeries,
-		c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting,
-		c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent, c.WakeModel,
-		c.WakeSample, c.WakeStat, c.WakeWord,
+		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
+		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
+		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent,
+		c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Use(hooks...)
 	}
@@ -449,10 +486,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup,
 		c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware,
 		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
-		c.ProviderCredential, c.RefreshToken, c.TelemetrySample, c.TelemetrySeries,
-		c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting,
-		c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent, c.WakeModel,
-		c.WakeSample, c.WakeStat, c.WakeWord,
+		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
+		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
+		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent,
+		c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -515,6 +553,18 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Product.mutate(ctx, m)
 	case *ProviderCredentialMutation:
 		return c.ProviderCredential.mutate(ctx, m)
+	case *PushDeliveryMutation:
+		return c.PushDelivery.mutate(ctx, m)
+	case *PushEventMutation:
+		return c.PushEvent.mutate(ctx, m)
+	case *PushMuteMutation:
+		return c.PushMute.mutate(ctx, m)
+	case *PushPhoneMutation:
+		return c.PushPhone.mutate(ctx, m)
+	case *PushPreferenceMutation:
+		return c.PushPreference.mutate(ctx, m)
+	case *PushQueueMutation:
+		return c.PushQueue.mutate(ctx, m)
 	case *RefreshTokenMutation:
 		return c.RefreshToken.mutate(ctx, m)
 	case *TelemetrySampleMutation:
@@ -5283,6 +5333,1040 @@ func (c *ProviderCredentialClient) mutate(ctx context.Context, m *ProviderCreden
 	}
 }
 
+// PushDeliveryClient is a client for the PushDelivery schema.
+type PushDeliveryClient struct {
+	config
+}
+
+// NewPushDeliveryClient returns a client for the PushDelivery from the given config.
+func NewPushDeliveryClient(c config) *PushDeliveryClient {
+	return &PushDeliveryClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushdelivery.Hooks(f(g(h())))`.
+func (c *PushDeliveryClient) Use(hooks ...Hook) {
+	c.hooks.PushDelivery = append(c.hooks.PushDelivery, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushdelivery.Intercept(f(g(h())))`.
+func (c *PushDeliveryClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushDelivery = append(c.inters.PushDelivery, interceptors...)
+}
+
+// Create returns a builder for creating a PushDelivery entity.
+func (c *PushDeliveryClient) Create() *PushDeliveryCreate {
+	mutation := newPushDeliveryMutation(c.config, OpCreate)
+	return &PushDeliveryCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushDelivery entities.
+func (c *PushDeliveryClient) CreateBulk(builders ...*PushDeliveryCreate) *PushDeliveryCreateBulk {
+	return &PushDeliveryCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushDeliveryClient) MapCreateBulk(slice any, setFunc func(*PushDeliveryCreate, int)) *PushDeliveryCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushDeliveryCreateBulk{err: fmt.Errorf("calling to PushDeliveryClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushDeliveryCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushDeliveryCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushDelivery.
+func (c *PushDeliveryClient) Update() *PushDeliveryUpdate {
+	mutation := newPushDeliveryMutation(c.config, OpUpdate)
+	return &PushDeliveryUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushDeliveryClient) UpdateOne(_m *PushDelivery) *PushDeliveryUpdateOne {
+	mutation := newPushDeliveryMutation(c.config, OpUpdateOne, withPushDelivery(_m))
+	return &PushDeliveryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushDeliveryClient) UpdateOneID(id uuid.UUID) *PushDeliveryUpdateOne {
+	mutation := newPushDeliveryMutation(c.config, OpUpdateOne, withPushDeliveryID(id))
+	return &PushDeliveryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushDelivery.
+func (c *PushDeliveryClient) Delete() *PushDeliveryDelete {
+	mutation := newPushDeliveryMutation(c.config, OpDelete)
+	return &PushDeliveryDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushDeliveryClient) DeleteOne(_m *PushDelivery) *PushDeliveryDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushDeliveryClient) DeleteOneID(id uuid.UUID) *PushDeliveryDeleteOne {
+	builder := c.Delete().Where(pushdelivery.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushDeliveryDeleteOne{builder}
+}
+
+// Query returns a query builder for PushDelivery.
+func (c *PushDeliveryClient) Query() *PushDeliveryQuery {
+	return &PushDeliveryQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushDelivery},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushDelivery entity by its id.
+func (c *PushDeliveryClient) Get(ctx context.Context, id uuid.UUID) (*PushDelivery, error) {
+	return c.Query().Where(pushdelivery.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushDeliveryClient) GetX(ctx context.Context, id uuid.UUID) *PushDelivery {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushDelivery.
+func (c *PushDeliveryClient) QueryTenant(_m *PushDelivery) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushdelivery.Table, pushdelivery.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushdelivery.TenantTable, pushdelivery.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAlarm queries the alarm edge of a PushDelivery.
+func (c *PushDeliveryClient) QueryAlarm(_m *PushDelivery) *AlarmQuery {
+	query := (&AlarmClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushdelivery.Table, pushdelivery.FieldID, id),
+			sqlgraph.To(alarm.Table, alarm.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushdelivery.AlarmTable, pushdelivery.AlarmColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a PushDelivery.
+func (c *PushDeliveryClient) QueryUser(_m *PushDelivery) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushdelivery.Table, pushdelivery.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushdelivery.UserTable, pushdelivery.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushDeliveryClient) Hooks() []Hook {
+	hooks := c.hooks.PushDelivery
+	return append(hooks[:len(hooks):len(hooks)], pushdelivery.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushDeliveryClient) Interceptors() []Interceptor {
+	inters := c.inters.PushDelivery
+	return append(inters[:len(inters):len(inters)], pushdelivery.Interceptors[:]...)
+}
+
+func (c *PushDeliveryClient) mutate(ctx context.Context, m *PushDeliveryMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushDeliveryCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushDeliveryUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushDeliveryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushDeliveryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushDelivery mutation op: %q", m.Op())
+	}
+}
+
+// PushEventClient is a client for the PushEvent schema.
+type PushEventClient struct {
+	config
+}
+
+// NewPushEventClient returns a client for the PushEvent from the given config.
+func NewPushEventClient(c config) *PushEventClient {
+	return &PushEventClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushevent.Hooks(f(g(h())))`.
+func (c *PushEventClient) Use(hooks ...Hook) {
+	c.hooks.PushEvent = append(c.hooks.PushEvent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushevent.Intercept(f(g(h())))`.
+func (c *PushEventClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushEvent = append(c.inters.PushEvent, interceptors...)
+}
+
+// Create returns a builder for creating a PushEvent entity.
+func (c *PushEventClient) Create() *PushEventCreate {
+	mutation := newPushEventMutation(c.config, OpCreate)
+	return &PushEventCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushEvent entities.
+func (c *PushEventClient) CreateBulk(builders ...*PushEventCreate) *PushEventCreateBulk {
+	return &PushEventCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushEventClient) MapCreateBulk(slice any, setFunc func(*PushEventCreate, int)) *PushEventCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushEventCreateBulk{err: fmt.Errorf("calling to PushEventClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushEventCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushEventCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushEvent.
+func (c *PushEventClient) Update() *PushEventUpdate {
+	mutation := newPushEventMutation(c.config, OpUpdate)
+	return &PushEventUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushEventClient) UpdateOne(_m *PushEvent) *PushEventUpdateOne {
+	mutation := newPushEventMutation(c.config, OpUpdateOne, withPushEvent(_m))
+	return &PushEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushEventClient) UpdateOneID(id uuid.UUID) *PushEventUpdateOne {
+	mutation := newPushEventMutation(c.config, OpUpdateOne, withPushEventID(id))
+	return &PushEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushEvent.
+func (c *PushEventClient) Delete() *PushEventDelete {
+	mutation := newPushEventMutation(c.config, OpDelete)
+	return &PushEventDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushEventClient) DeleteOne(_m *PushEvent) *PushEventDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushEventClient) DeleteOneID(id uuid.UUID) *PushEventDeleteOne {
+	builder := c.Delete().Where(pushevent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushEventDeleteOne{builder}
+}
+
+// Query returns a query builder for PushEvent.
+func (c *PushEventClient) Query() *PushEventQuery {
+	return &PushEventQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushEvent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushEvent entity by its id.
+func (c *PushEventClient) Get(ctx context.Context, id uuid.UUID) (*PushEvent, error) {
+	return c.Query().Where(pushevent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushEventClient) GetX(ctx context.Context, id uuid.UUID) *PushEvent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushEvent.
+func (c *PushEventClient) QueryTenant(_m *PushEvent) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushevent.Table, pushevent.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushevent.TenantTable, pushevent.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAlarm queries the alarm edge of a PushEvent.
+func (c *PushEventClient) QueryAlarm(_m *PushEvent) *AlarmQuery {
+	query := (&AlarmClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushevent.Table, pushevent.FieldID, id),
+			sqlgraph.To(alarm.Table, alarm.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushevent.AlarmTable, pushevent.AlarmColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushEventClient) Hooks() []Hook {
+	hooks := c.hooks.PushEvent
+	return append(hooks[:len(hooks):len(hooks)], pushevent.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushEventClient) Interceptors() []Interceptor {
+	inters := c.inters.PushEvent
+	return append(inters[:len(inters):len(inters)], pushevent.Interceptors[:]...)
+}
+
+func (c *PushEventClient) mutate(ctx context.Context, m *PushEventMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushEventCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushEventUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushEvent mutation op: %q", m.Op())
+	}
+}
+
+// PushMuteClient is a client for the PushMute schema.
+type PushMuteClient struct {
+	config
+}
+
+// NewPushMuteClient returns a client for the PushMute from the given config.
+func NewPushMuteClient(c config) *PushMuteClient {
+	return &PushMuteClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushmute.Hooks(f(g(h())))`.
+func (c *PushMuteClient) Use(hooks ...Hook) {
+	c.hooks.PushMute = append(c.hooks.PushMute, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushmute.Intercept(f(g(h())))`.
+func (c *PushMuteClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushMute = append(c.inters.PushMute, interceptors...)
+}
+
+// Create returns a builder for creating a PushMute entity.
+func (c *PushMuteClient) Create() *PushMuteCreate {
+	mutation := newPushMuteMutation(c.config, OpCreate)
+	return &PushMuteCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushMute entities.
+func (c *PushMuteClient) CreateBulk(builders ...*PushMuteCreate) *PushMuteCreateBulk {
+	return &PushMuteCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushMuteClient) MapCreateBulk(slice any, setFunc func(*PushMuteCreate, int)) *PushMuteCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushMuteCreateBulk{err: fmt.Errorf("calling to PushMuteClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushMuteCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushMuteCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushMute.
+func (c *PushMuteClient) Update() *PushMuteUpdate {
+	mutation := newPushMuteMutation(c.config, OpUpdate)
+	return &PushMuteUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushMuteClient) UpdateOne(_m *PushMute) *PushMuteUpdateOne {
+	mutation := newPushMuteMutation(c.config, OpUpdateOne, withPushMute(_m))
+	return &PushMuteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushMuteClient) UpdateOneID(id uuid.UUID) *PushMuteUpdateOne {
+	mutation := newPushMuteMutation(c.config, OpUpdateOne, withPushMuteID(id))
+	return &PushMuteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushMute.
+func (c *PushMuteClient) Delete() *PushMuteDelete {
+	mutation := newPushMuteMutation(c.config, OpDelete)
+	return &PushMuteDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushMuteClient) DeleteOne(_m *PushMute) *PushMuteDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushMuteClient) DeleteOneID(id uuid.UUID) *PushMuteDeleteOne {
+	builder := c.Delete().Where(pushmute.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushMuteDeleteOne{builder}
+}
+
+// Query returns a query builder for PushMute.
+func (c *PushMuteClient) Query() *PushMuteQuery {
+	return &PushMuteQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushMute},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushMute entity by its id.
+func (c *PushMuteClient) Get(ctx context.Context, id uuid.UUID) (*PushMute, error) {
+	return c.Query().Where(pushmute.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushMuteClient) GetX(ctx context.Context, id uuid.UUID) *PushMute {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushMute.
+func (c *PushMuteClient) QueryTenant(_m *PushMute) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushmute.Table, pushmute.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushmute.TenantTable, pushmute.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a PushMute.
+func (c *PushMuteClient) QueryUser(_m *PushMute) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushmute.Table, pushmute.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushmute.UserTable, pushmute.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a PushMute.
+func (c *PushMuteClient) QueryDevice(_m *PushMute) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushmute.Table, pushmute.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushmute.DeviceTable, pushmute.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushMuteClient) Hooks() []Hook {
+	hooks := c.hooks.PushMute
+	return append(hooks[:len(hooks):len(hooks)], pushmute.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushMuteClient) Interceptors() []Interceptor {
+	inters := c.inters.PushMute
+	return append(inters[:len(inters):len(inters)], pushmute.Interceptors[:]...)
+}
+
+func (c *PushMuteClient) mutate(ctx context.Context, m *PushMuteMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushMuteCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushMuteUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushMuteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushMuteDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushMute mutation op: %q", m.Op())
+	}
+}
+
+// PushPhoneClient is a client for the PushPhone schema.
+type PushPhoneClient struct {
+	config
+}
+
+// NewPushPhoneClient returns a client for the PushPhone from the given config.
+func NewPushPhoneClient(c config) *PushPhoneClient {
+	return &PushPhoneClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushphone.Hooks(f(g(h())))`.
+func (c *PushPhoneClient) Use(hooks ...Hook) {
+	c.hooks.PushPhone = append(c.hooks.PushPhone, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushphone.Intercept(f(g(h())))`.
+func (c *PushPhoneClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushPhone = append(c.inters.PushPhone, interceptors...)
+}
+
+// Create returns a builder for creating a PushPhone entity.
+func (c *PushPhoneClient) Create() *PushPhoneCreate {
+	mutation := newPushPhoneMutation(c.config, OpCreate)
+	return &PushPhoneCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushPhone entities.
+func (c *PushPhoneClient) CreateBulk(builders ...*PushPhoneCreate) *PushPhoneCreateBulk {
+	return &PushPhoneCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushPhoneClient) MapCreateBulk(slice any, setFunc func(*PushPhoneCreate, int)) *PushPhoneCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushPhoneCreateBulk{err: fmt.Errorf("calling to PushPhoneClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushPhoneCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushPhoneCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushPhone.
+func (c *PushPhoneClient) Update() *PushPhoneUpdate {
+	mutation := newPushPhoneMutation(c.config, OpUpdate)
+	return &PushPhoneUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushPhoneClient) UpdateOne(_m *PushPhone) *PushPhoneUpdateOne {
+	mutation := newPushPhoneMutation(c.config, OpUpdateOne, withPushPhone(_m))
+	return &PushPhoneUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushPhoneClient) UpdateOneID(id uuid.UUID) *PushPhoneUpdateOne {
+	mutation := newPushPhoneMutation(c.config, OpUpdateOne, withPushPhoneID(id))
+	return &PushPhoneUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushPhone.
+func (c *PushPhoneClient) Delete() *PushPhoneDelete {
+	mutation := newPushPhoneMutation(c.config, OpDelete)
+	return &PushPhoneDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushPhoneClient) DeleteOne(_m *PushPhone) *PushPhoneDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushPhoneClient) DeleteOneID(id uuid.UUID) *PushPhoneDeleteOne {
+	builder := c.Delete().Where(pushphone.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushPhoneDeleteOne{builder}
+}
+
+// Query returns a query builder for PushPhone.
+func (c *PushPhoneClient) Query() *PushPhoneQuery {
+	return &PushPhoneQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushPhone},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushPhone entity by its id.
+func (c *PushPhoneClient) Get(ctx context.Context, id uuid.UUID) (*PushPhone, error) {
+	return c.Query().Where(pushphone.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushPhoneClient) GetX(ctx context.Context, id uuid.UUID) *PushPhone {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushPhone.
+func (c *PushPhoneClient) QueryTenant(_m *PushPhone) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushphone.Table, pushphone.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushphone.TenantTable, pushphone.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a PushPhone.
+func (c *PushPhoneClient) QueryUser(_m *PushPhone) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushphone.Table, pushphone.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushphone.UserTable, pushphone.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushPhoneClient) Hooks() []Hook {
+	hooks := c.hooks.PushPhone
+	return append(hooks[:len(hooks):len(hooks)], pushphone.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushPhoneClient) Interceptors() []Interceptor {
+	inters := c.inters.PushPhone
+	return append(inters[:len(inters):len(inters)], pushphone.Interceptors[:]...)
+}
+
+func (c *PushPhoneClient) mutate(ctx context.Context, m *PushPhoneMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushPhoneCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushPhoneUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushPhoneUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushPhoneDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushPhone mutation op: %q", m.Op())
+	}
+}
+
+// PushPreferenceClient is a client for the PushPreference schema.
+type PushPreferenceClient struct {
+	config
+}
+
+// NewPushPreferenceClient returns a client for the PushPreference from the given config.
+func NewPushPreferenceClient(c config) *PushPreferenceClient {
+	return &PushPreferenceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushpreference.Hooks(f(g(h())))`.
+func (c *PushPreferenceClient) Use(hooks ...Hook) {
+	c.hooks.PushPreference = append(c.hooks.PushPreference, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushpreference.Intercept(f(g(h())))`.
+func (c *PushPreferenceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushPreference = append(c.inters.PushPreference, interceptors...)
+}
+
+// Create returns a builder for creating a PushPreference entity.
+func (c *PushPreferenceClient) Create() *PushPreferenceCreate {
+	mutation := newPushPreferenceMutation(c.config, OpCreate)
+	return &PushPreferenceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushPreference entities.
+func (c *PushPreferenceClient) CreateBulk(builders ...*PushPreferenceCreate) *PushPreferenceCreateBulk {
+	return &PushPreferenceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushPreferenceClient) MapCreateBulk(slice any, setFunc func(*PushPreferenceCreate, int)) *PushPreferenceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushPreferenceCreateBulk{err: fmt.Errorf("calling to PushPreferenceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushPreferenceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushPreferenceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushPreference.
+func (c *PushPreferenceClient) Update() *PushPreferenceUpdate {
+	mutation := newPushPreferenceMutation(c.config, OpUpdate)
+	return &PushPreferenceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushPreferenceClient) UpdateOne(_m *PushPreference) *PushPreferenceUpdateOne {
+	mutation := newPushPreferenceMutation(c.config, OpUpdateOne, withPushPreference(_m))
+	return &PushPreferenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushPreferenceClient) UpdateOneID(id uuid.UUID) *PushPreferenceUpdateOne {
+	mutation := newPushPreferenceMutation(c.config, OpUpdateOne, withPushPreferenceID(id))
+	return &PushPreferenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushPreference.
+func (c *PushPreferenceClient) Delete() *PushPreferenceDelete {
+	mutation := newPushPreferenceMutation(c.config, OpDelete)
+	return &PushPreferenceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushPreferenceClient) DeleteOne(_m *PushPreference) *PushPreferenceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushPreferenceClient) DeleteOneID(id uuid.UUID) *PushPreferenceDeleteOne {
+	builder := c.Delete().Where(pushpreference.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushPreferenceDeleteOne{builder}
+}
+
+// Query returns a query builder for PushPreference.
+func (c *PushPreferenceClient) Query() *PushPreferenceQuery {
+	return &PushPreferenceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushPreference},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushPreference entity by its id.
+func (c *PushPreferenceClient) Get(ctx context.Context, id uuid.UUID) (*PushPreference, error) {
+	return c.Query().Where(pushpreference.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushPreferenceClient) GetX(ctx context.Context, id uuid.UUID) *PushPreference {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushPreference.
+func (c *PushPreferenceClient) QueryTenant(_m *PushPreference) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushpreference.Table, pushpreference.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushpreference.TenantTable, pushpreference.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a PushPreference.
+func (c *PushPreferenceClient) QueryUser(_m *PushPreference) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushpreference.Table, pushpreference.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushpreference.UserTable, pushpreference.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushPreferenceClient) Hooks() []Hook {
+	hooks := c.hooks.PushPreference
+	return append(hooks[:len(hooks):len(hooks)], pushpreference.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushPreferenceClient) Interceptors() []Interceptor {
+	inters := c.inters.PushPreference
+	return append(inters[:len(inters):len(inters)], pushpreference.Interceptors[:]...)
+}
+
+func (c *PushPreferenceClient) mutate(ctx context.Context, m *PushPreferenceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushPreferenceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushPreferenceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushPreferenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushPreferenceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushPreference mutation op: %q", m.Op())
+	}
+}
+
+// PushQueueClient is a client for the PushQueue schema.
+type PushQueueClient struct {
+	config
+}
+
+// NewPushQueueClient returns a client for the PushQueue from the given config.
+func NewPushQueueClient(c config) *PushQueueClient {
+	return &PushQueueClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `pushqueue.Hooks(f(g(h())))`.
+func (c *PushQueueClient) Use(hooks ...Hook) {
+	c.hooks.PushQueue = append(c.hooks.PushQueue, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `pushqueue.Intercept(f(g(h())))`.
+func (c *PushQueueClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PushQueue = append(c.inters.PushQueue, interceptors...)
+}
+
+// Create returns a builder for creating a PushQueue entity.
+func (c *PushQueueClient) Create() *PushQueueCreate {
+	mutation := newPushQueueMutation(c.config, OpCreate)
+	return &PushQueueCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PushQueue entities.
+func (c *PushQueueClient) CreateBulk(builders ...*PushQueueCreate) *PushQueueCreateBulk {
+	return &PushQueueCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PushQueueClient) MapCreateBulk(slice any, setFunc func(*PushQueueCreate, int)) *PushQueueCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PushQueueCreateBulk{err: fmt.Errorf("calling to PushQueueClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PushQueueCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PushQueueCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PushQueue.
+func (c *PushQueueClient) Update() *PushQueueUpdate {
+	mutation := newPushQueueMutation(c.config, OpUpdate)
+	return &PushQueueUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PushQueueClient) UpdateOne(_m *PushQueue) *PushQueueUpdateOne {
+	mutation := newPushQueueMutation(c.config, OpUpdateOne, withPushQueue(_m))
+	return &PushQueueUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PushQueueClient) UpdateOneID(id uuid.UUID) *PushQueueUpdateOne {
+	mutation := newPushQueueMutation(c.config, OpUpdateOne, withPushQueueID(id))
+	return &PushQueueUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PushQueue.
+func (c *PushQueueClient) Delete() *PushQueueDelete {
+	mutation := newPushQueueMutation(c.config, OpDelete)
+	return &PushQueueDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PushQueueClient) DeleteOne(_m *PushQueue) *PushQueueDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PushQueueClient) DeleteOneID(id uuid.UUID) *PushQueueDeleteOne {
+	builder := c.Delete().Where(pushqueue.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PushQueueDeleteOne{builder}
+}
+
+// Query returns a query builder for PushQueue.
+func (c *PushQueueClient) Query() *PushQueueQuery {
+	return &PushQueueQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePushQueue},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PushQueue entity by its id.
+func (c *PushQueueClient) Get(ctx context.Context, id uuid.UUID) (*PushQueue, error) {
+	return c.Query().Where(pushqueue.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PushQueueClient) GetX(ctx context.Context, id uuid.UUID) *PushQueue {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a PushQueue.
+func (c *PushQueueClient) QueryTenant(_m *PushQueue) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushqueue.Table, pushqueue.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushqueue.TenantTable, pushqueue.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a PushQueue.
+func (c *PushQueueClient) QueryUser(_m *PushQueue) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(pushqueue.Table, pushqueue.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, pushqueue.UserTable, pushqueue.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PushQueueClient) Hooks() []Hook {
+	hooks := c.hooks.PushQueue
+	return append(hooks[:len(hooks):len(hooks)], pushqueue.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *PushQueueClient) Interceptors() []Interceptor {
+	inters := c.inters.PushQueue
+	return append(inters[:len(inters):len(inters)], pushqueue.Interceptors[:]...)
+}
+
+func (c *PushQueueClient) mutate(ctx context.Context, m *PushQueueMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PushQueueCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PushQueueUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PushQueueUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PushQueueDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PushQueue mutation op: %q", m.Op())
+	}
+}
+
 // RefreshTokenClient is a client for the RefreshToken schema.
 type RefreshTokenClient struct {
 	config
@@ -7843,7 +8927,8 @@ type (
 		BlobDeletion, Brand, ChatMessage, ChatSession, ClaimCode, CustomCategory,
 		Device, DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
 		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
+		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
 		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
 		WakeStat, WakeWord []ent.Hook
@@ -7853,7 +8938,8 @@ type (
 		BlobDeletion, Brand, ChatMessage, ChatSession, ClaimCode, CustomCategory,
 		Device, DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
 		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
+		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
+		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
 		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
 		WakeStat, WakeWord []ent.Interceptor

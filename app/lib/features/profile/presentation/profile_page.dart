@@ -18,6 +18,7 @@ import '../../../core/widgets/external_link.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../core/widgets/refresh_on_return.dart';
 import '../../devices/data/owned_devices.dart';
+import '../../push/push_strings.dart';
 import '../domain/account.dart';
 import '../profile_strings.dart';
 import 'profile_providers.dart';
@@ -97,6 +98,13 @@ class ProfilePage extends ConsumerWidget {
                     GroupCard(
                       children: [
                         ...rows,
+                        if (owned?.modules.any((m) => m.raisesAlarms) ?? false)
+                          ListRow(
+                            key: const Key('profile.notifications'),
+                            icon: AppIcons.bell,
+                            title: PushStrings.of(context).title,
+                            onTap: () => context.go(AppPaths.notifications),
+                          ),
                         ListRow(
                           key: const Key('profile.settings'),
                           icon: AppIcons.gear,
