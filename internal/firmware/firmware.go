@@ -125,6 +125,8 @@ const (
 // downloads it serves.
 type Service struct {
 	txs atomic.Int64 // transactions of the offers, for the tests
+	// loud makes every call take its transaction, for tests.
+	loud bool
 
 	store *store.Store
 	kv    kv.Store

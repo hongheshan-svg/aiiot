@@ -135,7 +135,7 @@ func (s *Service) takeBack(ctx context.Context, r *ent.OTARecord) error {
 	if r.Edges.Campaign != nil && r.Edges.Campaign.Status == otacampaign.StatusDone {
 		u.SetStatus(otarecord.StatusCancelled).SetOpen(false).SetError(codeEnded).SetFinishedAt(s.now())
 	} else {
-		u.SetStatus(otarecord.StatusPending).AddAttempts(-1).ClearOfferedAt()
+		u.SetStatus(otarecord.StatusPending).AddAttempts(-1).ClearOfferedAt().ClearRestartedAt()
 	}
 	return u.Exec(ctx)
 }

@@ -73,6 +73,44 @@ func inWindow(k *ent.OTACampaign, zone string, t time.Time) bool {
 	return now >= from || now < to
 }
 
+// openTime is how long, between a and b, a campaign's window was open for a
+// tenant of zone. It stops counting at enough.
+func openTime(k *ent.OTACampaign, zone string, a, b time.Time, enough time.Duration) time.Duration {
+	from, okFrom := clock(k.WindowStart)
+	to, okTo := clock(k.WindowEnd)
+	if !okFrom || !okTo || from == to {
+		return b.Sub(a)
+	}
+	if k.Timezone != "" {
+		zone = k.Timezone
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		loc = time.UTC
+	}
+	if to < from {
+		to += 24 * 60
+	}
+	var out time.Duration
+	// From the day before a, whose window may span midnight.
+	y, m, d := a.In(loc).Date()
+	for i := -1; out < enough; i++ {
+		start := time.Date(y, m, d+i, 0, from, 0, 0, loc)
+		if !start.Before(b) {
+			break
+		}
+		end := time.Date(y, m, d+i, 0, to, 0, 0, loc)
+		if start.Before(a) {
+			start = a
+		}
+		if end.After(b) {
+			end = b
+		}
+		out += max(end.Sub(start), 0)
+	}
+	return out
+}
+
 // bucket places a device in one of a hundred for a campaign, always the same:
 // raising the percentage only adds devices.
 func bucket(campaign, device uuid.UUID) int {
@@ -206,12 +244,25 @@ func (s *Service) PauseCampaign(ctx context.Context, id uuid.UUID) (*ent.OTACamp
 	return s.move(ctx, id, otacampaign.StatusPaused, nil, otacampaign.StatusRunning)
 }
 
-// ResumeCampaign sets a paused campaign running again. One that paused by
-// itself does so again at the next failure unless its thresholds are changed
-// first (UpdateCampaign).
-func (s *Service) ResumeCampaign(ctx context.Context, id uuid.UUID) (*ent.OTACampaign, error) {
-	return s.move(ctx, id, otacampaign.StatusRunning, func(u *ent.OTACampaignUpdate) { u.SetPauseReason("") },
-		otacampaign.StatusPaused)
+// ResumeCampaign sets a paused campaign running again. The time that its
+// devices have to come for the upgrade starts anew. One that paused by itself
+// does so again at the next failure unless its thresholds are changed first
+// (UpdateCampaign).
+func (s *Service) ResumeCampaign(ctx context.Context, id uuid.UUID) (out *ent.OTACampaign, err error) {
+	err = s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		was, err := s.Campaign(ctx, id)
+		if err != nil {
+			return err
+		}
+		out, err = s.move(ctx, id, otacampaign.StatusRunning,
+			func(u *ent.OTACampaignUpdate) { u.SetPauseReason("") }, otacampaign.StatusPaused)
+		if err != nil || was.Status != otacampaign.StatusPaused {
+			return err
+		}
+		return c.OTARecord.Update().Where(otarecord.CampaignID(id), otarecord.Open(true),
+			otarecord.SourceEQ(otarecord.SourceCampaign)).SetRequestedAt(s.now()).Exec(ctx)
+	})
+	return out, err
 }
 
 // CampaignChange changes what can be changed of a campaign that has not ended.
@@ -286,6 +337,8 @@ type Progress struct {
 	// Insecure counts the devices that are offered nothing because their link
 	// is not encrypted. They are neither tried nor failed.
 	Insecure int
+	// Unusable counts those for which there is no address to download from.
+	Unusable int
 }
 
 // Progress counts the records of a campaign.
@@ -317,12 +370,14 @@ func (s *Service) Progress(ctx context.Context, id uuid.UUID) (Progress, error) 
 		out.Failures[r.Error] = r.Count
 		out.Failed += r.Count
 	}
-	out.Tried = out.Failed + out.ByStatus[string(otarecord.StatusSucceeded)]
-	n, err := c.OTARecord.Query().Where(otarecord.CampaignID(id), otarecord.Error(codeInsecure)).Count(ctx)
-	if err != nil {
-		return out, fmt.Errorf("firmware: progress: %w", err)
+	out.Tried = out.Failed + out.ByStatus[string(otarecord.StatusSucceeded)] +
+		out.ByStatus[string(otarecord.StatusUnverified)]
+	for code, n := range map[string]*int{codeInsecure: &out.Insecure, UnusableAddress: &out.Unusable} {
+		var err error
+		if *n, err = c.OTARecord.Query().Where(otarecord.CampaignID(id), otarecord.Error(code)).Count(ctx); err != nil {
+			return out, fmt.Errorf("firmware: progress: %w", err)
+		}
 	}
-	out.Insecure = n
 	return out, nil
 }
 
