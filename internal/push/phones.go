@@ -89,9 +89,26 @@ func (s *Service) Register(ctx context.Context, userID, session uuid.UUID, p Pho
 		if err := iam.LockUser(ctx, c, userID); err != nil {
 			return err
 		}
-		if _, err := c.PushPhone.Delete().Where(pushphone.Or(pushphone.InstallationID(p.InstallationID),
+		// The row of this installation of this user stays, so that what was sent
+		// to it is remembered; anyone else's with its id or token goes.
+		own, err := c.PushPhone.Query().Where(pushphone.UserID(userID),
+			pushphone.InstallationID(p.InstallationID)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			return err
+		}
+		keep := uuid.Nil
+		if own != nil {
+			keep = own.ID
+		}
+		if _, err := c.PushPhone.Delete().Where(pushphone.IDNEQ(keep), pushphone.Or(
+			pushphone.InstallationID(p.InstallationID),
 			pushphone.And(pushphone.ChannelEQ(pushphone.Channel(p.Channel)), pushphone.TokenHash(hash)))).Exec(ctx); err != nil {
 			return err
+		}
+		if own != nil {
+			return c.PushPhone.UpdateOneID(keep).SetPlatform(pushphone.Platform(p.Platform)).
+				SetChannel(pushphone.Channel(p.Channel)).SetToken(p.Token).SetTokenHash(hash).SetLocale(p.Locale).
+				SetTimezone(p.Timezone).SetSessionID(session).SetLastSeenAt(p.LastSeenAt).Exec(ctx)
 		}
 		others, err := c.PushPhone.Query().Where(pushphone.UserID(userID)).
 			Order(pushphone.ByLastSeenAt(), pushphone.ByID()).IDs(ctx)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -28,6 +29,13 @@ const (
 	criticalPause = 5 * time.Minute
 	// criticalMerge is how long a critical alarm waits for others to go with.
 	criticalMerge = 2 * time.Second
+	// soonPause is the wait for a phone that changed while it was sent to.
+	soonPause = 5 * time.Second
+	// finishLimit is what a stopping worker has to write down what it did.
+	finishLimit = 5 * time.Second
+	// conflictTries is how often an event is expanded at once when the
+	// database reports a clash with another worker.
+	conflictTries = 6
 )
 
 // backoff is the pause before the next of the tries.
@@ -35,9 +43,26 @@ func backoff(attempts int) time.Duration {
 	return min(time.Minute<<max(min(attempts, 10)-1, 0), time.Hour)
 }
 
+// eventBackoff is the pause after an event failed; a critical one is tried
+// again within seconds at first.
+func eventBackoff(attempts int, critical bool) time.Duration {
+	if !critical {
+		return min(backoff(attempts), criticalPause)
+	}
+	switch attempts {
+	case 1:
+		return 5 * time.Second
+	case 2:
+		return 15 * time.Second
+	case 3:
+		return time.Minute
+	}
+	return criticalPause
+}
+
 // resolve turns one event of the outbox into deliveries. ctx is bound to the
 // event's tenant.
-func (s *Service) resolve(ctx context.Context, id uuid.UUID) error {
+func (s *Service) resolve(ctx context.Context, id uuid.UUID, critical bool) error {
 	c := s.store.Client(ctx)
 	now, claim := s.clock(), store.NewID()
 	n, err := c.PushEvent.Update().Where(pushevent.ID(id), pushevent.Pending(true), pushevent.DueAtLTE(now),
@@ -47,22 +72,32 @@ func (s *Service) resolve(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	ev, err := c.PushEvent.Query().Where(pushevent.ID(id)).Only(ctx)
-	if err != nil {
-		return err
-	}
-	// Once more at once: two workers that make the queue row of one user at
-	// the same time collide, and the second then finds it.
-	err = s.expand(ctx, ev, claim)
-	if err != nil {
-		err = s.expand(ctx, ev, claim)
+	if err == nil {
+		// A clash with another worker is over in a moment.
+		for try := 1; ; try++ {
+			err = s.expand(ctx, ev, claim)
+			if err == nil || try == conflictTries || !store.IsConflict(err) && !store.IsDuplicate(err) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Duration(try) * (5*time.Millisecond + rand.N(20*time.Millisecond))):
+			}
+		}
 	}
 	if err == nil {
 		return nil
 	}
 	// An event is never given up for an error: nothing it says can cause one,
 	// and it ends when it is expanded or its alarm is over or too old.
+	attempts := 1
+	if ev != nil {
+		attempts = ev.Attempts
+	}
+	ctx, cancel := finishing(ctx)
+	defer cancel()
 	u := c.PushEvent.Update().Where(pushevent.ID(id), pushevent.Claim(claim)).
-		ClearClaim().ClearClaimedUntil().SetDueAt(now.Add(min(backoff(ev.Attempts), criticalPause)))
+		ClearClaim().ClearClaimedUntil().SetDueAt(now.Add(eventBackoff(attempts, critical)))
 	return errors.Join(err, u.Exec(ctx))
 }
 

@@ -71,9 +71,9 @@ func (s *Service) serve(ctx context.Context, queue, userID uuid.UUID) error {
 			return nil
 		}
 		// Given up at once if it can be, else when the lease runs out.
-		return errors.Join(err, v.release(ctx))
+		return errors.Join(err, v.free(ctx))
 	}
-	return v.release(ctx)
+	return v.free(ctx)
 }
 
 func (v *serving) renew(ctx context.Context) error {
@@ -83,6 +83,19 @@ func (v *serving) renew(ctx context.Context) error {
 		err = errLost
 	}
 	return err
+}
+
+// free releases, also for a worker that is stopping.
+func (v *serving) free(ctx context.Context) error {
+	ctx, cancel := finishing(ctx)
+	defer cancel()
+	return v.release(ctx)
+}
+
+// finishing is ctx for writing down what has happened: it outlives a stop, for
+// a short time.
+func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
 }
 
 // release notes when to look again and gives up the lease.
@@ -530,6 +543,7 @@ func (v *serving) send(ctx context.Context, group []item) error {
 	// The phones side by side: one that does not answer holds up no other.
 	var wg sync.WaitGroup
 	var tried []*ent.PushPhone
+	moved := false
 	results := make([]channel.Result, len(v.phones))
 	for _, p := range v.phones {
 		if done[p.ID.String()] {
@@ -541,6 +555,14 @@ func (v *serving) send(ctx context.Context, group []item) error {
 			return err
 		}
 		if !ok {
+			// Registered anew with another token since it was read: to be
+			// tried soon. Else it is gone.
+			now, err := v.changed(ctx, p)
+			if err != nil {
+				wg.Wait()
+				return err
+			}
+			moved = moved || now
 			continue
 		}
 		title, body := wording(p.Locale, kind, string(top.alarm.Severity), held, repeat, name, len(group))
@@ -550,16 +572,30 @@ func (v *serving) send(ctx context.Context, group []item) error {
 		wg.Go(func() { *result = v.deliver(ctx, string(p.Channel), m) })
 	}
 	wg.Wait()
+	// What was sent is written down even if the worker is being stopped.
+	ctx, cancel := finishing(ctx)
+	defer cancel()
 
 	var delivered []string
 	var retryAfter time.Duration
 	retry, reason := false, ""
-	if len(tried) == 0 && len(done) == 0 {
+	if len(tried) == 0 && len(done) == 0 && !moved {
 		reason = "no_phone"
 	}
 	for i, p := range tried {
 		result := results[i]
 		v.s.messages.WithLabelValues(string(p.Channel), result.Status.String()).Inc()
+		if result.Status != channel.Sent {
+			// What the channel said of the old token says nothing of the new.
+			now, err := v.changed(ctx, p)
+			if err != nil {
+				return err
+			}
+			if now {
+				moved = true
+				continue
+			}
+		}
 		switch result.Status {
 		case channel.Sent:
 			delivered = append(delivered, p.ID.String())
@@ -579,7 +615,16 @@ func (v *serving) send(ctx context.Context, group []item) error {
 			v.s.log.Warn("a push was refused", "channel", p.Channel, "reason", result.Reason, "detail", result.Detail)
 		}
 	}
-	return v.record(ctx, group, batch, delivered, retry, retryAfter, reason)
+	if moved {
+		retry, reason = true, "phone_changed"
+	}
+	return v.record(ctx, group, batch, delivered, retry, retryAfter, moved, reason)
+}
+
+// changed says that a phone of the user has another token than the one read.
+func (v *serving) changed(ctx context.Context, p *ent.PushPhone) (bool, error) {
+	return v.s.store.Client(ctx).PushPhone.Query().Where(pushphone.ID(p.ID), pushphone.UserID(v.user),
+		pushphone.TokenHashNEQ(p.TokenHash)).Exist(ctx)
 }
 
 // deliver sends one message, giving the channel a limited time.
@@ -599,7 +644,7 @@ func (v *serving) deliver(ctx context.Context, name string, m channel.Message) c
 }
 
 func (v *serving) record(ctx context.Context, group []item, batch uuid.UUID, delivered []string,
-	retry bool, retryAfter time.Duration, reason string) error {
+	retry bool, retryAfter time.Duration, soon bool, reason string) error {
 	now := v.s.clock()
 	// In one order, for those who lock several of these rows.
 	rows := slices.Clone(group)
@@ -623,6 +668,9 @@ func (v *serving) record(ctx context.Context, group []item, batch uuid.UUID, del
 				pause := max(backoff(attempts), retryAfter)
 				if critical {
 					pause = min(pause, criticalPause)
+				}
+				if soon {
+					pause = soonPause
 				}
 				u.SetDueAt(now.Add(pause)).SetReason(reason)
 			case len(done) > 0:

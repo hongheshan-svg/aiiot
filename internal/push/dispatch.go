@@ -155,7 +155,7 @@ func (s *Service) events(ctx context.Context, critical bool) error {
 		for _, list := range lists {
 			if turn < len(list) && ctx.Err() == nil {
 				more = true
-				failed = append(failed, s.resolve(tenancy.WithTenant(all, list[turn].TenantID), list[turn].ID))
+				failed = append(failed, s.resolve(tenancy.WithTenant(all, list[turn].TenantID), list[turn].ID, critical))
 			}
 		}
 	}
