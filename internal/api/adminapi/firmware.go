@@ -90,6 +90,7 @@ type progress struct {
 	Tried        int            `json:"tried"`
 	Unsuccessful int            `json:"unsuccessful"`
 	InsecureLink int            `json:"insecure_link"`
+	Unverified   int            `json:"unverified"`
 	Failures     map[string]int `json:"failures"`
 }
 
@@ -359,7 +360,8 @@ func (d *Deps) withProgress(ctx context.Context, k *ent.OTACampaign) (campaignBo
 	out.Progress = &progress{Pending: at(otarecord.StatusPending), Offered: at(otarecord.StatusOffered),
 		Downloading: at(otarecord.StatusDownloading), Succeeded: at(otarecord.StatusSucceeded),
 		Failed: at(otarecord.StatusFailed), Cancelled: at(otarecord.StatusCancelled), Tried: p.Tried,
-		Unsuccessful: p.Failed, Failures: p.Failures, InsecureLink: p.Insecure}
+		Unsuccessful: p.Failed, Failures: p.Failures, InsecureLink: p.Insecure,
+		Unverified: at(otarecord.StatusUnverified)}
 	return out, nil
 }
 

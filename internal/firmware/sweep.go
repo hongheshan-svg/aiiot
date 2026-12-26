@@ -48,11 +48,15 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 			code = codeExpired
 		}
 		status, failures := otarecord.StatusFailed, 1
-		if r.Status == otarecord.StatusPending && r.Error == codeInsecure {
+		if r.Status == otarecord.StatusPending && waiting(r.Error) {
 			// Never offered for want of an encrypted link: not a failure.
-			status, failures, code = otarecord.StatusCancelled, 0, codeInsecure
+			status, failures, code = otarecord.StatusCancelled, 0, r.Error
 		}
 		of := tenancy.WithTenant(ctx, r.TenantID)
+		if r.Status != otarecord.StatusPending && r.Force && r.FetchedAt != nil && sameVersion(r.FromVersion, r.ToVersion) {
+			// Fetched whole, and no word: nobody knows how it went.
+			status, failures, code = otarecord.StatusUnverified, 0, ""
+		}
 		// Only if it is still as it was read.
 		n, err := s.store.Client(of).OTARecord.Update().
 			Where(otarecord.ID(r.ID), otarecord.Open(true), otarecord.StatusEQ(r.Status), stale).

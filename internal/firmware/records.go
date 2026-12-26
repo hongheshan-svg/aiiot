@@ -14,6 +14,8 @@ package firmware
 import (
 	"context"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -56,7 +58,7 @@ const (
 // revivable: a campaign may take up a record cancelled for this reason. A
 // failed or succeeded record is only started anew by somebody.
 func revivable(code string) bool {
-	return code == codeSuperseded || code == codeChanged || code == codeEnded || code == codeInsecure
+	return code == codeSuperseded || code == codeChanged || code == codeEnded || waiting(code)
 }
 
 // Offer is what a device is to install.
@@ -85,10 +87,22 @@ type Seen struct {
 	Components map[string]string
 	// Encrypted: the report came over an encrypted link.
 	Encrypted bool
+	// Base is what the download link of this report would be below; the public
+	// URL of the node when empty.
+	Base string
 }
 
 // Insecure is the reason of an upgrade that is withheld from an unencrypted link.
 const Insecure = codeInsecure
+
+// UnusableAddress is the reason of an upgrade that is withheld for want of an
+// address the device could safely fetch it from.
+const UnusableAddress = "unusable_address"
+
+// Waiting reports whether a reason only holds an upgrade back: it is no failure.
+func Waiting(code string) bool { return waiting(code) }
+
+func waiting(code string) bool { return code == codeInsecure || code == UnusableAddress }
 
 // allows reports whether a device may be given firmware over a link: installing
 // is control, so an unencrypted one needs the product's consent.
@@ -96,9 +110,176 @@ func allows(d *ent.Device, encrypted bool) bool {
 	return encrypted || d.Edges.Product.AllowPlaintextControl
 }
 
+// local reports whether a host names the node itself.
+func local(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && (ip.IsLoopback() || ip.IsUnspecified())
+}
+
+// barrier says why a device is to be given no link below base over its link,
+// "" for nothing in the way. A link is HTTPS to another machine than this node
+// itself, unless the product allows plaintext.
+func barrier(d *ent.Device, encrypted bool, base string) string {
+	if !allows(d, encrypted) {
+		return codeInsecure
+	}
+	u, err := url.Parse(base)
+	plain := d.Edges.Product.AllowPlaintextControl
+	switch {
+	case err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http":
+		return UnusableAddress
+	case !plain && (u.Scheme != "https" || local(u.Hostname())):
+		return UnusableAddress
+	}
+	return ""
+}
+
+// offering reports whether a record may be offered and fetched now: one of a
+// campaign only while that runs, within its window.
+func (s *Service) offering(ctx context.Context, c *ent.Client, r *ent.OTARecord) (bool, error) {
+	if r.Source != otarecord.SourceCampaign {
+		return true, nil
+	}
+	k := r.Edges.Campaign
+	if k == nil || k.Status != otacampaign.StatusRunning {
+		return false, nil
+	}
+	t, err := c.Tenant.Get(ctx, r.TenantID)
+	if err != nil {
+		return false, err
+	}
+	return inWindow(k, t.Timezone, s.o.Now()), nil
+}
+
+// probe is what a decision about a device would go by.
+type probe struct {
+	// seen is set at a check-in, restart when a restart is being considered;
+	// neither for the offers of a connected device.
+	seen      *Seen
+	restart   bool
+	resend    bool
+	encrypted bool
+}
+
+// quiet reports, reading only, that a decision would neither offer nor change
+// anything: the usual case, which is to cost no transaction.
+func (s *Service) quiet(ctx context.Context, deviceID uuid.UUID, p probe) (bool, error) {
+	c := s.store.Client(ctx)
+	busy, err := c.OTARecord.Query().Where(otarecord.DeviceID(deviceID),
+		otarecord.Or(otarecord.Open(true), otarecord.Error(codeNoReturn))).Exist(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !busy {
+		running, err := c.OTACampaign.Query().Where(otacampaign.StatusEQ(otacampaign.StatusRunning)).Exist(ctx)
+		if err != nil || !running {
+			return !running, err
+		}
+	}
+	d, err := c.Device.Query().Where(entdevice.ID(deviceID)).WithProduct().Only(ctx)
+	if ent.IsNotFound(err) {
+		return false, nil // the transaction says so
+	}
+	if err != nil {
+		return false, err
+	}
+	components, board, base, encrypted := map[string]string{"": d.FirmwareVersion}, d.BoardType, s.o.PublicURL, p.encrypted
+	switch {
+	case p.seen != nil:
+		components[""], board, encrypted = p.seen.Version, p.seen.Board, p.seen.Encrypted
+		if p.seen.Base != "" {
+			base = p.seen.Base
+		}
+		back, err := c.OTARecord.Query().Where(otarecord.DeviceID(deviceID), otarecord.AwaitingRestart(true)).Exist(ctx)
+		if err != nil || back {
+			return false, err
+		}
+	case !p.restart:
+		for k, v := range d.ComponentVersions {
+			components[k] = v
+		}
+	}
+	reason := barrier(d, encrypted, base)
+	if p.restart {
+		reason = s.restartBarrier(d, encrypted)
+	}
+	for component, version := range components {
+		r, err := openRecord(ctx, c, deviceID, component)
+		if err != nil {
+			return false, err
+		}
+		switch {
+		case r == nil:
+			if p.seen == nil {
+				break
+			}
+			late, err := c.OTARecord.Query().Where(otarecord.DeviceID(deviceID), otarecord.Component(component),
+				otarecord.StatusEQ(otarecord.StatusFailed), otarecord.Error(codeNoReturn)).All(ctx)
+			if err != nil {
+				return false, err
+			}
+			for _, l := range late {
+				if sameVersion(version, l.ToVersion) && !sameVersion(l.FromVersion, l.ToVersion) {
+					return false, nil
+				}
+			}
+		case r.Status != otarecord.StatusPending:
+			if p.seen != nil || !p.restart && p.resend && r.Status == otarecord.StatusOffered {
+				return false, nil
+			}
+			continue
+		default:
+			again := sameVersion(r.FromVersion, r.ToVersion)
+			if p.seen != nil && !(r.Force && again) &&
+				(sameVersion(version, r.ToVersion) || !r.Force && newer(version, r.ToVersion)) {
+				return false, nil
+			}
+			if p.restart && r.RestartedAt != nil && !dormant(r) {
+				continue
+			}
+		}
+		if d.Status != entdevice.StatusActive || d.ParentID != nil {
+			continue
+		}
+		// What is withheld is recorded for every campaign, restarting or not.
+		restarting := p.restart && reason == ""
+		var ch *choice
+		if r == nil || dormant(r) {
+			ch, err = s.fromCampaigns(ctx, c, d, component, board, version, restarting)
+		} else {
+			ch, err = s.pick(ctx, c, d, r, component, board, version, restarting)
+		}
+		if err != nil {
+			return false, err
+		}
+		if ch == nil || reason != "" && ch.record != nil && ch.record.Status == otarecord.StatusPending &&
+			ch.record.Error == reason {
+			continue
+		}
+		return false, nil
+	}
+	return true, nil
+}
+
+// restartBarrier is barrier before the device has said where it calls: only a
+// public URL that every device is given can be judged.
+func (s *Service) restartBarrier(d *ent.Device, encrypted bool) string {
+	if !allows(d, encrypted) {
+		return codeInsecure
+	}
+	if u, err := url.Parse(s.o.PublicURL); err == nil && u.Host != "" && !local(u.Hostname()) {
+		return barrier(d, encrypted, s.o.PublicURL)
+	}
+	return ""
+}
+
 // withhold records, on what a device would be offered now, that its link does
-// not allow it. A campaign gets a record to count the device by.
-func (s *Service) withhold(ctx context.Context, c *ent.Client, d *ent.Device, component, board, version string) error {
+// not allow it, or there is no address. A campaign gets a record to count the
+// device by.
+func (s *Service) withhold(ctx context.Context, c *ent.Client, d *ent.Device, component, board, version, reason string) error {
 	if d.Status != entdevice.StatusActive || d.ParentID != nil {
 		return nil
 	}
@@ -110,13 +291,13 @@ func (s *Service) withhold(ctx context.Context, c *ent.Client, d *ent.Device, co
 	if err != nil || ch == nil {
 		return err
 	}
-	if ch.record != nil && ch.record.Status == otarecord.StatusPending && ch.record.Error == codeInsecure {
+	if ch.record != nil && ch.record.Status == otarecord.StatusPending && ch.record.Error == reason {
 		return nil
 	}
 	if ok, err := s.hold(ctx, c, ch); err != nil || !ok {
 		return err
 	}
-	_, err = s.write(ctx, c, d, ch, version, func(m *ent.OTARecordMutation) { m.SetError(codeInsecure) })
+	_, err = s.write(ctx, c, d, ch, version, func(m *ent.OTARecordMutation) { m.SetError(reason) })
 	return err
 }
 
@@ -170,6 +351,13 @@ func cancel(ctx context.Context, c *ent.Client, id uuid.UUID, code string, at ti
 		SetFinishedAt(at).SetAwaitingRestart(false).Exec(ctx)
 }
 
+// unverify closes a reinstallation that was fetched whole and of which nothing
+// more can be known: it counts neither as a success nor as a failure.
+func (s *Service) unverify(ctx context.Context, c *ent.Client, id uuid.UUID) error {
+	return c.OTARecord.UpdateOneID(id).SetStatus(otarecord.StatusUnverified).SetOpen(false).SetError("").
+		SetFinishedAt(s.now()).SetAwaitingRestart(false).Exec(ctx)
+}
+
 func (s *Service) succeed(ctx context.Context, c *ent.Client, r *ent.OTARecord) error {
 	return c.OTARecord.UpdateOneID(r.ID).SetStatus(otarecord.StatusSucceeded).SetOpen(false).SetError("").
 		SetFinishedAt(s.now()).SetAwaitingRestart(false).Exec(ctx)
@@ -195,9 +383,9 @@ func (s *Service) failAttempt(ctx context.Context, c *ent.Client, r *ent.OTAReco
 // settle brings the record of a component up to date with the version that the
 // device reports. restarted: the report is one that a device only makes when it
 // starts, so an offer it was given before has come to nothing unless it now
-// runs the version. It returns the campaign in which an attempt failed.
+// runs the version. It returns the campaign that has a new result.
 func (s *Service) settle(ctx context.Context, c *ent.Client, deviceID uuid.UUID, component, version string,
-	restarted bool) (failedIn *uuid.UUID, err error) {
+	restarted bool) (resultIn *uuid.UUID, err error) {
 	r, err := openRecord(ctx, c, deviceID, component)
 	if err != nil {
 		return nil, err
@@ -210,20 +398,23 @@ func (s *Service) settle(ctx context.Context, c *ent.Client, deviceID uuid.UUID,
 			return nil, err
 		}
 		for _, l := range late {
-			if sameVersion(version, l.ToVersion) && (!sameVersion(l.FromVersion, l.ToVersion) || l.FetchedAt != nil) {
-				return nil, s.succeed(ctx, c, l)
+			if sameVersion(version, l.ToVersion) && !sameVersion(l.FromVersion, l.ToVersion) {
+				return l.CampaignID, s.succeed(ctx, c, l)
 			}
 		}
 		return nil, nil
 	}
-	// The same version proves nothing about a reinstallation unless the image
-	// was fetched.
+	// The same version proves nothing about a reinstallation: only the device's
+	// own word does.
 	again := sameVersion(r.FromVersion, r.ToVersion)
 	switch r.Status {
 	case otarecord.StatusOffered, otarecord.StatusDownloading:
 		switch {
-		case sameVersion(version, r.ToVersion) && (!again || r.FetchedAt != nil):
-			return nil, s.succeed(ctx, c, r)
+		case sameVersion(version, r.ToVersion) && !again:
+			return r.CampaignID, s.succeed(ctx, c, r)
+		case restarted && again && r.FetchedAt != nil && sameVersion(version, r.ToVersion):
+			// A device that only asks at start-up says no more than this.
+			return r.CampaignID, s.unverify(ctx, c, r.ID)
 		case restarted && version != "":
 			code := codeNotDownloaded
 			if r.FetchedAt != nil {
@@ -235,7 +426,7 @@ func (s *Service) settle(ctx context.Context, c *ent.Client, deviceID uuid.UUID,
 		switch {
 		case r.Force && again:
 		case sameVersion(version, r.ToVersion) && r.Attempts > 0:
-			return nil, s.succeed(ctx, c, r)
+			return r.CampaignID, s.succeed(ctx, c, r)
 		case sameVersion(version, r.ToVersion):
 			return nil, cancel(ctx, c, r.ID, codeCurrent, s.now())
 		case !r.Force && newer(version, r.ToVersion):
@@ -310,7 +501,7 @@ func (s *Service) fromCampaigns(ctx context.Context, c *ent.Client, d *ent.Devic
 	for _, k := range rows {
 		f := k.Edges.Firmware
 		isNewer := newer(f.Version, version)
-		if version == "" || !fits(f, board, version) || !isNewer && !k.Reinstall ||
+		if _, ok := parseVersion(version); !ok || !fits(f, board, version) || !isNewer && !k.Reinstall ||
 			!selected(k, d.ID) || !inWindow(k, t.Timezone, s.o.Now()) {
 			continue
 		}
@@ -334,6 +525,10 @@ func (s *Service) fromCampaigns(ctx context.Context, c *ent.Client, d *ent.Devic
 // under way. restarting: only what may make the device restart.
 func (s *Service) pick(ctx context.Context, c *ent.Client, d *ent.Device, r *ent.OTARecord, component, board, version string,
 	restarting bool) (*choice, error) {
+	// Nothing goes to a device whose version cannot be read.
+	if _, ok := parseVersion(version); !ok {
+		return nil, nil
+	}
 	if r == nil || dormant(r) {
 		ch, err := s.fromCampaigns(ctx, c, d, component, board, version, restarting)
 		if err != nil || ch == nil || r == nil {
@@ -395,7 +590,7 @@ func (s *Service) write(ctx context.Context, c *ent.Client, d *ent.Device, ch *c
 		return r.ID, nil
 	}
 	u := c.OTARecord.UpdateOneID(ch.record.ID).SetOpen(true).SetFromVersion(version)
-	if ch.record.Error == codeInsecure {
+	if waiting(ch.record.Error) {
 		u.SetError("")
 	}
 	if ch.record.Status == otarecord.StatusCancelled {
@@ -419,13 +614,19 @@ func (s *Service) offer(ctx context.Context, c *ent.Client, d *ent.Device, compo
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := parseVersion(version); !ok {
+		return nil, nil
+	}
 	switch {
 	case r == nil:
 	case r.Status == otarecord.StatusDownloading:
 		return nil, nil
 	case r.Status == otarecord.StatusOffered:
-		if !resend || r.Edges.Firmware.Status != entfirmware.StatusReleased || !s.reserve(slotKey(d.ID, r.FirmwareID)) {
+		if !resend || r.Edges.Firmware.Status != entfirmware.StatusReleased {
 			return nil, nil
+		}
+		if ok, err := s.offering(ctx, c, r); err != nil || !ok || !s.reserve(slotKey(d.ID, r.FirmwareID)) {
+			return nil, err
 		}
 		return s.issue(d, r.ID, r.Edges.Firmware, r.Force), nil
 	}
@@ -466,19 +667,6 @@ func (s *Service) issue(d *ent.Device, record uuid.UUID, f *ent.Firmware, force 
 // serves reports whether the service can offer anything.
 func (s *Service) serves() bool { return s != nil && s.key != nil && s.blob != nil }
 
-// idle reports, without locking anything, that there is nothing to settle or to
-// offer for a device: the usual case.
-func (s *Service) idle(ctx context.Context, deviceID uuid.UUID) (bool, error) {
-	c := s.store.Client(ctx)
-	busy, err := c.OTARecord.Query().Where(otarecord.DeviceID(deviceID),
-		otarecord.Or(otarecord.Open(true), otarecord.Error(codeNoReturn))).Exist(ctx)
-	if err != nil || busy {
-		return false, err
-	}
-	running, err := c.OTACampaign.Query().Where(otacampaign.StatusEQ(otacampaign.StatusRunning)).Exist(ctx)
-	return !running, err
-}
-
 // CheckIn is for a device that asks when it starts: it settles what the device
 // was offered before against what it now runs, and returns what it is to
 // install, nil for nothing.
@@ -486,13 +674,17 @@ func (s *Service) CheckIn(ctx context.Context, deviceID uuid.UUID, seen Seen) (*
 	if !s.serves() {
 		return nil, nil
 	}
-	if idle, err := s.idle(ctx, deviceID); err != nil || idle {
+	if quiet, err := s.quiet(ctx, deviceID, probe{seen: &seen}); err != nil || quiet {
 		return nil, err
 	}
+	base := seen.Base
+	if base == "" {
+		base = s.o.PublicURL
+	}
 	var out *Offer
-	var failedIn *uuid.UUID
-	err := s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) (err error) {
-		out, failedIn = nil, nil
+	var resultIn *uuid.UUID
+	err := s.tx(ctx, func(ctx context.Context, c *ent.Client) (err error) {
+		out, resultIn = nil, nil
 		d, err := s.lock(ctx, c, deviceID)
 		if err != nil {
 			return err
@@ -502,19 +694,21 @@ func (s *Service) CheckIn(ctx context.Context, deviceID uuid.UUID, seen Seen) (*
 			SetAwaitingRestart(false).Exec(ctx); err != nil {
 			return err
 		}
-		if failedIn, err = s.settle(ctx, c, deviceID, "", seen.Version, true); err != nil {
+		if resultIn, err = s.settle(ctx, c, deviceID, "", seen.Version, true); err != nil {
 			return err
 		}
-		if !allows(d, seen.Encrypted) {
-			return s.withhold(ctx, c, d, "", seen.Board, seen.Version)
+		if reason := barrier(d, seen.Encrypted, base); reason != "" {
+			return s.withhold(ctx, c, d, "", seen.Board, seen.Version, reason)
 		}
-		out, err = s.offer(ctx, c, d, "", seen.Board, seen.Version, false)
+		if out, err = s.offer(ctx, c, d, "", seen.Board, seen.Version, false); out != nil {
+			out.base = base
+		}
 		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("firmware: check in: %w", err)
 	}
-	s.autoPause(ctx, failedIn)
+	s.autoPause(ctx, resultIn)
 	return out, nil
 }
 
@@ -526,11 +720,11 @@ func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID, encrypted boo
 	if !s.serves() {
 		return false, nil
 	}
-	if idle, err := s.idle(ctx, deviceID); err != nil || idle {
+	if quiet, err := s.quiet(ctx, deviceID, probe{restart: true, encrypted: encrypted}); err != nil || quiet {
 		return false, err
 	}
 	var out bool
-	err := s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+	err := s.tx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = false
 		d, err := s.lock(ctx, c, deviceID)
 		if err != nil {
@@ -539,8 +733,8 @@ func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID, encrypted boo
 		if d.Status != entdevice.StatusActive || d.ParentID != nil {
 			return nil
 		}
-		if !allows(d, encrypted) {
-			return s.withhold(ctx, c, d, "", d.BoardType, d.FirmwareVersion)
+		if reason := s.restartBarrier(d, encrypted); reason != "" {
+			return s.withhold(ctx, c, d, "", d.BoardType, d.FirmwareVersion, reason)
 		}
 		r, err := openRecord(ctx, c, deviceID, "")
 		if err != nil || r != nil && (r.Status != otarecord.StatusPending || r.RestartedAt != nil && !dormant(r)) {
@@ -627,11 +821,11 @@ func (s *Service) Offers(ctx context.Context, deviceID uuid.UUID, resend, encryp
 	if !s.serves() {
 		return nil, nil
 	}
-	if idle, err := s.idle(ctx, deviceID); err != nil || idle {
+	if quiet, err := s.quiet(ctx, deviceID, probe{resend: resend, encrypted: encrypted}); err != nil || quiet {
 		return nil, err
 	}
 	var out []Offer
-	err := s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+	err := s.tx(ctx, func(ctx context.Context, c *ent.Client) error {
 		out = nil
 		d, err := s.lock(ctx, c, deviceID)
 		if err != nil {
@@ -642,8 +836,8 @@ func (s *Service) Offers(ctx context.Context, deviceID uuid.UUID, resend, encryp
 			components = append(components, k)
 		}
 		for _, component := range components {
-			if !allows(d, encrypted) {
-				if err := s.withhold(ctx, c, d, component, d.BoardType, running(d, component)); err != nil {
+			if reason := barrier(d, encrypted, s.o.PublicURL); reason != "" {
+				if err := s.withhold(ctx, c, d, component, d.BoardType, running(d, component), reason); err != nil {
 					return err
 				}
 				continue
@@ -669,9 +863,9 @@ func (s *Service) Report(ctx context.Context, deviceID uuid.UUID, m core.OTAStat
 	if s == nil {
 		return nil
 	}
-	var failedIn *uuid.UUID
+	var resultIn *uuid.UUID
 	err := s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-		failedIn = nil
+		resultIn = nil
 		if _, err := s.lock(ctx, c, deviceID); err != nil {
 			return err
 		}
@@ -685,9 +879,10 @@ func (s *Service) Report(ctx context.Context, deviceID uuid.UUID, m core.OTAStat
 			// A word from the device: the time it has starts again.
 			return c.OTARecord.UpdateOneID(r.ID).SetStatus(otarecord.StatusDownloading).SetOfferedAt(s.now()).Exec(ctx)
 		case core.OTAFailed:
-			failedIn = r.CampaignID
+			resultIn = r.CampaignID
 			return s.failAttempt(ctx, c, r, codeDeviceFailed)
 		case core.OTASucceeded:
+			resultIn = r.CampaignID
 			return s.succeed(ctx, c, r)
 		}
 		return nil
@@ -695,7 +890,7 @@ func (s *Service) Report(ctx context.Context, deviceID uuid.UUID, m core.OTAStat
 	if err != nil {
 		return fmt.Errorf("firmware: report: %w", err)
 	}
-	s.autoPause(ctx, failedIn)
+	s.autoPause(ctx, resultIn)
 	return nil
 }
 
@@ -757,8 +952,18 @@ func (s *Service) Start(ctx context.Context, deviceID uuid.UUID, q Request) (row
 		if f.Status != entfirmware.StatusReleased {
 			return ErrState
 		}
+		// Held, so that a withdrawal waits for this and cancels what it made, or
+		// came first and is seen.
+		n, err := c.Firmware.Update().Where(entfirmware.ID(f.ID), entfirmware.StatusEQ(entfirmware.StatusReleased)).
+			SetUpdatedAt(s.now()).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrState
+		}
 		current := running(d, f.Component)
-		if f.ProductID != d.ProductID || !fits(f, d.BoardType, current) {
+		if _, readable := parseVersion(current); !readable || f.ProductID != d.ProductID || !fits(f, d.BoardType, current) {
 			return ErrMismatch
 		}
 		force := !newer(f.Version, current)

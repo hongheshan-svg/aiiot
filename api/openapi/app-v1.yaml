@@ -3986,6 +3986,7 @@ components:
           description: >-
             Why a `pending` upgrade is not offered to the device. `insecure_link`: the device
             connects without encryption, and its product does not allow control over such a link.
+            `unusable_address`: the server has no HTTPS address it could give the device.
       examples:
         - current_version: 2.6.1
           available:

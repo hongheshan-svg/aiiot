@@ -216,6 +216,7 @@ const (
 	StatusOffered     Status = "offered"
 	StatusDownloading Status = "downloading"
 	StatusSucceeded   Status = "succeeded"
+	StatusUnverified  Status = "unverified"
 	StatusFailed      Status = "failed"
 	StatusCancelled   Status = "cancelled"
 )
@@ -227,7 +228,7 @@ func (s Status) String() string {
 // StatusValidator is a validator for the "status" field enum values. It is called by the builders before save.
 func StatusValidator(s Status) error {
 	switch s {
-	case StatusPending, StatusOffered, StatusDownloading, StatusSucceeded, StatusFailed, StatusCancelled:
+	case StatusPending, StatusOffered, StatusDownloading, StatusSucceeded, StatusUnverified, StatusFailed, StatusCancelled:
 		return nil
 	default:
 		return fmt.Errorf("otarecord: invalid enum value for status field: %q", s)

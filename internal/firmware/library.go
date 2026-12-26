@@ -124,6 +124,7 @@ func (s *Service) Upload(ctx context.Context, spec Spec, file *File) (*ent.Firmw
 	if _, ok := parseVersion(spec.MinVersion); !ok && spec.MinVersion != "" {
 		return nil, invalid("min_version", Format, "dotted integers such as 2.6.1")
 	}
+	spec.Version, spec.MinVersion = canonical(spec.Version), canonical(spec.MinVersion)
 	for _, v := range []struct{ field, value string }{{"component", spec.Component}, {"board_type", spec.BoardType},
 		{"chip", spec.Chip}, {"project_name", spec.ProjectName}} {
 		if len(v.value) > maxName || !utf8.ValidString(v.value) {

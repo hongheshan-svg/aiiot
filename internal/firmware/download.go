@@ -20,7 +20,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	entfirmware "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
@@ -102,15 +104,58 @@ func (s *Service) acquire(key string) (release func(), status int) {
 	}, http.StatusOK
 }
 
-// fetchable returns the record behind a link while its file may still be had.
+// fetchable returns the record behind a link while its file may still be had:
+// an upgrade under way, of a released firmware, for an active device.
 func (s *Service) fetchable(ctx context.Context, id uuid.UUID) (*ent.OTARecord, error) {
-	r, err := s.store.Client(ctx).OTARecord.Query().Where(otarecord.ID(id), otarecord.Open(true),
+	c := s.store.Client(ctx)
+	r, err := c.OTARecord.Query().Where(otarecord.ID(id), otarecord.Open(true),
 		otarecord.StatusIn(otarecord.StatusOffered, otarecord.StatusDownloading),
-		otarecord.HasFirmwareWith(entfirmware.StatusEQ(entfirmware.StatusReleased))).WithFirmware().Only(ctx)
+		otarecord.HasFirmwareWith(entfirmware.StatusEQ(entfirmware.StatusReleased))).
+		WithFirmware().WithCampaign().Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, ErrNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	ok, err := c.Device.Query().Where(entdevice.ID(r.DeviceID), entdevice.StatusEQ(entdevice.StatusActive),
+		entdevice.ParentIDIsNil()).Exist(ctx)
+	if err == nil && !ok {
+		err = ErrNotFound
+	}
 	return r, err
+}
+
+// takeBack undoes an offer that a paused or closed campaign no longer stands
+// for, unless the file was had: it was no attempt.
+func (s *Service) takeBack(ctx context.Context, r *ent.OTARecord) error {
+	u := s.store.Client(ctx).OTARecord.Update().Where(otarecord.ID(r.ID), otarecord.Open(true),
+		otarecord.StatusIn(otarecord.StatusOffered, otarecord.StatusDownloading), otarecord.Attempts(r.Attempts),
+		otarecord.FetchedAtIsNil())
+	if r.Edges.Campaign != nil && r.Edges.Campaign.Status == otacampaign.StatusDone {
+		u.SetStatus(otarecord.StatusCancelled).SetOpen(false).SetError(codeEnded).SetFinishedAt(s.now())
+	} else {
+		u.SetStatus(otarecord.StatusPending).AddAttempts(-1).ClearOfferedAt()
+	}
+	return u.Exec(ctx)
+}
+
+// sent keeps how much of the file has gone out from its beginning, so that a
+// download in parts counts as whole only when nothing of it is missing.
+func sentKey(r *ent.OTARecord) string {
+	return "firmware:sent:" + r.ID.String() + ":" + strconv.Itoa(r.Attempts)
+}
+
+func (s *Service) sent(ctx context.Context, r *ent.OTARecord) int64 {
+	if s.kv == nil {
+		return 0
+	}
+	b, err := s.kv.Get(ctx, sentKey(r))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseInt(string(b), 10, 64)
+	return n
 }
 
 // byteRange reads a Range header of one range. ok is false for none that can be
@@ -161,6 +206,19 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, ErrNotFound) {
 		refuse(http.StatusNotFound)
 		return
+	}
+	if err != nil {
+		s.o.Log.Error("firmware download", "error", err)
+		refuse(http.StatusInternalServerError)
+		return
+	}
+	offering, err := s.offering(ctx, s.store.Client(ctx), rec)
+	if err == nil && !offering {
+		// Nothing new is begun for a campaign that is not running now.
+		if err = s.takeBack(ctx, rec); err == nil {
+			refuse(http.StatusNotFound)
+			return
+		}
 	}
 	if err != nil {
 		s.o.Log.Error("firmware download", "error", err)
@@ -223,7 +281,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// nothing new.
 		err := s.store.Client(ctx).OTARecord.Update().
 			Where(otarecord.ID(rec.ID), otarecord.StatusEQ(otarecord.StatusOffered)).
-			SetStatus(otarecord.StatusDownloading).SetFetchedAt(s.now()).Exec(ctx)
+			SetStatus(otarecord.StatusDownloading).Exec(ctx)
 		if err != nil {
 			s.o.Log.Error("firmware download: record", "error", err)
 			refuse(http.StatusInternalServerError)
@@ -231,33 +289,74 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(code)
-	s.stream(ctx, w, io.LimitReader(body, length), recordID)
+	mark := s.sent(ctx, rec)
+	// Recorded before the last byte goes, so that a device that restarts on
+	// receiving it finds it known.
+	var last func()
+	if from <= mark && from+length == f.Size {
+		last = func() {
+			err := s.store.Client(ctx).OTARecord.Update().Where(otarecord.ID(rec.ID), otarecord.Open(true),
+				otarecord.Attempts(rec.Attempts)).SetStatus(otarecord.StatusDownloading).SetFetchedAt(s.now()).Exec(ctx)
+			if err != nil {
+				s.o.Log.Error("firmware download: record", "error", err)
+			}
+		}
+	}
+	n := s.stream(ctx, w, io.LimitReader(body, length), length, recordID, last)
+	if s.kv != nil && from <= mark && from+n > mark {
+		// The request may be over: the device has what it asked for.
+		kept, done := background(ctx)
+		defer done()
+		if err := s.kv.Set(kept, sentKey(rec), []byte(strconv.FormatInt(from+n, 10)), s.o.LinkTTL); err != nil {
+			s.o.Log.Warn("firmware download: progress", "error", err)
+		}
+	}
 }
 
-// stream copies the file, and stops when the offer is no longer good: a
-// withdrawn firmware is not finished.
-func (s *Service) stream(ctx context.Context, w http.ResponseWriter, body io.Reader, recordID uuid.UUID) {
+// stream copies the length bytes of body, and stops when the offer is no
+// longer good: a withdrawn firmware is not finished. A pause of its campaign
+// does not stop a download that has begun. last is called before the last byte
+// goes out. It returns how many bytes went.
+func (s *Service) stream(ctx context.Context, w http.ResponseWriter, body io.Reader, length int64, recordID uuid.UUID,
+	last func()) (sent int64) {
 	out := http.NewResponseController(w)
 	// Best effort: not every writer has deadlines.
 	defer func() { _ = out.SetWriteDeadline(time.Time{}) }()
 	buf := make([]byte, 32<<10)
 	checked := time.Now()
+	write := func(b []byte) bool {
+		if len(b) == 0 {
+			return true
+		}
+		_ = out.SetWriteDeadline(time.Now().Add(writeTimeout))
+		n, err := w.Write(b)
+		sent += int64(n)
+		return err == nil
+	}
 	for {
 		if time.Since(checked) >= s.recheck {
 			if _, err := s.fetchable(ctx, recordID); err != nil {
-				return
+				return sent
 			}
 			checked = time.Now()
 		}
 		n, err := body.Read(buf)
 		if n > 0 {
-			_ = out.SetWriteDeadline(time.Now().Add(writeTimeout))
-			if _, werr := w.Write(buf[:n]); werr != nil {
-				return
+			chunk := buf[:n]
+			if last != nil && sent+int64(n) == length {
+				// A connection that is gone shows before the end is claimed.
+				if !write(chunk[:n-1]) || out.Flush() != nil {
+					return sent
+				}
+				last()
+				chunk = chunk[n-1:]
+			}
+			if !write(chunk) {
+				return sent
 			}
 		}
 		if err != nil || ctx.Err() != nil {
-			return
+			return sent
 		}
 	}
 }

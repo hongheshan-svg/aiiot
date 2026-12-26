@@ -158,7 +158,7 @@
 
 ### OTACampaign 升级任务 / OTARecord 升级记录
 任务：`id`、`name`、`firmware_id`、`target`（`all` / `percent` / `devices`）、`percent`、`device_ids`、`reinstall`、`restart`、`window_start`、`window_end`、`timezone`、`failure_percent`、`failure_minimum`、`status`（`draft` / `running` / `paused` / `done`）、`pause_reason`、`started_at`、`finished_at`。
-记录（每台设备每个固件一行，每个部件至多一个未结束的）：`id`、`device_id`、`firmware_id`、`component`、`campaign_id`（可空）、`source`（`campaign` / `owner` / `operator`）、`from_version`、`to_version`、`status`（`pending` / `offered` / `downloading` / `succeeded` / `failed` / `cancelled`）、`force`、`attempts`、`failures`、`error`、`requested_at`、`offered_at`、`fetched_at`、`restarted_at`、`awaiting_restart`、`finished_at`。
+记录（每台设备每个固件一行，每个部件至多一个未结束的）：`id`、`device_id`、`firmware_id`、`component`、`campaign_id`（可空）、`source`（`campaign` / `owner` / `operator`）、`from_version`、`to_version`、`status`（`pending` / `offered` / `downloading` / `succeeded` / `unverified` / `failed` / `cancelled`）、`force`、`attempts`、`failures`、`error`、`requested_at`、`offered_at`、`fetched_at`、`restarted_at`、`awaiting_restart`、`finished_at`。
 设备另有 `component_versions`（其他部件的版本，JSON）。
 
 ### PendingCommand 待下发指令

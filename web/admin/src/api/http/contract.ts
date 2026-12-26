@@ -156,11 +156,11 @@ export type Schemas = {
   FirmwareUpload: { file: string; product_id: Schemas['Id']; version: string; component?: string; board_type?: string; kind?: 'esp' | 'binary'; chip?: string; project_name?: string; min_version?: string; release_notes?: string }
   FirmwareUpdate: { release_notes: Record<string, string> }
   FirmwareCampaign: { id: Schemas['Id']; name: string; firmware: Schemas['Firmware']; target: 'all' | 'percent' | 'devices'; percent: number; device_ids: Array<Schemas['Id']>; reinstall: boolean; restart: boolean; window_start: string; window_end: string; timezone: string; failure_percent: number; failure_minimum: number; status: 'draft' | 'running' | 'paused' | 'done'; pause_reason: string; started_at: string | null; finished_at: string | null; created_at: string; progress?: Schemas['FirmwareProgress'] }
-  FirmwareProgress: { pending: number; offered: number; downloading: number; succeeded: number; failed: number; cancelled: number; tried: number; unsuccessful: number; insecure_link: number; failures: Record<string, number> }
+  FirmwareProgress: { pending: number; offered: number; downloading: number; succeeded: number; failed: number; cancelled: number; tried: number; unsuccessful: number; unverified: number; insecure_link: number; failures: Record<string, number> }
   FirmwareCampaignList: { items: Array<Schemas['FirmwareCampaign']>; next_cursor: string }
   NewFirmwareCampaign: { name?: string; firmware_id: Schemas['Id']; target: 'all' | 'percent' | 'devices'; percent?: number; device_ids?: Array<Schemas['Id']>; reinstall?: boolean; restart?: boolean; window_start?: string; window_end?: string; timezone?: string; failure_percent?: number; failure_minimum?: number }
   FirmwareCampaignUpdate: { name?: string; percent?: number; failure_percent?: number; failure_minimum?: number }
-  FirmwareUpgradeState: 'pending' | 'offered' | 'downloading' | 'succeeded' | 'failed' | 'cancelled'
+  FirmwareUpgradeState: 'pending' | 'offered' | 'downloading' | 'succeeded' | 'unverified' | 'failed' | 'cancelled'
   FirmwareUpgrade: { id: Schemas['Id']; device_id: Schemas['Id']; firmware_id: Schemas['Id']; campaign_id: Schemas['Id'] | null; component: string; source: 'campaign' | 'owner' | 'operator'; from_version: string; to_version: string; status: Schemas['FirmwareUpgradeState']; force: boolean; attempts: number; error: string; requested_at: string; restarted_at: string | null; offered_at: string | null; finished_at: string | null }
   FirmwareUpgradeList: { items: Array<Schemas['FirmwareUpgrade']>; next_cursor: string }
   DeviceFirmwareState: { version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }

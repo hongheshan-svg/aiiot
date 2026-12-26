@@ -270,7 +270,12 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 // is to install. A failure is logged and keeps nobody from checking in.
 func (a *adapter) upgrade(c caller, deviceID uuid.UUID, version, board string) firmware {
 	out := firmware{Version: version}
-	o, err := a.upgrades.CheckIn(c.ctx, deviceID, upgrade.Seen{Version: version, Board: board, Encrypted: c.origin.encrypted})
+	base, ok := a.downloadBase(c.origin)
+	if !ok {
+		base = "about:invalid" // nothing to be offered below
+	}
+	o, err := a.upgrades.CheckIn(c.ctx, deviceID, upgrade.Seen{Version: version, Board: board,
+		Encrypted: c.origin.encrypted, Base: base})
 	if err != nil {
 		a.log.Error("could not look for an upgrade", "device", deviceID.String(), "error", err)
 		return out
@@ -278,11 +283,7 @@ func (a *adapter) upgrade(c caller, deviceID uuid.UUID, version, board string) f
 	if o == nil {
 		return out
 	}
-	base, ok := a.downloadBase(c.origin)
-	if !ok {
-		return out
-	}
-	out.Version, out.URL = o.Version, o.URL(base)
+	out.Version, out.URL = o.Version, o.URL("")
 	if o.Force {
 		out.Force = 1
 	}

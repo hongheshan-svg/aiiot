@@ -1307,7 +1307,7 @@ var (
 		{Name: "source", Type: field.TypeEnum, Enums: []string{"campaign", "owner", "operator"}},
 		{Name: "from_version", Type: field.TypeString, Default: ""},
 		{Name: "to_version", Type: field.TypeString},
-		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "offered", "downloading", "succeeded", "failed", "cancelled"}, Default: "pending"},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "offered", "downloading", "succeeded", "unverified", "failed", "cancelled"}, Default: "pending"},
 		{Name: "open", Type: field.TypeBool, Default: true},
 		{Name: "force", Type: field.TypeBool, Default: false},
 		{Name: "attempts", Type: field.TypeInt, Default: 0},

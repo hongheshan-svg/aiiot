@@ -411,7 +411,7 @@ func (OTARecord) Fields() []ent.Field {
 		field.Enum("source").Values("campaign", "owner", "operator").Comment("Who asked for the upgrade."),
 		field.String("from_version").Default(""),
 		field.String("to_version").NotEmpty().Immutable(),
-		field.Enum("status").Values("pending", "offered", "downloading", "succeeded", "failed", "cancelled").
+		field.Enum("status").Values("pending", "offered", "downloading", "succeeded", "unverified", "failed", "cancelled").
 			Default("pending"),
 		field.Bool("open").Default(true).Comment("Set exactly while status is pending, offered or downloading."),
 		field.Bool("force").Default(false).Comment("An explicit reinstallation or downgrade."),
@@ -420,7 +420,7 @@ func (OTARecord) Fields() []ent.Field {
 		field.String("error").Default("").Comment("Code of the last failure or of the cancellation."),
 		field.Time("requested_at").Default(now).Comment("When it was started, or started anew."),
 		field.Time("offered_at").Optional().Nillable(),
-		field.Time("fetched_at").Optional().Nillable(),
+		field.Time("fetched_at").Optional().Nillable().Comment("When the last byte of the image was sent."),
 		// When the device was told to restart and fetch it, at most once for an
 		// attempt, and whether it has not asked again since.
 		field.Time("restarted_at").Optional().Nillable(),

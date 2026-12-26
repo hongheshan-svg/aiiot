@@ -88,7 +88,7 @@ func (c *console) ends(s *server, device, status, code string, attempts int) {
 		return r != nil && r["status"] == status
 	}, 40*time.Second, 100*time.Millisecond, "%s: %s", status, &s.logs)
 	_, r := c.latestUpgrade(device)
-	require.Equal(c.t, code, r["error"], "%v", r)
+	require.Contains(c.t, strings.Split(code, "|"), r["error"], "%v", r)
 	require.EqualValues(c.t, attempts, r["attempts"], "%v", r)
 }
 
@@ -228,7 +228,11 @@ func toyUpgrades(t *testing.T, db config.Store) {
 			_, err = boot(d)
 			require.NoError(t, err, "%s: %s", f.behavior, &s.logs)
 		}
-		c.ends(s, id, "failed", "not_installed", 3)
+		code := "not_installed"
+		if f.behavior == sim.UpgradeBrokenDownload {
+			code += "|not_downloaded"
+		}
+		c.ends(s, id, "failed", code, 3)
 		for range 2 {
 			r, err = boot(d)
 			require.NoError(t, err)
@@ -314,6 +318,8 @@ func dtuUpgrades(t *testing.T, db config.Store) {
 	key := "gateway-fw-" + uuid.NewString()[:8]
 	product := c.call(201, "POST", "/products", map[string]any{"name": "Gateway", "key": key,
 		"category": "industrial_gateway"})["id"].(string)
+	// The public URL of this test has no TLS, so the product has to allow it.
+	c.call(200, "PATCH", "/products/"+product, map[string]any{"allow_plaintext_control": true})
 	image := []byte(strings.Repeat("image", 20_000))
 	c.release(image, map[string]string{"product_id": product, "version": "2.0.0", "kind": "binary"})
 

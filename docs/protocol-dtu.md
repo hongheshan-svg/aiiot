@@ -158,6 +158,8 @@ DTU 发完这一行后**必须等平台的应答**，应答之前不要发任何
 {"version":"2.0.0","component":"","state":"downloading","percent":40}
 ```
 
+重装（版本号不变）时，装好后应当发 `succeeded`，否则只能记 `unverified`。
+
 `state` 为 `downloading`、`failed`（可带 `error`）或 `succeeded`；`version` 和 `component` 必须与升级消息一致。
 
 DTU 应当：校验长度与 SHA-256，不符报 `failed`；安装后重启，重新开场时在 `fw` 里报新版本（这就是成功）；**新镜像起不来、回滚到旧版本后，重连时必须发一条 `failed`**，否则平台只能等到超时记 `no_return`。`force` 为真时即使版本不更新也安装。收到同一升级两次时忽略第二次。

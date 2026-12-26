@@ -65,7 +65,7 @@ func newEnv(t *testing.T, st *store.Store, change ...func(*Options)) *env {
 	t.Cleanup(func() { _ = k.Close(); _ = b.Close() })
 	e := &env{t: t, store: st, kv: k, blob: b, ctx: storetest.Tenant(t, st),
 		clock: &clockT{t: time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)}}
-	e.options = Options{Secret: bytes.Repeat([]byte{2}, 32), PublicURL: "http://node.test", Now: e.clock.now,
+	e.options = Options{Secret: bytes.Repeat([]byte{2}, 32), PublicURL: "https://node.test", Now: e.clock.now,
 		Support: func(p string) (Support, bool) {
 			switch p {
 			case "ask":

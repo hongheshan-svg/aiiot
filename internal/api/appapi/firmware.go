@@ -68,9 +68,8 @@ func (d *Deps) firmwareOf(c *UserCall, deviceID uuid.UUID) (deviceFirmware, erro
 	}
 	if r := state.Record; r != nil {
 		out.UpgradeStatus = upgradeStatus(r)
-		if r.Error == firmware.Insecure && r.Status == otarecord.StatusPending {
-			reason := firmware.Insecure
-			out.UpgradeReason = &reason
+		if firmware.Waiting(r.Error) && r.Status == otarecord.StatusPending {
+			out.UpgradeReason = &r.Error
 		}
 	}
 	return out, nil

@@ -19,12 +19,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 )
 
 // Errors that callers may test with errors.Is.
@@ -122,6 +124,8 @@ const (
 // Service is safe for concurrent use. One node has one: it counts the
 // downloads it serves.
 type Service struct {
+	txs atomic.Int64 // transactions of the offers, for the tests
+
 	store *store.Store
 	kv    kv.Store
 	blob  blob.Store
@@ -213,6 +217,20 @@ func parseVersion(v string) ([]int, bool) {
 	return out, true
 }
 
+// canonical is the one form a version is stored in: without leading zeros. ""
+// and what cannot be read stay as they are.
+func canonical(v string) string {
+	n, ok := parseVersion(v)
+	if !ok {
+		return v
+	}
+	out := make([]string, len(n))
+	for i := range n {
+		out[i] = strconv.Itoa(n[i])
+	}
+	return strings.Join(out, ".")
+}
+
 // newer reports that a is a newer version than b. It is false when either
 // cannot be read.
 func newer(a, b string) bool {
@@ -231,4 +249,10 @@ func sameVersion(a, b string) bool {
 // begun, bounded.
 func background(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+}
+
+// tx runs a transaction of the offers, and counts it.
+func (s *Service) tx(ctx context.Context, fn func(context.Context, *ent.Client) error) error {
+	s.txs.Add(1)
+	return s.store.WithTx(ctx, fn)
 }

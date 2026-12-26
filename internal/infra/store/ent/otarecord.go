@@ -58,7 +58,7 @@ type OTARecord struct {
 	RequestedAt time.Time `json:"requested_at,omitempty"`
 	// OfferedAt holds the value of the "offered_at" field.
 	OfferedAt *time.Time `json:"offered_at,omitempty"`
-	// FetchedAt holds the value of the "fetched_at" field.
+	// When the last byte of the image was sent.
 	FetchedAt *time.Time `json:"fetched_at,omitempty"`
 	// RestartedAt holds the value of the "restarted_at" field.
 	RestartedAt *time.Time `json:"restarted_at,omitempty"`

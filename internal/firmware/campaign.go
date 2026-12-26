@@ -308,7 +308,8 @@ func (s *Service) Progress(ctx context.Context, id uuid.UUID) (Progress, error) 
 		Count int    `json:"count"`
 	}
 	if err := c.OTARecord.Query().Where(otarecord.CampaignID(id), otarecord.FailuresGT(0),
-		otarecord.StatusNEQ(otarecord.StatusSucceeded), otarecord.ErrorNEQ(codeInsecure)).GroupBy(otarecord.FieldError).
+		otarecord.StatusNotIn(otarecord.StatusSucceeded, otarecord.StatusUnverified),
+		otarecord.ErrorNotIn(codeInsecure, UnusableAddress)).GroupBy(otarecord.FieldError).
 		Aggregate(ent.Count()).Scan(ctx, &codes); err != nil {
 		return out, fmt.Errorf("firmware: progress: %w", err)
 	}
