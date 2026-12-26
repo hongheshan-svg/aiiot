@@ -42,11 +42,17 @@ class Helper {
 
   /// Starts a simulated toy of the `open` or the `closed` product, replacing
   /// the one with the same [mac].
-  Future<void> startToy(String product, String mac, {int turns = 1}) => _send(
-    'POST',
-    '/toy/start',
-    {'product': product, 'mac': mac, 'turns': turns},
-  );
+  Future<void> startToy(
+    String product,
+    String mac, {
+    int turns = 1,
+    String? wakeWord,
+  }) => _send('POST', '/toy/start', {
+    'product': product,
+    'mac': mac,
+    'turns': turns,
+    'wake': ?wakeWord,
+  });
 
   Future<void> stopToy(String mac) => _send('POST', '/toy/stop', {'mac': mac});
 

@@ -123,6 +123,11 @@ start_server() {
   export AIIOT_DTU__RELOAD_INTERVAL=1s
   export AIIOT_SMS__DRIVER=fake
   export AIIOT_XIAOZHI__REQUESTS_PER_MINUTE=100000
+  # Names of consent texts that exist nowhere: the app's development builds show
+  # a placeholder for them. Never set these like this on a real server.
+  export AIIOT_VOICE__WAKE_CONSENT_VERSION=test-recording-1
+  export AIIOT_VOICE__WAKE_CHECK_CONSENT_VERSION=test-check-1
+  export AIIOT_VOICE__SETTINGS_MAX_AGE=1s
 
   echo '== prepare'
   app_key=live-app
@@ -143,6 +148,7 @@ start_server() {
   echo "$server" >>"$pids"
   for _ in $(seq 600); do
     if curl -fsS -o /dev/null -H "X-App-Key: $app_key" "$base/api/app/v1/brand" 2>/dev/null; then
+      _enable_wake_check
       _start_dtu "$dtu_port" live-gateway SN-LIVE-1 -hold 1:0=2600
       _start_dtu "$dtu_port" live-gateway-open SN-LIVE-2
       return
@@ -152,6 +158,29 @@ start_server() {
   done
   echo 'the server did not answer' >&2
   return 1
+}
+
+# Turns the second check of wake words on for the open toy product only, which
+# takes the console. Its administrator's password is made up here and kept in the
+# environment only.
+_enable_wake_check() {
+  local password token products id
+  password="$(python3 -I -c 'import secrets; print(secrets.token_urlsafe(24))')"
+  RUN_PASSWORD="$password" "$run/aiiotd" account create --username run-admin \
+    --role tenant_admin --password-env RUN_PASSWORD >/dev/null
+  token="$(printf '{"username":"run-admin","password":"%s"}' "$password" |
+    curl -fsS -H 'Content-Type: application/json' --data @- "$base/api/admin/v1/auth/login")"
+  token="$(_field access_token "$token")"
+  # The token goes through a file descriptor, not the command line.
+  products="$(curl -fsS -H @<(printf 'Authorization: Bearer %s' "$token") \
+    "$base/api/admin/v1/products?limit=100")"
+  id="$(printf '%s' "$products" | python3 -I -c '
+import json, sys
+print(next(p["id"] for p in json.load(sys.stdin)["items"] if p["key"] == sys.argv[1]))' "$open_key")"
+  curl -fsS -o /dev/null -X PUT -H @<(printf 'Authorization: Bearer %s' "$token") \
+    -H 'Content-Type: application/json' \
+    --data '{"model_id":null,"sensitivity":"medium","second_check":true}' \
+    "$base/api/admin/v1/products/$id/wake-settings"
 }
 
 # A simulated gateway with one meter: port, product, serial, further flags. Its

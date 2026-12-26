@@ -9,6 +9,7 @@ import '../../../core/api/api.dart';
 import '../../../core/i18n/core_strings.dart';
 import '../../../core/i18n/formats.dart';
 import '../../../core/modules/device_strings.dart';
+import '../../../core/modules/module_registry.dart';
 import '../../../core/routing/app_paths.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -78,14 +79,21 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
     }
   }
 
-  Future<void> _unbind(DeviceDetail device, DeviceStrings strings) async {
+  Future<void> _unbind(
+    DeviceDetail device,
+    DeviceStrings strings,
+    List<String> notes,
+  ) async {
     final uncertain = CoreStrings.of(context).resultUncertain;
     final confirmed = await showConfirmDialog(
       context,
       title: strings.unbind,
-      message: device.bindingRole == BindingRole.owner
-          ? strings.unbindOwner(device.name)
-          : strings.unbindMember(device.name),
+      message: [
+        device.bindingRole == BindingRole.owner
+            ? strings.unbindOwner(device.name)
+            : strings.unbindMember(device.name),
+        ...notes,
+      ].join('\n'),
       confirmLabel: strings.unbindConfirm,
       destructive: true,
     );
@@ -140,6 +148,16 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
       _name.text = device.name;
     }
     final serial = device.serialNumber;
+    final module = ref.watch(moduleRegistryProvider).of(device.display.module);
+    var notes = const <String>[];
+    try {
+      notes = module.unbindNotes(context, ref, device);
+    } catch (error, stack) {
+      // One that fails adds nothing.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
     final facts = <(String, String?)>[
       (strings.model, device.product.name),
       (strings.hardwareAddress, device.deviceKey),
@@ -238,7 +256,7 @@ class _DeviceInfoPageState extends ConsumerState<DeviceInfoPage> {
             busy: _removing,
             onPressed: _saving
                 ? null
-                : () => unawaited(_unbind(device, strings)),
+                : () => unawaited(_unbind(device, strings, notes)),
           ),
       ],
     );

@@ -63,7 +63,12 @@ enum ErrorCodeValue {
   voiceprintUnavailable("voiceprint.unavailable"),
   chatSessionNotFound("chat.session_not_found"),
   alarmNotFound("alarm.not_found"),
-  deviceBoundThroughGateway("device.bound_through_gateway");
+  deviceBoundThroughGateway("device.bound_through_gateway"),
+  wakeWordUnsupported("wake_word.unsupported"),
+  wakeRecordingUnavailable("wake_recording.unavailable"),
+  wakeRecordingConsentOutdated("wake_recording.consent_outdated"),
+  wakeCheckUnavailable("wake_check.unavailable"),
+  wakeCheckConsentOutdated("wake_check.consent_outdated");
 
   const ErrorCodeValue(this.value);
   final String value;
@@ -211,6 +216,21 @@ sealed class ErrorCode {
   static const alarmNotFound = ErrorCodeKnown(ErrorCodeValue.alarmNotFound);
   static const deviceBoundThroughGateway = ErrorCodeKnown(
     ErrorCodeValue.deviceBoundThroughGateway,
+  );
+  static const wakeWordUnsupported = ErrorCodeKnown(
+    ErrorCodeValue.wakeWordUnsupported,
+  );
+  static const wakeRecordingUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.wakeRecordingUnavailable,
+  );
+  static const wakeRecordingConsentOutdated = ErrorCodeKnown(
+    ErrorCodeValue.wakeRecordingConsentOutdated,
+  );
+  static const wakeCheckUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.wakeCheckUnavailable,
+  );
+  static const wakeCheckConsentOutdated = ErrorCodeKnown(
+    ErrorCodeValue.wakeCheckConsentOutdated,
   );
   factory ErrorCode.fromJson(Object? json) {
     if (!(json is String)) {

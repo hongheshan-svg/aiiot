@@ -29,6 +29,8 @@ import 'package:aiiot_app/modules/toy/chats/data/chats_repository_provider.dart'
 import 'package:aiiot_app/modules/toy/chats/presentation/chats_controllers.dart';
 import 'package:aiiot_app/modules/toy/members/data/members_repository_provider.dart';
 import 'package:aiiot_app/modules/toy/voices/data/voices_repository_provider.dart';
+import 'package:aiiot_app/modules/toy/wake/data/wake_providers.dart';
+import 'package:aiiot_app/modules/toy/wake/domain/wake_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show Color, Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -590,6 +592,125 @@ void main() {
       expect(again.id, openToy);
       expect((await chats.sessions(openToy)).items, isEmpty);
       expect((await devices.shadow(openToy)).desired, isEmpty);
+    });
+  });
+
+  group('wake word', () {
+    WakeRepository wakes() => app.read(wakeRepositoryProvider);
+
+    test('is offered with the sensitivity and two consents off', () async {
+      final wake = await wakes().get(openToy);
+      expect(wake.sensitivity, DeviceWakeWordSensitivity.medium);
+      expect(wake.chosen, isNull);
+      expect(wake.appliedToDevice, isFalse);
+      expect(wake.recording.available, isTrue);
+      expect(wake.recording.version, 'test-recording-1');
+      expect(wake.recording.granted, isFalse);
+      expect(wake.recording.count, 0);
+      expect(wake.secondCheck.available, isTrue);
+      expect(wake.secondCheck.version, 'test-check-1');
+      expect(wake.secondCheck.granted, isFalse);
+      expect(wake.secondCheck.providerName, 'Test recogniser');
+      expect(wake.secondCheck.keptByPlatform, isFalse);
+      // The other product has the check off.
+      expect((await wakes().get(closedToy)).secondCheck.available, isFalse);
+    });
+
+    test('changes the sensitivity and goes back to the default', () async {
+      var wake = await wakes().setSensitivity(openToy, 'high');
+      expect(wake.sensitivity, DeviceWakeWordSensitivity.high);
+      expect(wake.chosen, isNotNull);
+      wake = await wakes().setSensitivity(openToy, null);
+      expect(wake.sensitivity, DeviceWakeWordSensitivity.medium);
+      expect(wake.chosen, isNull);
+    });
+
+    test('takes each consent apart and only for the current text', () async {
+      for (final (kind, code) in [
+        (WakeConsentKind.check, ErrorCode.wakeCheckConsentOutdated),
+        (WakeConsentKind.recording, ErrorCode.wakeRecordingConsentOutdated),
+      ]) {
+        await expectLater(
+          wakes().grant(openToy, kind, version: 'an-older-text'),
+          throwsCode(code),
+        );
+      }
+      var wake = await wakes().grant(
+        openToy,
+        WakeConsentKind.check,
+        version: 'test-check-1',
+      );
+      expect(wake.secondCheck.granted, isTrue);
+      expect(wake.recording.granted, isFalse);
+      wake = await wakes().grant(
+        openToy,
+        WakeConsentKind.recording,
+        version: 'test-recording-1',
+      );
+      expect(wake.recording.granted, isTrue);
+    });
+
+    /// The toy wakes from standby, which sends the sound of the word.
+    Future<void> wakeAndRecord() async {
+      await openSim.stop();
+      openSim = await Toy.start(
+        product: env('AIIOT_LIVE_OPEN_PRODUCT'),
+        mac: _openMac,
+        wakeWord: '你好小伴',
+      );
+      await openSim.talked();
+      await eventually(() async {
+        final wake = await wakes().get(openToy);
+        return wake.recording.count > 0 ? true : null;
+      }, what: 'a recording');
+    }
+
+    test('revoking recording deletes what was recorded', () async {
+      await wakeAndRecord();
+      await wakes().revoke(openToy, WakeConsentKind.recording);
+      var wake = await wakes().get(openToy);
+      expect(wake.recording.granted, isFalse);
+      expect(wake.recording.count, 0);
+      expect(wake.secondCheck.granted, isTrue);
+      await wakes().revoke(openToy, WakeConsentKind.check);
+      wake = await wakes().get(openToy);
+      expect(wake.secondCheck.granted, isFalse);
+      // Nothing to withdraw is fine.
+      await wakes().revoke(openToy, WakeConsentKind.check);
+    });
+
+    test('unbinding ends both consents and deletes the recordings', () async {
+      await wakes().setSensitivity(openToy, 'low');
+      await wakes().grant(
+        openToy,
+        WakeConsentKind.check,
+        version: 'test-check-1',
+      );
+      await wakes().grant(
+        openToy,
+        WakeConsentKind.recording,
+        version: 'test-recording-1',
+      );
+      await wakeAndRecord();
+      await app.read(devicesRepositoryProvider).unbind(openToy);
+      await openSim.stop();
+      await expectLater(
+        wakes().get(openToy),
+        throwsCode(ErrorCode.deviceNotFound),
+      );
+      openSim = await Toy.start(
+        product: env('AIIOT_LIVE_OPEN_PRODUCT'),
+        mac: _openMac,
+        turns: 0,
+      );
+      await app
+          .read(devicesControllerProvider.notifier)
+          .bind(activationCode: await openSim.activationCode());
+      final wake = await wakes().get(openToy);
+      expect(wake.chosen, isNull);
+      expect(wake.recording.granted, isFalse);
+      expect(wake.recording.count, 0);
+      expect(wake.secondCheck.granted, isFalse);
     });
   });
 
