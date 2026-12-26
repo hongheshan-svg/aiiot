@@ -42,6 +42,11 @@ func (s *session) tapFrame(up bool, f transport.Frame) {
 		return
 	}
 	kind := string(s.conn.Kind())
+	if _, datagrams := s.conn.Datagram(); datagrams && f.Lane == transport.Media {
+		kind = "udp" // the audio does not travel where the messages do
+	} else if datagrams && len(f.Data) == 0 {
+		return // the transport's own note that the audio channel is gone
+	}
 	if f.Lane == transport.Media {
 		var duration time.Duration
 		if p := s.protocol(); p != nil {

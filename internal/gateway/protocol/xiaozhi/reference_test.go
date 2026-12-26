@@ -71,7 +71,7 @@ func TestEveryFieldOfTheReferenceIsConsidered(t *testing.T) {
 	// Not a message between a device and the platform: what another service
 	// sends a vendor's server to have a device notified, and its answer.
 	elsewhere := func(v map[string]any) bool { return v["clientId"] != nil || v["success"] != nil }
-	for _, name := range []string{"websocket.md", "mqtt-udp.md", "mcp-protocol.md", "ota.md", "notify.md", "glyph-push.md"} {
+	for _, name := range []string{"websocket.md", "mqtt-udp.md", "mqtt-udp-probe.md", "mcp-protocol.md", "ota.md", "notify.md", "glyph-push.md"} {
 		for _, v := range examples(t, name) {
 			if len(v) == 0 || elsewhere(v) {
 				continue

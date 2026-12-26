@@ -45,6 +45,7 @@ import (
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/sim"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 const wait = 10 * time.Second
@@ -80,6 +81,7 @@ type server struct {
 	tokens  *token.Signer
 	logs    *logBuffer
 	stub    *stub
+	hub     *tap.Hub
 	kv      kv.Store
 	bus     bus.Bus
 	stop    func(context.Context) error // the gateway part, not the check-in
@@ -135,9 +137,13 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	srv.devices = device.New(s, kvs, devicetest.Options())
 	srv.tokens, err = token.NewSigner(srv.jwt)
 	require.NoError(t, err)
+	hub, err := tap.NewHub(b, log)
+	require.NoError(t, err)
+	srv.hub = hub
+	t.Cleanup(hub.Close)
 	adapter, err := xiaozhi.New(protocol.Env{
 		Infra: &infra.Infra{Config: cfg, Log: log, Store: s, Bus: b, KV: kvs}, Tokens: srv.tokens, Log: log,
-		Metrics: srv.metrics,
+		Metrics: srv.metrics, Tap: hub,
 	})
 	require.NoError(t, err)
 	require.Equal(t, "xiaozhi", adapter.Name())
@@ -152,7 +158,7 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	}
 	srv.stub = newStub(t)
 	runtime, err := session.New(session.Deps{Store: s, Bus: b, Metrics: prometheus.NewRegistry(), Log: log,
-		Limits: limits, Capabilities: []capability.Capability{srv.stub.capability()}})
+		Limits: limits, Capabilities: []capability.Capability{srv.stub.capability()}, Tap: hub})
 	require.NoError(t, err)
 	router := chi.NewRouter()
 	acc := runtime.Acceptor(adapter)

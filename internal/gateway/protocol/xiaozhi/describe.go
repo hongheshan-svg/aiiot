@@ -24,7 +24,8 @@ import (
 var (
 	_ protocol.FrameDescriber = (*adapter)(nil)
 
-	features = tap.Object(map[string]tap.Rule{"mcp": tap.Value, "aec": tap.Value, "glyph_push": tap.Value})
+	features = tap.Object(map[string]tap.Rule{"mcp": tap.Value, "aec": tap.Value, "glyph_push": tap.Value,
+		"mcp_20260728": tap.Value, "udp_probe": tap.Value})
 	textFont = tap.Object(map[string]tap.Rule{"bundle": tap.Value, "charset": tap.Value, "size": tap.Value, "bpp": tap.Value})
 	sound    = tap.Object(map[string]tap.Rule{"format": tap.Value, "sample_rate": tap.Value, "channels": tap.Value,
 		"frame_duration": tap.Value})
