@@ -296,7 +296,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if from <= mark && from+length == f.Size {
 		last = func() {
 			err := s.store.Client(ctx).OTARecord.Update().Where(otarecord.ID(rec.ID), otarecord.Open(true),
-				otarecord.Attempts(rec.Attempts)).SetStatus(otarecord.StatusDownloading).SetFetchedAt(s.now()).Exec(ctx)
+				otarecord.Attempts(rec.Attempts),
+				// Not once the attempt has ended: the device may have given up on
+				// what it got while the rest was still going out.
+				otarecord.StatusIn(otarecord.StatusOffered, otarecord.StatusDownloading)).SetStatus(otarecord.StatusDownloading).SetFetchedAt(s.now()).Exec(ctx)
 			if err != nil {
 				s.o.Log.Error("firmware download: record", "error", err)
 			}

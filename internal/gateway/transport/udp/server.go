@@ -173,6 +173,14 @@ func (s *Server) handle(b []byte, from netip.AddrPort, work *scratch) {
 		_ = s.write(b, from)
 		return
 	}
+	if !c.probe && c.frame > 0 {
+		var head [2]byte
+		work.crypt(c.block, b[:headerSize], head[:min(h.length, 2)], b[headerSize:headerSize+min(h.length, 2)])
+		if !opusPlausible(head, h.length, c.frame) {
+			s.rejected.Add(1)
+			return
+		}
+	}
 	if !c.accept(h, from, now) {
 		s.rejected.Add(1)
 		return

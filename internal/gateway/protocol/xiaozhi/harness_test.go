@@ -85,6 +85,7 @@ type server struct {
 	kv      kv.Store
 	bus     bus.Bus
 	stop    func(context.Context) error // the gateway part, not the check-in
+	adapter protocol.Adapter
 
 	secretMu sync.Mutex
 	secrets  []string // what must not show up in the logs
@@ -97,6 +98,7 @@ var impatient = []string{"AIIOT_XIAOZHI__REQUESTS_PER_MINUTE=100000", "AIIOT_XIA
 type options struct {
 	env    []string
 	limits func(*session.Limits)
+	wrap   func(bus.Bus) bus.Bus // what the sessions see of the bus
 	// peer makes the server a second node beside this one.
 	peer *server
 }
@@ -147,6 +149,7 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "xiaozhi", adapter.Name())
+	srv.adapter = adapter
 	require.Equal(t, 1, protocol.Registered().Len())
 
 	limits := session.Limits{
@@ -157,7 +160,7 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 		o.limits(&limits)
 	}
 	srv.stub = newStub(t)
-	runtime, err := session.New(session.Deps{Store: s, Bus: b, Metrics: prometheus.NewRegistry(), Log: log,
+	runtime, err := session.New(session.Deps{Store: s, Bus: wrapped(o, b), Metrics: prometheus.NewRegistry(), Log: log,
 		Limits: limits, Capabilities: []capability.Capability{srv.stub.capability()}, Tap: hub})
 	require.NoError(t, err)
 	router := chi.NewRouter()
@@ -524,4 +527,11 @@ func (s *server) dial(headers map[string]string) (*websocket.Conn, int) {
 	}
 	s.t.Cleanup(func() { _ = c.CloseNow() })
 	return c, status
+}
+
+func wrapped(o options, b bus.Bus) bus.Bus {
+	if o.wrap == nil {
+		return b
+	}
+	return o.wrap(b)
 }

@@ -3,6 +3,8 @@ package xiaozhi
 // The password of a device's MQTT connection, which a check-in issues. It is
 // short, because it is stored by the device and some modems limit its length,
 // and it works for nothing else than the broker.
+//
+// Its expiry is not the end of it: see authenticateMQTT.
 
 import (
 	"crypto/hmac"
@@ -79,7 +81,7 @@ func readCredential(key []byte, s string, now time.Time) (core.DeviceRef, byte, 
 		Language:  string(body[credentialFixed:]),
 	}
 	if !now.Before(time.Unix(int64(binary.BigEndian.Uint64(rest[14:])), 0)) {
-		return core.DeviceRef{}, 0, errExpired
+		return ref, body[1], errExpired
 	}
 	return ref, body[1], nil
 }

@@ -142,7 +142,7 @@ mqtt:                   # MQTT with UDP for toys, see docs/protocol-xiaozhi-mqtt
   udp:
     listen: ":8884"     # open this UDP port in the firewall
     public_address: ""  # host:port devices send to; empty: node.advertise_host or derived
-  credential_ttl: 168h  # the firmware fetches a credential only when it boots
+  credential_ttl: 720h  # a credential also works while the device was seen within this
   connections_per_source: 256  # raise it where many devices share one address
   max_opening: 1024     # connections that have not logged in yet
   trusted_proxies: []   # balancers that send the PROXY protocol header

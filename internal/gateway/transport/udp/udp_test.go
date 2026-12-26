@@ -171,7 +171,7 @@ func TestReplayForgeryAndGarbage(t *testing.T) {
 	expect(t, in, "three")
 	d.send(t, d.packet(3, 0, []byte("three")))
 	silent(t, in)
-	d.send(t, d.packet(5+maxJump+1, 0, []byte("far ahead")))
+	d.send(t, d.packet(5+maxStep+1, 0, []byte("far ahead")))
 	silent(t, in)
 	d.send(t, d.packet(100, 0, []byte("on")))
 	expect(t, in, "on")
@@ -209,12 +209,10 @@ func TestProbesAndAddressChange(t *testing.T) {
 
 	// The device behind a new mapping of its NAT, or somebody else.
 	other := newDevice(t, s, c)
-	other.send(t, d.packet(1, 0, []byte("moved")))
-	expect(t, in, "moved")
 	for i := range uint32(10) {
-		other.send(t, d.packet(2+i, 0, []byte("moved")))
-		expect(t, in, "moved")
+		other.send(t, d.packet(1+i, 0, []byte("moved")))
 	}
+	silent(t, in)
 	require.Equal(t, old, c.Addr(), "audio is not authenticated and moves nothing")
 	other.send(t, ping) // replayed
 	require.Len(t, other.receive(t, time.Second), probeSize)
@@ -239,9 +237,10 @@ func TestAddressFollowsWithoutProbes(t *testing.T) {
 	other := newDevice(t, s, c)
 	for i := range uint32(followAfter) {
 		require.Equal(t, old, c.Addr())
+		silent(t, in)
 		other.send(t, d.packet(2+i, 0, []byte("b")))
-		expect(t, in, "b")
 	}
+	expect(t, in, "b")
 	require.NotEqual(t, old, c.Addr())
 }
 

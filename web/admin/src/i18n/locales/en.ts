@@ -246,6 +246,13 @@ const en: Messages = {
     tab: { basic: 'Basics', model: 'Thing model', display: 'App display', protocol: 'Protocol', character: 'Default character' },
     defaultCharacter: 'Default character', defaultCharacterNote: 'Used by devices that have not chosen another.', noCharacter: 'No default character',
     manageCharacters: 'Manage characters',
+    transport: {
+      label: 'How toys connect', websocket: 'WebSocket: connects for a conversation', mqtt: 'MQTT + UDP: always connected',
+      websocketHelp: 'A toy connects only while someone talks to it, so it cannot be reached when idle.',
+      mqttHelp: 'A toy stays connected while it is on, so controls and upgrades reach it at once; its audio travels over UDP.',
+      nextStart: 'Toys switch at their next start.',
+      unserved: 'No node has MQTT switched on, so toys keep using the WebSocket. Set an mqtt listener in the server configuration.',
+    },
     plaintext: 'Allow control over unencrypted links',
     plaintextHelp: 'By default, commands are refused for devices on unencrypted connections. For devices behind a gateway, the gateway’s product decides.',
     plaintextWarning: 'Plain-text control is allowed: anyone on the network path can read, forge or alter commands to these devices. Do this only on an isolated site network.',

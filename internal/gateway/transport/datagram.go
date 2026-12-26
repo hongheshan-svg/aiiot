@@ -1,5 +1,7 @@
 package transport
 
+import "time"
+
 // MediaOffer is what a device needs to open the media lane of one conversation
 // of a DatagramLink.
 type MediaOffer struct {
@@ -18,7 +20,7 @@ type DatagramLink interface {
 	Link
 	// OpenMedia opens the media lane, closing the one before it. probe says
 	// that the device checks the path with authenticated probes.
-	OpenMedia(probe bool) (MediaOffer, error)
+	OpenMedia(probe bool, frame time.Duration) (MediaOffer, error)
 	// CloseMedia closes the media lane; queued media is forgotten. With notify,
 	// Read returns a Control frame without data, in order with the rest, so
 	// that whoever reads learns of an end that somebody else decided.

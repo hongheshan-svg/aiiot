@@ -18,10 +18,12 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,6 +35,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
@@ -90,6 +93,9 @@ type Runtime struct {
 	upgrades *firmware.Service
 	tap      *tap.Hub
 	metrics  *metrics
+	recheck  bus.Subscription
+	// What devices can make happen at will is logged once a minute each.
+	refusals, sessionsLogged transport.Throttle
 
 	mu       sync.Mutex
 	draining bool
@@ -112,11 +118,16 @@ func New(d Deps) (*Runtime, error) {
 		upgrades: d.Firmware,
 		tap:      d.Tap,
 		bus:      d.Bus, log: d.Log, limits: d.Limits,
-		caps: map[string]capability.Capability{}, metrics: m,
+		refusals:       transport.Throttle{Every: time.Minute},
+		sessionsLogged: transport.Throttle{Every: time.Minute},
+		caps:           map[string]capability.Capability{}, metrics: m,
 		sessions: map[*session]struct{}{}, empty: make(chan struct{}),
 	}
 	for _, c := range d.Capabilities {
 		r.caps[c.Name()] = c
+	}
+	if r.recheck, err = d.Bus.Subscribe(downlink.RecheckSubject, r.rechecks); err != nil {
+		return nil, fmt.Errorf("session: subscribe: %w", err)
 	}
 	return r, nil
 }
@@ -139,6 +150,9 @@ func (r *Runtime) Drain(ctx context.Context) error {
 		open = append(open, s)
 	}
 	r.mu.Unlock()
+	if err := r.recheck.Unsubscribe(); err != nil {
+		r.log.Debug("could not unsubscribe", "error", err)
+	}
 	for _, s := range open {
 		s.Close(core.ReasonShutdown)
 	}
@@ -197,6 +211,7 @@ type acceptor struct {
 
 // Admit implements transport.Acceptor.
 func (a acceptor) Admit(ctx context.Context, h transport.Handshake) (_ transport.Ticket, err error) {
+	var refused string // the device, once it is known
 	defer func() {
 		if err != nil {
 			why := rejection(err)
@@ -204,6 +219,8 @@ func (a acceptor) Admit(ctx context.Context, h transport.Handshake) (_ transport
 			level := slog.LevelInfo
 			if why == "error" {
 				level = slog.LevelError
+			} else if !a.r.refusals.Allow(why + " " + cmp.Or(refused, source(h.RemoteAddr))) {
+				level = slog.LevelDebug
 			}
 			a.r.log.Log(ctx, level, "connection refused", "adapter", a.adapter.Name(), "handshake", h, "error", err)
 		}
@@ -224,6 +241,7 @@ func (a acceptor) Admit(ctx context.Context, h transport.Handshake) (_ transport
 	if err != nil {
 		return nil, err
 	}
+	refused = ref.DeviceKey
 	if t.peer, err = a.r.load(ctx, a.adapter.Name(), ref); err != nil {
 		a.r.refused(ref, h.Kind, err)
 		return nil, err
@@ -310,4 +328,12 @@ func (t *ticket) Serve(l transport.Link) {
 	}
 	defer t.r.release()
 	newSession(t, l).run()
+}
+
+// source is the address of a remote without its port, or all of it.
+func source(remote string) string {
+	if a, err := netip.ParseAddrPort(remote); err == nil {
+		return a.Addr().String()
+	}
+	return remote
 }

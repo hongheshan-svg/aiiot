@@ -19,12 +19,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/mqtt"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/udp"
+	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
 // The transports a product can have its devices use.
@@ -41,9 +46,19 @@ type broker struct {
 	key           []byte // signs the credentials
 	acceptor      transport.Acceptor
 	server        *mqtt.Server
+	bus           bus.Bus
+	serves        bus.Subscription // answers that this node serves MQTT
 	// ports of the plain and the TLS listener, once started.
 	port, tlsPort int
+	// Until then an expired credential is accepted, see leniency.
+	lenient time.Time
 }
+
+// leniency is how long a node lets expired credentials in that started after no
+// device at all had been seen for their period: after such an outage, or with a
+// clock far ahead, it could not tell the toys that are on from those that are
+// gone, and would shut out every one.
+const leniency = 24 * time.Hour
 
 var (
 	_ protocol.Runner          = (*adapter)(nil)
@@ -111,6 +126,15 @@ func (a *adapter) Start(ctx context.Context) error {
 		return fmt.Errorf("xiaozhi: %w", err)
 	}
 	b.server = server
+	a.judgeSilence(ctx)
+	if b.bus != nil {
+		b.serves, err = b.bus.Subscribe(downlink.ServesSubject(Name, transportMQTT), func(m *bus.Msg) {
+			_ = m.Respond(nil)
+		})
+		if err != nil {
+			return fmt.Errorf("xiaozhi: %w", err)
+		}
+	}
 	portOf := func(i int) int { return server.Addr(i).(*net.TCPAddr).Port }
 	if b.cfg.Listen != "" {
 		b.port = portOf(0)
@@ -125,6 +149,11 @@ func (a *adapter) Start(ctx context.Context) error {
 func (a *adapter) Stop(ctx context.Context) error {
 	if a.mqtt == nil || a.mqtt.server == nil {
 		return nil
+	}
+	if s := a.mqtt.serves; s != nil {
+		if err := s.Unsubscribe(); err != nil {
+			a.log.Debug("could not unsubscribe", "error", err)
+		}
 	}
 	return a.mqtt.server.Stop(ctx)
 }
@@ -142,11 +171,8 @@ func (a *adapter) ValidateProductConfig(raw json.RawMessage) error {
 		return errors.New(`protocol_config: "transport" must be "websocket" or "mqtt"`)
 	}
 	switch p.Transport {
-	case "", transportWebSocket:
-	case transportMQTT:
-		if a.mqtt == nil || !a.mqtt.cfg.Enabled() {
-			return errors.New("protocol_config: this platform serves no MQTT; configure mqtt.listen or mqtt.tls.listen")
-		}
+	// Also where no node serves MQTT: check-ins then offer the WebSocket.
+	case "", transportWebSocket, transportMQTT:
 	default:
 		return fmt.Errorf(`protocol_config: "transport" is %q, not "websocket" or "mqtt"`, p.Transport)
 	}
@@ -223,13 +249,57 @@ func (a *adapter) mqttFor(c caller, ref core.DeviceRef, mcp bool) (*mqttSettings
 		PublishTopic: mqtt.UpTopic(clientID)}, nil
 }
 
+// judgeSilence turns leniency on if need be.
+func (a *adapter) judgeSilence(ctx context.Context) {
+	ctx = tenancy.Bypass(ctx, tenancy.Background) // when any device at all was seen
+	latest, err := a.store.Client(ctx).Device.Query().Where(entdevice.LastSeenAtNotNil()).
+		Order(ent.Desc(entdevice.FieldLastSeenAt)).Select(entdevice.FieldLastSeenAt).First(ctx)
+	switch {
+	case ent.IsNotFound(err):
+	case err != nil:
+		a.log.Warn("could not look for when devices were last seen", "error", err)
+	case time.Since(*latest.LastSeenAt) >= a.mqtt.cfg.CredentialTTL:
+		a.mqtt.lenient = time.Now().Add(leniency)
+		a.log.Warn("no device has been seen for the period of an MQTT credential: check the clock; "+
+			"expired credentials are accepted for a while", "last_seen", *latest.LastSeenAt, "until", a.mqtt.lenient)
+	}
+}
+
+// seenWithin reports whether the device was seen within d. A time of the future
+// counts.
+func (a *adapter) seenWithin(ctx context.Context, ref core.DeviceRef, d time.Duration) (bool, error) {
+	ctx = tenancy.WithTenant(ctx, ref.TenantID)
+	row, err := a.store.Client(ctx).Device.Query().Where(entdevice.ID(ref.DeviceID)).
+		Select(entdevice.FieldLastSeenAt).Only(ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("xiaozhi: when the device was last seen: %w", err)
+	}
+	return row.LastSeenAt != nil && time.Since(*row.LastSeenAt) < d, nil
+}
+
 // authenticateMQTT is Authenticate for a CONNECT of the broker.
-func (a *adapter) authenticateMQTT(h transport.Handshake) (core.DeviceRef, error) {
+//
+// The firmware fetches its credential only when it boots and reconnects with it
+// for as long as it is on, so the period slides: an expired one still does for a
+// device that was seen within the period. Revocation is by the credential epoch
+// and the state of the device, which the runtime checks at every connect.
+func (a *adapter) authenticateMQTT(ctx context.Context, h transport.Handshake) (core.DeviceRef, error) {
 	refuse := func(err error) (core.DeviceRef, error) {
 		return core.DeviceRef{}, fmt.Errorf("%w: %w", transport.ErrUnauthenticated, err)
 	}
 	ref, _, err := a.credential(h)
-	if err != nil {
+	if errors.Is(err, errExpired) && !time.Now().Before(a.mqtt.lenient) {
+		seen, failed := a.seenWithin(ctx, ref, a.mqtt.cfg.CredentialTTL)
+		if failed != nil {
+			return core.DeviceRef{}, failed
+		}
+		if !seen {
+			return refuse(err)
+		}
+	} else if err != nil && !errors.Is(err, errExpired) {
 		return refuse(err)
 	}
 	if id, err := uuid.Parse(h.Header.Get(mqtt.HeaderClientID)); err != nil || id != ref.DeviceID {

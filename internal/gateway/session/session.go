@@ -136,7 +136,7 @@ func newSession(t *ticket, l transport.Link) *session {
 	id := store.NewID().String()
 	s := &session{
 		r: t.r, adapter: t.adapter, peer: t.peer, started: time.Now(),
-		presence: presence{store: t.r.store, device: t.peer.Device.DeviceID, connection: id, encrypted: l.Encrypted()},
+		presence: presence{store: t.r.store, device: t.peer.Device.DeviceID, connection: id, encrypted: l.Encrypted(), epoch: t.peer.Device.Epoch.Number},
 		log: t.r.log.With("adapter", t.adapter.Name(), "transport", string(l.Kind()),
 			"device", t.peer.Device, "connection", id),
 		inbox: make(chan *bus.Msg, inboxSize), calls: make(chan struct{}, maxCalls),
@@ -384,7 +384,7 @@ func (s *session) run() {
 		open.Dec()
 		s.r.metrics.closed.WithLabelValues(s.adapter.Name(), kind, reason).Inc()
 		s.tapDisconnect(reason)
-		s.log.Info("session ended", "reason", reason, "duration", time.Since(s.started).Round(time.Millisecond))
+		s.log.Log(context.Background(), s.logLevel("ended"), "session ended", "reason", reason, "duration", time.Since(s.started).Round(time.Millisecond))
 	}()
 
 	if !s.r.add(s) {
@@ -403,7 +403,7 @@ func (s *session) run() {
 		return
 	}
 	late.Stop()
-	s.log.Info("session started", "setup", time.Since(s.started).Round(time.Millisecond))
+	s.log.Log(context.Background(), s.logLevel("started"), "session started", "setup", time.Since(s.started).Round(time.Millisecond))
 	s.tapConnect()
 
 	pumping = true
@@ -437,7 +437,9 @@ func (s *session) open(sub *bus.Subscription) (core.CloseReason, error) {
 	if err != nil {
 		return core.ReasonInternal, fmt.Errorf("subscribe: %w", err)
 	}
-	if err := s.stored(s.presence.claim); err != nil {
+	if err := s.stored(s.presence.claim); errors.Is(err, errRevoked) {
+		return core.ReasonUnauthorized, err
+	} else if err != nil {
 		return core.ReasonInternal, fmt.Errorf("claim presence: %w", err)
 	}
 	// Older sessions find in the database that they are not the current one. One
@@ -618,6 +620,10 @@ func (s *session) pump() {
 				return
 			}
 			s.tapMessage(m)
+			if !s.mayStart(m) {
+				s.handled <- struct{}{}
+				continue
+			}
 			if r, ok := m.(core.ServiceReply); !ok || !s.resolve(r) {
 				s.deliver(m)
 			}
@@ -637,6 +643,36 @@ func (s *session) pump() {
 			close(a.done)
 		}
 	}
+}
+
+// logLevel keeps a device that reconnects all the time from filling the log.
+func (s *session) logLevel(event string) slog.Level {
+	if s.r.sessionsLogged.Allow(event + s.peer.Device.DeviceID.String()) {
+		return slog.LevelInfo
+	}
+	return slog.LevelDebug
+}
+
+// mayStart checks, before a conversation of the device begins, that it may
+// still have one.
+func (s *session) mayStart(m core.Message) bool {
+	switch m.(type) {
+	case core.MediaOpen, core.WakeWord:
+	default:
+		return true
+	}
+	if core.SubOf(m) != "" {
+		return true
+	}
+	err := s.stored(s.presence.check)
+	if errors.Is(err, errRevoked) {
+		s.Close(core.ReasonUnauthorized)
+		return false
+	}
+	if err != nil {
+		s.log.Warn("could not check whether the device may converse", "error", err)
+	}
+	return true
 }
 
 // deliver shows a message to the handlers. It is false when they are gone.
@@ -731,6 +767,10 @@ func (s *session) renew() {
 		current, err = s.presence.renew(ctx)
 		return err
 	})
+	if errors.Is(err, errRevoked) {
+		s.Close(core.ReasonUnauthorized)
+		return
+	}
 	if err != nil {
 		s.log.Warn("could not renew presence", "error", err)
 		return

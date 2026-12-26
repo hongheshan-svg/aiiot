@@ -18,9 +18,10 @@ const (
 	// window is how far behind the newest packet one may arrive and still be
 	// taken, once.
 	window = 32
-	// maxJump bounds how far a sequence may run ahead, so that one forged
-	// packet cannot shut out all that follow.
-	maxJump = 1000
+	// maxStep is how far a sequence may run ahead at once. A larger jump is
+	// taken only when followAfter packets in a row confirm it, so that one
+	// forged packet cannot shut out all that follow.
+	maxStep = 100
 	// packetRate and packetBurst bound what one conversation may send. The
 	// firmware sends 17 to 50 packets a second, and the audio of a wake word at
 	// once.
@@ -28,7 +29,7 @@ const (
 	packetBurst = 400
 	// followAfter is how many newer packets in a row must come from a new
 	// address before a device without probes is followed there, and
-	// followInterval how often at most.
+	// followInterval how often at most an address moves, probe or not.
 	followAfter    = 3
 	followInterval = time.Second
 )
@@ -38,6 +39,10 @@ type ChannelOptions struct {
 	// Probe: the device sends authenticated probes, and only they move the
 	// address it is sent to once that is known.
 	Probe bool
+	// FrameDuration, if set, is that of the Opus packets the device sends.
+	// Without probes, a packet that does not decrypt to such a one counts for
+	// nothing.
+	FrameDuration time.Duration
 	// Deliver takes the audio of an accepted packet, which it owns. It is
 	// called from the goroutines that read the socket and must not block.
 	Deliver func(payload []byte, timestamp uint32)
@@ -46,17 +51,18 @@ type ChannelOptions struct {
 // Channel is the media lane of one conversation: its key, its SSRC, the address
 // of the device and the sequence numbers of both directions.
 //
-// The address of the device is where the first accepted packet came from.
-// Afterwards, with probes, only a probe that is authenticated and newer than
-// every one before moves it: a replayed or forged packet cannot redirect the
-// audio. Without probes, which older firmware does not send, followAfter newer
-// packets in a row from another address do.
+// With probes, only a probe that is authenticated and newer than every one
+// before says where the device is, and audio counts from there only: a forged
+// packet moves nothing. Without probes, which older firmware does not send, the
+// address is that of the first plausible packet, and followAfter newer ones in
+// a row from another address move it.
 type Channel struct {
 	server *Server
 	ssrc   uint32
 	key    [16]byte
 	block  cipher.Block
 	probe  bool
+	frame  time.Duration
 	taker  func([]byte, uint32)
 	opened time.Time
 
@@ -68,7 +74,8 @@ type Channel struct {
 	probed   uint32
 	tokens   float64
 	refilled time.Time
-	other    netip.AddrPort // a candidate to follow
+	other    netip.AddrPort // where packets come from that do not count yet
+	otherSeq uint32         // the last of them
 	others   int
 	followed time.Time
 	mac      hash.Hash
@@ -82,7 +89,7 @@ type Channel struct {
 }
 
 func newChannel(s *Server, ssrc uint32, o ChannelOptions) (*Channel, error) {
-	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, taker: o.Deliver, opened: time.Now(), tokens: packetBurst}
+	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now(), tokens: packetBurst}
 	c.refilled = c.opened
 	if _, err := rand.Read(c.key[:]); err != nil {
 		return nil, err
@@ -167,14 +174,15 @@ func (c *Channel) allow(now time.Time) bool {
 func (c *Channel) accept(h header, from netip.AddrPort, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || !c.allow(now) {
+	if c.closed || !c.allow(now) || c.probe && from != c.addr {
 		return false
 	}
 	newest := h.seq > c.highest
+	home := !c.addr.IsValid() || from == c.addr
+	if !home || newest && h.seq-c.highest > maxStep {
+		return c.confirm(h.seq, from, now)
+	}
 	if newest {
-		if h.seq-c.highest > maxJump {
-			return false
-		}
 		c.seen = c.seen<<min(h.seq-c.highest, 64) | 1
 		c.highest = h.seq
 	} else {
@@ -184,19 +192,30 @@ func (c *Channel) accept(h header, from netip.AddrPort, now time.Time) bool {
 		}
 		c.seen |= 1 << behind
 	}
-	switch {
-	case !c.addr.IsValid():
-		c.addr = from
-	case from == c.addr:
-		c.others = 0
-	case !c.probe && newest:
-		if from != c.other {
-			c.other, c.others = from, 0
-		}
-		if c.others++; c.others >= followAfter && now.Sub(c.followed) >= followInterval {
-			c.addr, c.followed, c.others = from, now, 0
-		}
+	c.addr, c.others = from, 0
+	return true
+}
+
+// confirm counts a packet that is from another address or far ahead, and takes
+// it once enough in a row agree. c.mu is held.
+func (c *Channel) confirm(seq uint32, from netip.AddrPort, now time.Time) bool {
+	if seq <= c.highest {
+		return false
 	}
+	if from != c.other || seq <= c.otherSeq || seq-c.otherSeq > maxStep {
+		c.other, c.others = from, 0
+	}
+	c.otherSeq = seq
+	if c.others++; c.others < followAfter {
+		return false
+	}
+	if c.addr.IsValid() && from != c.addr {
+		if now.Sub(c.followed) < followInterval {
+			return false
+		}
+		c.followed = now
+	}
+	c.addr, c.highest, c.seen, c.others = from, seq, 1, 0
 	return true
 }
 
@@ -210,7 +229,16 @@ func (c *Channel) answer(b []byte, h header, from netip.AddrPort, now time.Time)
 	// A repetition is answered, because the answer may have been lost, but
 	// does not move anything: somebody else may have sent it.
 	if h.seq > c.probed {
-		c.probed, c.addr, c.others = h.seq, from, 0
+		c.probed = h.seq
+		// The protocol has no way for the device to prove that it receives where
+		// it claims to be, so how often the audio can be aimed elsewhere is
+		// limited.
+		switch {
+		case !c.addr.IsValid():
+			c.addr = from
+		case from != c.addr && now.Sub(c.followed) >= followInterval:
+			c.addr, c.followed, c.others = from, now, 0
+		}
 	}
 	b[0] = typePong
 	copy(b[headerSize:probeSize], c.tag(b[:headerSize]))

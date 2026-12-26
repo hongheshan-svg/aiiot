@@ -135,7 +135,7 @@ func defaults() map[string]any {
 		"mqtt.tls.key_file":                    "",
 		"mqtt.udp.listen":                      ":8884",
 		"mqtt.udp.public_address":              "",
-		"mqtt.credential_ttl":                  "168h",
+		"mqtt.credential_ttl":                  "720h",
 		"mqtt.connections_per_source":          256,
 		"mqtt.max_opening":                     1024,
 		"mqtt.trusted_proxies":                 []string{},

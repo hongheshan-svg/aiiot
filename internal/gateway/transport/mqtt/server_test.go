@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/netip"
@@ -263,24 +264,13 @@ func TestLimits(t *testing.T) {
 	})
 	t.Run("half open", func(t *testing.T) {
 		a := newAcceptor()
-		_, address := start(t, a, func(o *mqtt.Options) { o.HandshakeTimeout = 200 * time.Millisecond; o.MaxOpening = 2 })
-		var silentConns []net.Conn
-		for range 2 {
-			c, err := net.Dial("tcp", address)
-			require.NoError(t, err)
-			defer c.Close()
-			silentConns = append(silentConns, c)
-		}
-		time.Sleep(50 * time.Millisecond)
-		_, _, err := connect(t, address, "dev-1", nil)
-		require.Error(t, err, "no more may be opening")
-		for _, c := range silentConns {
-			require.NoError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
-			_, err := c.Read(make([]byte, 1))
-			require.Error(t, err)
-			require.NotErrorIs(t, err, context.DeadlineExceeded)
-		}
-		require.Eventually(t, func() bool { _, _, err := connect(t, address, "dev-1", nil); return err == nil }, 2*time.Second, 50*time.Millisecond)
+		_, address := start(t, a, func(o *mqtt.Options) { o.HandshakeTimeout = 200 * time.Millisecond })
+		silent, err := net.Dial("tcp", address)
+		require.NoError(t, err)
+		defer silent.Close()
+		require.NoError(t, silent.SetReadDeadline(time.Now().Add(2*time.Second)))
+		_, err = silent.Read(make([]byte, 1))
+		require.ErrorIs(t, err, io.EOF)
 	})
 	t.Run("keepalive", func(t *testing.T) {
 		a := newAcceptor()
@@ -337,12 +327,12 @@ func TestMedia(t *testing.T) {
 	c, in, err := connect(t, address, "dev-1", nil)
 	require.NoError(t, err)
 	l := wait(t, a.links).(transport.DatagramLink)
-	offer, err := l.OpenMedia(true)
+	offer, err := l.OpenMedia(true, 0)
 	require.NoError(t, err)
 	require.Equal(t, "127.0.0.1", offer.Host, "the address the device connected to")
 	require.Len(t, offer.Key, 16)
 	require.Len(t, offer.Nonce, 16)
-	second, err := l.OpenMedia(true)
+	second, err := l.OpenMedia(true, 0)
 	require.NoError(t, err)
 	require.NotEqual(t, offer.Key, second.Key)
 

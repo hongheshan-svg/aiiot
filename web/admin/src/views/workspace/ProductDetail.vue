@@ -42,7 +42,8 @@ const { data, loading, error, reload } = useAsync(async () => {
     api.catalog.get(),
     product.capabilities.includes('voice') && api.features.agents ? api.agents.list() : Promise.resolve([]),
   ])
-  return { product, products, agents, hasDefaults: !!catalog.suggested?.[product.category] }
+  const adapter = catalog.protocols.find((x) => x.id === product.protocol)
+  return { product, products, agents, adapter, hasDefaults: !!catalog.suggested?.[product.category] }
 })
 
 const tabs = computed(() => {
@@ -101,7 +102,7 @@ async function save(patch: ProductPatch) {
         <el-tab-pane v-for="tab in tabs" :key="tab" :name="tab" :label="t(`product.tab.${tab}`)" />
       </el-tabs>
 
-      <ProductBasic v-if="active === 'basic'" :product="data.product" @update="save" />
+      <ProductBasic v-if="active === 'basic'" :product="data.product" :adapter="data.adapter" @update="save" />
       <div v-else-if="active === 'model'" class="live">
         <ThingModelEditor :model="data.product.thing_model" :presentation="data.product.presentation" :readonly="!session.can('product.manage')" @save="saveModel" @present="savePresentation" />
         <ConsolePreview class="preview" :line="line" :product="data.product" />

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -43,8 +44,9 @@ const (
 func init() { protocol.Register(Name, New) }
 
 type adapter struct {
-	upgrades *upgrade.Service
-	mqtt     *broker
+	complaints transport.Throttle
+	upgrades   *upgrade.Service
+	mqtt       *broker
 
 	cfg       config.Xiaozhi
 	publicURL string
@@ -86,9 +88,11 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
+	mq.bus = env.Infra.Bus
 	return &adapter{
-		mqtt:    mq,
-		foreign: foreign, upgrades: env.Firmware, tap: env.Tap,
+		mqtt:       mq,
+		complaints: transport.Throttle{Every: time.Minute},
+		foreign:    foreign, upgrades: env.Firmware, tap: env.Tap,
 		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
 		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{
@@ -104,7 +108,7 @@ var _ protocol.Describer = (*adapter)(nil)
 
 // Traits implements protocol.Describer.
 func (a *adapter) Traits() protocol.Traits {
-	return protocol.Traits{Transports: []string{"http", "websocket", "mqtt", "udp"}, ConfigKind: protocol.ConfigNone}
+	return protocol.Traits{Transports: []string{"http", "websocket", "mqtt", "udp"}, Optional: []string{transportMQTT}, ConfigKind: protocol.ConfigNone}
 }
 
 // Mount implements protocol.Adapter.
@@ -147,9 +151,9 @@ func (a *adapter) DescribeConnection(p *core.Product) []protocol.ConnectionInfo 
 
 // Authenticate implements protocol.Adapter: a bearer token from the check-in,
 // presented with the identity it was issued to, or the credential of MQTT.
-func (a *adapter) Authenticate(_ context.Context, h transport.Handshake) (core.DeviceRef, error) {
+func (a *adapter) Authenticate(ctx context.Context, h transport.Handshake) (core.DeviceRef, error) {
 	if h.Kind == transport.KindMQTT {
-		return a.authenticateMQTT(h)
+		return a.authenticateMQTT(ctx, h)
 	}
 	refuse := func(why string) (core.DeviceRef, error) {
 		return core.DeviceRef{}, fmt.Errorf("%w: %s", transport.ErrUnauthenticated, why)

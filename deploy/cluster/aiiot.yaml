@@ -173,7 +173,7 @@ mqtt:                   # MQTT with UDP for toys, see docs/protocol-xiaozhi-mqtt
     # This node's own public host:port; set it per node, such as with
     # AIIOT_MQTT__UDP__PUBLIC_ADDRESS.
     public_address: ""
-  credential_ttl: 168h
+  credential_ttl: 720h  # a credential also works while the device was seen within this
   connections_per_source: 256
   max_opening: 1024
   # The balancer's addresses, if it sends the PROXY protocol header; without it

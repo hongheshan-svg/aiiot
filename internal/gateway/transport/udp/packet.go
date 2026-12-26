@@ -22,6 +22,7 @@ import (
 	"crypto/cipher"
 	"crypto/subtle"
 	"encoding/binary"
+	"time"
 )
 
 const (
@@ -93,4 +94,34 @@ func (s *scratch) crypt(block cipher.Block, iv, dst, src []byte) {
 			}
 		}
 	}
+}
+
+// opusPlausible reports whether a packet of n bytes that begins with head may be
+// mono Opus of the given duration (RFC 6716, section 3.1). It is no proof, but
+// what somebody without the key sends rarely passes.
+func opusPlausible(head [2]byte, n int, want time.Duration) bool {
+	toc := head[0]
+	if n < 1 || toc&0x04 != 0 { // stereo
+		return false
+	}
+	var each time.Duration
+	switch config := int(toc >> 3); {
+	case config < 12: // SILK
+		each = [...]time.Duration{10, 20, 40, 60}[config%4] * time.Millisecond
+	case config < 16: // hybrid
+		each = [...]time.Duration{10, 20}[config%2] * time.Millisecond
+	default: // CELT
+		each = [...]time.Duration{2500, 5000, 10000, 20000}[config%4] * time.Microsecond
+	}
+	frames := 1
+	switch toc & 0x03 {
+	case 1, 2:
+		frames = 2
+	case 3:
+		if n < 2 {
+			return false
+		}
+		frames = int(head[1] & 0x3f)
+	}
+	return each*time.Duration(frames) == want
 }

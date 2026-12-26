@@ -241,6 +241,13 @@ const zh = {
     tab: { basic: '基本信息', model: '物模型', display: 'App 展示', protocol: '协议配置', character: '默认角色' },
     defaultCharacter: '默认角色', defaultCharacterNote: '设备没有另选角色时用它。', noCharacter: '不设默认角色',
     manageCharacters: '管理角色',
+    transport: {
+      label: '玩具的连接方式', websocket: 'WebSocket：对话时才连接', mqtt: 'MQTT + UDP：一直在线',
+      websocketHelp: '玩具只在对话时连接，空闲时无法下发控制。',
+      mqttHelp: '开机后一直保持连接，控制和升级立即送达；音频走 UDP。',
+      nextStart: '玩具在下次开机时切换。',
+      unserved: '没有任何节点开启了 MQTT，玩具仍会使用 WebSocket。请在服务器配置里打开 mqtt 监听。',
+    },
     plaintext: '允许在未加密链路上控制',
     plaintextHelp: '默认拒绝向走未加密连接的设备下发指令。网关下面的设备按网关所属产品的这个开关决定。',
     plaintextWarning: '已允许明文控制：同一网络里的人可以看到、伪造或篡改下发给这些设备的指令。只应在隔离的现场网络里这样做。',

@@ -709,6 +709,12 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
+			if u.Disabled != nil && *u.Disabled {
+				// Its connection ends now, not at its next renewal of presence.
+				if err := d.Downlink.Disconnect(c.Context(), id); err != nil {
+					d.Infra.Log.Warn("could not tell a session to end", "device", id.String(), "error", err)
+				}
+			}
 			out, err := oneDevice(c.Context(), d, id)
 			if err != nil {
 				return rest.Response{}, err

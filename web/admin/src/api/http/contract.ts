@@ -55,7 +55,7 @@ export type Schemas = {
   Presentation: Record<string, Schemas['PropertyHint']>
   Catalog: { categories: Array<Schemas['Kind']>; protocols: Array<Schemas['Protocol']>; capabilities: Array<Schemas['CapabilityEntry']>; provisioning_modes: Array<string> }
   Kind: { key: string; name?: string; protocol: string | null; capabilities: Array<string>; provisioning: string; thing_model: Schemas['ThingModel']; custom?: boolean; icon?: string; color?: string; id?: Schemas['Id']; names?: Record<string, string> }
-  Protocol: { takes_firmware: boolean; key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
+  Protocol: { takes_firmware: boolean; key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; unserved_transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
   CapabilityEntry: { key: string; name?: string }
   ConnectionInfo: { name: string; value: string }
   Product: { takes_firmware: boolean; id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }

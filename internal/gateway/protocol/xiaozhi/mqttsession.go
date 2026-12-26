@@ -19,6 +19,9 @@ const mqttVersion = 3
 // device opens each with a hello, and either side ends it with a goodbye. The
 // messages are those of the WebSocket protocol, so session translates them.
 type mqttSession struct {
+	// A device can send hellos at will: what is wrong with them is told once.
+	complaints *transport.Throttle
+	device     string
 	*session
 	link transport.DatagramLink
 
@@ -39,10 +42,10 @@ func (a *adapter) openMQTT(c *transport.Conn, p protocol.Peer) (protocol.Session
 		return nil, errors.New("xiaozhi: the connection carries no datagrams")
 	}
 	_, flags, err := a.credential(c.Handshake())
-	if err != nil {
+	if err != nil && !errors.Is(err, errExpired) { // Authenticate has decided about that
 		return nil, err
 	}
-	return &mqttSession{link: link, session: &session{
+	return &mqttSession{link: link, complaints: &a.complaints, device: p.Device.DeviceID.String(), session: &session{
 		c: c, log: a.log.With("connection", c.ID()), mcp: flags&credentialMCP != 0, lang: p.Device.Language,
 		media: core.MediaParams{Down: core.AudioParams{
 			Codec: core.CodecOpus, SampleRate: a.cfg.SampleRate, Channels: 1, FrameDuration: a.cfg.FrameDuration,
@@ -178,14 +181,18 @@ func (s *mqttSession) hello(b []byte) {
 	}
 	up, err := uplink(in.AudioParams)
 	if err != nil {
-		s.log.Warn("skipped a hello", "error", err)
+		if s.complaints.Allow(s.device) {
+			s.log.Warn("skipped a hello", "error", err)
+		}
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	offer, err := s.link.OpenMedia(in.Features.UDPProbe)
+	offer, err := s.link.OpenMedia(in.Features.UDPProbe, up.FrameDuration)
 	if err != nil {
-		s.log.Warn("could not open a media lane", "error", err)
+		if s.complaints.Allow(s.device) {
+			s.log.Warn("could not open a media lane", "error", err)
+		}
 		return
 	}
 	type udpOffer struct {

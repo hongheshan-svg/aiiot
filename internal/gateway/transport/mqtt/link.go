@@ -167,7 +167,7 @@ func (l *Link) fail(err error) {
 }
 
 // OpenMedia implements transport.DatagramLink.
-func (l *Link) OpenMedia(probe bool) (transport.MediaOffer, error) {
+func (l *Link) OpenMedia(probe bool, frame time.Duration) (transport.MediaOffer, error) {
 	media := l.s.o.Media
 	if media == nil {
 		return transport.MediaOffer{}, errNoMedia
@@ -177,7 +177,7 @@ func (l *Link) OpenMedia(probe bool) (transport.MediaOffer, error) {
 	l.opened++
 	opened := l.opened
 	l.mu.Unlock()
-	channel, err := media.Open(udp.ChannelOptions{Probe: probe, Deliver: func(p []byte, stamp uint32) {
+	channel, err := media.Open(udp.ChannelOptions{Probe: probe, FrameDuration: frame, Deliver: func(p []byte, stamp uint32) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.err != nil || opened != l.opened || l.waiting[transport.Media] >= mediaWaiting {

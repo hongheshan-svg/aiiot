@@ -45,7 +45,9 @@ type protocolBody struct {
 	DescribesConnection bool   `json:"describes_connection"`
 	TakesFirmware       bool   `json:"takes_firmware"`
 	// Absent for a protocol that nothing is recorded about.
-	Transports    []string `json:"transports,omitempty"`
+	Transports []string `json:"transports,omitempty"`
+	// Those of the transports that no gateway node serves at present.
+	Unserved      []string `json:"unserved_transports,omitempty"`
 	BehindGateway *bool    `json:"behind_gateway,omitempty"`
 	ConfigKind    string   `json:"config_kind,omitempty"`
 }
@@ -117,6 +119,11 @@ func init() {
 					TakesFirmware: d.takesFirmware(a.Name)}
 				if t := a.Traits; t != nil {
 					b.Transports, b.BehindGateway, b.ConfigKind = t.Transports, &t.BehindGateway, t.ConfigKind
+					for _, transport := range t.Optional {
+						if !d.Downlink.Served(c.Context(), a.Name, transport) {
+							b.Unserved = append(b.Unserved, transport)
+						}
+					}
 				}
 				out.Protocols = append(out.Protocols, b)
 			}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -304,6 +305,9 @@ func init() {
 			})
 			if err != nil {
 				return rest.Response{}, err
+			}
+			if u.Disabled != nil && *u.Disabled {
+				recheck(c.Context(), d, downlink.Recheck{Tenant: c.Tenant, Product: id})
 			}
 			out, err := oneProduct(c, d, p)
 			if err != nil {

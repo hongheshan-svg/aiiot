@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
@@ -132,7 +134,18 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
+			if active != nil && !*active {
+				recheck(c.Context(), d, downlink.Recheck{Tenant: id})
+			}
 			return rest.OK(tenantView(t))
 		})
 	})
+}
+
+// recheck has the nodes end at once what was just switched off; a connection that
+// misses it ends at its next renewal of presence.
+func recheck(ctx context.Context, d *Deps, what downlink.Recheck) {
+	if err := d.Downlink.Recheck(ctx, what); err != nil {
+		d.Infra.Log.Warn("could not tell the nodes to check their connections", "tenant", what.Tenant.String(), "error", err)
+	}
 }

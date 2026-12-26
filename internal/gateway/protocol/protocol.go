@@ -118,6 +118,9 @@ const (
 type Traits struct {
 	// Transports are what a device's connection uses, such as "websocket".
 	Transports []string
+	// Optional are those of them that a node serves only when configured to. A
+	// node that does answers on downlink.ServesSubject.
+	Optional []string
 	// BehindGateway: devices can sit behind a gateway of this protocol.
 	BehindGateway bool
 	// ConfigKind is what protocol_config holds.

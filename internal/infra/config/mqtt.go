@@ -21,8 +21,8 @@ type MQTT struct {
 	// UDP carries the audio.
 	UDP MQTTUDP `yaml:"udp"`
 	// CredentialTTL is how long the credential of a check-in is accepted when
-	// the device connects. The firmware fetches one only when it boots and
-	// reconnects with it.
+	// the device connects, and longer as long as the device was seen within it:
+	// the firmware fetches one only when it boots and reconnects with it.
 	CredentialTTL time.Duration `yaml:"credential_ttl"`
 	// ConnectionsPerSource limits the connections from one address, MaxOpening
 	// those that have not yet proven who they are.

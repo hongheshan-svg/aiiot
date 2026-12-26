@@ -22,6 +22,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	mochi "github.com/mochi-mqtt/server/v2"
@@ -101,7 +102,7 @@ type Server struct {
 
 	mu        sync.Mutex
 	listeners []net.Listener
-	opening   int
+	opening   []*login // those that have not logged in yet, oldest first
 	sources   map[netip.Addr]int
 	conns     map[net.Conn]bool // true once a session serves it
 	stopped   bool
@@ -236,16 +237,74 @@ func (s *Server) serve(l net.Listener, secure *tls.Config) {
 			continue
 		}
 		s.mu.Lock()
-		if s.stopped || s.opening >= s.o.MaxOpening {
+		// Full: whoever has said nothing for longest makes room.
+		if s.stopped || len(s.opening) >= s.o.MaxOpening && !s.evict(netip.Addr{}) {
 			s.mu.Unlock()
 			_ = c.Close()
 			continue
 		}
-		s.opening++
+		l := &login{Conn: c}
+		s.opening = append(s.opening, l)
 		s.conns[c] = false
-		s.serving.Go(func() { s.handle(c, secure) })
+		s.serving.Go(func() { s.handle(l, secure) })
 		s.mu.Unlock()
 	}
+}
+
+// login is a connection until it has logged in.
+type login struct {
+	net.Conn
+	source netip.Addr // once known
+	spoke  atomic.Bool
+}
+
+// Read notes that the other side has said something, after the PROXY header.
+func (l *login) Read(p []byte) (int, error) {
+	n, err := l.Conn.Read(p)
+	if n > 0 {
+		l.spoke.Store(true)
+	}
+	return n, err
+}
+
+// evict closes the oldest connection that is logging in and has said nothing, of
+// that source if it is valid. s.mu is held.
+func (s *Server) evict(source netip.Addr) bool {
+	for i, l := range s.opening {
+		if !l.spoke.Load() && (!source.IsValid() || l.source == source) {
+			s.opening = slices.Delete(s.opening, i, i+1)
+			_ = l.Conn.Close()
+			return true
+		}
+	}
+	return false
+}
+
+// claim gives a login its source and reports whether that source has a place
+// left: its share of the logins is an eighth. s.mu is held.
+func (s *Server) claim(l *login, source netip.Addr) bool {
+	share, n := max(s.o.MaxOpening/8, 1), 0
+	for _, o := range s.opening {
+		if o.source == source {
+			n++
+		}
+	}
+	if n >= share && !s.evict(source) {
+		return false
+	}
+	l.source = source
+	return true
+}
+
+// sourceOf is what the limits count an address as: an IPv6 one as its /64, which
+// one holder has at will.
+func sourceOf(a netip.Addr) netip.Addr {
+	a = a.Unmap()
+	if a.Is6() {
+		p, _ := a.Prefix(64)
+		return p.Addr()
+	}
+	return a
 }
 
 // conn is a connection as the broker sees it.
@@ -262,14 +321,17 @@ type conn struct {
 
 func (c *conn) RemoteAddr() net.Addr { return c.remote }
 
-func (s *Server) handle(raw net.Conn, secure *tls.Config) {
+func (s *Server) handle(l *login, secure *tls.Config) {
+	raw := l.Conn
 	var source netip.Addr
 	var opening sync.Once
 	opened := func() {
 		opening.Do(func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			s.opening--
+			if i := slices.Index(s.opening, l); i >= 0 {
+				s.opening = slices.Delete(s.opening, i, i+1)
+			}
 		})
 	}
 	defer func() {
@@ -304,8 +366,9 @@ func (s *Server) handle(raw net.Conn, secure *tls.Config) {
 			remote, peer = net.TCPAddrFromAddrPort(from), from.Addr()
 		}
 	}
+	peer = sourceOf(peer)
 	s.mu.Lock()
-	full := s.sources[peer] >= s.o.MaxPerSource
+	full := s.sources[peer] >= s.o.MaxPerSource || !s.claim(l, peer)
 	if !full {
 		source = peer
 		s.sources[peer]++
@@ -315,9 +378,9 @@ func (s *Server) handle(raw net.Conn, secure *tls.Config) {
 		s.log.Debug("too many connections from one address", "remote", remote.String())
 		return
 	}
-	c := &conn{Conn: raw, raw: raw, remote: remote, opened: opened}
+	c := &conn{Conn: l, raw: raw, remote: remote, opened: opened}
 	if secure != nil {
-		c.Conn, c.encrypted = tls.Server(raw, secure), true
+		c.Conn, c.encrypted = tls.Server(l, secure), true
 	}
 	err := s.broker.EstablishConnection("tcp", c)
 	if c.client != nil && c.client.link == nil { // accepted, never served

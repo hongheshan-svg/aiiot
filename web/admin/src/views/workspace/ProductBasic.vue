@@ -4,12 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
 import { useAsync } from '@/lib/useAsync'
 import type { ProductPatch } from '@/api/services'
-import type { Product } from '@/api/types'
+import type { Product, ProtocolAdapter } from '@/api/types'
+import { transportChoice, type ToyTransport } from '@/derive/transport'
 import { useSession } from '@/stores/session'
 import { act, confirmDanger } from '@/lib/actions'
 import '@/i18n/admin'
 
-const props = defineProps<{ product: Product }>()
+const props = defineProps<{ product: Product; adapter?: ProtocolAdapter }>()
 const emit = defineEmits<{ update: [patch: ProductPatch] }>()
 const { t } = useI18n()
 const session = useSession()
@@ -29,6 +30,11 @@ async function proof(value: string | number | boolean) {
   // Turning it on voids activation codes already handed out.
   if (on && !(await confirmDanger(t('product.confirmProof'), t('common.confirm')))) return
   emit('update', { require_proof: on })
+}
+
+const transport = computed(() => transportChoice(props.product, props.adapter))
+function connectBy(value: string | number | boolean | undefined) {
+  if (transport.value) emit('update', transport.value.patch(value as ToyTransport))
 }
 
 const copy = () => act(() => navigator.clipboard.writeText(props.product.check_in_url), t('common.copied'))
@@ -82,6 +88,17 @@ const copy = () => act(() => navigator.clipboard.writeText(props.product.check_i
             <div v-for="c in product.connection" :key="c.name"><span class="muted">{{ c.name }}</span> <code class="mono wrap-any">{{ c.value }}</code></div>
           </dd>
         </template>
+        <template v-if="transport">
+          <dt>{{ t('product.transport.label') }}</dt>
+          <dd>
+            <el-radio-group class="transports" :model-value="transport.current" :disabled="!manage" :aria-label="t('product.transport.label')" @change="connectBy">
+              <el-radio value="websocket">{{ t('product.transport.websocket') }}</el-radio>
+              <el-radio value="mqtt">{{ t('product.transport.mqtt') }}</el-radio>
+            </el-radio-group>
+            <p class="small muted">{{ t(`product.transport.${transport.current}Help`) }} {{ t('product.transport.nextStart') }}</p>
+            <el-alert v-if="transport.unserved" type="warning" show-icon :closable="false" :title="t('product.transport.unserved')" />
+          </dd>
+        </template>
         <dt>{{ t('product.plaintext') }}</dt>
         <dd>
           <el-switch :model-value="product.allow_plaintext_control" :disabled="!manage" :aria-label="t('product.plaintext')" @change="plaintext" />
@@ -97,6 +114,10 @@ const copy = () => act(() => navigator.clipboard.writeText(props.product.check_i
 <style scoped>
 p {
   margin: var(--s-xxs) 0 0;
+}
+.transports {
+  flex-direction: column;
+  align-items: flex-start;
 }
 dd.row {
   align-content: center;
