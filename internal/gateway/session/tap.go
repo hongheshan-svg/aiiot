@@ -16,7 +16,7 @@ import (
 func (s *session) watched() *tap.Watched {
 	w := s.r.tap.Watched(s.peer.Device.TenantID, s.peer.Device.DeviceID)
 	if w != nil {
-		w.Withhold(s.peer.Device.ClientID)
+		w.WithholdOwn(s.peer.Device.ClientID)
 	}
 	return w
 }

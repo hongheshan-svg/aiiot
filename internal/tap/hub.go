@@ -21,6 +21,9 @@ const (
 	// maxWatchedPerTenant how many of them may be of one tenant.
 	maxWatched          = 200
 	maxWatchedPerTenant = 20
+	// maxWithheld is how many values besides the device's own are withheld; the
+	// newest stay.
+	maxWithheld = 16
 	// NameNotCaptured is the name of the entry, of kind error, that tells a
 	// watcher that a node is at its limit.
 	NameNotCaptured = "not_captured"
@@ -81,8 +84,8 @@ type Watched struct {
 	mu        sync.Mutex // of this device only
 	audio     [2]Audio
 	transport string
-	withheld  []*regexp.Regexp
-	values    []string
+	own       withheld
+	others    []withheld
 }
 
 type lease struct {
@@ -292,24 +295,53 @@ func (w *Watched) Emit(e Entry) {
 	}
 }
 
-// Withhold keeps values out of everything published about the device, wherever
-// they appear and in whatever case: what proves who the device is.
+type withheld struct {
+	value   string
+	pattern *regexp.Regexp
+}
+
+func withholding(v string) withheld {
+	return withheld{v, regexp.MustCompile("(?i)" + regexp.QuoteMeta(v))}
+}
+
+// WithholdOwn keeps what proves who the device is out of everything published
+// about it, wherever it appears and in whatever case. It has a place of its
+// own: what others make a node withhold cannot push it out. Only a value the
+// platform knows to be the device's belongs here.
+func (w *Watched) WithholdOwn(value string) {
+	if len(value) < 8 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.own.value != value {
+		w.own = withholding(value)
+	}
+}
+
+// Withhold does the same for values that a request showed, which may be anybody's.
 func (w *Watched) Withhold(values ...string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, v := range values {
-		if len(v) >= 8 && len(w.values) < 16 && !slices.Contains(w.values, v) {
-			w.values = append(w.values, v)
-			w.withheld = append(w.withheld, regexp.MustCompile("(?i)"+regexp.QuoteMeta(v)))
+		if len(v) < 8 || slices.ContainsFunc(w.others, func(o withheld) bool { return o.value == v }) {
+			continue
 		}
+		if len(w.others) == maxWithheld {
+			w.others = slices.Delete(w.others, 0, 1)
+		}
+		w.others = append(w.others, withholding(v))
 	}
 }
 
 func (w *Watched) withhold(data []byte) []byte {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for _, p := range w.withheld {
-		data = p.ReplaceAllLiteral(data, []byte(redacted))
+	if w.own.pattern != nil {
+		data = w.own.pattern.ReplaceAllLiteral(data, []byte(redacted))
+	}
+	for _, o := range w.others {
+		data = o.pattern.ReplaceAllLiteral(data, []byte(redacted))
 	}
 	return data
 }

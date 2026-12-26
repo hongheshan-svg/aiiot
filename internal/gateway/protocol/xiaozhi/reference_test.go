@@ -102,3 +102,51 @@ func TestEveryFieldTheFirmwareReadsIsConsidered(t *testing.T) {
 		require.True(t, found, "the firmware reads %q", f[1])
 	}
 }
+
+// The protocol code of the firmware: what it reads and writes, whichever way.
+func TestEveryFieldOfTheFirmwareProtocolsIsConsidered(t *testing.T) {
+	// The variables that hold a part of a message, and where that part is.
+	parts := map[string][]string{
+		"root": nil, "features": {"features"}, "audio_params": {"audio_params"}, "font": {"text_font"}, "udp": {"udp"},
+		// text_glyph_payload.cc: the glyphs that a tts message pushes.
+		"payload": {"glyph_push"}, "item": {"glyph_push"},
+	}
+	files, err := filepath.Glob(filepath.Join(reference, "main", "protocols", "*.cc"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	access := regexp.MustCompile(`cJSON_(?:GetObjectItem\w*|Add\w+ToObject)\(\s*(\w+),\s*"(\w+)"`)
+	// Messages that are written as text.
+	written := regexp.MustCompile(`\\"(\w+)\\":`)
+	considered := func(path []string) bool {
+		var v any = 1
+		for i := len(path) - 1; i >= 0; i-- {
+			v = map[string]any{path[i]: v}
+		}
+		field := v.(map[string]any)
+		for _, m := range messages {
+			if len(m.rule().Uncovered(field)) == 0 {
+				return true
+			}
+		}
+		return false
+	}
+	seen := 0
+	for _, file := range files {
+		source, err := os.ReadFile(file)
+		require.NoError(t, err)
+		for _, f := range access.FindAllStringSubmatch(string(source), -1) {
+			part, known := parts[f[1]]
+			require.True(t, known, "%s: where in a message is %q, which holds %q?", file, f[1], f[2])
+			require.True(t, considered(append(append([]string{}, part...), f[2])), "%s: %s of %s", file, f[2], f[1])
+			seen++
+		}
+		for _, f := range written.FindAllStringSubmatch(string(source), -1) {
+			require.True(t, considered([]string{f[1]}), "%s: %s", file, f[1])
+			seen++
+		}
+		for _, f := range regexp.MustCompile(`strcmp\(type->valuestring, "(\w+)"\)`).FindAllStringSubmatch(string(source), -1) {
+			require.Contains(t, messages, f[1], file)
+		}
+	}
+	require.Greater(t, seen, 50)
+}

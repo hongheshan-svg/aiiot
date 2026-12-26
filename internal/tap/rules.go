@@ -169,7 +169,7 @@ func MCPRule(message map[string]any, tools *Tools) Rule {
 	}
 	return Object(map[string]Rule{
 		"jsonrpc": Ident, "id": Ident, "method": Enum(mcpMethods...), "params": params, "result": mcpResult,
-		"error": Object(map[string]Rule{"code": Value, "message": Text, "data": Hidden}),
+		"error": Object(map[string]Rule{"code": Ident, "message": Text, "data": Hidden}),
 	})
 }
 

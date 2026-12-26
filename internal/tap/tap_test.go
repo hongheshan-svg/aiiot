@@ -305,3 +305,27 @@ func TestWithheld(t *testing.T) {
 	all, _ := read(t, s, "end")
 	require.NotContains(t, strings.ToLower(all), id)
 }
+
+// Values that others make a node withhold do not push out the device's own.
+func TestWithheldOwnValueStays(t *testing.T) {
+	b := newBus(t)
+	h := newHub(t, b)
+	target := Target{Tenant: uuid.New(), Device: uuid.New(), Content: true}
+	s := open(t, b, target)
+	w := watching(t, h, target)
+	const own = "3f2a9c1e-7b4d-4e0a-9d51-0c6f2b8a1e44"
+	decoys := func() {
+		for range 2 * maxWithheld {
+			w.Withhold(uuid.NewString())
+		}
+	}
+	decoys()
+	w.WithholdOwn(own)
+	decoys()
+	last := uuid.NewString()
+	w.Withhold(last)
+	w.Emit(Entry{Kind: KindText, Name: "end", Body: map[string]any{"a": own, "b": last}})
+	all, _ := read(t, s, "end")
+	require.NotContains(t, all, own)
+	require.NotContains(t, all, last, "the newest is withheld however many came before")
+}

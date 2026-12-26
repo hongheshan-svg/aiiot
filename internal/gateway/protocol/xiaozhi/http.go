@@ -210,6 +210,7 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if st.State == device.StateUnregistered || behindGateway {
 		if st.Device != nil {
+			seen.own = st.Device.ClientID
 			a.show(c.target.product.TenantID, st.Device.ID, tap.KindCheckIn, "check-in", seen, checkInBody,
 				http.StatusForbidden, map[string]string{"message": "the device is not registered"})
 		}
@@ -275,6 +276,7 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	case device.StateDisabled:
 	}
 	if st.Device != nil {
+		seen.own = st.Device.ClientID
 		a.show(c.target.product.TenantID, st.Device.ID, tap.KindCheckIn, "check-in", seen, checkInBody, http.StatusOK, res)
 	}
 	reply(w, http.StatusOK, res)

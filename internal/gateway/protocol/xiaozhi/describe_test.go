@@ -192,3 +192,17 @@ func TestClientIDIsNeverShown(t *testing.T) {
 	full, _ = w.Sent(t)
 	require.NotContains(t, full, client)
 }
+
+// A word of its own in place of one of the protocol's is not shown.
+func TestHelloWordsOfTheirOwnAreHidden(t *testing.T) {
+	w := taptest.New(t, uuid.New(), uuid.New())
+	d := &describer{}
+	m := `{"type":"hello","features":{"mcp":"a §","aec":"a §","glyph_push":"a §","udp_probe":"a §","mcp_20260728":"a §"},` +
+		`"audio_params":{"format":"a §"},"text_font":{"bundle":"a §","charset":"a §","size":"a §","bpp":"a §"}}`
+	for _, e := range d.Frame(true, []byte(strings.ReplaceAll(m, "§", marker))) {
+		w.Device.Emit(e)
+	}
+	full, hidden := w.Sent(t)
+	require.NotContains(t, full, marker)
+	require.NotContains(t, hidden, marker)
+}
