@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { requestContext } from '../src/api/context'
 import { setScenario } from '../src/api/fake/scenario'
 import { createFakeServices } from '../src/api/fake/services'
-import { parseDeviceCsv } from '../src/lib/csv'
 
 const create = () => createFakeServices({ delay: 0 })
 
@@ -41,10 +40,10 @@ describe('device list', () => {
 
   test('a group includes its sub-groups, and sub-devices can be hidden', async () => {
     const api = create()
-    const east = await api.devices.list({ group_id: 'grp-east', limit: 100 })
-    const building = await api.devices.list({ group_id: 'grp-b1', limit: 100 })
+    const east = await api.devices.list({ group_id: 'grp-east', include_subgroups: true, limit: 100 })
+    const building = await api.devices.list({ group_id: 'grp-b1', include_subgroups: true, limit: 100 })
     expect(east.total!).toBeGreaterThan(building.total!)
-    const gatewaysOnly = await api.devices.list({ group_id: 'grp-east', include_sub_devices: false, limit: 100 })
+    const gatewaysOnly = await api.devices.list({ group_id: 'grp-east', include_subgroups: true, include_sub_devices: false, limit: 100 })
     expect(gatewaysOnly.items.every((d) => !d.parent_id)).toBe(true)
   })
 
@@ -70,16 +69,15 @@ describe('commands and imports', () => {
     await expect(api.devices.setProperty('gw-1', 'report_interval', '5')).rejects.toMatchObject({ code: 'device.value_out_of_range' })
   })
 
-  test('import reports each bad line', async () => {
+  test('an import registers every row or none', async () => {
     const api = create()
-    const rows = parseDeviceCsv('serial_number,name\nSN-0001,A\n,B\nab!,C\nSN-0001,D\n')
-    const result = await api.devices.import('gw', null, rows)
-    expect(result.created).toBe(1)
-    expect(result.errors.map((e) => [e.line, e.code])).toEqual([
-      [3, 'device.serial_required'],
-      [4, 'device.serial_invalid'],
-      [5, 'device.serial_taken'],
-    ])
+    const product = (await api.products.list()).find((p) => p.provisioning === 'pre_registered')!
+    const csv = 'device_key,name\nSN-0001,A\n,B\nSN-0001,C\n'
+    const refused = await api.devices.import({ product_key: product.key, csv, dry_run: false }, 'attempt-1')
+    expect(refused).toMatchObject({ total: 3, valid: 1, imported: 0 })
+    expect(refused.errors.map((e) => [e.row, e.code])).toEqual([[2, 'required'], [3, 'device.already_exists']])
+    const done = await api.devices.import({ product_key: product.key, csv: 'device_key\nSN-0001\n', dry_run: false }, 'attempt-2')
+    expect(done).toMatchObject({ imported: 1, errors: [] })
   })
 
   test('the failing scenario fails once, then works', async () => {

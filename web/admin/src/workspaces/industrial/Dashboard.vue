@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
+import type { SiteNode } from '@/api/types'
 import AsyncState from '@/components/AsyncState.vue'
 import ChartBox, { type ChartTheme } from '@/components/ChartBox.vue'
 import StatTile from '@/components/StatTile.vue'
@@ -60,6 +61,9 @@ const cellular = computed(() => {
 
 const reasons = (site: { reasons: { code: string; device_name: string }[] }) =>
   [...new Set(site.reasons.map((r) => t(`ws.industrial.site.reason.${r.code}`, { name: r.device_name })))]
+/** A site with nothing to report is not therefore well: it may never have connected. */
+const summary = (site: SiteNode) =>
+  site.state === 'ok' ? t('ws.industrial.site.allGood') : t(`ws.industrial.site.state.${site.state}`, { n: site.offline, m: site.total })
 </script>
 
 <template>
@@ -90,12 +94,12 @@ const reasons = (site: { reasons: { code: string; device_name: string }[] }) =>
               <el-tooltip v-for="site in sites.data.value" :key="site.id" placement="top">
                 <template #content>
                   <div v-for="line in reasons(site)" :key="line">{{ line }}</div>
-                  <div v-if="!site.reasons.length">{{ t('ws.industrial.site.allGood') }}</div>
+                  <div v-if="!site.reasons.length">{{ summary(site) }}</div>
                 </template>
                 <router-link :to="{ path: linePath(line.id, 'devices'), query: { site: site.id } }" class="site" :class="site.state">
-                  <SiteState :state="site.state" />
+                  <SiteState :state="site.state" :offline="site.offline" :total="site.total" />
                   <strong>{{ site.name }}</strong>
-                  <span class="tiny muted">{{ reasons(site)[0] ?? t('ws.industrial.site.allGood') }}</span>
+                  <span class="tiny muted">{{ reasons(site)[0] ?? summary(site) }}</span>
                 </router-link>
               </el-tooltip>
             </div>
@@ -181,6 +185,12 @@ const reasons = (site: { reasons: { code: string; device_name: string }[] }) =>
 }
 .site.ok {
   border-left-color: var(--c-success);
+}
+.site.never {
+  border-left-color: var(--c-secondary);
+}
+.site.offline {
+  border-left-color: var(--c-alert-text);
 }
 .site.warning {
   border-left-color: var(--c-warning);

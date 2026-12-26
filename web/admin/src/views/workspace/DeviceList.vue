@@ -20,7 +20,10 @@ import { useAsync } from '@/lib/useAsync'
 import type { Line, ListContext, ListRow } from '@/workspaces/types'
 import { useSession } from '@/stores/session'
 import AddDevices from './AddDevices.vue'
+import ClaimCodes from './ClaimCodes.vue'
 import GroupsDialog from './GroupsDialog.vue'
+import ImportDevices from './ImportDevices.vue'
+import '@/i18n/admin'
 
 const props = defineProps<{ line: Line }>()
 const { t } = useI18n()
@@ -30,6 +33,8 @@ const route = useRoute()
 const router = useRouter()
 const definition = props.line.module.list
 const session = useSession()
+/** The group filter's value for devices in no group. */
+const UNGROUPED = '-'
 const sorts = definition.sorts.filter((s) => api.features.deviceSorts.includes(s))
 const manage = computed(() => session.can('device.manage'))
 const grouping = ref(false)
@@ -38,6 +43,19 @@ const filters = reactive<Record<string, string | boolean>>(
   Object.fromEntries(definition.filters.map((f) => [f.id, f.options ? String(route.query[f.id] ?? '') : false])),
 )
 const search = ref('')
+/** Filters every list has; a tree has its module's own. */
+const common = reactive({ alarm: '', answering: '', group: '', subgroups: true })
+const answering = props.line.categories.some((c) => props.line.module.traits?.(c).includes('gateway'))
+function commonQuery(): Partial<DeviceQuery> {
+  if (definition.tree) return {}
+  return {
+    alarm: (common.alarm || undefined) as DeviceQuery['alarm'],
+    answering: common.answering ? common.answering === 'yes' : undefined,
+    group_id: common.group && common.group !== UNGROUPED ? common.group : undefined,
+    include_subgroups: common.group && common.group !== UNGROUPED ? common.subgroups : undefined,
+    ungrouped: common.group === UNGROUPED ? true : undefined,
+  }
+}
 const product = ref(typeof route.query.product === 'string' ? route.query.product : '')
 const sort = ref<DeviceSort | undefined>(sorts[0])
 const limit = ref(20)
@@ -57,7 +75,7 @@ const side = useAsync(async () => {
 function query(): Partial<DeviceQuery> {
   return definition.filters.reduce<Partial<DeviceQuery>>(
     (all, f) => (filters[f.id] ? { ...all, ...f.toQuery(String(filters[f.id])) } : all),
-    { search: search.value || undefined },
+    { search: search.value || undefined, ...commonQuery() },
   )
 }
 
@@ -117,13 +135,14 @@ watch(search, () => {
   clearTimeout(typing)
   typing = setTimeout(reset, 250)
 })
-watch([() => ({ ...filters }), product, sort, limit], reset)
+watch([() => ({ ...filters }), () => ({ ...common }), product, sort, limit], reset)
 
-const filtered = computed(() => !!(search.value || product.value || Object.values(filters).some(Boolean)))
+const filtered = computed(() => !!(search.value || product.value || common.alarm || common.answering || common.group || Object.values(filters).some(Boolean)))
 function clearFilters() {
   for (const f of definition.filters) filters[f.id] = f.options ? '' : false
   search.value = ''
   product.value = ''
+  Object.assign(common, { alarm: '', answering: '', group: '' })
 }
 
 function next() {
@@ -169,6 +188,14 @@ const ids = computed(() => selected.value.map((r) => r.id))
 const adding = ref(false)
 const moving = ref(false)
 const moveTo = ref('')
+const importing = ref(false)
+/** The devices a claim code can be made for, frozen when the dialog opens. */
+const claiming = ref<{ devices: { id: string; name: string; device_key: string }[]; skipped: number }>()
+const claimable = computed(() => selected.value.filter((r) => r.device && r.product?.provisioning === 'pre_registered' && !r.device.parent_id && !r.device.owner_label))
+function claim() {
+  const devices = claimable.value.map((r) => ({ id: r.device!.id, name: r.device!.name, device_key: r.device!.device_key }))
+  claiming.value = { devices, skipped: selected.value.filter((r) => r.device).length - devices.length }
+}
 const canUpgrade = computed(() => selected.value.some((r) => r.product?.capabilities.includes('ota')))
 const canAdd = computed(() => manage.value && (side.data.value?.products.some((p) => p.provisioning === 'pre_registered') ?? false))
 
@@ -178,14 +205,13 @@ async function done() {
   await Promise.all([page.reload(), side.reload()])
 }
 
-async function bulk(action: 'enable' | 'disable' | 'upgrade' | 'remove') {
+async function bulk(action: 'enable' | 'disable' | 'upgrade') {
   const n = ids.value.length
   if (action !== 'enable' && !(await confirmDanger(t(`devices.confirm.${action}`, { n }, n), t(`devices.bulk.${action}`)))) return
   const run = {
     enable: () => api.devices.setStatus(ids.value, 'active'),
     disable: () => api.devices.setStatus(ids.value, 'disabled'),
     upgrade: () => api.devices.upgrade(ids.value),
-    remove: () => api.devices.remove(ids.value),
   }[action]
   if (await act(run, t(`devices.done.${action}`))) await done()
 }
@@ -218,6 +244,7 @@ function retry() {
 <template>
   <PageHeader :title="t(`ws.${line.module.id}.menu.devices`)">
     <el-button v-if="session.can('group.manage')" @click="grouping = true">{{ t('groups.manage') }}</el-button>
+    <el-button v-if="canAdd" @click="importing = true">{{ t('adm.imp.open') }}</el-button>
     <el-button v-if="canAdd" type="primary" @click="adding = true">
       <AppIcon name="plus" :size="14" class="lead" />{{ t('devices.add') }}
     </el-button>
@@ -240,6 +267,30 @@ function retry() {
         </el-select>
         <el-checkbox v-else v-model="filters[f.id] as boolean">{{ t(f.label) }}</el-checkbox>
       </template>
+      <template v-if="!definition.tree">
+        <el-select v-model="common.alarm" :empty-values="[null, undefined]" class="select" :aria-label="t('adm.ops.anyAlarm')">
+          <el-option value="" :label="t('adm.ops.anyAlarm')" />
+          <el-option v-for="a in ['any', 'critical', 'warning', 'info', 'unacknowledged', 'none']" :key="a" :value="a" :label="t(`adm.ops.alarm.${a}`)" />
+        </el-select>
+        <el-select v-if="answering" v-model="common.answering" :empty-values="[null, undefined]" class="select" :aria-label="t('adm.ops.anyAnswering')">
+          <el-option value="" :label="t('adm.ops.anyAnswering')" />
+          <el-option value="yes" :label="t('adm.ops.answering')" />
+          <el-option value="no" :label="t('adm.ops.silent')" />
+        </el-select>
+        <el-tree-select
+          v-if="groups.length"
+          v-model="common.group"
+          class="select wide"
+          :data="[{ id: '', name: t('adm.ops.anyGroup'), children: [] }, { id: UNGROUPED, name: t('devices.noGroup'), children: [] }, ...groupTree]"
+          :empty-values="[null, undefined]"
+          node-key="id"
+          :props="{ label: 'name' }"
+          check-strictly
+          default-expand-all
+          :aria-label="t('device.group')"
+        />
+        <el-checkbox v-if="common.group && common.group !== UNGROUPED" v-model="common.subgroups">{{ t('adm.ops.subgroups') }}</el-checkbox>
+      </template>
       <el-button v-if="filtered" link type="primary" @click="clearFilters">{{ t('common.clearFilters') }}</el-button>
       <span class="spacer" />
       <el-select v-if="sorts.length > 1" v-model="sort" class="select" :aria-label="t('list.sort')">
@@ -251,14 +302,14 @@ function retry() {
       </template>
     </div>
 
-    <div v-if="selected.length" class="row bulk">
+    <div v-if="selected.length && manage" class="row bulk">
       <strong>{{ t('devices.selected', { n: selected.length }, selected.length) }}</strong>
       <span class="spacer" />
       <el-button v-if="groups.length" size="small" @click="moving = true">{{ t('devices.bulk.move') }}</el-button>
       <el-button size="small" @click="bulk('enable')">{{ t('devices.bulk.enable') }}</el-button>
       <el-button size="small" @click="bulk('disable')">{{ t('devices.bulk.disable') }}</el-button>
       <el-button v-if="canUpgrade && api.features.firmware" size="small" @click="bulk('upgrade')">{{ t('devices.bulk.upgrade') }}</el-button>
-      <el-button v-if="api.features.removeDevices" size="small" type="danger" plain @click="bulk('remove')">{{ t('devices.bulk.remove') }}</el-button>
+      <el-button v-if="claimable.length" size="small" :disabled="claimable.length > 100" @click="claim">{{ t('adm.claim.title') }}</el-button>
     </div>
 
     <AsyncState
@@ -283,7 +334,7 @@ function retry() {
         @selection-change="(v: ListRow[]) => (selected = v)"
         @row-click="rowClick"
       >
-        <el-table-column v-if="!definition.tree && manage" type="selection" width="40" />
+        <el-table-column v-if="manage" type="selection" width="40" :selectable="(row: ListRow) => !!row.device" />
         <el-table-column v-for="c in columns" :key="c.id" :label="c.literal ? c.label : t(c.label)" :min-width="c.minWidth">
           <template #default="{ row }">
             <component :is="definition.cell" :column="c.id" :row="row" />
@@ -306,6 +357,8 @@ function retry() {
   </section>
 
   <AddDevices v-if="adding" :line="line" :products="context.products" :groups="groups" @close="adding = false" @added="done" />
+  <ImportDevices v-if="importing" :products="context.products" @close="importing = false" @added="done" />
+  <ClaimCodes v-if="claiming" :devices="claiming.devices" :skipped="claiming.skipped" @close="claiming = undefined" />
   <GroupsDialog v-if="grouping" :groups="groups" @close="grouping = false" @changed="done" />
 
   <el-dialog v-model="moving" :title="t('devices.bulk.move')" width="420">

@@ -7,6 +7,7 @@ import type {
   AgentInput,
   Capability,
   Device,
+  Display,
   DeviceEvent,
   Id,
   NewProduct,
@@ -194,10 +195,17 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     return rule
   }
 
+  let loaded: Promise<ReturnType<typeof import('./operations').createOperations>> | undefined
+  const operations = () =>
+    (loaded ??= import('./operations').then(({ createOperations }) =>
+      createOperations({ data, can: (code) => me().permissions.includes(code), read, write, newId }),
+    ))
+  const displays = new Map<Id, Display>()
+
   return {
     features: {
       lineFigures: true, agents: true, collection: true, firmware: true, events: true,
-      removeDevices: true, importDevices: true, ownership: true, newKind: true, extendedFilters: true,
+      ownership: true, newKind: true, extendedFilters: true,
       deviceSorts: ['name', 'last_seen', 'last_conversation', 'learning_time'], sampleScreens: false,
     },
     // Loaded when a screen page first asks, to keep the rest of the console small.
@@ -274,10 +282,16 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         }),
     },
     catalog: { get: () => read('catalog.get', () => catalog) },
+    categories: {
+      list: async () => (await operations()).categories.list(),
+      create: async (input) => (await operations()).categories.create(input),
+      update: async (id, input) => (await operations()).categories.update(id, input),
+      remove: async (id) => (await operations()).categories.remove(id),
+    },
     devices: {
       list: (query) =>
         read('devices.list', () => {
-          const groups = query.group_id ? subtree(query.group_id) : null
+          const groups = query.group_id ? (query.include_subgroups ? subtree(query.group_id) : new Set([query.group_id])) : null
           const needle = query.search?.trim().toLowerCase()
           const t = data()
           const wanted = query.categories
@@ -299,6 +313,12 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
             if (query.parent_id && d.parent_id !== query.parent_id) return false
             if (query.include_sub_devices === false && d.parent_id) return false
             if (query.behind_gateway && !d.parent_id) return false
+            if (query.answering !== undefined && d.answering !== query.answering) return false
+            if (query.ungrouped !== undefined && !d.group_id !== query.ungrouped) return false
+            if (query.alarm) {
+              const found = t.alarms.filter((a) => a.active && a.device_id === d.id)
+              if (query.alarm === 'none' ? found.length : !found.some((a) => query.alarm === 'any' || (query.alarm === 'unacknowledged' ? !a.acknowledged : a.level === query.alarm))) return false
+            }
             if (needle) {
               const text = [localize(d.name, requestContext.locale), d.serial_number, d.device_key, d.owner_label]
               if (!text.some((v) => v.toLowerCase().includes(needle))) return false
@@ -327,14 +347,20 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
         }),
       async get(id) {
         const { detailOf } = await import('./tools')
-        return read('devices.get', () => detailOf(findProduct(findDevice(id).product_id), findDevice(id)))
+        const { heldBy } = await import('./operations')
+        return read('devices.get', () => {
+          const d = findDevice(id)
+          const online = data().devices.filter((x) => x.parent_id === id && x.online).length
+          return { ...detailOf(findProduct(d.product_id), d), bound: !d.parent_id && !!heldBy(data(), d), children_online: online }
+        })
       },
       groups: () =>
         read('devices.groups', () => {
           const t = data()
           return listOf(t.groups).map((g) => {
             const ids = subtree(g.id)
-            return { ...g, device_count: t.devices.filter((d) => d.group_id && ids.has(d.group_id)).length }
+            const own = t.devices.filter((d) => d.group_id === g.id).length
+            return { ...g, device_count: own, subtree_device_count: t.devices.filter((d) => d.group_id && ids.has(d.group_id)).length }
           })
         }),
       update: (id, patch) => write('devices.update', () => Object.assign(findDevice(id), patch)),
@@ -352,27 +378,27 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           if (t.groups.some((g) => g.parent_id === id) || t.devices.some((d) => d.group_id === id)) throw new ApiError(409, 'group.not_empty')
           t.groups = t.groups.filter((g) => g.id !== id)
         }),
-      moveToGateway: (id, parentId, address) =>
+      moveToGateway: (id, parentId, address, confirm) =>
         write('devices.moveToGateway', () => {
           const d = findDevice(id)
+          const holder = d.parent_id ? findDevice(d.parent_id).owner_label : d.owner_label
+          const next = parentId ? findDevice(parentId).owner_label : d.owner_label
+          if (holder && holder !== next) {
+            if (confirm !== d.device_key) throw new ApiError(409, 'device.bound')
+            d.owner_label = ''
+          }
           if (d.parent_id) findDevice(d.parent_id).child_count--
           if (parentId) findDevice(parentId).child_count++
           return Object.assign(d, { parent_id: parentId, address, answering: parentId ? true : null })
         }),
       summaries: (ids) => read('devices.summaries', () => summaryMap(data(), ids)),
       tree: (query) => read('devices.tree', () => (scenario.empty ? [] : siteTree(data(), query, requestContext.locale))),
-      remove: (ids) =>
-        write('devices.remove', () => {
-          const t = data()
-          // Removing a gateway removes what hangs under it.
-          const gone = new Set(ids)
-          for (const d of t.devices) if (d.parent_id && gone.has(d.parent_id)) gone.add(d.id)
-          for (const d of t.devices) {
-            if (gone.has(d.id)) findProduct(d.product_id).device_count--
-            if (gone.has(d.id) && d.parent_id && !gone.has(d.parent_id)) findDevice(d.parent_id).child_count--
-          }
-          t.devices = t.devices.filter((d) => !gone.has(d.id))
-        }),
+      reset: async (...args) => (await operations()).devices.reset(...args),
+      remove: async (...args) => (await operations()).devices.remove(...args),
+      createClaimCode: async (...args) => (await operations()).devices.createClaimCode(...args),
+      createClaimCodes: async (...args) => (await operations()).devices.createClaimCodes(...args),
+      revokeClaimCode: async (id) => (await operations()).devices.revokeClaimCode(id),
+      import: async (...args) => (await operations()).devices.import(...args),
       setStatus: (ids, status) =>
         write('devices.setStatus', () => {
           for (const id of ids) {
@@ -403,30 +429,6 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           p.device_count++
           return d
         }),
-      async import(productId, groupId, rows) {
-        let created = 0
-        const errors: { line: number; code: 'device.serial_required' | 'device.serial_taken' | 'device.serial_invalid'; serial: string }[] = []
-        for (const [i, row] of rows.entries()) {
-          try {
-            const t = data()
-            const serial = row.serial_number.trim()
-            if (!serial) throw new ApiError(422, 'device.serial_required')
-            if (!/^[A-Za-z0-9_-]{4,32}$/.test(serial)) throw new ApiError(422, 'device.serial_invalid')
-            if (t.devices.some((d) => d.product_id === productId && d.serial_number === serial)) throw new ApiError(409, 'device.serial_taken')
-            t.devices.unshift({
-              id: newId('dev'), product_id: productId, device_key: serial.toLowerCase(), serial_number: serial,
-              name: row.name.trim() || serial, status: 'inactive', online: false, answering: null, last_seen_at: null, link_encrypted: null,
-              firmware_version: '', board_type: '', ip: '', activated_at: null, agent_id: null, language: '',
-              parent_id: null, address: '', group_id: groupId, owner_label: '', child_count: 0,
-            })
-            findProduct(productId).device_count++
-            created++
-          } catch (e) {
-            errors.push({ line: i + 2, code: (e as ApiError).code as 'device.serial_taken', serial: row.serial_number })
-          }
-        }
-        return write('devices.import', () => ({ created, errors }))
-      },
       properties: (id) => read('devices.properties', () => reportsOf(data(), findDevice(id))),
       async data(id) {
         const { failedOf } = await import('./tools')
@@ -537,6 +539,12 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
       },
       updatePresentation: (id, presentation) =>
         write('products.updatePresentation', () => Object.assign(findProduct(id), { presentation })),
+      display: (id) => read('products.display', () => structuredClone(displays.get(findProduct(id).id) ?? {})),
+      setDisplay: (id, display) =>
+        write('products.setDisplay', () => {
+          displays.set(findProduct(id).id, structuredClone(display))
+          return display
+        }),
       update: (id, { protocol_config, ...patch }) =>
         write('products.update', () =>
           Object.assign(findProduct(id), patch, protocol_config && { protocol_config: { kind: 'raw', value: protocol_config } }),

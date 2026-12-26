@@ -17,6 +17,7 @@ import { linePath, productPath } from '@/lib/paths'
 import { useAsync } from '@/lib/useAsync'
 import { useSession } from '@/stores/session'
 import { menuFor } from '@/workspaces/registry'
+import DisplayEditor from './DisplayEditor.vue'
 import ProductBasic from './ProductBasic.vue'
 import ProtocolConfigView from './ProtocolConfigView.vue'
 import RawProtocolConfig from './RawProtocolConfig.vue'
@@ -50,6 +51,7 @@ const tabs = computed(() => {
   return [
     'basic',
     'model',
+    'display',
     ...(p.protocol_config && p.protocol ? ['protocol'] : []),
     ...(p.capabilities.includes('voice') && api.features.agents ? ['character'] : []),
   ]
@@ -92,7 +94,7 @@ async function save(patch: ProductPatch) {
         <router-link :to="{ path: linePath(line.id, 'devices'), query: { product: data.product.id } }">
           <el-button>{{ t('product.seeDevices', { n: fmt.number(data.product.device_count) }, data.product.device_count) }}</el-button>
         </router-link>
-        <el-button v-if="data.hasDefaults && session.can('product.manage')" @click="applyDefaults">{{ t('adm.defaults.button') }}</el-button>
+        <el-button v-if="data.hasDefaults && session.can('product.manage') && active !== 'display'" @click="applyDefaults">{{ t('adm.defaults.button') }}</el-button>
       </PageHeader>
 
       <el-tabs :model-value="active" @tab-change="(tab: string | number) => router.replace({ query: { tab: String(tab) } })">
@@ -104,6 +106,7 @@ async function save(patch: ProductPatch) {
         <ThingModelEditor :model="data.product.thing_model" :presentation="data.product.presentation" :readonly="!session.can('product.manage')" @save="saveModel" @present="savePresentation" />
         <ConsolePreview class="preview" :line="line" :product="data.product" />
       </div>
+      <DisplayEditor v-else-if="active === 'display'" :key="JSON.stringify(data.product.thing_model)" :product="data.product" :has-defaults="data.hasDefaults" @defaults="applyDefaults" />
       <RawProtocolConfig v-else-if="active === 'protocol' && data.product.protocol_config?.kind === 'raw'" :product="data.product" :value="data.product.protocol_config.value" @saved="reload" />
       <ProtocolConfigView v-else-if="active === 'protocol' && data.product.protocol_config && data.product.protocol_config.kind !== 'raw'" :product="data.product" :config="data.product.protocol_config" :products="data.products" />
       <section v-else-if="active === 'character'" class="card">

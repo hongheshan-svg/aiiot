@@ -2,6 +2,7 @@
 // does not offer rejects with `console.unavailable`, and `features` keeps the
 // pages from asking for it in the first place.
 import { buildSites } from '@/derive/sites'
+import { pickText } from '@/lib/localized'
 import { i18n } from '@/i18n'
 import { lazyService } from '../lazyService'
 import { ApiError, type Services } from '../services'
@@ -23,6 +24,9 @@ const RAW_POINTS = 2000
 const CHART_BUCKETS = 360
 
 const unavailable = (): Promise<never> => Promise.reject(new ApiError(501, 'console.unavailable'))
+
+/** A tenant's category is named in several languages; the built-in ones by the server. */
+const kindName = (c: Schemas['Kind']): string => (c.names ? pickText(c.names, i18n.global.locale.value) : c.name) || c.key
 
 const userFrom = (a: Schemas['Account']): AdminUser => ({
   id: a.id, tenant_id: a.tenant_id ?? null, username: a.username, email: a.email ?? '', role: a.role,
@@ -69,10 +73,8 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       alarm_level: dto.alarm_severity,
     }
     if (dto.child_count) {
-      const below = await client.all('GET /devices', { query: { parent_id: id } })
-      below.forEach(remember)
-      result.instruments_total = below.length
-      result.instruments_answering = dto.online ? below.filter((d) => d.online).length : 0
+      result.instruments_total = dto.child_count
+      result.instruments_answering = dto.online ? (dto.children_online ?? 0) : 0
     }
     return result
   }
@@ -91,6 +93,10 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       status: query.status,
       online: query.online,
       group_id: query.group_id,
+      include_subgroups: query.group_id && query.include_subgroups ? true : undefined,
+      ungrouped: query.ungrouped,
+      alarm: query.alarm,
+      answering: query.answering,
       parent_id: query.parent_id,
       behind_gateway: query.behind_gateway ?? (query.include_sub_devices === false && !query.parent_id ? false : undefined),
       sort: query.sort === 'name' || query.sort === 'last_seen' ? query.sort : undefined,
@@ -98,11 +104,9 @@ export function createHttpServices(options: ClientOptions = {}): Services {
     }
   }
 
-  /** Every group: the API lists one level at a time. */
-  async function groups(parent?: Id): Promise<DeviceGroup[]> {
-    const level = await client.all('GET /groups', { query: { parent_id: parent } })
-    const below = await Promise.all(level.filter((g) => g.child_count).map((g) => groups(g.id)))
-    return [...level.map(groupFrom), ...below.flat()]
+  /** Every group, with the counts of its subtree. */
+  async function groups(): Promise<DeviceGroup[]> {
+    return (await client.all('GET /group-tree', {})).map(groupFrom)
   }
 
   async function alarms(active: boolean, max: number): Promise<Alarm[]> {
@@ -118,7 +122,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
   return {
     features: {
       lineFigures: false, agents: false, collection: false, firmware: false, events: false,
-      removeDevices: false, importDevices: false, ownership: false, newKind: false, extendedFilters: false,
+      ownership: false, newKind: false, extendedFilters: false,
       deviceSorts: ['name', 'last_seen'], sampleScreens: true,
     },
 
@@ -146,9 +150,10 @@ export function createHttpServices(options: ClientOptions = {}): Services {
           : [undefined, []]
         const kinds = new Map<string, CategoryInfo>()
         for (const p of all) {
+          const kind = catalog?.categories.find((c) => c.key === p.category)
           const info = kinds.get(p.category) ?? {
             key: p.category,
-            name: catalog?.categories.find((c) => c.key === p.category)?.name || p.category,
+            name: (kind && kindName(kind)) || p.category,
             icon: 'chip',
             tone: 'slate' as const,
             capabilities: [],
@@ -229,11 +234,11 @@ export function createHttpServices(options: ClientOptions = {}): Services {
       async get() {
         const found = await client.request('GET /catalog', {})
         return {
-          protocols: found.protocols.map((p) => ({ id: p.key, name: p.name })),
+          protocols: found.protocols.map(({ key, name, ...traits }) => ({ id: key, name, traits })),
           capabilities: found.capabilities.map((c) => ({ id: c.key as Capability, name: c.name })),
           kinds: found.categories.map((c) => ({
             key: c.key,
-            name: c.name || c.key,
+            name: kindName(c),
             protocol: c.protocol,
             capabilities: c.capabilities as Capability[],
             provisioning: provisioningFrom(c.provisioning),
@@ -265,8 +270,8 @@ export function createHttpServices(options: ClientOptions = {}): Services {
         const group_id = patch.group_id === undefined ? undefined : (patch.group_id ?? '')
         return toDevice(await patchDevice(id, { name: patch.name, group_id }))
       },
-      async moveToGateway(id, parentId, address) {
-        const body = { parent_id: parentId ?? '', address: parentId ? address : '' }
+      async moveToGateway(id, parentId, address, confirm) {
+        const body = { parent_id: parentId ?? '', address: parentId ? address : '', confirm }
         return toDevice(remember(await client.request('PUT /devices/{device_id}/parent', { path: { device_id: id }, body })))
       },
       summaries: async (ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await summary(id)] as const))),
@@ -281,7 +286,20 @@ export function createHttpServices(options: ClientOptions = {}): Services {
           query,
         )
       },
-      remove: unavailable,
+      reset: (id, confirm, key) => client.request('POST /devices/{device_id}/reset', { path: { device_id: id }, body: { confirm }, key }),
+      async remove(id, confirm, key) {
+        const removed = await client.request('POST /devices/{device_id}/delete', { path: { device_id: id }, body: { confirm }, key })
+        fetched.delete(id)
+        return removed
+      },
+      // A second request would make another code and void the first: sent once.
+      createClaimCode: (id, expires) =>
+        client.request('POST /devices/{device_id}/claim-code', { path: { device_id: id }, body: { expires_in_seconds: expires }, once: true }),
+      createClaimCodes: async (ids, expires) =>
+        (await client.request('POST /claim-codes', { body: { device_ids: ids, expires_in_seconds: expires }, once: true })).items,
+      async revokeClaimCode(id) {
+        await client.request('DELETE /devices/{device_id}/claim-code', { path: { device_id: id } })
+      },
       async setStatus(ids, status) {
         for (const id of ids) await patchDevice(id, { status: status === 'disabled' ? 'disabled' : 'active' })
       },
@@ -306,7 +324,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
         }
         return toDevice(remember(await client.request('POST /devices', { body })))
       },
-      import: unavailable,
+      import: (body, key) => client.request('POST /devices/import', { body, key }),
       properties: latest,
       async data(id) {
         const found = await client.request('GET /devices/{device_id}/data', { path: { device_id: id } })
@@ -366,6 +384,17 @@ export function createHttpServices(options: ClientOptions = {}): Services {
         patchProduct(id, { require_proof, allow_plaintext_control, protocol_config }),
       applyDefaults: async (id) =>
         (await client.request('POST /products/{product_id}/apply-category-defaults', { path: { product_id: id } })).added,
+      display: (id) => client.request('GET /products/{product_id}/display', { path: { product_id: id } }),
+      setDisplay: (id, body) => client.request('PUT /products/{product_id}/display', { path: { product_id: id }, body }),
+    },
+
+    categories: {
+      list: () => client.all('GET /categories', {}),
+      create: (body) => client.request('POST /categories', { body, idempotent: true }),
+      update: (id, body) => client.request('PATCH /categories/{category_id}', { path: { category_id: id }, body }),
+      async remove(id) {
+        await client.request('DELETE /categories/{category_id}', { path: { category_id: id } })
+      },
     },
 
     agents: {

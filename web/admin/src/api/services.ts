@@ -20,7 +20,13 @@ import type {
   DeviceSort,
   HistorySample,
   Id,
-  ImportResult,
+  ImportReport,
+  ImportRequest,
+  CategoryInput,
+  ClaimCode,
+  DeviceRemoval,
+  Display,
+  OwnCategory,
   LearningItem,
   LlmProfile,
   NewDevice,
@@ -61,9 +67,6 @@ export interface Features {
   firmware: boolean
   /** The message stream of a device. */
   events: boolean
-  /** Deleting devices, and importing them from a file. */
-  removeDevices: boolean
-  importDevices: boolean
   /** Which app user owns a device. */
   ownership: boolean
   /** A kind of hardware the server does not know yet. */
@@ -110,18 +113,29 @@ export interface DeviceService {
   update(id: Id, patch: Partial<Pick<Device, 'name' | 'group_id' | 'status' | 'agent_id'>>): Promise<Device>
   summaries(ids: Id[]): Promise<Record<Id, DeviceSummary>>
   tree(query: TreeQuery): Promise<SiteNode[]>
-  remove(ids: Id[]): Promise<void>
+  /**
+   * Both take away what the device's holder had. `confirm` is the device key,
+   * typed again, and needed while somebody holds it (`device.bound`); `attempt`
+   * names one confirmed request.
+   */
+  reset(id: Id, confirm: string | undefined, attempt: string): Promise<DeviceRemoval>
+  remove(id: Id, confirm: string | undefined, attempt: string): Promise<DeviceRemoval>
+  createClaimCode(id: Id, expiresInSeconds?: number): Promise<ClaimCode>
+  /** Up to 100 devices; all or none, a refusal naming them as `device_ids.<n>`. */
+  createClaimCodes(ids: Id[], expiresInSeconds?: number): Promise<ClaimCode[]>
+  revokeClaimCode(id: Id): Promise<void>
   setStatus(ids: Id[], status: 'active' | 'disabled'): Promise<void>
   move(ids: Id[], groupId: Id | null): Promise<void>
   create(input: NewDevice): Promise<Device>
-  import(productId: Id, groupId: Id | null, rows: { serial_number: string; name: string }[]): Promise<ImportResult>
+  /** All rows or none; `attempt` makes a repeated import get the first report. */
+  import(request: ImportRequest, attempt: string): Promise<ImportReport>
   properties(id: Id): Promise<PropertyReport[]>
   /** The latest values and, by property, why the last change was given up. */
   data(id: Id): Promise<{ reports: PropertyReport[]; failed: Record<string, ValueFailure> }>
   history(id: Id, propertyId: string, hours: number): Promise<HistorySample[]>
   commands(id: Id, cursor?: string): Promise<Page<PendingCommand>>
   /** Behind a gateway at an address, or back to standing alone with a null parent. */
-  moveToGateway(id: Id, parentId: Id | null, address: string): Promise<Device>
+  moveToGateway(id: Id, parentId: Id | null, address: string, confirm?: string): Promise<Device>
   setProperty(id: Id, propertyId: string, value: number | string | boolean): Promise<PendingCommand>
   invoke(id: Id, serviceId: string, args: Record<string, unknown>): Promise<PendingCommand>
   cancelCommand(deviceId: Id, commandId: Id): Promise<void>
@@ -141,6 +155,17 @@ export interface ProductService {
   update(id: Id, patch: ProductPatch): Promise<Product>
   /** Adds what the category has and the product has not; says what that was. */
   applyDefaults(id: Id): Promise<AddedDefaults>
+  display(id: Id): Promise<Display>
+  /** Replaces the settings; `{}` clears them. */
+  setDisplay(id: Id, display: Display): Promise<Display>
+}
+
+export interface CategoryService {
+  list(): Promise<OwnCategory[]>
+  create(input: CategoryInput): Promise<OwnCategory>
+  /** The key is fixed. */
+  update(id: Id, input: Omit<CategoryInput, 'key'>): Promise<OwnCategory>
+  remove(id: Id): Promise<void>
 }
 
 export type ProductPatch = Partial<Pick<Product, 'require_proof' | 'default_agent_id' | 'allow_plaintext_control'>> & {
@@ -174,6 +199,7 @@ export interface Services {
   catalog: CatalogService
   devices: DeviceService
   products: ProductService
+  categories: CategoryService
   agents: AgentService
   scada: ScadaService
   admin: AdminService

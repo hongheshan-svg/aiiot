@@ -52,6 +52,13 @@ pnpm preview    # 本地预览产物
 AIIOT_API_PROXY=http://127.0.0.1:8080 VITE_BACKEND=http pnpm dev
 ```
 
+## 设备操作、认领码与 App 展示
+
+- 重置、删除、把设备从持有人手里移走：服务端回 `device.bound` 时，`components/DangerDialog.vue` 说明对方会失去什么，输入设备标识后才带 `confirm` 重发。重置和删除要 `device.reset`、`device.delete` 权限。没有批量删除：确认要逐台输入。
+- 批量导入（`views/workspace/ImportDevices.vue`）先用 `dry_run` 预检，整批通过才登记。
+- 认领码只在生成它的对话框里出现一次，可下载或打印，关闭即清掉；不写日志和存储。接口查不到某台设备是否已有码。
+- 产品的“App 展示”页：`derive/appDisplay.ts` 按服务端的规则推出首页卡片和设备页（规则见 `internal/product/display.go`，两处要一起改）。内置品类自带的图标、颜色、用词、卡片默认值接口没有给出，预览里不体现。图标名的建议列表在 `lib/appIcons.ts`。
+
 ## 视觉变量
 
 `src/styles/tokens.css` 是 App 设计变量（`app/lib/core/theme/tokens.dart`）的 CSS 版；随品牌主色变化的部分由 `src/theme/brand.ts` 计算；映射到 Element Plus 的规则在 `src/styles/element.css`。页面里不直接写颜色（拍学机看板的主卡片和图鉴占位图除外）。

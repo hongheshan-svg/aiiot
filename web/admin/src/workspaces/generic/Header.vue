@@ -32,7 +32,7 @@ async function flip() {
     <div v-if="toggle" class="toggle">
       <span class="small muted">{{ toggle.name }}</span>
       <strong>{{ on === true ? t('common.on') : on === false ? t('common.off') : '—' }}</strong>
-      <el-button :disabled="preview || device.status === 'disabled' || !session.can('device.control')" @click="flip">{{ t(on ? 'ws.generic.switchOff' : 'ws.generic.switchOn') }}</el-button>
+      <el-button v-if="session.can('device.control')" :disabled="preview || device.status === 'disabled'" @click="flip">{{ t(on ? 'ws.generic.switchOff' : 'ws.generic.switchOn') }}</el-button>
     </div>
     <KeyReadings :properties="shown" :values="summary?.values ?? {}" />
   </section>

@@ -17,7 +17,7 @@ const report = computed(() => (property.value ? props.row.summary?.values[proper
 </script>
 
 <template>
-  <DeviceName v-if="column === 'name'" :device="row.device!">
+  <DeviceName v-if="column === 'name'" :device="row.device!" behind>
     <LineBadge :icon="line?.icon ?? 'chip'" :tone="line?.tone ?? 'slate'" />
   </DeviceName>
   <OnlineMark v-else-if="column === 'presence'" :device="row.device!" />

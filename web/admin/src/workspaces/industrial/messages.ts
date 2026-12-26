@@ -11,7 +11,7 @@ const zh = {
     gateways: '{n} 个网关', expand: '展开全部', collapse: '收起到网关', address: '地址 {n}',
   },
   site: {
-    state: { ok: '正常', warning: '需关注', critical: '故障' },
+    state: { ok: '正常', warning: '需关注', critical: '故障', offline: '离线 {n} / {m}', never: '从未上线' },
     reason: { gateway_offline: '{name}：网关离线', instrument_silent: '{name}：总线上不应答', alarm: '{name}：有告警' },
     allGood: '全部设备正常',
   },
@@ -24,7 +24,7 @@ const zh = {
   },
   gateway: {
     topology: '总线拓扑', bus: 'RS-485 总线 · {baud}', signal: '信号强度', traffic: '本月流量', temperature: '主板温度',
-    link: '上行链路', none: '这台网关下面还没有仪表。', answering: '{n} / {total} 台应答', silent: '不应答', offline: '网关离线', ok: '正常', alarm: '告警',
+    link: '上行链路', none: '这台网关下面还没有仪表。', answering: '{n} / {total} 台应答', silent: '不应答', offline: '网关离线', ok: '正常', alarm: '告警', unknown: '尚未应答',
   },
   instrument: {
     switch: '开关状态', closed: '已合闸', open: '已分闸', trip: '分闸', close: '合闸', alarm: '告警状态', noAlarm: '无告警',
@@ -34,7 +34,7 @@ const zh = {
 const en: typeof zh = {
   name: 'Industrial data', device: 'Device', devices: 'Sites and devices', tagline: 'Gateways and the instruments behind them: sites, alarms and point tables',
   category: { industrial_gateway: 'Gateway', field_meter: 'Instrument', modbus_meter: 'Instrument' },
-  menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Sites and devices', alarms: 'Alarms and rules', products: 'Products and point tables', firmware: 'Firmware' },
+  menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Sites and devices', alarms: 'Alarms and rules', products: 'Products and points', firmware: 'Firmware' },
   placeholder: { firmware: 'The gateway firmware library and staged rollouts will be managed here.' },
   figures: { gateways: 'Gateways online', instruments: 'Instruments answering', alarms: 'Active alarms' },
   list: {
@@ -44,7 +44,7 @@ const en: typeof zh = {
     gateways: 'Gateways: {n}', expand: 'Expand all', collapse: 'Collapse to gateways', address: 'Address {n}',
   },
   site: {
-    state: { ok: 'Normal', warning: 'Attention', critical: 'Fault' },
+    state: { ok: 'Normal', warning: 'Attention', critical: 'Fault', offline: '{n} of {m} offline', never: 'Never connected' },
     reason: { gateway_offline: '{name}: gateway offline', instrument_silent: '{name}: no answer on the bus', alarm: '{name}: has an alarm' },
     allGood: 'All devices normal',
   },
@@ -57,7 +57,7 @@ const en: typeof zh = {
   },
   gateway: {
     topology: 'Bus topology', bus: 'RS-485 bus · {baud}', signal: 'Signal', traffic: 'Data this month', temperature: 'Board temperature',
-    link: 'Uplink', none: 'No instruments behind this gateway yet.', answering: '{n} of {total} answering', silent: 'No answer', offline: 'Gateway offline', ok: 'Normal', alarm: 'Alarm',
+    link: 'Uplink', none: 'No instruments behind this gateway yet.', answering: '{n} of {total} answering', silent: 'No answer', offline: 'Gateway offline', ok: 'Normal', alarm: 'Alarm', unknown: 'No answer yet',
   },
   instrument: {
     switch: 'Switch', closed: 'Closed', open: 'Open', trip: 'Open the switch', close: 'Close the switch', alarm: 'Alarm state', noAlarm: 'No alarm',

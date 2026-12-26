@@ -23,6 +23,10 @@ let applied: AuditQuery = {}
 const list = useCursorPage((cursor) => api.admin.auditLogs({ ...applied, cursor }))
 const { loading, error, reload, items, number, hasNext } = list
 
+/** The API names console accounts of the tenant only; anybody else is told by kind. */
+// The table draws its columns once on an empty row, which has no kind.
+const actorKind = (row: AuditEntry) => (row.actor_type ? t(row.actor_type === 'admin' ? 'adm.audit.outsider' : `adm.audit.actors.${row.actor_type}`) : '')
+
 function search() {
   applied = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || undefined]))
   if (range.value) {
@@ -83,7 +87,13 @@ function clear() {
             <template #default="{ row }">{{ fmt.dateTime(row.created_at) }}</template>
           </el-table-column>
           <el-table-column :label="t('adm.audit.actor')" min-width="160">
-            <template #default="{ row }">{{ row.actor_name || (row.actor_type ? t(`adm.audit.actors.${row.actor_type}`) : '') }}</template>
+            <template #default="{ row }">
+              <span v-if="row.actor_name">{{ row.actor_name }}</span>
+              <template v-else>
+                <span>{{ actorKind(row as AuditEntry) }}</span>
+                <span v-if="row.actor_id && row.actor_type !== 'system'" class="tiny muted mono id" :title="row.actor_id">{{ row.actor_id.slice(-8) }}</span>
+              </template>
+            </template>
           </el-table-column>
           <el-table-column :label="t('adm.audit.actionColumn')" min-width="190">
             <template #default="{ row }"><span class="mono small">{{ row.action }}</span></template>
@@ -112,6 +122,9 @@ function clear() {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+}
+.id {
+  display: block;
 }
 .detail {
   padding: 0 var(--s-l);

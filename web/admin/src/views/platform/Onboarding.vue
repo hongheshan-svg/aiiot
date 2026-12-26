@@ -268,6 +268,9 @@ const tones: Tone[] = ['green', 'blue', 'orange', 'purple', 'yellow', 'slate']
               </button>
             </div>
           </el-form-item>
+          <p v-if="kinds && session.can('product.manage')" class="small">
+            <router-link to="/platform/categories">{{ t('wizard.defineKind') }}</router-link>
+          </p>
           <el-form-item v-if="chosen && chosen.categories.length > 1" :label="t('product.category')">
             <el-radio-group v-model="form.category">
               <el-radio-button v-for="c in chosen.categories" :key="c" :value="c">{{ categoryLabel(chosen.id, c) }}</el-radio-button>

@@ -3,14 +3,14 @@ import { useI18n } from 'vue-i18n'
 import type { SiteState } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
 
-defineProps<{ state: SiteState }>()
+defineProps<{ state: SiteState; offline?: number; total?: number }>()
 const { t } = useI18n()
 </script>
 
 <template>
   <span class="state" :class="state">
-    <AppIcon :name="state === 'ok' ? 'shield' : state === 'warning' ? 'info' : 'alert'" :size="14" />
-    {{ t(`ws.industrial.site.state.${state}`) }}
+    <AppIcon :name="state === 'ok' ? 'shield' : state === 'warning' || state === 'never' ? 'info' : 'alert'" :size="14" />
+    {{ t(`ws.industrial.site.state.${state}`, { n: offline, m: total }) }}
   </span>
 </template>
 
@@ -28,6 +28,10 @@ const { t } = useI18n()
 .warning {
   color: var(--c-warning);
 }
+.never {
+  color: var(--c-secondary);
+}
+.offline,
 .critical {
   color: var(--c-alert-text);
 }

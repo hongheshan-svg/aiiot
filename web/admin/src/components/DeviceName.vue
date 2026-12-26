@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // The first cell of a list: what leads, the name as a link, the serial number.
+import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { Device } from '@/api/types'
 import { devicePath } from '@/lib/paths'
 
-defineProps<{ device: Device }>()
+/** `behind` also says how many devices are behind a gateway and how many of them answer. */
+defineProps<{ device: Device; behind?: boolean }>()
+const { t } = useI18n()
 const route = useRoute()
 </script>
 
@@ -15,6 +18,9 @@ const route = useRoute()
       <router-link v-if="route.params.line && device.id !== 'preview'" :to="devicePath(String(route.params.line), device.id)" class="ellipsis" :title="device.name" @click.stop>{{ device.name }}</router-link>
       <span v-else class="ellipsis ink" :title="device.name">{{ device.name }}</span>
       <span class="tiny muted mono ellipsis">{{ device.serial_number }}</span>
+      <span v-if="behind && device.child_count" class="tiny muted ellipsis">
+        {{ t('device.summary.answering', { n: device.child_count, m: device.online ? (device.children_online ?? 0) : 0 }) }}
+      </span>
     </span>
   </span>
 </template>

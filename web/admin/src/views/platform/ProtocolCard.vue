@@ -6,6 +6,8 @@ import type { ProtocolAdapter } from '@/api/types'
 
 const props = defineProps<{ adapter: ProtocolAdapter }>()
 const { t, te } = useI18n()
+const RULES = ['checks_config', 'checks_thing_model', 'checks_addresses', 'fixed_key_format', 'describes_connection'] as const
+const rules = computed(() => RULES.filter((r) => props.adapter.traits?.[r]))
 const name = computed(() => (te(`adapter.${props.adapter.id}.name`) ? t(`adapter.${props.adapter.id}.name`) : (props.adapter.name ?? props.adapter.id)))
 </script>
 
@@ -28,11 +30,27 @@ const name = computed(() => (te(`adapter.${props.adapter.id}.name`) ? t(`adapter
       <dt>{{ t('catalog.config') }}</dt>
       <dd>{{ adapter.details.config.map((x) => t(`catalog.configItems.${x}`)).join(t('common.listSeparator')) }}</dd>
     </dl>
+    <dl v-else-if="adapter.traits" class="facts">
+      <dt>{{ t('catalog.transports') }}</dt>
+      <dd>{{ adapter.traits.transports?.map((x) => (te(`transport.${x}`) ? t(`transport.${x}`) : x)).join(t('common.listSeparator')) || '—' }}</dd>
+      <dt>{{ t('catalog.subDevices') }}</dt>
+      <dd>{{ t(adapter.traits.behind_gateway ? 'catalog.yes' : 'catalog.no') }}</dd>
+      <dt>{{ t('catalog.config') }}</dt>
+      <dd>{{ adapter.traits.config_kind === 'none' ? t('catalog.none') : te(`catalog.configKinds.${adapter.traits.config_kind}`) ? t(`catalog.configKinds.${adapter.traits.config_kind}`) : (adapter.traits.config_kind ?? '—') }}</dd>
+      <dt>{{ t('catalog.rules') }}</dt>
+      <dd>
+        <span v-if="!rules.length">{{ t('catalog.none') }}</span>
+        <span v-for="r in rules" :key="r" class="rule">{{ t(`catalog.rule.${r}`) }}</span>
+      </dd>
+    </dl>
     <slot />
   </section>
 </template>
 
 <style scoped>
+.rule {
+  display: block;
+}
 section {
   display: flex;
   flex-direction: column;

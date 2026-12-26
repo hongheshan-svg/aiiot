@@ -95,6 +95,8 @@ export function deviceFrom(d: Schemas['Device'], parentOnline?: boolean): Device
     group_id: d.group_id,
     owner_label: '',
     child_count: d.child_count,
+    children_online: d.children_online,
+    ...('bound' in d ? { bound: d.bound as boolean } : {}),
     ...('services' in d && d.services ? { services: servicesFrom(d.services as Schemas['DeviceService'][]) } : {}),
     ...('tools_discovered_at' in d ? { tools_discovered_at: d.tools_discovered_at as string | null } : {}),
   }
@@ -103,8 +105,8 @@ export function deviceFrom(d: Schemas['Device'], parentOnline?: boolean): Device
 const servicesFrom = (list: Schemas['DeviceService'][]): DeviceService[] =>
   list.map((s) => ({ ...s, name: s.name || s.id, source: s.source as ThingService['source'] }))
 
-export function groupFrom(g: Schemas['Group']): DeviceGroup {
-  return { id: g.id, parent_id: g.parent_id, name: g.name, kind: g.kind, child_count: g.child_count, device_count: g.device_count }
+export function groupFrom(g: Schemas['GroupNode']): DeviceGroup {
+  return { id: g.id, parent_id: g.parent_id, name: g.name, kind: g.kind, device_count: g.device_count, subtree_device_count: g.subtree_device_count }
 }
 
 export function alarmFrom(a: Schemas['Alarm']): Alarm {
