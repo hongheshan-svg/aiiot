@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../api/generated/app_api.dart';
 import '../api/page_result.dart';
 import '../errors/api_exception.dart';
+import '../push/push_models.dart';
 import 'fake_recordings.dart';
 import 'fake_samples.dart';
 import 'fake_seed.dart';
@@ -79,6 +80,8 @@ class FakeAccount {
   User user;
   final String? password;
 
+  PushPreferences push = const PushPreferences();
+
   /// Newest first.
   final List<Alarm> alarms;
   final List<FakeDevice> devices;
@@ -143,6 +146,9 @@ class FakeBackend {
 
   final DateTime Function() now;
   final Map<String, FakeAccount> accounts = {};
+
+  /// Registered for pushes, by installation id.
+  final Map<String, ({String user, PushPhone phone})> phones = {};
   final List<Agent> templates = [];
   final List<Voice> voices = [];
 

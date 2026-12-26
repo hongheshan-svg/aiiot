@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'flows/account.dart';
 import 'flows/characters.dart';
 import 'flows/products.dart';
+import 'flows/push.dart';
 import 'flows/toys.dart';
 import 'flows/wake.dart';
 import 'support/helper.dart';
@@ -72,6 +73,7 @@ void main() {
       final plant = Plant();
       await claiming(robot, plant);
       await industrial(robot, plant);
+      await pushes(robot, plant);
       await deletingAccount(robot);
       await helper.done();
     } finally {

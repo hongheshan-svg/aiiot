@@ -7,6 +7,7 @@ import '../core/routing/feature_routes.dart';
 import '../core/widgets/app_icons.dart';
 import '../features/devices/presentation/devices_page.dart';
 import '../features/profile/presentation/profile_page.dart';
+import 'push_offer.dart';
 
 /// A main page with the pages below it.
 class AppSection {
@@ -31,7 +32,7 @@ class AppSection {
 final appSections = [
   AppSection(
     path: AppPaths.devices,
-    page: const DevicesPage(),
+    page: const PushOffer(child: DevicesPage()),
     routesOf: (feature) => feature.devicesTab,
     icon: AppIcons.home,
     label: (strings) => strings.tabHome,

@@ -12,6 +12,7 @@ import 'package:aiiot_app/features/auth/presentation/auth_widgets.dart';
 import 'package:aiiot_app/features/consent/consent_strings.dart';
 import 'package:aiiot_app/features/devices/devices_strings.dart';
 import 'package:aiiot_app/features/profile/profile_strings.dart';
+import 'package:aiiot_app/features/push/push_strings.dart';
 import 'package:aiiot_app/modules/photo_learning/photo_learning_strings.dart';
 import 'package:aiiot_app/modules/toy/agents/agents_strings.dart';
 import 'package:aiiot_app/modules/toy/chats/chats_strings.dart';
@@ -35,6 +36,7 @@ const _all = <Strings<Object>>[
   MembersStrings.all,
   VoicesStrings.all,
   AlarmsStrings.all,
+  PushStrings.all,
   ToyStrings.all,
   WakeStrings.all,
   PhotoLearningStrings.all,

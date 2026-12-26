@@ -11,6 +11,8 @@ import 'package:aiiot_app/core/fake/fake_backend.dart';
 import 'package:aiiot_app/core/fake/fake_client.dart';
 import 'package:aiiot_app/core/modules/module_registry.dart';
 import 'package:aiiot_app/core/preferences/app_preferences.dart';
+import 'package:aiiot_app/core/push/push_gateway.dart';
+import 'package:aiiot_app/core/push/time_zones.dart';
 import 'package:aiiot_app/core/session/session_store.dart';
 import 'package:aiiot_app/core/storage/key_value_store.dart';
 import 'package:dio/dio.dart';
@@ -50,6 +52,20 @@ BrandConfig voiceBrand({
   },
 );
 
+class TestTimeZones implements TimeZones {
+  const TestTimeZones();
+
+  @override
+  Future<String> current() async => 'Asia/Shanghai';
+
+  @override
+  Future<List<String>> all() async => const [
+    'Asia/Shanghai',
+    'Asia/Tokyo',
+    'Europe/Berlin',
+  ];
+}
+
 /// The app's providers over the fake backend, without latency and with a clock
 /// the test controls.
 class Harness {
@@ -62,7 +78,9 @@ class Harness {
     HttpClientAdapter? http,
     List<Override> overrides = const [],
     ModuleRegistry? modules,
-  }) : secureStore = secureStore ?? MemoryKeyValueStore(),
+    FakePushGateway? push,
+  }) : push = push ?? FakePushGateway(permission: PushPermission.denied),
+       secureStore = secureStore ?? MemoryKeyValueStore(),
        plainStore = plainStore ?? MemoryKeyValueStore() {
     server = FakeServer(FakeBackend(now: () => now), latency: Duration.zero);
     container = ProviderContainer(
@@ -79,6 +97,8 @@ class Harness {
           modulesOverride()
         else
           moduleRegistryProvider.overrideWithValue(modules),
+        pushGatewayProvider.overrideWithValue(this.push),
+        timeZonesProvider.overrideWithValue(const TestTimeZones()),
         secureStoreProvider.overrideWithValue(this.secureStore),
         plainStoreProvider.overrideWithValue(this.plainStore),
         consentStoreProvider.overrideWith(
@@ -100,6 +120,10 @@ class Harness {
   DateTime now = DateTime.now().toUtc();
   final Locale locale;
   final BrandConfig brand;
+
+  /// Refuses notifications unless a test says otherwise, so that nothing is
+  /// offered or registered.
+  final FakePushGateway push;
   final MemoryKeyValueStore secureStore;
   final MemoryKeyValueStore plainStore;
   late final FakeServer server;
