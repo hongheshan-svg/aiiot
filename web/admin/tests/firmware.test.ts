@@ -3,9 +3,10 @@ import { requestContext } from '@/api/context'
 import { createFakeServices } from '@/api/fake/services'
 import type { Firmware, Upgrade } from '@/api/firmware'
 import { createHttpServices } from '@/api/http'
+import { capabilitiesOf } from '@/api/http/map'
 import type { Posted } from '@/api/http/client'
 import type { Device, Product } from '@/api/types'
-import { blockedBy, compareVersions, newerReleases } from '@/derive/firmware'
+import { blockedBy, compareVersions, devicesRunning, newerReleases } from '@/derive/firmware'
 
 const image = (version: string, spec: Partial<Firmware> = {}) =>
   ({ id: version, product_id: 'p', version, component: '', board_type: '', min_version: '', status: 'released', ...spec }) as Firmware
@@ -34,9 +35,21 @@ describe('what a device could run', () => {
     expect(blockedBy({ ...device, link_encrypted: false }, product, [])).toBe('insecure_link')
     expect(blockedBy({ ...device, link_encrypted: false }, { ...product, allow_plaintext_control: true }, [])).toBeNull()
     expect(blockedBy(device, product, [upgrade({ error: 'unusable_address' })])).toBe('unusable_address')
-    expect(blockedBy(device, product, [upgrade({ status: 'failed', attempts: 3 })])).toBe('attempts')
+    expect(blockedBy(device, product, [upgrade({ status: 'failed', attempts: 3 })])).toBe('given_up')
     expect(blockedBy({ ...device, firmware_version: '' }, product, [])).toBe('no_version')
   })
+})
+
+test('the server says which products take firmware', () => {
+  expect(capabilitiesOf({ protocol: 'anything', capabilities: ['voice'], takes_firmware: true })).toEqual(['voice', 'ota'])
+  expect(capabilitiesOf({ protocol: 'xiaozhi', capabilities: [], takes_firmware: false })).toEqual([])
+})
+
+test('devices that run an image: its component, its board or any, the same version', () => {
+  const row = (spec: object) => ({ product_id: 'p', component: '', board_type: 'b', version: '1.0', devices: 1, ...spec })
+  const rows = [row({}), row({ board_type: 'c', devices: 2, version: '1.0.0' }), row({ component: 'dsp' }), row({ product_id: 'q' })]
+  expect(devicesRunning(rows, image('1.0.0'))).toBe(3)
+  expect(devicesRunning(rows, image('1.0.0', { board_type: 'c' }))).toBe(2)
 })
 
 async function demo(username: string) {
@@ -63,6 +76,17 @@ describe('the demo firmware', () => {
     expect(campaign.progress!.succeeded).toBeGreaterThan(0)
     await api.firmware.withdraw(made.id)
     expect(await api.firmware.campaign(draft.id)).toMatchObject({ status: 'done', pause_reason: 'withdrawn' })
+  })
+  test('answers what the server answers about versions, limits and one device', async () => {
+    const api = await demo('admin')
+    expect((await api.firmware.limits()).max_size).toBeGreaterThan(0)
+    const rows = await api.firmware.versions()
+    expect(rows.reduce((n, r) => n + r.devices, 0)).toBeGreaterThan(0)
+    const state = await api.firmware.deviceState('toy-1')
+    expect(state.available.map((f) => f.status)).toEqual(state.available.map(() => 'released'))
+    expect(typeof state.blocked).toBe('string')
+    const made = await api.firmware.createCampaign({ firmware_id: 'fw-toy', target: 'all' }, 'b')
+    expect(made.name).toBe('')
   })
   test('pauses by itself when too many fail', async () => {
     const api = await demo('admin')

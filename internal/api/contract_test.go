@@ -98,6 +98,8 @@ var adminUnreachable = map[string][]int{
 	// The resources. What has no parameter and no body refuses nothing with 422,
 	// and only what creates something is kept from running twice.
 	"GET /catalog":                 {422, 429, 503},
+	"GET /firmware-limits":         {429, 503},
+	"GET /firmware-versions":       {429, 503},
 	"GET /products":                {429, 503},
 	"POST /products":               {429},
 	"GET /products/{product_id}":   {422, 429, 503},

@@ -4,11 +4,14 @@ package adminapi
 // are those of package firmware.
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	entfirmware "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
@@ -190,6 +194,67 @@ func (b *upgradeRequest) Validate(f *rest.Fields) {
 	}
 }
 
+// takesFirmware says whether the devices of a protocol can be upgraded.
+func (d *Deps) takesFirmware(protocol string) bool {
+	if d.Upgrades == nil {
+		return false
+	}
+	_, ok := d.Upgrades(protocol)
+	return ok
+}
+
+type firmwareVersion struct {
+	ProductID uuid.UUID `json:"product_id"`
+	Component string    `json:"component"`
+	BoardType string    `json:"board_type"`
+	Version   string    `json:"version"`
+	Devices   int       `json:"devices"`
+}
+
+// firmwareVersions counts the active devices by what they run, of one product
+// or, with uuid.Nil, of all. One query, over the combinations that there are.
+func (d *Deps) firmwareVersions(ctx context.Context, product uuid.UUID) ([]firmwareVersion, error) {
+	q := d.Infra.Store.Client(ctx).Device.Query().Where(entdevice.StatusEQ(entdevice.StatusActive))
+	if product != uuid.Nil {
+		q.Where(entdevice.ProductID(product))
+	}
+	var rows []struct {
+		ProductID         uuid.UUID         `json:"product_id"`
+		BoardType         string            `json:"board_type"`
+		FirmwareVersion   string            `json:"firmware_version"`
+		ComponentVersions map[string]string `json:"component_versions"`
+		Count             int               `json:"count"`
+	}
+	err := q.GroupBy(entdevice.FieldProductID, entdevice.FieldBoardType, entdevice.FieldFirmwareVersion,
+		entdevice.FieldComponentVersions).Aggregate(ent.Count()).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[firmwareVersion]int{}
+	for _, r := range rows {
+		k := firmwareVersion{ProductID: r.ProductID, BoardType: r.BoardType, Version: r.FirmwareVersion}
+		if k.Version != "" {
+			counts[k] += r.Count
+		}
+		for component, version := range r.ComponentVersions {
+			k.Component, k.Version = component, version
+			if version != "" {
+				counts[k] += r.Count
+			}
+		}
+	}
+	out := make([]firmwareVersion, 0, len(counts))
+	for k, n := range counts {
+		k.Devices = n
+		out = append(out, k)
+	}
+	slices.SortFunc(out, func(a, b firmwareVersion) int {
+		return cmp.Or(bytes.Compare(a.ProductID[:], b.ProductID[:]), cmp.Compare(a.Component, b.Component),
+			cmp.Compare(a.BoardType, b.BoardType), cmp.Compare(a.Version, b.Version))
+	})
+	return out, nil
+}
+
 // poke asks a connected device to look for its upgrade now. One that is not
 // connected does when it next starts or connects.
 func (d *Deps) poke(ctx context.Context, device uuid.UUID) {
@@ -236,6 +301,25 @@ func registerLibrary(rt *Routes, d *Deps) {
 			return rest.Response{}, err
 		}
 		return rest.OK(list)
+	})
+
+	rt.Tenant(http.MethodGet, "/firmware-limits", iam.FirmwareRead, func(*Call) (rest.Response, error) {
+		return rest.OK(map[string]int64{"max_size": d.Firmware.MaxSize()})
+	})
+
+	rt.Tenant(http.MethodGet, "/firmware-versions", iam.FirmwareRead, func(c *Call) (rest.Response, error) {
+		var product uuid.UUID
+		if v := c.Query("product_id"); v != "" {
+			var err error
+			if product, err = uuid.Parse(v); err != nil {
+				return rest.Response{}, rest.Field("product_id", iam.InvalidFormat)
+			}
+		}
+		items, err := d.firmwareVersions(c.Context(), product)
+		if err != nil {
+			return rest.Response{}, err
+		}
+		return rest.OK(map[string]any{"items": items})
 	})
 
 	rt.Tenant(http.MethodPost, "/firmware", iam.FirmwareManage, func(c *Call) (rest.Response, error) {
@@ -523,6 +607,10 @@ type deviceFirmwareBody struct {
 	BoardType  string            `json:"board_type"`
 	Components map[string]string `json:"components"`
 	Upgrades   []upgradeBody     `json:"upgrades"`
+	// Available is the release each component can have or is getting, and
+	// Blocked why nothing is offered; see firmware.Standing.
+	Available []firmwareBody `json:"available"`
+	Blocked   string         `json:"blocked"`
 }
 
 func (d *Deps) deviceFirmware(ctx context.Context, id uuid.UUID) (deviceFirmwareBody, error) {
@@ -539,8 +627,16 @@ func (d *Deps) deviceFirmware(ctx context.Context, id uuid.UUID) (deviceFirmware
 	if err != nil {
 		return deviceFirmwareBody{}, err
 	}
+	standing, err := d.Firmware.Standing(ctx, id)
+	if err != nil {
+		return deviceFirmwareBody{}, err
+	}
 	out := deviceFirmwareBody{Version: dev.FirmwareVersion, BoardType: dev.BoardType,
-		Components: dev.ComponentVersions, Upgrades: []upgradeBody{}}
+		Components: dev.ComponentVersions, Upgrades: []upgradeBody{},
+		Available: []firmwareBody{}, Blocked: standing.Blocked}
+	for _, f := range standing.Available {
+		out.Available = append(out.Available, firmwareView(f))
+	}
 	if out.Components == nil {
 		out.Components = map[string]string{}
 	}

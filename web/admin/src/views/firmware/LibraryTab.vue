@@ -6,7 +6,9 @@ import type { Product } from '@/api/types'
 import { firmwareTone } from '@/lib/firmware'
 import { useFormat } from '@/lib/format'
 import { pickText } from '@/lib/localized'
-import { compareVersions } from '@/derive/firmware'
+import { compareVersions, devicesRunning } from '@/derive/firmware'
+import { useAsync } from '@/lib/useAsync'
+import { api } from '@/api'
 import { useSession } from '@/stores/session'
 import FirmwareDialog from './FirmwareDialog.vue'
 import UploadDialog from './UploadDialog.vue'
@@ -19,6 +21,7 @@ const session = useSession()
 const manage = computed(() => session.can('firmware.manage'))
 
 const product = ref('')
+const counts = useAsync(() => api.firmware.versions())
 const rows = computed(() =>
   props.library
     .filter((f) => !product.value || f.product_id === product.value)
@@ -82,6 +85,9 @@ function changed(item: Firmware | null) {
         <el-table-column :label="t('fw.chip')" min-width="100">
           <template #default="{ row }">{{ row.chip || '—' }}</template>
         </el-table-column>
+        <el-table-column :label="t('fw.runningOn')" min-width="90">
+          <template #default="{ row }"><span class="num">{{ row.version && counts.data.value ? devicesRunning(counts.data.value, row as Firmware) : '—' }}</span></template>
+        </el-table-column>
         <el-table-column :label="t('fw.size')" min-width="90">
           <template #default="{ row }"><span class="num">{{ fmt.bytes(row.size) }}</span></template>
         </el-table-column>
@@ -92,7 +98,6 @@ function changed(item: Firmware | null) {
           <template #default="{ row }"><span class="ellipsis small">{{ pickText(row.release_notes, locale) || t('fw.noNotes') }}</span></template>
         </el-table-column>
       </el-table>
-      <p class="muted small note">{{ t('fw.countUnknown') }}</p>
     </section>
     <UploadDialog v-if="uploading" :products="products" :initial-product="product" @done="uploaded" @close="uploading = false" />
     <FirmwareDialog v-if="shown" :key="shown.id" :item="shown" :product-name="nameOf(shown.product_id)" :fresh="fresh" @changed="changed" @close="shown = null" />
@@ -105,8 +110,5 @@ function changed(item: Firmware | null) {
 }
 .pick {
   width: min(320px, 100%);
-}
-.note {
-  margin: var(--s-m) 0 0;
 }
 </style>

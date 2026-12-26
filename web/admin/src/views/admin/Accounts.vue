@@ -33,7 +33,11 @@ const roles = computed<Role[]>(() => {
 })
 const self = (a: Account) => a.id === session.user?.id
 const may = (a: Account) => manage.value && !self(a) && roles.value.includes(a.role)
-const mayRead = (a: Account) => a.grants.includes('conversation.read')
+/** The permissions no role holds, each granted to single accounts. */
+const GRANTS = [
+  { code: 'conversation.read', label: 'adm.accounts.mayRead', give: 'adm.accounts.confirmGrant', take: 'adm.accounts.confirmRevoke' },
+  { code: 'wake_recording.export', label: 'adm.accounts.mayExport', give: 'adm.accounts.confirmGrantExport', take: 'adm.accounts.confirmRevokeExport' },
+] as const
 
 async function update(a: Account, patch: Parameters<typeof api.admin.updateAccount>[1], done: string) {
   if (!(await act(() => api.admin.updateAccount(a.id, patch, !a.tenant_id), done))) return
@@ -42,10 +46,10 @@ async function update(a: Account, patch: Parameters<typeof api.admin.updateAccou
   await reload()
 }
 
-async function toggleGrant(a: Account) {
-  const give = !mayRead(a)
-  if (!(await confirmDanger(t(give ? 'adm.accounts.confirmGrant' : 'adm.accounts.confirmRevoke', { name: a.username }), t(give ? 'adm.accounts.grant' : 'adm.accounts.revoke')))) return
-  const grants = give ? [...a.grants, 'conversation.read' as const] : a.grants.filter((g) => g !== 'conversation.read')
+async function toggleGrant(a: Account, grant: (typeof GRANTS)[number]) {
+  const give = !a.grants.includes(grant.code)
+  if (!(await confirmDanger(t(give ? grant.give : grant.take, { name: a.username }), t(give ? 'adm.accounts.grant' : 'adm.accounts.revoke')))) return
+  const grants = give ? [...a.grants, grant.code] : a.grants.filter((g) => g !== grant.code)
   await update(a, { grants }, t(give ? 'adm.accounts.granted' : 'adm.accounts.revoked'))
 }
 async function toggleStatus(a: Account) {
@@ -114,12 +118,17 @@ async function create() {
             <el-tag :type="row.status === 'active' ? 'success' : 'info'" disable-transitions>{{ row.status ? t(`adm.accounts.statuses.${row.status}`) : '' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('adm.accounts.mayRead')" min-width="200">
+        <el-table-column v-for="grant in GRANTS" :key="grant.code" :label="t(grant.label)" min-width="190">
           <template #default="{ row }">
             <span class="row">
-              <el-tag v-if="mayRead(row as Account)" type="warning" disable-transitions>{{ t('adm.accounts.granted') }}</el-tag>
+              <el-tag v-if="row.grants?.includes(grant.code)" type="warning" disable-transitions>{{ t('adm.accounts.granted') }}</el-tag>
               <span v-else class="muted">{{ t('adm.none') }}</span>
-              <el-button v-if="manage" size="small" @click="toggleGrant(row as Account)">{{ t(mayRead(row as Account) ? 'adm.accounts.revoke' : 'adm.accounts.grant') }}</el-button>
+              <el-button
+                v-if="manage" size="small" :aria-label="`${t(row.grants?.includes(grant.code) ? 'adm.accounts.revoke' : 'adm.accounts.grant')} ${t(grant.label)} ${row.username}`"
+                @click="toggleGrant(row as Account, grant)"
+              >
+                {{ t(row.grants?.includes(grant.code) ? 'adm.accounts.revoke' : 'adm.accounts.grant') }}
+              </el-button>
             </span>
           </template>
         </el-table-column>

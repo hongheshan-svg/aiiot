@@ -55,10 +55,10 @@ export type Schemas = {
   Presentation: Record<string, Schemas['PropertyHint']>
   Catalog: { categories: Array<Schemas['Kind']>; protocols: Array<Schemas['Protocol']>; capabilities: Array<Schemas['CapabilityEntry']>; provisioning_modes: Array<string> }
   Kind: { key: string; name?: string; protocol: string | null; capabilities: Array<string>; provisioning: string; thing_model: Schemas['ThingModel']; custom?: boolean; icon?: string; color?: string; id?: Schemas['Id']; names?: Record<string, string> }
-  Protocol: { key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
+  Protocol: { takes_firmware: boolean; key: string; name?: string; checks_config: boolean; checks_thing_model: boolean; checks_addresses: boolean; fixed_key_format: boolean; describes_connection: boolean; transports?: Array<string>; behind_gateway?: boolean; config_kind?: string }
   CapabilityEntry: { key: string; name?: string }
   ConnectionInfo: { name: string; value: string }
-  Product: { id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
+  Product: { takes_firmware: boolean; id: Schemas['Id']; key: string; name: string; category: string; protocol: string; capabilities: Array<string>; provisioning: string; status: 'active' | 'disabled'; require_proof: boolean; allow_plaintext_control: boolean; is_default: boolean; board_types: Array<string>; thing_model: Schemas['ThingModel']; protocol_config: Record<string, unknown>; presentation: Schemas['Presentation']; device_count: number; connection?: Array<Schemas['ConnectionInfo']>; created_at: string; updated_at: string }
   ProductList: { items: Array<Schemas['Product']>; next_cursor: string }
   AppliedDefaults: { product: Schemas['Product']; added: Schemas['AddedDefaults'] }
   AddedDefaults: { capabilities: Array<string>; properties: Array<string>; reads: Array<string>; writes: Array<string>; services: Array<string> }
@@ -184,7 +184,10 @@ export type Schemas = {
   FirmwareUpgradeState: 'pending' | 'offered' | 'downloading' | 'succeeded' | 'unverified' | 'failed' | 'cancelled'
   FirmwareUpgrade: { id: Schemas['Id']; device_id: Schemas['Id']; firmware_id: Schemas['Id']; campaign_id: Schemas['Id'] | null; component: string; source: 'campaign' | 'owner' | 'operator'; from_version: string; to_version: string; status: Schemas['FirmwareUpgradeState']; force: boolean; attempts: number; error: string; requested_at: string; restarted_at: string | null; offered_at: string | null; finished_at: string | null }
   FirmwareUpgradeList: { items: Array<Schemas['FirmwareUpgrade']>; next_cursor: string }
-  DeviceFirmwareState: { version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }
+  DeviceFirmwareState: { available: Array<Schemas['Firmware']>; blocked: '' | 'disabled' | 'not_active' | 'behind_gateway' | 'unsupported' | 'no_version' | 'insecure_link' | 'unusable_address' | 'given_up' | 'campaign_paused' | 'outside_window'; version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }
+  FirmwareLimits: { max_size: number }
+  FirmwareVersionCount: { product_id: Schemas['Id']; component: string; board_type: string; version: string; devices: number }
+  FirmwareVersionList: { items: Array<Schemas['FirmwareVersionCount']> }
   FirmwareUpgradeRequest: { firmware_id?: Schemas['Id']; reinstall?: boolean }
 }
 
@@ -758,6 +761,16 @@ export type Operations = {
     query: never
     body: never
     response: Schemas['Firmware']
+  }
+  'GET /firmware-limits': {
+    query: never
+    body: never
+    response: Schemas['FirmwareLimits']
+  }
+  'GET /firmware-versions': {
+    query: { product_id?: string }
+    body: never
+    response: Schemas['FirmwareVersionList']
   }
   'GET /firmware-campaigns': {
     query: { limit?: number; cursor?: string }

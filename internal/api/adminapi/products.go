@@ -39,13 +39,15 @@ type productBody struct {
 	ProtocolConfig jsontext.Value                 `json:"protocol_config"`
 	Presentation   map[string]schema.PropertyHint `json:"presentation"`
 	DeviceCount    int                            `json:"device_count"`
+	// TakesFirmware: its protocol can upgrade the firmware of its devices.
+	TakesFirmware bool `json:"takes_firmware"`
 	// Connection is only in the answers about one product.
 	Connection []product.ConnectionInfo `json:"connection,omitempty"`
 	CreatedAt  time.Time                `json:"created_at"`
 	UpdatedAt  time.Time                `json:"updated_at"`
 }
 
-func productView(p *ent.Product, devices int) (productBody, error) {
+func productView(d *Deps, p *ent.Product, devices int) (productBody, error) {
 	model, err := core.ParseThingModel(p.ThingModel)
 	if err != nil {
 		return productBody{}, err
@@ -54,7 +56,7 @@ func productView(p *ent.Product, devices int) (productBody, error) {
 		Capabilities: append([]string{}, p.Capabilities...), Provisioning: p.Provisioning, Status: string(p.Status),
 		RequireProof: p.RequireProof, AllowPlaintext: p.AllowPlaintextControl, IsDefault: p.IsDefault, BoardTypes: append([]string{}, p.BoardTypes...),
 		ThingModel: thingModelView(model), ProtocolConfig: deviceJSON(p.ProtocolConfig),
-		Presentation: p.Presentation, DeviceCount: devices,
+		Presentation: p.Presentation, DeviceCount: devices, TakesFirmware: d.takesFirmware(p.Protocol),
 		CreatedAt: p.CreatedAt.UTC(), UpdatedAt: p.UpdatedAt.UTC()}
 	if len(out.ProtocolConfig) == 0 {
 		out.ProtocolConfig = jsontext.Value(`{}`)
@@ -86,7 +88,7 @@ func oneProduct(c *Call, d *Deps, p *ent.Product) (productBody, error) {
 	if err != nil {
 		return productBody{}, err
 	}
-	out, err := productView(p, counts[p.ID])
+	out, err := productView(d, p, counts[p.ID])
 	if err != nil {
 		return out, err
 	}
@@ -204,7 +206,7 @@ func init() {
 			}
 			var bad error
 			list, err := rest.Paginate(page, rows, func(p *ent.Product) uuid.UUID { return p.ID }, func(p *ent.Product) productBody {
-				out, err := productView(p, counts[p.ID])
+				out, err := productView(d, p, counts[p.ID])
 				if err != nil {
 					bad = err
 				}

@@ -42,6 +42,7 @@ import type {
 } from './types'
 import type { AdminService } from './admin'
 import type { FirmwareService } from './firmware'
+import type { WakeService } from './wake'
 import type { ScadaService } from '@/scada/model/service'
 
 export interface AuthService {
@@ -205,6 +206,7 @@ export interface Services {
   scada: ScadaService
   admin: AdminService
   firmware: FirmwareService
+  wake: WakeService
 }
 
 /** A failed request: `code` is stable, the console maps it to its own copy. */
