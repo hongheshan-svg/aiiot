@@ -245,3 +245,57 @@ func newTestChannel() *Channel {
 	now := time.Now()
 	return &Channel{own: newBudget(packetRate, packetBurst, now), strange: newBudget(strangeRate, strangeBurst, now)}
 }
+
+// Readers of one socket, and networks, hand packets that lie close together on
+// in any order.
+func TestConfirmationInAnyOrder(t *testing.T) {
+	home := netip.MustParseAddrPort("192.0.2.1:1000")
+	moved := netip.MustParseAddrPort("192.0.2.2:2000")
+	for _, c := range []struct {
+		name string
+		seqs []uint32 // as they arrive; the last makes the move
+		want []uint32 // as they are handed over; none: no move
+	}{
+		{"in order", []uint32{11, 12, 13}, []uint32{11, 12, 13}},
+		{"last two swapped", []uint32{11, 13, 12}, []uint32{11, 12, 13}},
+		{"first two swapped", []uint32{12, 11, 13}, []uint32{11, 12, 13}},
+		{"rotated left", []uint32{12, 13, 11}, []uint32{11, 12, 13}},
+		{"rotated right", []uint32{13, 11, 12}, []uint32{11, 12, 13}},
+		{"reversed", []uint32{13, 12, 11}, []uint32{11, 12, 13}},
+		{"with losses", []uint32{17, 11, 14}, []uint32{11, 14, 17}},
+		{"after a jump", []uint32{502, 500, 501}, []uint32{500, 501, 502}},
+		{"repeated", []uint32{11, 11, 12}, nil},
+		{"repeated later", []uint32{11, 12, 11}, nil},
+		{"too far apart", []uint32{11, 12, 11 + rowSpan + 1}, nil},
+		{"taken before", []uint32{9, 11, 12}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ch := newTestChannel()
+			ch.probe = true
+			now := time.Now()
+			ch.heard, ch.addr = home, home
+			for i := uint32(1); i <= 10; i++ {
+				require.True(t, take(ch, i, home, now))
+			}
+			var ready []packet
+			for _, seq := range c.seqs {
+				require.Nil(t, ready, "moved early")
+				var ok bool
+				ready, _, ok = ch.accept(header{seq: seq, timestamp: seq}, moved, now, func() []byte { return []byte{byte(seq)} })
+				require.Equal(t, ready != nil, ok)
+			}
+			var got []uint32
+			for _, p := range ready {
+				require.Equal(t, []byte{byte(p.seq)}, p.payload)
+				require.Equal(t, p.seq, p.timestamp)
+				got = append(got, p.seq)
+			}
+			require.Equal(t, c.want, got)
+			require.Equal(t, home, ch.addr, "audio aims nothing")
+			require.LessOrEqual(t, len(ch.held), followAfter-1)
+			for _, seq := range got {
+				require.False(t, take(ch, seq, moved, now), "taken twice: %d", seq)
+			}
+		})
+	}
+}
