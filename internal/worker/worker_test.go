@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -128,4 +129,69 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
+}
+
+// A node that dies leaves its devices marked online: nothing releases them.
+func TestMarksDevicesOfADeadNodeOffline(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		tenant, stale := seed(t, s)
+		ctx := tenancy.WithTenant(t.Context(), tenant)
+		c := s.Client(ctx).Device
+		c.UpdateOneID(stale).SetOnline(true).SetConnectionID("dead").SetLinkEncrypted(true).
+			SetLastSeenAt(time.Now().Add(-15 * time.Minute)).ExecX(ctx)
+		product := c.GetX(ctx, stale).ProductID
+		fresh := c.Create().SetProductID(product).SetDeviceKey("d2").SetOnline(true).SetConnectionID("alive").
+			SetLastSeenAt(time.Now()).SaveX(ctx).ID
+		otherTenant, other := seed(t, s)
+		octx := tenancy.WithTenant(t.Context(), otherTenant)
+		s.Client(octx).Device.UpdateOneID(other).SetOnline(true).SetConnectionID("dead").
+			SetLastSeenAt(time.Now().Add(-time.Hour)).ExecX(octx)
+
+		r, err := New(app.Host{Infra: &infra.Infra{Log: slog.New(slog.DiscardHandler), Store: s,
+			Config: &config.Config{Gateway: config.Gateway{PresenceInterval: 200 * time.Millisecond}}}})
+		require.NoError(t, err)
+		require.NoError(t, r.Start(t.Context()))
+		// The node of the other device goes on renewing it.
+		renew := func() { c.UpdateOneID(fresh).SetLastSeenAt(time.Now()).ExecX(ctx) }
+		require.Eventually(t, func() bool { renew(); return !c.GetX(ctx, stale).Online }, 10*time.Second, 10*time.Millisecond)
+		d := c.GetX(ctx, stale)
+		require.Nil(t, d.ConnectionID, "so that a live session takes it back when it renews")
+		require.False(t, d.LinkEncrypted)
+		require.True(t, c.GetX(ctx, fresh).Online)
+		require.Eventually(t, func() bool { renew(); return !s.Client(octx).Device.GetX(octx, other).Online },
+			10*time.Second, 10*time.Millisecond, "every tenant")
+		stop, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		require.NoError(t, r.Stop(stop))
+	})
+}
+
+// The clock of a sweeper only says what to suspect: however far it is ahead, a
+// device that is being renewed stays online.
+func TestAClockAheadMarksNoHealthyDeviceOffline(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		tenant, healthy := seed(t, s)
+		ctx := tenancy.WithTenant(t.Context(), tenant)
+		c := s.Client(ctx).Device
+		start := time.Now()
+		c.UpdateOneID(healthy).SetOnline(true).SetConnectionID("alive").SetLastSeenAt(start).ExecX(ctx)
+		dead := c.Create().SetProductID(c.GetX(ctx, healthy).ProductID).SetDeviceKey("d2").SetOnline(true).
+			SetConnectionID("dead").SetLastSeenAt(start).SaveX(ctx).ID
+
+		var sweeper device.PresenceSweeper
+		total := 0
+		for i := range 10 {
+			passed := time.Duration(i) * time.Minute
+			c.UpdateOneID(healthy).SetLastSeenAt(start.Add(passed)).ExecX(ctx)
+			n, err := sweeper.Sweep(ctx, s, start.Add(time.Hour+passed), 3*time.Minute)
+			require.NoError(t, err)
+			total += n
+			if passed < 4*time.Minute {
+				require.Zero(t, total, "one look is not enough")
+			}
+		}
+		require.Equal(t, 1, total)
+		require.True(t, c.GetX(ctx, healthy).Online)
+		require.False(t, c.GetX(ctx, dead).Online)
+	})
 }

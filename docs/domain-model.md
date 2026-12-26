@@ -233,7 +233,7 @@
 **补充的表和字段**
 
 - `RefreshToken`（App 用户）与 `AdminRefreshToken`（后台账号）：`token_hash`、`family_id`、`expires_at`、`used_at`（已轮换）、`revoked_at`（已作废）、`ip`、`user_agent`。只存哈希；同一 `family_id` 内旧令牌在 30 秒宽限期之后被重用时整族作废。一次登录对应一个 `family_id`。
-- `Device.connection_id`：设备连上时写入本次连接的标识并置 `online`；断开时只有标识仍相同才清 `online`，迟到的断开事件因此无害。`last_seen_at` 每隔几分钟刷新一次（不是每包），长时间没刷新的设备由后台任务判为离线。在线设备的列表和计数都查数据库。
+- `Device.connection_id`：设备连上时写入本次连接的标识并置 `online`；断开时只有标识仍相同才清 `online`，迟到的断开事件因此无害。`last_seen_at` 每隔几分钟刷新一次（不是每包），长时间没刷新的设备由后台任务判为离线（节点被杀时只能靠它）。各节点时钟会有偏差，所以墙上时间只用来挑可疑的设备（超过 1.5 个 `gateway.presence_interval` 未刷新）；判定依据是清扫者用自己的单调时钟看到 `last_seen_at` 又有 1.5 个间隔没动过，默认下约 9 分钟，之后若连接其实还在，下次续期会把设备认领回来。在线设备的列表和计数都查数据库。
 - `Product.is_default`：每个租户至多一个，用于按域名到达、不带产品标识的设备。
 
 **语言与地区的取值**

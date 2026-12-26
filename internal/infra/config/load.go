@@ -30,6 +30,7 @@ func defaults() map[string]any {
 		"console.enabled":                      true,
 		"console.path":                         DefaultConsolePath,
 		"ops.listen":                           "127.0.0.1:9090",
+		"ops.pprof":                            false,
 		"store.driver":                         "",
 		"store.dsn":                            "",
 		"bus.driver":                           "",

@@ -1,0 +1,49 @@
+# What the drills and load runs change: fake speech vendors, short intervals so
+# that a failure shows within seconds, and PostgreSQL and NATS reachable from
+# this machine. Never deploy it.
+x-test: &test
+  AIIOT_LOG__LEVEL: "${LOG_LEVEL:-info}"
+  AIIOT_GATEWAY__PRESENCE_INTERVAL: "${PRESENCE_INTERVAL:-10s}"
+  AIIOT_GATEWAY__COMMAND_CHECK_INTERVAL: "2s"
+  AIIOT_GATEWAY__IDLE_TIMEOUT: "${IDLE_TIMEOUT:-1h}"
+  AIIOT_GATEWAY__MAX_CONNECTIONS: "${MAX_CONNECTIONS:-100000}"
+  AIIOT_DTU__HEARTBEAT: "${DTU_HEARTBEAT:-5s}"
+  AIIOT_DTU__RELOAD_INTERVAL: "5s"
+  AIIOT_XIAOZHI__REQUESTS_PER_MINUTE: "100000000"
+  AIIOT_XIAOZHI__REGISTRATIONS_PER_HOUR: "1000000"
+  # All simulated toys come from one address.
+  AIIOT_MQTT__CONNECTIONS_PER_SOURCE: "1000000"
+  AIIOT_MQTT__MAX_OPENING: "${MQTT_MAX_OPENING:-100000}"
+  AIIOT_OPS__PPROF: "true"
+
+services:
+  postgres:
+    ports: ["127.0.0.1:${PG_PORT:-15432}:5432"]
+  nats-1:
+    ports: ["127.0.0.1:${NATS_PORT:-14222}:4222"]
+  aiiotd-1:
+    environment: { <<: *test, TEST_CLOCK_OFFSET_SECONDS: "${SKEW_1:-0}" }
+  aiiotd-2:
+    environment: { <<: *test, TEST_CLOCK_OFFSET_SECONDS: "${SKEW_2:-0}" }
+  aiiotd-3:
+    environment: { <<: *test, TEST_CLOCK_OFFSET_SECONDS: "${SKEW_3:-0}" }
+  # The load tool, inside the cluster's network:
+  #   docker compose ... run --rm load -toys 500 -dtus 500 ...
+  load:
+    profiles: [load]
+    image: ${AIIOTD_IMAGE:-aiiotd:local}
+    pull_policy: never
+    cpuset: "${LOAD_CPUSET:-${CPUSET:-}}"
+    mem_limit: ${LOAD_MEM:-3g}
+    ulimits: { nofile: { soft: 1048576, hard: 1048576 } }
+    sysctls: { net.ipv4.ip_local_port_range: "1024 65535" }
+    entrypoint:
+      - aiiot-load
+      - -server=http://lb:8080
+      - -dtu=lb:9500
+      - -ops=http://aiiotd-1:9090,http://aiiotd-2:9090,http://aiiotd-3:9090
+      - -nats=http://nats-1:8222,http://nats-2:8222,http://nats-3:8222
+    environment:
+      LOAD_ADMIN_PASSWORD: "${LOAD_ADMIN_PASSWORD}"
+      AIIOT_SECURITY__MASTER_KEY: "${AIIOT_MASTER_KEY}"
+      AIIOT_STORE__DSN: "postgres://aiiot:${POSTGRES_PASSWORD}@postgres:5432/aiiot?sslmode=disable"

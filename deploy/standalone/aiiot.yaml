@@ -28,6 +28,7 @@ console:
 # public networks. listen: "" disables it (only possible here in the file).
 ops:
   listen: "127.0.0.1:9090"
+  pprof: false          # Go profiler under /debug/pprof/; dumps can show secrets
 
 store:
   driver: sqlite        # sqlite | postgres

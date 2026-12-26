@@ -86,7 +86,7 @@ func TestIdleToys(t *testing.T) {
 	s.env = append(s.env, "AIIOT_DATA_DIR="+data, "AIIOT_HTTP__LISTEN="+addr, "AIIOT_HTTP__PUBLIC_URL=http://"+addr,
 		"AIIOT_OPS__LISTEN="+ops, "AIIOT_LOG__LEVEL=warn", "AIIOT_GATEWAY__MAX_CONNECTIONS="+n,
 		"AIIOT_GATEWAY__PRESENCE_INTERVAL="+renewEvery.String(), "AIIOT_MQTT__CONNECTIONS_PER_SOURCE="+n,
-		"AIIOT_XIAOZHI__REQUESTS_PER_MINUTE=10000000")
+		"AIIOT_XIAOZHI__REQUESTS_PER_MINUTE=10000000", "AIIOT_OPS__PPROF=true")
 	s.over(t, sim.TransportMQTT)
 	var setup struct {
 		CheckInURL string `json:"check_in_url"`
@@ -172,4 +172,17 @@ func TestIdleToys(t *testing.T) {
 	t.Logf("per idle toy: rss %.1f KiB, heap+stacks %.1f KiB, %.1f goroutines", per(before.rss, end.rss),
 		per(before.heap+before.stacks, end.heap+end.stacks), (end.goroutines-before.goroutines)/float64(toys))
 	t.Logf("CPU over the idle minute, renewing every %s: %s", renewEvery, end.cpu-start.cpu)
+
+	// Stacks shrink during collections, of which a process that only idles
+	// does one every two minutes: this is where it gets to after a while.
+	for range 4 {
+		res, err := http.Get("http://" + ops + "/debug/pprof/heap?gc=1")
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		time.Sleep(2 * time.Second)
+	}
+	settled := measure(t, s, ops)
+	t.Logf("after collections: rss %.0f MB, heap %.0f MB, stacks %.0f MB; per toy rss %.1f KiB, heap+stacks %.1f KiB",
+		settled.rss/1e6, settled.heap/1e6, settled.stacks/1e6, per(before.rss, settled.rss),
+		per(before.heap+before.stacks, settled.heap+settled.stacks))
 }

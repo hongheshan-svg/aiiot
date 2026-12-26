@@ -1,0 +1,223 @@
+# A cluster on one machine: three aiiotd with all roles, PostgreSQL, three NATS
+# servers with JetStream, Redis, S3-compatible storage and a load balancer.
+# docs/cluster.md says how to start it and what differs in production.
+#
+#   deploy/cluster/gen-env.sh
+#   docker compose -f deploy/cluster/compose.yaml up -d --build --wait
+#
+# Images, pinned, and what they are under. None of them is shipped by us.
+#   postgres     PostgreSQL License
+#   nats         Apache-2.0
+#   redis 7.2    BSD-3-Clause (the last Redis under it; Valkey also works)
+#   minio        AGPL-3.0: a service of its own, exchangeable for any S3
+#   haproxy      GPL-2.0, run unchanged
+#   curl         curl License (MIT-like)
+#   prometheus   Apache-2.0
+
+name: aiiot
+
+x-limits: &limits
+  cpuset: "${CPUSET:-}"
+  restart: unless-stopped
+
+x-node: &node
+  <<: *limits
+  image: ${AIIOTD_IMAGE:-aiiotd:local}
+  pull_policy: never # aiiotd-1 builds it
+  mem_limit: ${NODE_MEM:-2g}
+  stop_grace_period: 30s
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    nats-1: { condition: service_healthy }
+    nats-2: { condition: service_healthy }
+    nats-3: { condition: service_healthy }
+    minio-init: { condition: service_completed_successfully }
+  volumes:
+    - ./aiiot.yaml:/etc/aiiot/aiiot.yaml:ro
+  ulimits:
+    nofile: { soft: 1048576, hard: 1048576 }
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/healthz"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+x-env: &env
+  AIIOT_HTTP__PUBLIC_URL: "${PUBLIC_URL:-http://127.0.0.1:18080}"
+  AIIOT_SECURITY__MASTER_KEY: "${AIIOT_MASTER_KEY:?run deploy/cluster/gen-env.sh}"
+  AIIOT_SECURITY__JWT_SECRET: "${AIIOT_JWT_SECRET:?run deploy/cluster/gen-env.sh}"
+  AIIOT_STORE__DSN: "postgres://aiiot:${POSTGRES_PASSWORD}@postgres:5432/aiiot?sslmode=disable&pool_max_conns=${DB_CONNS:-20}"
+  AIIOT_BUS__URLS: "nats://aiiot:${NATS_PASSWORD}@nats-1:4222,nats://aiiot:${NATS_PASSWORD}@nats-2:4222,nats://aiiot:${NATS_PASSWORD}@nats-3:4222"
+  AIIOT_BUS__NATS__STREAM_REPLICAS: "3"
+  AIIOT_KV__REDIS__PASSWORD: "${REDIS_PASSWORD}"
+  AIIOT_BLOB__S3__ACCESS_KEY: "${S3_ACCESS_KEY}"
+  AIIOT_BLOB__S3__SECRET_KEY: "${S3_SECRET_KEY}"
+  AIIOT_BLOB__S3__PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-http://127.0.0.1:18900}"
+  # Only the load balancer and the other containers are on this network.
+  AIIOT_XIAOZHI__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
+  AIIOT_API__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
+  AIIOT_DTU__LISTEN: ":9500"
+  AIIOT_DTU__PUBLIC_ADDRESS: "${DTU_PUBLIC_ADDRESS:-127.0.0.1:18500}"
+  # Behind the balancer every DTU has the balancer's address.
+  AIIOT_DTU__CONNECTIONS_PER_SOURCE: "${DTU_CONNECTIONS_PER_SOURCE:-20000}"
+  AIIOT_DTU__MAX_OPENING: "${DTU_MAX_OPENING:-4096}"
+  # MQTT for toys, through the balancer, which names the device's address with
+  # the PROXY protocol. Without TLS control is refused unless the product allows
+  # it: give a real deployment a certificate and use mqtt.tls instead.
+  AIIOT_MQTT__LISTEN: ":1883"
+  AIIOT_MQTT__PUBLIC_ADDRESS: "${MQTT_PUBLIC_ADDRESS:-127.0.0.1:18883}"
+  AIIOT_MQTT__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
+
+services:
+  postgres:
+    <<: *limits
+    image: postgres:18.7
+    command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-512MB}"]
+    environment:
+      POSTGRES_USER: aiiot
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run deploy/cluster/gen-env.sh}"
+      POSTGRES_DB: aiiot
+    mem_limit: ${PG_MEM:-2g}
+    shm_size: 256m
+    volumes: ["pg:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "aiiot"]
+      interval: 2s
+      retries: 30
+
+  nats-1: &nats
+    <<: *limits
+    image: nats:2.15.4-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    mem_limit: 512m
+    environment: { SERVER_NAME: nats-1, NATS_USER: aiiot, NATS_PASSWORD: "${NATS_PASSWORD}" }
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro", "nats-1:/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-server-only=true"]
+      interval: 2s
+      retries: 30
+  nats-2:
+    <<: *nats
+    environment: { SERVER_NAME: nats-2, NATS_USER: aiiot, NATS_PASSWORD: "${NATS_PASSWORD}" }
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro", "nats-2:/data"]
+  nats-3:
+    <<: *nats
+    environment: { SERVER_NAME: nats-3, NATS_USER: aiiot, NATS_PASSWORD: "${NATS_PASSWORD}" }
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro", "nats-3:/data"]
+
+  redis:
+    <<: *limits
+    image: redis:7.2.17-alpine
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    mem_limit: 512m
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 2s
+      retries: 30
+
+  minio:
+    <<: *limits
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    command: ["server", "/data"]
+    user: "0:0"
+    mem_limit: 512m
+    environment:
+      MINIO_ROOT_USER: "${S3_ACCESS_KEY}"
+      MINIO_ROOT_PASSWORD: "${S3_SECRET_KEY}"
+    volumes: ["minio:/data"]
+
+  minio-init:
+    image: curlimages/curl:8.24.0
+    cpuset: "${CPUSET:-}"
+    environment: { KEY: "${S3_ACCESS_KEY}", SECRET: "${S3_SECRET_KEY}" }
+    depends_on: [minio]
+    entrypoint: ["sh", "-c"]
+    # 200: created; 409: it exists.
+    command:
+      - |
+        for i in $$(seq 60); do
+          code=$$(curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 -u "$$KEY:$$SECRET" -X PUT http://minio:9000/aiiot)
+          case $$code in 200|409) exit 0;; esac
+          sleep 1
+        done
+        echo "cannot create the bucket: $$code"; exit 1
+
+  aiiotd-1:
+    <<: *node
+    pull_policy: build
+    build:
+      context: ../..
+      dockerfile: deploy/cluster/Dockerfile
+      args:
+        TAGS: "${BUILD_TAGS:-}"
+        CONSOLE: "${CONSOLE:-1}"
+        TEST_SKEW: "${TEST_SKEW:-0}"
+        TEST_MIGRATION: "${TEST_MIGRATION:-0}"
+    environment:
+      <<: *env
+      AIIOT_NODE__ID: aiiotd-1
+      # UDP does not pass the balancer: devices reach each node at its own address.
+      AIIOT_MQTT__UDP__PUBLIC_ADDRESS: "${UDP_ADDRESS_1:-127.0.0.1:18881}"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${OPS_PORT_1:-19091}:9090"
+      - "${BIND_ADDR:-127.0.0.1}:${UDP_PORT_1:-18881}:8884/udp"
+  aiiotd-2:
+    <<: *node
+    environment:
+      <<: *env
+      AIIOT_NODE__ID: aiiotd-2
+      # UDP does not pass the balancer: devices reach each node at its own address.
+      AIIOT_MQTT__UDP__PUBLIC_ADDRESS: "${UDP_ADDRESS_2:-127.0.0.1:18882}"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${OPS_PORT_2:-19092}:9090"
+      - "${BIND_ADDR:-127.0.0.1}:${UDP_PORT_2:-18882}:8884/udp"
+  aiiotd-3:
+    <<: *node
+    environment:
+      <<: *env
+      AIIOT_NODE__ID: aiiotd-3
+      # UDP does not pass the balancer: devices reach each node at its own address.
+      AIIOT_MQTT__UDP__PUBLIC_ADDRESS: "${UDP_ADDRESS_3:-127.0.0.1:18883}"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${OPS_PORT_3:-19093}:9090"
+      - "${BIND_ADDR:-127.0.0.1}:${UDP_PORT_3:-18883}:8884/udp"
+
+  lb:
+    <<: *limits
+    image: haproxy:3.2.29-alpine
+    mem_limit: 1g
+    sysctls: { net.ipv4.ip_local_port_range: "1024 65535" }
+    ulimits:
+      nofile: { soft: 1048576, hard: 1048576 }
+    volumes: ["./${LB_CONFIG:-haproxy.cfg}:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${HTTP_PORT:-18080}:8080"
+      - "${BIND_ADDR:-127.0.0.1}:${DTU_PORT:-18500}:9500"
+      - "${BIND_ADDR:-127.0.0.1}:${MQTT_PORT:-18883}:1883"
+      - "${BIND_ADDR:-127.0.0.1}:${S3_PORT:-18900}:9000"
+    depends_on: [aiiotd-1, aiiotd-2, aiiotd-3]
+
+  prometheus:
+    <<: *limits
+    profiles: [metrics]
+    image: prom/prometheus:v3.5.0
+    mem_limit: 512m
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:${PROMETHEUS_PORT:-19099}:9090"]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CLUSTER_SUBNET:-10.231.77.0/24}
+
+volumes:
+  pg:
+  nats-1:
+  nats-2:
+  nats-3:
+  redis:
+  minio:

@@ -33,6 +33,7 @@ console:
 # reachable from a private network, never through the public load balancer.
 ops:
   listen: ":9090"
+  pprof: false          # Go profiler under /debug/pprof/; dumps can show secrets
 
 store:
   driver: postgres

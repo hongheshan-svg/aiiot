@@ -12,6 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
@@ -38,9 +39,11 @@ type role struct {
 	objects   blob.Store    // nil without an object store
 	samples   tsdb.Store    // nil without a time series store
 	retention time.Duration // 0 keeps samples for ever
+	presence  time.Duration // how often nodes renew presence; 0 marks nothing offline
 	every     time.Duration // between two removals
 	removed   prometheus.Counter
 
+	silent   device.PresenceSweeper
 	upgrades *firmware.Service // nil without a database and a configuration
 
 	stop context.CancelFunc
@@ -56,6 +59,7 @@ func New(h app.Host) (app.Component, error) {
 	}
 	if h.Infra.Config != nil {
 		r.retention = h.Infra.Config.TSDB.Retention
+		r.presence = h.Infra.Config.Gateway.PresenceInterval
 		if c := h.Infra.Config.Firmware; r.store != nil {
 			// Sweeping needs no link secret and serves no file.
 			r.upgrades = firmware.New(r.store, h.Infra.KV, h.Infra.Blob, firmware.Options{
@@ -79,6 +83,9 @@ func (r *role) Start(context.Context) error {
 	r.stop = cancel
 	if r.store != nil {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.sweep) })
+	}
+	if r.store != nil && r.presence > 0 {
+		r.jobs.Go(func() { repeat(ctx, min(r.interval, r.presence), r.forget) })
 	}
 	if r.store != nil && r.objects != nil {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.empty) })
@@ -116,6 +123,18 @@ func (r *role) overdue(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		r.log.Warn("could not sweep the firmware upgrades", "error", err)
+	}
+}
+
+// forget marks offline the devices whose node no longer renews them. Every
+// worker node does it: the sweep is made of conditional updates.
+func (r *role) forget(ctx context.Context) {
+	n, err := r.silent.Sweep(tenancy.Bypass(ctx, tenancy.Background), r.store, time.Now(), r.presence)
+	if n > 0 {
+		r.log.Info("marked silent devices offline", "count", n)
+	}
+	if err != nil && ctx.Err() == nil {
+		r.log.Warn("could not mark silent devices offline", "error", err)
 	}
 }
 

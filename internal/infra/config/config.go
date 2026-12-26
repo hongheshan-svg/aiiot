@@ -120,6 +120,10 @@ var takenPaths = []string{"api", "healthz", "readyz", "d", "xiaozhi", "blobs", "
 type Ops struct {
 	// Listen is host:port; empty disables the listener.
 	Listen string `yaml:"listen"`
+	// Pprof serves the Go profiler under /debug/pprof/ on this listener. A heap
+	// or goroutine dump can show secrets: turn it on only while looking into
+	// something, where the port is reachable by operators alone.
+	Pprof bool `yaml:"pprof"`
 }
 
 // Store selects the relational database.

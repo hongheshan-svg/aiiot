@@ -46,13 +46,16 @@ type handler struct {
 	properties []core.Property
 
 	settled chan struct{} // closed when the first discovery has ended, either way
-	stale   chan struct{} // capacity 1: the properties may have changed
 
-	mu       sync.Mutex
-	lastID   int64
-	pending  map[int64]chan message
-	services []core.ServiceSpec // nil until known
-	failure  error              // of the last discovery
+	mu sync.Mutex
+	// stale: the properties may have changed since they were last read. busy: a
+	// goroutine is running that will look. There is none while nothing changes,
+	// which is nearly always: an idle device costs no stack here.
+	stale, busy bool
+	lastID      int64
+	pending     map[int64]chan message
+	services    []core.ServiceSpec // nil until known
+	failure     error              // of the last discovery
 	// changes counts the beginnings and ends of calls that may change a
 	// property, so that a reading that overlaps with one is not believed.
 	changes int
@@ -114,23 +117,39 @@ func (h *handler) run() {
 			h.s.Log().Warn("could not save the tools of the device", "error", err)
 		}
 	})
+	h.keepUp()
+}
+
+// keepUp reads the properties, again and after a while for as long as they may
+// have changed meanwhile. The caller holds busy.
+func (h *handler) keepUp() {
 	for {
 		h.read()
-		select {
-		case <-h.stale:
-		case <-h.ctx.Done():
+		h.mu.Lock()
+		if !h.stale {
+			h.busy = false
+			h.mu.Unlock()
 			return
 		}
-		select {
-		case <-time.After(h.c.opts.RefreshDelay):
-		case <-h.ctx.Done():
+		h.mu.Unlock()
+		if !h.pause() {
 			return
-		}
-		select {
-		case <-h.stale: // what came during the delay is covered
-		default:
 		}
 	}
+}
+
+// pause waits before the next reading, which covers what has changed until then.
+// It is false if the session has ended.
+func (h *handler) pause() bool {
+	select {
+	case <-time.After(h.c.opts.RefreshDelay):
+	case <-h.ctx.Done():
+		return false
+	}
+	h.mu.Lock()
+	h.stale = false
+	h.mu.Unlock()
+	return true
 }
 
 // Handle implements capability.Handler.
@@ -142,7 +161,9 @@ func (h *handler) Handle(_ context.Context, m core.Message) {
 
 // Close implements capability.Handler.
 func (h *handler) Close() {
-	h.cancel()
+	h.mu.Lock()
+	h.cancel() // under the lock: refresh starts nothing afterwards
+	h.mu.Unlock()
 	h.wg.Wait()
 }
 
@@ -300,10 +321,19 @@ func (h *handler) change(by int) {
 
 // refresh has the properties read again after a while.
 func (h *handler) refresh() {
-	select {
-	case h.stale <- struct{}{}:
-	default:
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stale = true
+	if h.busy || h.ctx.Err() != nil {
+		return
 	}
+	h.busy = true
+	h.wg.Go(func() {
+		defer h.recover()
+		if h.pause() {
+			h.keepUp()
+		}
+	})
 }
 
 // reads reports whether a property is read with the service, which then does not

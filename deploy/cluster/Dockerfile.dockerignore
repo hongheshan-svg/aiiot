@@ -1,0 +1,13 @@
+.git
+.claude
+.github
+.env*
+**/.env*
+**/node_modules
+**/dist
+bin
+data
+app
+docs/reference
+internal/api/console/build/site
+*.db*

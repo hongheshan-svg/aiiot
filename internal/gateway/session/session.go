@@ -247,7 +247,9 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 	select {
 	case <-s.ready:
 	case <-ctx.Done():
-		return core.ServiceReply{}, ctx.Err()
+		// The cause, not ctx.Err(): when the session is ending, ctx has ended with
+		// it, and either case may be taken.
+		return core.ServiceReply{}, context.Cause(ctx)
 	case <-s.ctx.Done():
 	}
 	if err := context.Cause(s.ctx); err != nil {

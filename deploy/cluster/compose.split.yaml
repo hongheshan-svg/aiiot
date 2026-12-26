@@ -1,0 +1,17 @@
+# Split roles instead of three nodes with all of them: aiiotd-1 and -2 are
+# gateways, aiiotd-3 is the api and a fourth node the worker.
+#   docker compose -f compose.yaml -f compose.split.yaml up -d --wait
+services:
+  aiiotd-1:
+    command: ["serve", "--config", "/etc/aiiot/aiiot.yaml", "--roles", "gateway"]
+  aiiotd-2:
+    command: ["serve", "--config", "/etc/aiiot/aiiot.yaml", "--roles", "gateway"]
+  aiiotd-3:
+    command: ["serve", "--config", "/etc/aiiot/aiiot.yaml", "--roles", "api"]
+  worker-1:
+    extends: { file: compose.yaml, service: aiiotd-3 }
+    command: ["serve", "--config", "/etc/aiiot/aiiot.yaml", "--roles", "worker"]
+    environment: { AIIOT_NODE__ID: worker-1 }
+    ports: !reset []
+  lb:
+    volumes: !override ["./haproxy.split.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]

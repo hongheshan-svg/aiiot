@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"net/http"
+	"net/http/pprof"
 	"runtime"
 
 	"github.com/go-chi/chi/v5"
@@ -31,6 +32,13 @@ func NewOps(inf *infra.Infra, metrics *prometheus.Registry) *Ops {
 	o.router.Get("/readyz", readyz(inf, log, true))
 	o.router.Get("/info", info(inf))
 	o.router.Method(http.MethodGet, "/metrics", promhttp.HandlerFor(metrics, promhttp.HandlerOpts{Registry: metrics}))
+	if inf.Config.Ops.Pprof {
+		o.router.HandleFunc("/debug/pprof/*", pprof.Index)
+		o.router.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		o.router.HandleFunc("/debug/pprof/trace", pprof.Trace)
+		o.router.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		o.router.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	}
 	return o
 }
 

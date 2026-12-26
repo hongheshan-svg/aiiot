@@ -96,6 +96,14 @@ func TestOpsInfoAndMetrics(t *testing.T) {
 	}
 }
 
+func TestProfilerIsOffUnlessAsked(t *testing.T) {
+	s, inf := newTestServer(t, io.Discard)
+	require.Equal(t, http.StatusNotFound, get(NewOps(inf, NewMetrics()), "/debug/pprof/goroutine").Code)
+	inf.Config.Ops.Pprof = true
+	require.Equal(t, http.StatusOK, get(NewOps(inf, NewMetrics()), "/debug/pprof/goroutine?debug=1").Code)
+	require.Equal(t, http.StatusNotFound, get(s, "/debug/pprof/goroutine").Code, "never on the public listener")
+}
+
 func TestOpenAPI(t *testing.T) {
 	s, _ := newTestServer(t, io.Discard)
 	huma.Get(s.API(), "/v1/ping", func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })

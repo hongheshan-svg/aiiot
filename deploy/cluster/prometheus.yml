@@ -1,0 +1,6 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: aiiotd
+    static_configs:
+      - targets: ["aiiotd-1:9090", "aiiotd-2:9090", "aiiotd-3:9090"]

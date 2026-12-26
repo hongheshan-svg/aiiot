@@ -80,6 +80,7 @@ var policyFiles = map[string]string{
 
 // The packages that open outbound connections, or run other programs.
 var dialers = map[string]string{
+	"cmd/aiiot-load":                             "load tool: connects to the deployment the operator names",
 	"internal/capability/voice/asr/doubao":       "speech recognition, over volc",
 	"internal/capability/voice/internal/volc":    "WebSocket to the speech vendor, through egress",
 	"internal/capability/voice/llm/anthropic":    "model API by the vendor SDK, through egress",

@@ -98,7 +98,7 @@ func (c *Capability) Name() string { return Name }
 func (c *Capability) Attach(ctx context.Context, s capability.Session) (capability.Handler, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	h := &handler{c: c, s: s, ctx: ctx, cancel: cancel, pending: map[int64]chan message{},
-		settled: make(chan struct{}), stale: make(chan struct{}, 1)}
+		settled: make(chan struct{}), busy: true}
 	for _, p := range s.Product().Model.Properties {
 		if p.Read != nil || p.Write != nil {
 			h.properties = append(h.properties, p)
