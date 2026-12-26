@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
@@ -70,8 +71,8 @@ func (s *Service) releaseOne(ctx context.Context, row *ent.VoiceSlot) error {
 			Where(providercredential.ID(row.CredentialID)).Only(platform)
 		switch {
 		case ent.IsNotFound(err):
-			// There is no account left to ask. Whoever lists the slot again
-			// trains it anew before anything speaks with it.
+			// There is no account left to ask: the slot is never used again.
+			kept = row.Listed
 			s.o.Log.Warn("the set-up of a voice to delete is gone: delete it in the vendor's console",
 				"credential_id", row.CredentialID, "speaker_id", row.SpeakerID)
 		case err != nil:
@@ -86,16 +87,11 @@ func (s *Service) releaseOne(ctx context.Context, row *ent.VoiceSlot) error {
 			if p != nil {
 				call, cancel := context.WithTimeout(ctx, s.o.Lease*3/4)
 				defer cancel()
-				switch err := p.DeleteClone(call, row.SpeakerID); {
+				switch left, err = forget(ctx, call, s.store, p, row); {
 				case errors.Is(err, core.ErrCloneKept):
 					kept = true
 				case err != nil:
 					return retry(err)
-				case row.Listed:
-					// Overwriting took a training.
-					if status, err := p.CloneStatus(call, row.SpeakerID); err == nil {
-						left = status.TrainingsLeft
-					}
 				}
 			}
 		}
@@ -104,7 +100,7 @@ func (s *Service) releaseOne(ctx context.Context, row *ent.VoiceSlot) error {
 		return c.VoiceSlot.DeleteOneID(row.ID).Exec(all)
 	}
 	free := c.VoiceSlot.UpdateOneID(row.ID).SetState(voiceslot.StateFree).ClearVoiceID().ClearReleaseAt().
-		SetAttempts(0).SetTrained(false).SetFreeAfter(s.now().Add(s.o.Quarantine))
+		SetAttempts(0).SetTrained(false).ClearOverwriteBefore().SetFreeAfter(s.now().Add(s.o.Quarantine))
 	if kept {
 		s.o.Log.Warn("a deleted voice stays at the vendor: its slot is not used again", "speaker_id", row.SpeakerID)
 		free.SetUnusable(true)
@@ -113,4 +109,73 @@ func (s *Service) releaseOne(ctx context.Context, row *ent.VoiceSlot) error {
 		free.SetTrainingsLeft(left)
 	}
 	return free.Exec(all)
+}
+
+// forget has the vendor forget what is in a slot and returns how often the slot
+// can then be trained, -1 if unsaid. The overwriting uses a training, so what
+// is about to be done is noted first: after a lost answer the vendor is asked,
+// and nothing is done twice.
+func forget(ctx, call context.Context, s *store.Store, p core.CloneVendor, row *ent.VoiceSlot) (left int, err error) {
+	if !row.Listed { // an id of our own, deleted and not used again
+		return -1, p.DeleteClone(call, row.SpeakerID)
+	}
+	status, err := p.CloneStatus(call, row.SpeakerID)
+	switch {
+	case errors.Is(err, core.ErrSlotUnusable): // not the account's: ask to delete
+	case err != nil:
+		return -1, err
+	case row.OverwriteBefore != nil && status.TrainingsLeft >= 0 && status.TrainingsLeft < *row.OverwriteBefore:
+		return status.TrainingsLeft, nil
+	default:
+		all := slotsCtx(ctx)
+		if err := s.Client(all).VoiceSlot.UpdateOneID(row.ID).SetOverwriteBefore(status.TrainingsLeft).Exec(all); err != nil {
+			return -1, err
+		}
+	}
+	if err := p.DeleteClone(call, row.SpeakerID); err != nil {
+		return -1, err
+	}
+	if status, err := p.CloneStatus(call, row.SpeakerID); err == nil {
+		return status.TrainingsLeft, nil
+	}
+	return -1, nil
+}
+
+// overwriteWithin bounds how long the deletion of a set-up waits for its
+// vendor.
+const overwriteWithin = 20 * time.Second
+
+// Overwrite has the vendor, p, forget the voices in the slots of a set-up that
+// is about to be deleted, as far as that works in good time. A slot it does not
+// reach is never used again once the set-up is gone.
+func Overwrite(ctx context.Context, s *store.Store, p core.CloneVendor, credentialID uuid.UUID) error {
+	call, cancel := context.WithTimeout(ctx, overwriteWithin)
+	defer cancel()
+	all := slotsCtx(ctx)
+	rows, err := s.Client(all).VoiceSlot.Query().Where(voiceslot.CredentialID(credentialID), voiceslot.Listed(true),
+		voiceslot.Trained(true), voiceslot.Unusable(false)).Order(voiceslot.ByID()).All(all)
+	if err != nil {
+		return fmt.Errorf("voiceclone: slots to overwrite: %w", err)
+	}
+	var failed []error
+	for _, row := range rows {
+		left, err := forget(ctx, call, s, p, row)
+		up := s.Client(all).VoiceSlot.UpdateOneID(row.ID)
+		switch {
+		case errors.Is(err, core.ErrCloneKept):
+			up.SetUnusable(true)
+		case err != nil:
+			failed = append(failed, err)
+			continue
+		default:
+			up.SetTrained(false).ClearOverwriteBefore()
+			if left >= 0 {
+				up.SetTrainingsLeft(left)
+			}
+		}
+		if err := up.Exec(all); err != nil {
+			return err
+		}
+	}
+	return errors.Join(failed...)
 }

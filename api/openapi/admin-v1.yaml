@@ -4832,7 +4832,7 @@ components:
         | `credential.not_found` | No such vendor credential. |
         | `credential.name_taken` | A credential of this kind has the name. |
         | `credential.no_voice_slots` | The vendor of the credential takes no list of speaker slots. |
-        | `credential.voice_slot_taken` | A speaker id is listed for another credential. |
+        | `credential.voice_slot_taken` | A speaker id cannot be added: the vendor does not know it, or it is in use elsewhere. |
         | `agent.not_found` | No such character template. |
         | `agent.content_rejected` | A text did not pass moderation. |
         | `agent.voice_unavailable` | The voice cannot be used. |

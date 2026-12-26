@@ -96,6 +96,8 @@ func (Voice) Fields() []ent.Field {
 			Comment("Set before the recording is handed over: how often the slot could then be trained, -1 if unsaid."),
 		field.JSON("filler_keys", map[string][]string{}).Optional().
 			Comment("Object keys of the short fillers said in a cloned voice, by language of the catalogue."),
+		field.Time("filler_due").Optional().Nillable().Comment("When missing fillers are tried again; null if none are."),
+		field.Int("filler_tries").Default(0).NonNegative(),
 		field.Time("lease_until").Optional().Nillable().Comment("Until when a worker has the voice to itself."),
 	}
 }
@@ -111,6 +113,7 @@ func (Voice) Indexes() []ent.Index {
 		index.Fields(tenantColumn, "provider", "provider_voice_id").Unique(),
 		index.Fields(tenantColumn, "owner_user_id", "id"),
 		index.Fields("status", "lease_until"),
+		index.Fields("filler_due"),
 	}
 }
 

@@ -45,6 +45,8 @@ type VoiceSlot struct {
 	Trained bool `json:"trained,omitempty"`
 	// As the vendor last said; -1 if it does not.
 	TrainingsLeft int `json:"trainings_left,omitempty"`
+	// Set before the deleted voice is overwritten: how often the slot could then be trained.
+	OverwriteBefore *int `json:"overwrite_before,omitempty"`
 	// When releasing is tried next.
 	ReleaseAt *time.Time `json:"release_at,omitempty"`
 	// A released slot is not claimed before.
@@ -86,7 +88,7 @@ func (*VoiceSlot) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case voiceslot.FieldListed, voiceslot.FieldRemoved, voiceslot.FieldUnusable, voiceslot.FieldTrained:
 			values[i] = new(sql.NullBool)
-		case voiceslot.FieldTrainingsLeft, voiceslot.FieldAttempts:
+		case voiceslot.FieldTrainingsLeft, voiceslot.FieldOverwriteBefore, voiceslot.FieldAttempts:
 			values[i] = new(sql.NullInt64)
 		case voiceslot.FieldProvider, voiceslot.FieldSpeakerID, voiceslot.FieldState:
 			values[i] = new(sql.NullString)
@@ -195,6 +197,13 @@ func (_m *VoiceSlot) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.TrainingsLeft = int(value.Int64)
 			}
+		case voiceslot.FieldOverwriteBefore:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field overwrite_before", values[i])
+			} else if value.Valid {
+				_m.OverwriteBefore = new(int)
+				*_m.OverwriteBefore = int(value.Int64)
+			}
 		case voiceslot.FieldReleaseAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field release_at", values[i])
@@ -298,6 +307,11 @@ func (_m *VoiceSlot) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("trainings_left=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TrainingsLeft))
+	builder.WriteString(", ")
+	if v := _m.OverwriteBefore; v != nil {
+		builder.WriteString("overwrite_before=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	if v := _m.ReleaseAt; v != nil {
 		builder.WriteString("release_at=")

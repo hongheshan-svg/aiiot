@@ -3,6 +3,7 @@ package voice
 import (
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/text/language"
 )
@@ -104,7 +105,9 @@ func (a *phraseAudio) get(k phraseKey) []int16 {
 	return a.entries[k]
 }
 
-func (a *phraseAudio) put(k phraseKey, pcm []int16) {
+// put keeps the audio of a phrase, for ttl if it is not zero: audio of a cloned
+// voice does not outlive the settings that named it.
+func (a *phraseAudio) put(k phraseKey, pcm []int16, ttl time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if k.voice == "" || len(pcm) == 0 {
@@ -117,6 +120,15 @@ func (a *phraseAudio) put(k phraseKey, pcm []int16) {
 		delete(a.entries, old)
 	}
 	a.entries[k] = pcm
+	if ttl > 0 {
+		time.AfterFunc(ttl, func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if kept := a.entries[k]; len(kept) > 0 && &kept[0] == &pcm[0] {
+				delete(a.entries, k)
+			}
+		})
+	}
 }
 
 // claim reports whether the caller should produce the audio for k: it is

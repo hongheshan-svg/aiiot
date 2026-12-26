@@ -63,6 +63,10 @@ const (
 	FieldTrainingsBefore = "trainings_before"
 	// FieldFillerKeys holds the string denoting the filler_keys field in the database.
 	FieldFillerKeys = "filler_keys"
+	// FieldFillerDue holds the string denoting the filler_due field in the database.
+	FieldFillerDue = "filler_due"
+	// FieldFillerTries holds the string denoting the filler_tries field in the database.
+	FieldFillerTries = "filler_tries"
 	// FieldLeaseUntil holds the string denoting the lease_until field in the database.
 	FieldLeaseUntil = "lease_until"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -113,6 +117,8 @@ var Columns = []string{
 	FieldSubmittedAt,
 	FieldTrainingsBefore,
 	FieldFillerKeys,
+	FieldFillerDue,
+	FieldFillerTries,
 	FieldLeaseUntil,
 }
 
@@ -162,6 +168,10 @@ var (
 	DefaultRecordingKey string
 	// DefaultRequestKey holds the default value on creation for the "request_key" field.
 	DefaultRequestKey string
+	// DefaultFillerTries holds the default value on creation for the "filler_tries" field.
+	DefaultFillerTries int
+	// FillerTriesValidator is a validator for the "filler_tries" field. It is called by the builders before save.
+	FillerTriesValidator func(int) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -358,6 +368,16 @@ func BySubmittedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByTrainingsBefore orders the results by the trainings_before field.
 func ByTrainingsBefore(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTrainingsBefore, opts...).ToFunc()
+}
+
+// ByFillerDue orders the results by the filler_due field.
+func ByFillerDue(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFillerDue, opts...).ToFunc()
+}
+
+// ByFillerTries orders the results by the filler_tries field.
+func ByFillerTries(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFillerTries, opts...).ToFunc()
 }
 
 // ByLeaseUntil orders the results by the lease_until field.

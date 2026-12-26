@@ -116,6 +116,11 @@ func TrainingsLeft(v int) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldTrainingsLeft, v))
 }
 
+// OverwriteBefore applies equality check predicate on the "overwrite_before" field. It's identical to OverwriteBeforeEQ.
+func OverwriteBefore(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldOverwriteBefore, v))
+}
+
 // ReleaseAt applies equality check predicate on the "release_at" field. It's identical to ReleaseAtEQ.
 func ReleaseAt(v time.Time) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldReleaseAt, v))
@@ -559,6 +564,56 @@ func TrainingsLeftLT(v int) predicate.VoiceSlot {
 // TrainingsLeftLTE applies the LTE predicate on the "trainings_left" field.
 func TrainingsLeftLTE(v int) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldLTE(FieldTrainingsLeft, v))
+}
+
+// OverwriteBeforeEQ applies the EQ predicate on the "overwrite_before" field.
+func OverwriteBeforeEQ(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeNEQ applies the NEQ predicate on the "overwrite_before" field.
+func OverwriteBeforeNEQ(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNEQ(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeIn applies the In predicate on the "overwrite_before" field.
+func OverwriteBeforeIn(vs ...int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldIn(FieldOverwriteBefore, vs...))
+}
+
+// OverwriteBeforeNotIn applies the NotIn predicate on the "overwrite_before" field.
+func OverwriteBeforeNotIn(vs ...int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNotIn(FieldOverwriteBefore, vs...))
+}
+
+// OverwriteBeforeGT applies the GT predicate on the "overwrite_before" field.
+func OverwriteBeforeGT(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldGT(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeGTE applies the GTE predicate on the "overwrite_before" field.
+func OverwriteBeforeGTE(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldGTE(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeLT applies the LT predicate on the "overwrite_before" field.
+func OverwriteBeforeLT(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldLT(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeLTE applies the LTE predicate on the "overwrite_before" field.
+func OverwriteBeforeLTE(v int) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldLTE(FieldOverwriteBefore, v))
+}
+
+// OverwriteBeforeIsNil applies the IsNil predicate on the "overwrite_before" field.
+func OverwriteBeforeIsNil() predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldIsNull(FieldOverwriteBefore))
+}
+
+// OverwriteBeforeNotNil applies the NotNil predicate on the "overwrite_before" field.
+func OverwriteBeforeNotNil() predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNotNull(FieldOverwriteBefore))
 }
 
 // ReleaseAtEQ applies the EQ predicate on the "release_at" field.

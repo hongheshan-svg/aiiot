@@ -35,6 +35,8 @@ func (VoiceSlot) Fields() []ent.Field {
 			Comment("The vendor still has a deleted voice in it: it is never spoken with again."),
 		field.Bool("trained").Default(false).Comment("A recording was handed to the vendor for the voice in it."),
 		field.Int("trainings_left").Default(-1).Comment("As the vendor last said; -1 if it does not."),
+		field.Int("overwrite_before").Optional().Nillable().
+			Comment("Set before the deleted voice is overwritten: how often the slot could then be trained."),
 		field.Time("release_at").Optional().Nillable().Comment("When releasing is tried next."),
 		field.Time("free_after").Optional().Nillable().Comment("A released slot is not claimed before."),
 		field.Int("attempts").Default(0).NonNegative(),

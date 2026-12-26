@@ -71,6 +71,8 @@ func init() {
 			CloneMS      int    `json:"clone_ms"`
 			CloneSlots   bool   `json:"clone_slots"`
 			CloneFail    string `json:"clone_fail"`
+			// CloneUnknown are speaker ids the account does not know.
+			CloneUnknown []string `json:"clone_unknown"`
 		}
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, err
@@ -83,8 +85,12 @@ func init() {
 		p.forget = true
 		p.account = AccountNamed(cfg.CloneAccount)
 		if cfg.CloneMS > 0 || cfg.CloneSlots || cfg.CloneFail != "" {
+			unknown := map[string]bool{}
+			for _, id := range cfg.CloneUnknown {
+				unknown[id] = true
+			}
 			p.account.Set(CloneScript{Training: time.Duration(cfg.CloneMS) * time.Millisecond,
-				Slots: cfg.CloneSlots, Fail: cfg.CloneFail})
+				Slots: cfg.CloneSlots, Fail: cfg.CloneFail, Unusable: unknown})
 		}
 		return p, nil
 	})

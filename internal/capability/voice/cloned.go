@@ -29,8 +29,11 @@ const (
 	// clonedPatience is how long a cloned voice that has been speaking may
 	// leave the rest of a reply unanswered.
 	clonedPatience = 3 * time.Second
-	// slowAfter is how long a voice must have had text for it to be its own
-	// fault that there is no audio; before that the model was the slow one.
+	// A slow model or tool is not the voice's fault: the default voice takes
+	// over from an answer only once the cloned voice has had its text for
+	// ownTime, or for slowAfter where there is no filler. A voice given up
+	// that had it that long counts as slow.
+	ownTime   = time.Second
 	slowAfter = 500 * time.Millisecond
 
 	// A voice that is slow or unreachable strikes times within strikeWindow,
@@ -105,6 +108,14 @@ func (b *brokenVoices) has(key string) bool {
 	return f != nil && time.Now().Before(f.until)
 }
 
+// keptFor is how long audio made by a session is kept: zero for no limit.
+func (c *conversation) keptFor(s *spoken) time.Duration {
+	if !s.cloned {
+		return 0
+	}
+	return c.cfg.SettingsMaxAge
+}
+
 // speaking returns p with the voice that speaks now: the default one in place
 // of a cloned voice that is rested, or whose settings are so old that the voice
 // may have been deleted and its slot given to somebody else.
@@ -151,10 +162,35 @@ type replyVoice struct {
 	cancel context.CancelCauseFunc // of the session being listened to
 	due    chan struct{}           // closed when the reply has something to say
 	isDue  bool
+	gave   chan struct{} // closed when there is text to say
+	// answer: what is coming is the model's answer to what was said, and not
+	// one of the platform's own words. Only that is preceded by a filler.
+	answer, ours bool
 }
 
-// speaks marks that there will be something to say: only then is a filler in
-// order.
+// answers marks that the model is asked: a filler may precede what it says.
+func (r *replyVoice) answers() {
+	r.mu.Lock()
+	r.answer = true
+	r.mu.Unlock()
+	r.speaks()
+}
+
+// noAnswer marks that the platform says something of its own instead.
+func (r *replyVoice) noAnswer() {
+	r.mu.Lock()
+	r.ours = true
+	r.mu.Unlock()
+	r.speaks()
+}
+
+func (r *replyVoice) fillable() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.answer && !r.ours
+}
+
+// speaks marks that there will be something to say.
 func (r *replyVoice) speaks() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -178,6 +214,7 @@ func (r *replyVoice) gaveText() {
 	defer r.mu.Unlock()
 	if r.given.IsZero() {
 		r.given = time.Now()
+		close(r.gave)
 	}
 }
 
@@ -297,11 +334,26 @@ func (t *turn) hurry(ctx context.Context) {
 	if !until(fillerAt) {
 		return
 	}
-	if len(p.Fillers) == 0 || !t.playFiller(p.Fillers[rand.IntN(len(p.Fillers))]) {
-		t.giveUpCloned(p)
+	// Without a filler the default voice takes over now, from an answer once
+	// there is one.
+	deadline, grace := since.Add(fillerAt), time.Duration(0)
+	if t.voice.fillable() {
+		grace = slowAfter
+		if len(p.Fillers) > 0 && t.playFiller(ctx, p.Fillers[rand.IntN(len(p.Fillers))]) {
+			deadline, grace = since.Add(standInAt), ownTime
+		}
+	}
+	select {
+	case <-t.voice.gave:
+	case <-ctx.Done():
 		return
 	}
-	if until(standInAt) {
+	t.voice.mu.Lock()
+	if own := t.voice.given.Add(grace); own.After(deadline) {
+		deadline = own
+	}
+	t.voice.mu.Unlock()
+	if until(deadline.Sub(since)) {
 		t.giveUpCloned(p)
 	}
 }
@@ -309,7 +361,13 @@ func (t *turn) hurry(ctx context.Context) {
 // playFiller plays a filler, unless the answer has begun or is not in the
 // cloned voice any more. It is no part of what was said. It reports false if
 // the filler cannot be played.
-func (t *turn) playFiller(f Filler) bool {
+func (t *turn) playFiller(ctx context.Context, f Filler) bool {
+	if f.load != nil {
+		var err error
+		if f, err = f.load(ctx); err != nil {
+			return false
+		}
+	}
 	rate := t.out.media.SampleRate
 	pcm, err := audio.Resample(f.PCM, f.Rate, rate)
 	if err != nil {

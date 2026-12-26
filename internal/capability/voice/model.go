@@ -82,9 +82,6 @@ func (t *turn) answer() error {
 		}
 	}
 
-	// The device answers: from here on a filler may be said before the answer.
-	t.voice.speaks()
-
 	verdict, err := c.moderate(ctx, p, moderation.Heard, t.heard, who)
 	if err != nil {
 		return err
@@ -93,6 +90,8 @@ func (t *turn) answer() error {
 		t.block(verdict)
 		return nil
 	}
+	// The model answers: from here on a filler may be said before the answer.
+	t.voice.answers()
 	if p.LLM.Err != nil {
 		c.metrics.failure("llm", p.LLM.Name, p.LLM.Err)
 		return p.LLM.Err

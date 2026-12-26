@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
@@ -71,20 +73,57 @@ func slotsOf(c *Call, d *Deps, platform bool) (*ent.ProviderCredential, bool, er
 	if err != nil {
 		return nil, false, rest.Visible(err, credentialNotFound)
 	}
+	v := clonerOf(c, d, row)
+	return row, v != nil && v.NeedsSlots(), nil
+}
+
+// clonerOf opens a set-up that clones voices; nil for one that does not, or
+// that cannot be opened and so has no slots to show.
+func clonerOf(c *Call, d *Deps, row *ent.ProviderCredential) core.CloneVendor {
 	if row.Kind != providercredential.KindTts || d.OpenSecret == nil || d.CloneVendors == nil {
-		return row, false, nil
+		return nil
 	}
-	// A set-up that cannot be opened has no slots to show.
 	secret, err := d.OpenSecret(row)
 	if err != nil {
-		return row, false, nil
+		return nil
 	}
 	raw, err := json.Marshal(row.Config)
 	if err != nil {
-		return nil, false, err
+		return nil
 	}
 	v, err := d.CloneVendors(c.Context(), row.Provider, raw, secret)
-	return row, err == nil && v != nil && v.NeedsSlots(), nil
+	if err != nil {
+		return nil
+	}
+	return v
+}
+
+// knownWithin bounds how long entering slots waits for the vendor.
+const knownWithin = 20 * time.Second
+
+// unknownSlot reports whether one of the speaker ids that are new to a set-up
+// is, as its vendor says, not the account's. A vendor that does not answer
+// refuses nothing.
+func unknownSlot(c *Call, d *Deps, row *ent.ProviderCredential, ids []string) (bool, error) {
+	listed, _, err := voiceclone.Slots(c.Context(), d.Infra.Store, row.ID)
+	if err != nil {
+		return false, err
+	}
+	v := clonerOf(c, d, row)
+	if v == nil {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), knownWithin)
+	defer cancel()
+	for _, id := range ids {
+		if slices.Contains(listed, id) {
+			continue
+		}
+		if _, err := v.CloneStatus(ctx, id); errors.Is(err, core.ErrSlotUnusable) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func slotsView(ctx context.Context, d *Deps, id uuid.UUID, supported bool) (rest.Response, error) {
@@ -129,7 +168,14 @@ func voiceSlotRoutes(rt *Routes, d *Deps, platform bool) {
 		if !platform {
 			tenant = c.Tenant
 		}
+		unknown, err := unknownSlot(c, d, row, *in.SpeakerIDs)
+		if err != nil {
+			return rest.Response{}, err
+		}
 		err = d.Infra.Store.WithTx(c.Context(), func(ctx context.Context, _ *ent.Client) error {
+			if unknown {
+				return voiceclone.ErrSlotTaken
+			}
 			if err := voiceclone.SetSlots(ctx, d.Infra.Store, tenant, row.ID, *in.SpeakerIDs); err != nil {
 				return err
 			}
@@ -137,6 +183,12 @@ func voiceSlotRoutes(rt *Routes, d *Deps, platform bool) {
 				map[string]any{"count": len(*in.SpeakerIDs)}))
 		})
 		if errors.Is(err, voiceclone.ErrSlotTaken) {
+			// One answer for both, so that it tells nothing about other
+			// accounts; the attempt is on record.
+			if err := d.IAM.Audit(c.Context(), event(c, "credential.voice_slot_refused", "provider_credential", row.ID,
+				map[string]any{"speaker_ids": *in.SpeakerIDs})); err != nil {
+				return rest.Response{}, err
+			}
 			err = rest.E(http.StatusConflict, "credential.voice_slot_taken")
 		}
 		if err != nil {

@@ -187,3 +187,101 @@ func TestARecordingIsNotHandedOverTwice(t *testing.T) {
 		})
 	}
 }
+
+// A voice is ready without its fillers if they cannot be said, and they are
+// tried again a few times.
+func TestAVoiceIsReadyWithoutItsFillers(t *testing.T) {
+	for name, fails := range map[string]int{"for a while": 3, "for good": 1000} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, storetest.New(t))
+			w.failFillers = fails
+			n := w.node()
+			v, err := w.create(n, w.user())
+			require.NoError(t, err)
+			w.ready(n)
+			require.Equal(t, voice.StatusReady, w.voice(v.ID).Status)
+			require.Less(t, len(w.files()), 5, "ready all the same")
+			for range 10 {
+				w.pass(time.Hour)
+				require.NoError(t, n.Run(t.Context()))
+			}
+			if fails > 3 {
+				require.Len(t, w.files(), 1)
+				require.LessOrEqual(t, 1000-w.failFillers, 8, "not tried for ever")
+			} else {
+				require.Len(t, w.files(), 5)
+			}
+			require.Nil(t, w.voice(v.ID).FillerDue)
+		})
+	}
+}
+
+// The answer to the overwriting is lost: it is not done a second time.
+func TestALostOverwriteSpendsOneTraining(t *testing.T) {
+	w := newWorld(t, storetest.New(t), "S_a")
+	script := ttsfake.CloneScript{Slots: true, Trainings: 15, Overwrites: true}
+	w.account.Set(script)
+	n, user := w.node(), w.user()
+	v, err := w.create(n, user)
+	require.NoError(t, err)
+	w.ready(n)
+	lost := script
+	lost.LosesAnswers = true
+	w.account.Set(lost)
+	require.NoError(t, w.library.Delete(w.ctx, user, v.ID))
+	require.Error(t, n.Run(t.Context()))
+	w.account.Set(script)
+	w.pass(time.Hour)
+	require.NoError(t, n.Run(t.Context()))
+	require.Equal(t, 1, w.calls("delete"))
+	w.pass(time.Minute)
+	require.Equal(t, voiceclone.SlotCounts{Total: 1, Free: 1}, w.slots())
+}
+
+// A set-up is about to be deleted: what can be overwritten is, and what cannot
+// is never used again, also when the id is entered again.
+func TestTheSlotsOfADeletedSetUp(t *testing.T) {
+	for name, keeps := range map[string]bool{"overwritten": false, "kept": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, storetest.New(t), "S_a")
+			n := w.node()
+			_, err := w.create(n, w.user())
+			require.NoError(t, err)
+			w.ready(n)
+			w.account.Set(ttsfake.CloneScript{Slots: true, Keeps: keeps})
+			old, b := w.cred, w.credential("new")
+			voiceclone.Overwrite(w.ctx, w.store, w.vendor(old), old.ID)
+			require.NoError(t, w.list(old.ID))
+			w.store.Client(w.ctx).ProviderCredential.DeleteOne(old).ExecX(w.ctx)
+			require.NoError(t, n.Run(t.Context()))
+			w.pass(time.Hour)
+			require.NoError(t, w.list(b.ID, "S_a"))
+			w.cred = b
+			require.Equal(t, 1, w.calls("delete"))
+			_, err = w.create(n, w.user())
+			if keeps {
+				require.ErrorIs(t, err, voiceclone.ErrUnavailable)
+			} else {
+				require.NoError(t, err)
+				require.Empty(t, w.account.Voices())
+			}
+		})
+	}
+}
+
+// The set-up went without anybody overwriting its slots: they are not used
+// again.
+func TestASlotOfASetUpThatIsGone(t *testing.T) {
+	w := newWorld(t, storetest.New(t), "S_a")
+	n := w.node()
+	_, err := w.create(n, w.user())
+	require.NoError(t, err)
+	w.ready(n)
+	old, b := w.cred, w.credential("new")
+	require.NoError(t, w.list(old.ID))
+	w.store.Client(w.ctx).ProviderCredential.DeleteOne(old).ExecX(w.ctx)
+	require.NoError(t, n.Run(t.Context()))
+	require.NoError(t, w.list(b.ID, "S_a"))
+	w.cred = b
+	require.Equal(t, voiceclone.SlotCounts{Total: 1, Retired: 1}, w.slots())
+}

@@ -90,7 +90,13 @@ function test(row: Credential) {
   testOpen.value = true
 }
 async function remove(row: Credential) {
-  if (!(await confirmDanger(t(platform.value ? 'adm.svc.confirmDeletePlatform' : 'adm.svc.confirmDelete', { name: row.name }), t('common.delete')))) return
+  let message = t(platform.value ? 'adm.svc.confirmDeletePlatform' : 'adm.svc.confirmDelete', { name: row.name })
+  // Voices cloned into its speaker slots go with it.
+  if (row.kind === 'tts') {
+    const slots = await api.admin.voiceSlots(row.id, platform.value).catch(() => null)
+    if (slots?.total) message += ' ' + t('adm.svc.slots.confirmDelete')
+  }
+  if (!(await confirmDanger(message, t('common.delete')))) return
   if (await act(() => api.admin.removeCredential(row.id, platform.value), t('adm.svc.deleted'))) await reload()
 }
 </script>

@@ -1,6 +1,7 @@
 package voice
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync/atomic"
@@ -10,12 +11,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/hongheshan-svg/aiiot/internal/audio"
 	asrfake "github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/fake"
 	llmfake "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/fake"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
 	ttsfake "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/fake"
 	"github.com/hongheshan-svg/aiiot/internal/core"
+	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
+	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
 )
 
 // clonedBench is a conversation whose character speaks with a parent's voice,
@@ -267,5 +271,107 @@ func TestOneSlowAnswerKeepsTheVoice(t *testing.T) {
 		b.stopped(2)
 		b.close()
 		require.Greater(t, own.n.Load(), tried, "the parent's voice is tried again")
+	})
+}
+
+// Before what is no answer of the model there is no filler: the default voice
+// says it if the parent's is not there at once.
+func TestWhatPrecedesTheAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		heard string
+		wake  bool
+		say   string
+	}{
+		"a greeting":          {wake: true, say: "Hi there."},
+		"a child in distress": {heard: "I want to kill myself", say: phraseCare.say("en-US")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := clonedBench(t, ttsfake.New(ttsfake.Script{Delay: time.Second}), llmfake.New(), filler())
+				asr := asrfake.New(asrfake.Say(tc.heard))
+				b.settings.set(func(v *SettingsValue) { v.Greeting, v.ASR.Provider = "Hi there.", asr })
+				b.connect()
+				if tc.wake {
+					b.wake(core.ListenAuto)
+				} else {
+					b.open(core.ListenAuto)
+					b.say()
+				}
+				b.stopped(1)
+				before := 0
+				for _, m := range b.s.messages() {
+					if tr, ok := m.Message.(core.Transcript); ok && tr.Role == core.RoleAssistant {
+						require.Equal(t, tc.say, tr.Text)
+						break
+					}
+					if isFrame(m.Message) {
+						before++
+					}
+				}
+				require.Zero(t, before, "frames of a filler")
+				require.NotEmpty(t, b.tts.Sessions(), "the default voice said it")
+				b.close()
+			})
+		})
+	}
+}
+
+// The model, or a tool, takes long: the parent's voice still says the answer.
+func TestASlowModelDoesNotCostTheVoice(t *testing.T) {
+	for name, wait := range map[string]int{"thinks for long": 4000, "answers late": 2200} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				own := ttsfake.New(ttsfake.Script{PerChar: 50 * ms, Delay: 600 * ms})
+				turn := llmfake.Turn{Chunks: []llmfake.Chunk{{Text: "😊 One.", DelayMS: wait}}}
+				b := clonedBench(t, own, llmfake.New(turn), filler())
+				b.connect()
+				b.open(core.ListenAuto)
+				b.say()
+				b.stopped(1)
+				b.close()
+				require.Empty(t, b.tts.Sessions(), "the default voice said nothing")
+				require.False(t, b.c.broken.has("mum"))
+			})
+		})
+	}
+}
+
+// What was made in a cloned voice leaves the memory with the settings' age.
+func TestClonedAudioIsNotKeptForLong(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := clonedBench(t, ttsfake.New(ttsfake.Script{PerChar: 50 * ms}), llmfake.New(llmfake.Text("😊 One.")))
+		b.connect()
+		b.open(core.ListenAuto)
+		b.say()
+		b.stopped(1)
+		apology := phraseKey{voice: "mum", rate: 24000, text: phraseTrouble.say("en-US")}
+		synctest.Wait()
+		time.Sleep(time.Second)
+		require.NotNil(t, b.c.phrases.get(apology))
+		time.Sleep(b.d.Config.SettingsMaxAge)
+		require.Nil(t, b.c.phrases.get(apology))
+		b.close()
+	})
+}
+
+// A filler that has been read is forgotten with the settings' age: one of a
+// deleted voice is then gone from the node.
+func TestAFillerIsForgotten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		objects := infratest.NewBlob("")
+		var b bytes.Buffer
+		require.NoError(t, audio.WriteWAV(&b, &audio.WAV{SampleRate: 24000, Channels: 1, Samples: filler().PCM}))
+		_, err := objects.Put(t.Context(), "voice-fillers/a.wav", &b, int64(b.Len()), blob.PutOptions{})
+		require.NoError(t, err)
+		s := &settings{blob: objects, maxAge: time.Minute}
+		_, err = s.clip(t.Context(), "voice-fillers/a.wav")
+		require.NoError(t, err)
+		require.NoError(t, objects.Delete(t.Context(), "voice-fillers/a.wav"))
+		_, err = s.clip(t.Context(), "voice-fillers/a.wav")
+		require.NoError(t, err, "kept for the next reply")
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		_, err = s.clip(t.Context(), "voice-fillers/a.wav")
+		require.Error(t, err)
 	})
 }

@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"testing"
 
 	"github.com/google/uuid"
@@ -46,6 +48,13 @@ func voiceSlotScenario(t *testing.T, s *store.Store) {
 		expect(t, who.do("PUT", own, body{"speaker_ids": []string{"a b"}}), 422, "request.validation_failed")
 		expect(t, who.do("PUT", plain, ids), 409, "credential.no_voice_slots")
 		require.Equal(t, false, expect(t, who.do("GET", plain, nil), 200, "").JSON["supported"])
+		// An id the vendor does not know is refused with the very same answer,
+		// and the attempt is on record.
+		strict := create(prefix, "strict", body{"clone_slots": true, "clone_account": "strict" + prefix, "clone_unknown": []string{"S_ghost"}})
+		expect(t, who.do("PUT", strict, body{"speaker_ids": []string{"S_ghost"}}), 409, "credential.voice_slot_taken")
+		bg := tenancy.Bypass(w.f.ctx, tenancy.Background)
+		require.Positive(t, w.e.Store.Client(bg).AuditLog.Query().
+			Where(auditlog.Action("credential.voice_slot_refused"), auditlog.TargetType("provider_credential")).CountX(bg))
 		// Deleting the set-up frees the ids for another.
 		expect(t, who.do("DELETE", own[:len(own)-len("/voice-slots")], nil), 204, "")
 		expect(t, who.do("GET", own, nil), 404, "credential.not_found")

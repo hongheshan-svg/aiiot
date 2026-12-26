@@ -160,6 +160,33 @@ func (_u *VoiceSlotUpdate) AddTrainingsLeft(v int) *VoiceSlotUpdate {
 	return _u
 }
 
+// SetOverwriteBefore sets the "overwrite_before" field.
+func (_u *VoiceSlotUpdate) SetOverwriteBefore(v int) *VoiceSlotUpdate {
+	_u.mutation.ResetOverwriteBefore()
+	_u.mutation.SetOverwriteBefore(v)
+	return _u
+}
+
+// SetNillableOverwriteBefore sets the "overwrite_before" field if the given value is not nil.
+func (_u *VoiceSlotUpdate) SetNillableOverwriteBefore(v *int) *VoiceSlotUpdate {
+	if v != nil {
+		_u.SetOverwriteBefore(*v)
+	}
+	return _u
+}
+
+// AddOverwriteBefore adds value to the "overwrite_before" field.
+func (_u *VoiceSlotUpdate) AddOverwriteBefore(v int) *VoiceSlotUpdate {
+	_u.mutation.AddOverwriteBefore(v)
+	return _u
+}
+
+// ClearOverwriteBefore clears the value of the "overwrite_before" field.
+func (_u *VoiceSlotUpdate) ClearOverwriteBefore() *VoiceSlotUpdate {
+	_u.mutation.ClearOverwriteBefore()
+	return _u
+}
+
 // SetReleaseAt sets the "release_at" field.
 func (_u *VoiceSlotUpdate) SetReleaseAt(v time.Time) *VoiceSlotUpdate {
 	_u.mutation.SetReleaseAt(v)
@@ -328,6 +355,15 @@ func (_u *VoiceSlotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.AddedTrainingsLeft(); ok {
 		_spec.AddField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)
 	}
+	if value, ok := _u.mutation.OverwriteBefore(); ok {
+		_spec.SetField(voiceslot.FieldOverwriteBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedOverwriteBefore(); ok {
+		_spec.AddField(voiceslot.FieldOverwriteBefore, field.TypeInt, value)
+	}
+	if _u.mutation.OverwriteBeforeCleared() {
+		_spec.ClearField(voiceslot.FieldOverwriteBefore, field.TypeInt)
+	}
 	if value, ok := _u.mutation.ReleaseAt(); ok {
 		_spec.SetField(voiceslot.FieldReleaseAt, field.TypeTime, value)
 	}
@@ -494,6 +530,33 @@ func (_u *VoiceSlotUpdateOne) SetNillableTrainingsLeft(v *int) *VoiceSlotUpdateO
 // AddTrainingsLeft adds value to the "trainings_left" field.
 func (_u *VoiceSlotUpdateOne) AddTrainingsLeft(v int) *VoiceSlotUpdateOne {
 	_u.mutation.AddTrainingsLeft(v)
+	return _u
+}
+
+// SetOverwriteBefore sets the "overwrite_before" field.
+func (_u *VoiceSlotUpdateOne) SetOverwriteBefore(v int) *VoiceSlotUpdateOne {
+	_u.mutation.ResetOverwriteBefore()
+	_u.mutation.SetOverwriteBefore(v)
+	return _u
+}
+
+// SetNillableOverwriteBefore sets the "overwrite_before" field if the given value is not nil.
+func (_u *VoiceSlotUpdateOne) SetNillableOverwriteBefore(v *int) *VoiceSlotUpdateOne {
+	if v != nil {
+		_u.SetOverwriteBefore(*v)
+	}
+	return _u
+}
+
+// AddOverwriteBefore adds value to the "overwrite_before" field.
+func (_u *VoiceSlotUpdateOne) AddOverwriteBefore(v int) *VoiceSlotUpdateOne {
+	_u.mutation.AddOverwriteBefore(v)
+	return _u
+}
+
+// ClearOverwriteBefore clears the value of the "overwrite_before" field.
+func (_u *VoiceSlotUpdateOne) ClearOverwriteBefore() *VoiceSlotUpdateOne {
+	_u.mutation.ClearOverwriteBefore()
 	return _u
 }
 
@@ -694,6 +757,15 @@ func (_u *VoiceSlotUpdateOne) sqlSave(ctx context.Context) (_node *VoiceSlot, er
 	}
 	if value, ok := _u.mutation.AddedTrainingsLeft(); ok {
 		_spec.AddField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.OverwriteBefore(); ok {
+		_spec.SetField(voiceslot.FieldOverwriteBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedOverwriteBefore(); ok {
+		_spec.AddField(voiceslot.FieldOverwriteBefore, field.TypeInt, value)
+	}
+	if _u.mutation.OverwriteBeforeCleared() {
+		_spec.ClearField(voiceslot.FieldOverwriteBefore, field.TypeInt)
 	}
 	if value, ok := _u.mutation.ReleaseAt(); ok {
 		_spec.SetField(voiceslot.FieldReleaseAt, field.TypeTime, value)

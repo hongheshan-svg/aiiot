@@ -3,6 +3,7 @@ package voiceclone_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -22,6 +23,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	ttsfake "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/fake"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/blob/localblob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -64,6 +66,47 @@ type world struct {
 	cred    *ent.ProviderCredential
 	offset  time.Duration
 	mu      sync.Mutex
+	// failFillers is how many syntheses of fillers fail.
+	failFillers int
+}
+
+// flaky fails to say fillers as often as the world wants.
+type flaky struct {
+	core.CloneVendor
+	w *world
+}
+
+func (f flaky) Sample(ctx context.Context, speaker, language, text string) ([]byte, error) {
+	f.w.mu.Lock()
+	fail := f.w.failFillers > 0 && !strings.Contains(text, "synthetic") && !strings.Contains(text, "合成")
+	if fail {
+		f.w.failFillers--
+	}
+	f.w.mu.Unlock()
+	if fail {
+		return nil, errors.New("no filler today")
+	}
+	return f.CloneVendor.Sample(ctx, speaker, language, text)
+}
+
+func (w *world) opener() core.CloneOpener {
+	open := voicecap.CloneOpener(provider.Env{})
+	return func(ctx context.Context, name string, settings []byte, secret string) (core.CloneVendor, error) {
+		v, err := open(ctx, name, settings, secret)
+		if v == nil || err != nil {
+			return v, err
+		}
+		return flaky{v, w}, nil
+	}
+}
+
+// vendor is the cloner of a set-up, as the console opens it.
+func (w *world) vendor(r *ent.ProviderCredential) core.CloneVendor {
+	raw, err := json.Marshal(r.Config)
+	require.NoError(w.t, err)
+	v, err := w.opener()(w.t.Context(), r.Provider, raw, "")
+	require.NoError(w.t, err)
+	return v
 }
 
 func newWorld(t *testing.T, s *store.Store, slots ...string) *world {
@@ -95,7 +138,7 @@ func (w *world) node() *voiceclone.Service {
 	require.NoError(w.t, err)
 	s, err := voiceclone.New(w.trash, func(r *ent.ProviderCredential) (string, error) {
 		return credential.OpenFor(sealer, serviceconf.Owner(r), r.ID, r.Secret)
-	}, voicecap.CloneOpener(provider.Env{}), voiceclone.Options{
+	}, w.opener(), voiceclone.Options{
 		Quarantine: time.Second, Now: func() time.Time {
 			w.mu.Lock()
 			defer w.mu.Unlock()

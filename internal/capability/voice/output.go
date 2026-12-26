@@ -530,6 +530,9 @@ func (y *synthesiser) synthesise(ctx context.Context) error {
 			}
 			continue
 		}
+		if y.voice != nil {
+			y.voice.gaveText()
+		}
 		progress, err := y.speak(epoch)
 		switch {
 		case ctx.Err() != nil:
@@ -661,9 +664,6 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 			}
 			mu.Lock()
 			given = append(given, seg)
-			if s.cloned && y.voice != nil {
-				y.voice.gaveText()
-			}
 			expect()
 			mu.Unlock()
 			if err := s.Write(seg.text); err != nil {

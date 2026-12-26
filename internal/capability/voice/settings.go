@@ -56,6 +56,9 @@ type Filler struct {
 	Text string
 	PCM  []int16 // mono
 	Rate int
+	// load, if set, reads the audio, which is not held here: it must not
+	// outlive the voice by more than the settings' age.
+	load func(context.Context) (Filler, error)
 }
 
 // SettingsValue is all that a conversation needs to know about its device. It
@@ -118,9 +121,11 @@ type settings struct {
 
 	mu     sync.Mutex
 	opened map[uuid.UUID]opened
-	// fillers holds the audio read, by object key: a key names one object of
-	// one voice, so only its owner's settings lead to it.
+	// fillers holds the audio read, by object key, each for maxAge: a key
+	// names one object of one voice, so only its owner's settings lead to it,
+	// and none of a deleted voice stays.
 	fillers map[string]Filler
+	maxAge  time.Duration
 }
 
 type opened struct {
@@ -135,9 +140,10 @@ const maxOpened = 1024
 // NewSettings returns the Settings that uses the stored agents, voices and
 // credentials.
 func NewSettings(i *infra.Infra) Settings {
-	s := &settings{store: i.Store, sealer: i.Sealer, blob: i.Blob, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
+	s := &settings{store: i.Store, sealer: i.Sealer, blob: i.Blob, maxAge: defaultMaxAge, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
 	if i.Config != nil {
 		s.env.NodeID, s.env.DataDir = i.Config.Node.ID, i.Config.DataDir
+		s.maxAge = i.Config.Voice.SettingsMaxAge
 	}
 	return s
 }
@@ -233,11 +239,16 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 	return nil
 }
 
-// maxFillers bounds the audio kept: a filler is about 100 KB.
-const maxFillers = 256
+const (
+	// maxFillers bounds the audio kept: a filler is about 100 KB.
+	maxFillers = 256
+	// defaultMaxAge is how long a filler is kept where nothing is configured.
+	defaultMaxAge = 30 * time.Second
+)
 
-// fillersOf reads the fillers of a voice in the language of a conversation,
-// chosen as the platform's phrases are. One that cannot be read is left out.
+// fillersOf names the fillers of a voice in the language of a conversation,
+// chosen as the platform's phrases are, and reads them ahead. One that cannot
+// be read is left out.
 func (s *settings) fillersOf(ctx context.Context, v *ent.Voice, lang string) []Filler {
 	chosen := catalog.Match(lang, "en")
 	var out []Filler
@@ -245,26 +256,46 @@ func (s *settings) fillersOf(ctx context.Context, v *ent.Voice, lang string) []F
 		if i >= len(catalog.Fillers) {
 			break
 		}
-		s.mu.Lock()
-		f, ok := s.fillers[key]
-		s.mu.Unlock()
-		if !ok {
-			var err error
-			if f, err = s.readFiller(ctx, key); err != nil {
-				s.env.Logger.Warn("cannot read a filler of a voice", "voice_id", v.ID, "error", err)
-				continue
-			}
-			f.Text = catalog.Text(chosen, catalog.Fillers[i])
-			s.mu.Lock()
-			if s.fillers == nil || len(s.fillers) >= maxFillers {
-				s.fillers = map[string]Filler{}
-			}
-			s.fillers[key] = f
-			s.mu.Unlock()
+		if _, err := s.clip(ctx, key); err != nil {
+			s.env.Logger.Warn("cannot read a filler of a voice", "voice_id", v.ID, "error", err)
+			continue
 		}
-		out = append(out, f)
+		text := catalog.Text(chosen, catalog.Fillers[i])
+		out = append(out, Filler{Text: text, load: func(ctx context.Context) (Filler, error) {
+			f, err := s.clip(ctx, key)
+			f.Text = text
+			return f, err
+		}})
 	}
 	return out
+}
+
+// clip returns the audio of an object, from memory for at most maxAge.
+func (s *settings) clip(ctx context.Context, key string) (Filler, error) {
+	s.mu.Lock()
+	f, ok := s.fillers[key]
+	s.mu.Unlock()
+	if ok {
+		return f, nil
+	}
+	f, err := s.readFiller(ctx, key)
+	if err != nil {
+		return Filler{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fillers == nil || len(s.fillers) >= maxFillers {
+		s.fillers = map[string]Filler{}
+	}
+	s.fillers[key] = f
+	time.AfterFunc(s.maxAge, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if kept, ok := s.fillers[key]; ok && &kept.PCM[0] == &f.PCM[0] {
+			delete(s.fillers, key)
+		}
+	})
+	return f, nil
 }
 
 func (s *settings) readFiller(ctx context.Context, key string) (Filler, error) {
@@ -280,7 +311,11 @@ func (s *settings) readFiller(ctx context.Context, key string) (Filler, error) {
 	if err != nil {
 		return Filler{}, err
 	}
-	return Filler{PCM: w.Mono(), Rate: w.SampleRate}, nil
+	pcm := w.Mono()
+	if len(pcm) == 0 {
+		return Filler{}, errors.New("the filler is empty")
+	}
+	return Filler{PCM: pcm, Rate: w.SampleRate}, nil
 }
 
 func (s *settings) speaker(ctx context.Context, v *ent.Voice, account *ent.ProviderCredential, lang string) Speaker {

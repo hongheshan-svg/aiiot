@@ -2163,6 +2163,8 @@ var (
 		{Name: "submitted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "trainings_before", Type: field.TypeInt, Nullable: true},
 		{Name: "filler_keys", Type: field.TypeJSON, Nullable: true},
+		{Name: "filler_due", Type: field.TypeTime, Nullable: true},
+		{Name: "filler_tries", Type: field.TypeInt, Default: 0},
 		{Name: "lease_until", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "owner_user_id", Type: field.TypeUUID, Nullable: true},
@@ -2175,13 +2177,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voices_tenants_tenant",
-				Columns:    []*schema.Column{VoicesColumns[23]},
+				Columns:    []*schema.Column{VoicesColumns[25]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "voices_end_users_owner",
-				Columns:    []*schema.Column{VoicesColumns[24]},
+				Columns:    []*schema.Column{VoicesColumns[26]},
 				RefColumns: []*schema.Column{EndUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -2190,22 +2192,27 @@ var (
 			{
 				Name:    "voice_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[23], VoicesColumns[0]},
+				Columns: []*schema.Column{VoicesColumns[25], VoicesColumns[0]},
 			},
 			{
 				Name:    "voice_tenant_id_provider_provider_voice_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[23], VoicesColumns[3], VoicesColumns[4]},
+				Columns: []*schema.Column{VoicesColumns[25], VoicesColumns[3], VoicesColumns[4]},
 			},
 			{
 				Name:    "voice_tenant_id_owner_user_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{VoicesColumns[23], VoicesColumns[24], VoicesColumns[0]},
+				Columns: []*schema.Column{VoicesColumns[25], VoicesColumns[26], VoicesColumns[0]},
 			},
 			{
 				Name:    "voice_status_lease_until",
 				Unique:  false,
-				Columns: []*schema.Column{VoicesColumns[12], VoicesColumns[22]},
+				Columns: []*schema.Column{VoicesColumns[12], VoicesColumns[24]},
+			},
+			{
+				Name:    "voice_filler_due",
+				Unique:  false,
+				Columns: []*schema.Column{VoicesColumns[22]},
 			},
 		},
 	}
@@ -2343,6 +2350,7 @@ var (
 		{Name: "unusable", Type: field.TypeBool, Default: false},
 		{Name: "trained", Type: field.TypeBool, Default: false},
 		{Name: "trainings_left", Type: field.TypeInt, Default: -1},
+		{Name: "overwrite_before", Type: field.TypeInt, Nullable: true},
 		{Name: "release_at", Type: field.TypeTime, Nullable: true},
 		{Name: "free_after", Type: field.TypeTime, Nullable: true},
 		{Name: "attempts", Type: field.TypeInt, Default: 0},
@@ -2356,7 +2364,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voice_slots_tenants_tenant",
-				Columns:    []*schema.Column{VoiceSlotsColumns[16]},
+				Columns:    []*schema.Column{VoiceSlotsColumns[17]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2365,7 +2373,7 @@ var (
 			{
 				Name:    "voiceslot_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceSlotsColumns[16], VoiceSlotsColumns[0]},
+				Columns: []*schema.Column{VoiceSlotsColumns[17], VoiceSlotsColumns[0]},
 			},
 			{
 				Name:    "voiceslot_provider_speaker_id",
@@ -2380,7 +2388,7 @@ var (
 			{
 				Name:    "voiceslot_state_release_at",
 				Unique:  false,
-				Columns: []*schema.Column{VoiceSlotsColumns[6], VoiceSlotsColumns[13]},
+				Columns: []*schema.Column{VoiceSlotsColumns[6], VoiceSlotsColumns[14]},
 			},
 			{
 				Name:    "voiceslot_voice_id",

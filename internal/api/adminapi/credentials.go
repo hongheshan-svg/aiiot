@@ -609,6 +609,17 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 		if err != nil {
 			return rest.Response{}, err
 		}
+		// While the account can still be reached, the voices in its speaker
+		// slots are overwritten.
+		old, err := d.Infra.Store.Client(c.Context()).ProviderCredential.Query().
+			Where(level(platform), providercredential.ID(id)).Only(c.Context())
+		if err != nil {
+			return rest.Response{}, rest.Visible(err, credentialNotFound)
+		}
+		if v := clonerOf(c, d, old); v != nil {
+			// What fails leaves slots that are never used again.
+			_ = voiceclone.Overwrite(c.Context(), d.Infra.Store, v, id)
+		}
 		err = d.Infra.Store.WithTx(c.Context(), func(ctx context.Context, client *ent.Client) error {
 			// Characters that named it use the tenant's default.
 			// No character can name one of the platform.

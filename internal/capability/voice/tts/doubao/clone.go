@@ -138,6 +138,9 @@ func (p *Provider) CloneStatus(ctx context.Context, speaker string) (tts.CloneSt
 	if err != nil {
 		return tts.CloneStatus{}, err
 	}
+	if a.Code == codeSpeakerUnknown {
+		return tts.CloneStatus{}, tts.ErrSlotUnusable
+	}
 	if a.failure != nil {
 		return tts.CloneStatus{}, a.failure
 	}

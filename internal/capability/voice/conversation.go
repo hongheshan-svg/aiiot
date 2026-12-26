@@ -765,6 +765,6 @@ func (c *conversation) keepApology() {
 		if s.Write(k.text) != nil || s.Finish() != nil {
 			return
 		}
-		c.phrases.put(phraseKey{voice: s.key, rate: k.rate, text: k.text}, readAll(s))
+		c.phrases.put(phraseKey{voice: s.key, rate: k.rate, text: k.text}, readAll(s), c.keptFor(s))
 	})
 }

@@ -315,6 +315,47 @@ func (_u *VoiceUpdate) ClearFillerKeys() *VoiceUpdate {
 	return _u
 }
 
+// SetFillerDue sets the "filler_due" field.
+func (_u *VoiceUpdate) SetFillerDue(v time.Time) *VoiceUpdate {
+	_u.mutation.SetFillerDue(v)
+	return _u
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableFillerDue(v *time.Time) *VoiceUpdate {
+	if v != nil {
+		_u.SetFillerDue(*v)
+	}
+	return _u
+}
+
+// ClearFillerDue clears the value of the "filler_due" field.
+func (_u *VoiceUpdate) ClearFillerDue() *VoiceUpdate {
+	_u.mutation.ClearFillerDue()
+	return _u
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_u *VoiceUpdate) SetFillerTries(v int) *VoiceUpdate {
+	_u.mutation.ResetFillerTries()
+	_u.mutation.SetFillerTries(v)
+	return _u
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableFillerTries(v *int) *VoiceUpdate {
+	if v != nil {
+		_u.SetFillerTries(*v)
+	}
+	return _u
+}
+
+// AddFillerTries adds value to the "filler_tries" field.
+func (_u *VoiceUpdate) AddFillerTries(v int) *VoiceUpdate {
+	_u.mutation.AddFillerTries(v)
+	return _u
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_u *VoiceUpdate) SetLeaseUntil(v time.Time) *VoiceUpdate {
 	_u.mutation.SetLeaseUntil(v)
@@ -414,6 +455,11 @@ func (_u *VoiceUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Voice.tenant"`)
 	}
@@ -511,6 +557,18 @@ func (_u *VoiceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.FillerKeysCleared() {
 		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+	}
+	if _u.mutation.FillerDueCleared() {
+		_spec.ClearField(voice.FieldFillerDue, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFillerTries(); ok {
+		_spec.AddField(voice.FieldFillerTries, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)
@@ -823,6 +881,47 @@ func (_u *VoiceUpdateOne) ClearFillerKeys() *VoiceUpdateOne {
 	return _u
 }
 
+// SetFillerDue sets the "filler_due" field.
+func (_u *VoiceUpdateOne) SetFillerDue(v time.Time) *VoiceUpdateOne {
+	_u.mutation.SetFillerDue(v)
+	return _u
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableFillerDue(v *time.Time) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetFillerDue(*v)
+	}
+	return _u
+}
+
+// ClearFillerDue clears the value of the "filler_due" field.
+func (_u *VoiceUpdateOne) ClearFillerDue() *VoiceUpdateOne {
+	_u.mutation.ClearFillerDue()
+	return _u
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_u *VoiceUpdateOne) SetFillerTries(v int) *VoiceUpdateOne {
+	_u.mutation.ResetFillerTries()
+	_u.mutation.SetFillerTries(v)
+	return _u
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableFillerTries(v *int) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetFillerTries(*v)
+	}
+	return _u
+}
+
+// AddFillerTries adds value to the "filler_tries" field.
+func (_u *VoiceUpdateOne) AddFillerTries(v int) *VoiceUpdateOne {
+	_u.mutation.AddFillerTries(v)
+	return _u
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_u *VoiceUpdateOne) SetLeaseUntil(v time.Time) *VoiceUpdateOne {
 	_u.mutation.SetLeaseUntil(v)
@@ -933,6 +1032,11 @@ func (_u *VoiceUpdateOne) check() error {
 	if v, ok := _u.mutation.Status(); ok {
 		if err := voice.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
 		}
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
@@ -1049,6 +1153,18 @@ func (_u *VoiceUpdateOne) sqlSave(ctx context.Context) (_node *Voice, err error)
 	}
 	if _u.mutation.FillerKeysCleared() {
 		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+	}
+	if _u.mutation.FillerDueCleared() {
+		_spec.ClearField(voice.FieldFillerDue, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFillerTries(); ok {
+		_spec.AddField(voice.FieldFillerTries, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)

@@ -24,7 +24,8 @@ type VoiceCloner interface {
 	// CreateClone hands the recording over. Calling it again for the same
 	// speaker trains the same voice again: it never makes a second one.
 	CreateClone(ctx context.Context, req CloneRequest) (CloneStatus, error)
-	// CloneStatus asks how the voice is doing.
+	// CloneStatus asks how the voice is doing. It returns ErrSlotUnusable for a
+	// speaker id the vendor does not know as the account's.
 	CloneStatus(ctx context.Context, speaker string) (CloneStatus, error)
 	// DeleteClone has the vendor forget the voice: delete it, or else put a
 	// recording of nobody in its place. It succeeds for a voice the vendor does

@@ -41,6 +41,9 @@ type CloneScript struct {
 	Trainings int
 	// LosesAnswers: a recording is taken, and the answer is lost on the way.
 	LosesAnswers bool
+	// Overwrites: deleting a voice trains the speaker id over it, which uses a
+	// training.
+	Overwrites bool
 	// Hold, if set, is waited for inside CreateClone before it answers.
 	Hold <-chan struct{}
 }
@@ -163,6 +166,8 @@ func (p *Provider) CloneStatus(_ context.Context, speaker string) (tts.CloneStat
 	switch v := a.voices[speaker]; {
 	case a.script.Away:
 		return tts.CloneStatus{}, errAway
+	case a.script.Unusable[speaker]:
+		return tts.CloneStatus{}, tts.ErrSlotUnusable
 	case v == nil:
 		out.Absent = true
 	case time.Now().Before(v.ready):
@@ -186,6 +191,15 @@ func (p *Provider) DeleteClone(_ context.Context, speaker string) error {
 		return tts.ErrCloneKept
 	}
 	delete(a.voices, speaker)
+	if a.script.Overwrites {
+		if a.used == nil {
+			a.used = map[string]int{}
+		}
+		a.used[speaker]++
+		if a.script.LosesAnswers {
+			return errAway
+		}
+	}
 	return nil
 }
 

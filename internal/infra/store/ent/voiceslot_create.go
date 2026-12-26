@@ -180,6 +180,20 @@ func (_c *VoiceSlotCreate) SetNillableTrainingsLeft(v *int) *VoiceSlotCreate {
 	return _c
 }
 
+// SetOverwriteBefore sets the "overwrite_before" field.
+func (_c *VoiceSlotCreate) SetOverwriteBefore(v int) *VoiceSlotCreate {
+	_c.mutation.SetOverwriteBefore(v)
+	return _c
+}
+
+// SetNillableOverwriteBefore sets the "overwrite_before" field if the given value is not nil.
+func (_c *VoiceSlotCreate) SetNillableOverwriteBefore(v *int) *VoiceSlotCreate {
+	if v != nil {
+		_c.SetOverwriteBefore(*v)
+	}
+	return _c
+}
+
 // SetReleaseAt sets the "release_at" field.
 func (_c *VoiceSlotCreate) SetReleaseAt(v time.Time) *VoiceSlotCreate {
 	_c.mutation.SetReleaseAt(v)
@@ -470,6 +484,10 @@ func (_c *VoiceSlotCreate) createSpec() (*VoiceSlot, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.TrainingsLeft(); ok {
 		_spec.SetField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)
 		_node.TrainingsLeft = value
+	}
+	if value, ok := _c.mutation.OverwriteBefore(); ok {
+		_spec.SetField(voiceslot.FieldOverwriteBefore, field.TypeInt, value)
+		_node.OverwriteBefore = &value
 	}
 	if value, ok := _c.mutation.ReleaseAt(); ok {
 		_spec.SetField(voiceslot.FieldReleaseAt, field.TypeTime, value)

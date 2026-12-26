@@ -289,6 +289,34 @@ func (_c *VoiceCreate) SetFillerKeys(v map[string][]string) *VoiceCreate {
 	return _c
 }
 
+// SetFillerDue sets the "filler_due" field.
+func (_c *VoiceCreate) SetFillerDue(v time.Time) *VoiceCreate {
+	_c.mutation.SetFillerDue(v)
+	return _c
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableFillerDue(v *time.Time) *VoiceCreate {
+	if v != nil {
+		_c.SetFillerDue(*v)
+	}
+	return _c
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_c *VoiceCreate) SetFillerTries(v int) *VoiceCreate {
+	_c.mutation.SetFillerTries(v)
+	return _c
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableFillerTries(v *int) *VoiceCreate {
+	if v != nil {
+		_c.SetFillerTries(*v)
+	}
+	return _c
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_c *VoiceCreate) SetLeaseUntil(v time.Time) *VoiceCreate {
 	_c.mutation.SetLeaseUntil(v)
@@ -432,6 +460,10 @@ func (_c *VoiceCreate) defaults() error {
 		v := voice.DefaultRequestKey
 		_c.mutation.SetRequestKey(v)
 	}
+	if _, ok := _c.mutation.FillerTries(); !ok {
+		v := voice.DefaultFillerTries
+		_c.mutation.SetFillerTries(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if voice.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized voice.DefaultID (forgotten import ent/runtime?)")
@@ -529,6 +561,14 @@ func (_c *VoiceCreate) check() error {
 	}
 	if _, ok := _c.mutation.RequestKey(); !ok {
 		return &ValidationError{Name: "request_key", err: errors.New(`ent: missing required field "Voice.request_key"`)}
+	}
+	if _, ok := _c.mutation.FillerTries(); !ok {
+		return &ValidationError{Name: "filler_tries", err: errors.New(`ent: missing required field "Voice.filler_tries"`)}
+	}
+	if v, ok := _c.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Voice.tenant"`)}
@@ -651,6 +691,14 @@ func (_c *VoiceCreate) createSpec() (*Voice, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.FillerKeys(); ok {
 		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
 		_node.FillerKeys = value
+	}
+	if value, ok := _c.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+		_node.FillerDue = &value
+	}
+	if value, ok := _c.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+		_node.FillerTries = value
 	}
 	if value, ok := _c.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)

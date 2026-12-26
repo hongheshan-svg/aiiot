@@ -74,7 +74,7 @@ func (s *Service) orphan(ctx context.Context, id uuid.UUID) error {
 		}
 		keys = voicelib.Objects(v)
 		if err := c.Voice.UpdateOneID(id).SetStatus(voice.StatusFailed).SetFailureCode(core.CloneProviderError).
-			SetProviderVoiceID(id.String()).SetRecordingKey("").SetSampleKey("").ClearFillerKeys().
+			SetProviderVoiceID(id.String()).SetRecordingKey("").SetSampleKey("").ClearFillerKeys().ClearFillerDue().
 			ClearLeaseUntil().Exec(ctx); err != nil {
 			return err
 		}

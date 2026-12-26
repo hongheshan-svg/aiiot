@@ -1817,6 +1817,12 @@ func init() {
 	voiceDescRequestKey := voiceFields[16].Descriptor()
 	// voice.DefaultRequestKey holds the default value on creation for the request_key field.
 	voice.DefaultRequestKey = voiceDescRequestKey.Default.(string)
+	// voiceDescFillerTries is the schema descriptor for filler_tries field.
+	voiceDescFillerTries := voiceFields[21].Descriptor()
+	// voice.DefaultFillerTries holds the default value on creation for the filler_tries field.
+	voice.DefaultFillerTries = voiceDescFillerTries.Default.(int)
+	// voice.FillerTriesValidator is a validator for the "filler_tries" field. It is called by the builders before save.
+	voice.FillerTriesValidator = voiceDescFillerTries.Validators[0].(func(int) error)
 	// voiceDescID is the schema descriptor for id field.
 	voiceDescID := voiceMixinFields0[0].Descriptor()
 	// voice.DefaultID holds the default value on creation for the id field.
@@ -1919,7 +1925,7 @@ func init() {
 	// voiceslot.DefaultTrainingsLeft holds the default value on creation for the trainings_left field.
 	voiceslot.DefaultTrainingsLeft = voiceslotDescTrainingsLeft.Default.(int)
 	// voiceslotDescAttempts is the schema descriptor for attempts field.
-	voiceslotDescAttempts := voiceslotFields[12].Descriptor()
+	voiceslotDescAttempts := voiceslotFields[13].Descriptor()
 	// voiceslot.DefaultAttempts holds the default value on creation for the attempts field.
 	voiceslot.DefaultAttempts = voiceslotDescAttempts.Default.(int)
 	// voiceslot.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.

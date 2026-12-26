@@ -43,6 +43,8 @@ const (
 	FieldTrained = "trained"
 	// FieldTrainingsLeft holds the string denoting the trainings_left field in the database.
 	FieldTrainingsLeft = "trainings_left"
+	// FieldOverwriteBefore holds the string denoting the overwrite_before field in the database.
+	FieldOverwriteBefore = "overwrite_before"
 	// FieldReleaseAt holds the string denoting the release_at field in the database.
 	FieldReleaseAt = "release_at"
 	// FieldFreeAfter holds the string denoting the free_after field in the database.
@@ -78,6 +80,7 @@ var Columns = []string{
 	FieldUnusable,
 	FieldTrained,
 	FieldTrainingsLeft,
+	FieldOverwriteBefore,
 	FieldReleaseAt,
 	FieldFreeAfter,
 	FieldAttempts,
@@ -227,6 +230,11 @@ func ByTrained(opts ...sql.OrderTermOption) OrderOption {
 // ByTrainingsLeft orders the results by the trainings_left field.
 func ByTrainingsLeft(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTrainingsLeft, opts...).ToFunc()
+}
+
+// ByOverwriteBefore orders the results by the overwrite_before field.
+func ByOverwriteBefore(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOverwriteBefore, opts...).ToFunc()
 }
 
 // ByReleaseAt orders the results by the release_at field.

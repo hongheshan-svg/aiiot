@@ -86,7 +86,7 @@ func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who
 		c: c, kind: kind, heard: heard, record: heard, since: since, who: who, heardBy: who, line: c.line,
 		id: store.NewID(), at: time.Now().UTC().Truncate(time.Microsecond),
 		latency: map[string]int64{}, outcome: outcomeCompleted,
-		voice: replyVoice{due: make(chan struct{})},
+		voice: replyVoice{due: make(chan struct{}), gave: make(chan struct{})},
 	}
 	c.line = nil
 	t.ctx, t.cancel = context.WithCancel(c.ctx)
@@ -334,7 +334,7 @@ func (t *turn) say(p phrase) {
 	} else {
 		t.express("confused")
 	}
-	t.voice.speaks()
+	t.voice.noAnswer()
 	t.out.say(p.say(t.language()), true)
 }
 
@@ -390,7 +390,7 @@ func (t *turn) synthesiser() *synthesiser {
 			}
 		},
 		keep: func(by *spoken, s string, pcm []int16) {
-			c.phrases.put(phraseKey{voice: by.key, rate: t.out.media.SampleRate, text: s}, pcm)
+			c.phrases.put(phraseKey{voice: by.key, rate: t.out.media.SampleRate, text: s}, pcm, c.keptFor(by))
 		},
 		used: func(n int) {
 			t.synthesised(n)

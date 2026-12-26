@@ -125,6 +125,7 @@ const en: AdminMessages = {
   svc: {
     slots: {
       summary: 'Voice cloning slots: {total} bought, {used} in use, {free} free', spent: '{n} can be trained no more',
+      confirmDelete: 'Voices cloned with it stop working and have to be recorded again. Their slots are first overwritten, which uses a training each; a slot that cannot be is never used again, even if entered again.',
       retired: '{n} out of use: a deleted voice stays at the vendor and cannot be overwritten',
       edit: 'Speaker slots', title: 'Speaker slots of “{name}”',
       hint: 'Speaker ids bought from the vendor, one per line. A voice in a removed slot keeps working until its owner deletes it.',

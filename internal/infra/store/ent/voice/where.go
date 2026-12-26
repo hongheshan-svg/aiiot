@@ -146,6 +146,16 @@ func TrainingsBefore(v int) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldTrainingsBefore, v))
 }
 
+// FillerDue applies equality check predicate on the "filler_due" field. It's identical to FillerDueEQ.
+func FillerDue(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFillerDue, v))
+}
+
+// FillerTries applies equality check predicate on the "filler_tries" field. It's identical to FillerTriesEQ.
+func FillerTries(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFillerTries, v))
+}
+
 // LeaseUntil applies equality check predicate on the "lease_until" field. It's identical to LeaseUntilEQ.
 func LeaseUntil(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldLeaseUntil, v))
@@ -1144,6 +1154,96 @@ func FillerKeysIsNil() predicate.Voice {
 // FillerKeysNotNil applies the NotNil predicate on the "filler_keys" field.
 func FillerKeysNotNil() predicate.Voice {
 	return predicate.Voice(sql.FieldNotNull(FieldFillerKeys))
+}
+
+// FillerDueEQ applies the EQ predicate on the "filler_due" field.
+func FillerDueEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFillerDue, v))
+}
+
+// FillerDueNEQ applies the NEQ predicate on the "filler_due" field.
+func FillerDueNEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldFillerDue, v))
+}
+
+// FillerDueIn applies the In predicate on the "filler_due" field.
+func FillerDueIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldFillerDue, vs...))
+}
+
+// FillerDueNotIn applies the NotIn predicate on the "filler_due" field.
+func FillerDueNotIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldFillerDue, vs...))
+}
+
+// FillerDueGT applies the GT predicate on the "filler_due" field.
+func FillerDueGT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldFillerDue, v))
+}
+
+// FillerDueGTE applies the GTE predicate on the "filler_due" field.
+func FillerDueGTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldFillerDue, v))
+}
+
+// FillerDueLT applies the LT predicate on the "filler_due" field.
+func FillerDueLT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldFillerDue, v))
+}
+
+// FillerDueLTE applies the LTE predicate on the "filler_due" field.
+func FillerDueLTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldFillerDue, v))
+}
+
+// FillerDueIsNil applies the IsNil predicate on the "filler_due" field.
+func FillerDueIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldFillerDue))
+}
+
+// FillerDueNotNil applies the NotNil predicate on the "filler_due" field.
+func FillerDueNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldFillerDue))
+}
+
+// FillerTriesEQ applies the EQ predicate on the "filler_tries" field.
+func FillerTriesEQ(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldFillerTries, v))
+}
+
+// FillerTriesNEQ applies the NEQ predicate on the "filler_tries" field.
+func FillerTriesNEQ(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldFillerTries, v))
+}
+
+// FillerTriesIn applies the In predicate on the "filler_tries" field.
+func FillerTriesIn(vs ...int) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldFillerTries, vs...))
+}
+
+// FillerTriesNotIn applies the NotIn predicate on the "filler_tries" field.
+func FillerTriesNotIn(vs ...int) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldFillerTries, vs...))
+}
+
+// FillerTriesGT applies the GT predicate on the "filler_tries" field.
+func FillerTriesGT(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldFillerTries, v))
+}
+
+// FillerTriesGTE applies the GTE predicate on the "filler_tries" field.
+func FillerTriesGTE(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldFillerTries, v))
+}
+
+// FillerTriesLT applies the LT predicate on the "filler_tries" field.
+func FillerTriesLT(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldFillerTries, v))
+}
+
+// FillerTriesLTE applies the LTE predicate on the "filler_tries" field.
+func FillerTriesLTE(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldFillerTries, v))
 }
 
 // LeaseUntilEQ applies the EQ predicate on the "lease_until" field.
