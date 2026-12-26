@@ -1,7 +1,7 @@
 // The demo's firmware: a library, campaigns that move on each time they are
 // read, and every state an upgrade can be in. Loaded when first used.
-import { compareVersions, isRunning, newerReleases } from '@/derive/firmware'
-import type { Campaign, Firmware, FirmwareService, Progress, Upgrade } from '../firmware'
+import { blockedBy, compareVersions, isRunning, newerReleases } from '@/derive/firmware'
+import type { Campaign, Firmware, FirmwareService, Progress, Upgrade, VersionCount } from '../firmware'
 import { ApiError } from '../services'
 import type { Device, Id } from '../types'
 import type { OperationsHost } from './operations'
@@ -109,7 +109,7 @@ export function createFakeFirmware(host: FirmwareHost): FirmwareService {
       if (u.status === 'unverified') p.unverified++
       else p[u.status]++
       if (u.error === 'insecure_link') p.insecure_link++
-      else if (u.error === 'unusable_address') p.unusable_address!++
+      else if (u.error === 'unusable_address') p.unusable_address++
       else if (u.status === 'failed') p.failures[u.error] = (p.failures[u.error] ?? 0) + 1
     }
     p.tried = p.succeeded + p.failed
@@ -134,6 +134,18 @@ export function createFakeFirmware(host: FirmwareHost): FirmwareService {
 
   return {
     list: () => reading('firmware.list', () => state().library),
+    limits: () => reading('firmware.limits', () => ({ max_size: MAX_SIZE })),
+    versions: () =>
+      reading('firmware.versions', () => {
+        const rows = new Map<string, VersionCount>()
+        for (const d of host.data().devices) {
+          if (d.status !== 'active' || !d.firmware_version) continue
+          const key = [d.product_id, d.board_type, d.firmware_version].join('|')
+          const row = rows.get(key) ?? { product_id: d.product_id, component: '', board_type: d.board_type, version: d.firmware_version, devices: 0 }
+          rows.set(key, { ...row, devices: row.devices + 1 })
+        }
+        return [...rows.values()]
+      }),
     async upload(input, control = {}) {
       need('firmware.manage')
       for (let step = 1; step <= 10; step++) {
@@ -198,7 +210,7 @@ export function createFakeFirmware(host: FirmwareHost): FirmwareService {
         const f = firmware(input.firmware_id)
         if (f.status !== 'released') throw wrongStatus()
         const made: Campaign = {
-          id: host.newId('camp'), name: input.name || f.version, firmware: { ...f }, target: input.target, percent: input.percent ?? 0,
+          id: host.newId('camp'), name: input.name ?? '', firmware: { ...f }, target: input.target, percent: input.percent ?? 0,
           device_ids: input.device_ids ?? [], reinstall: input.reinstall ?? false, restart: input.restart ?? false,
           window_start: input.window_start ?? '', window_end: input.window_end ?? '', timezone: input.timezone || host.data().tenant.timezone,
           failure_percent: input.failure_percent ?? 20, failure_minimum: input.failure_minimum ?? 10,
@@ -236,7 +248,12 @@ export function createFakeFirmware(host: FirmwareHost): FirmwareService {
         const d = device(id)
         const upgrades = state().records.filter((r) => r.device_id === id)
         upgrades.filter((u) => !u.campaign_id).forEach(advance)
-        return { version: d.firmware_version, board_type: d.board_type, components: {}, upgrades: upgrades.slice(0, 50) }
+        const newest = newerReleases(state().library, d.product_id, '', d.board_type, d.firmware_version)[0]
+        const product = host.data().products.find((p) => p.id === d.product_id)!
+        return {
+          version: d.firmware_version, board_type: d.board_type, components: {}, upgrades: upgrades.slice(0, 50),
+          available: newest ? [newest] : [], blocked: blockedBy(d, product, upgrades) ?? '',
+        }
       }),
     upgradeDevice: (id, input) =>
       writing('firmware.device.upgrade', () => {

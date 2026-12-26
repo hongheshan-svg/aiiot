@@ -43,6 +43,7 @@ type protocolBody struct {
 	ChecksAddresses     bool   `json:"checks_addresses"`
 	FixedKeyFormat      bool   `json:"fixed_key_format"`
 	DescribesConnection bool   `json:"describes_connection"`
+	TakesFirmware       bool   `json:"takes_firmware"`
 	// Absent for a protocol that nothing is recorded about.
 	Transports    []string `json:"transports,omitempty"`
 	BehindGateway *bool    `json:"behind_gateway,omitempty"`
@@ -112,7 +113,8 @@ func init() {
 			for _, a := range adapters {
 				b := protocolBody{Key: a.Name, Name: label(lang, "protocol", a.Name),
 					ChecksConfig: a.ChecksConfig, ChecksThingModel: a.ChecksModel, ChecksAddresses: a.ChecksAddresses,
-					FixedKeyFormat: a.NormalizesKeys, DescribesConnection: a.DescribesConnection}
+					FixedKeyFormat: a.NormalizesKeys, DescribesConnection: a.DescribesConnection,
+					TakesFirmware: d.takesFirmware(a.Name)}
 				if t := a.Traits; t != nil {
 					b.Transports, b.BehindGateway, b.ConfigKind = t.Transports, &t.BehindGateway, t.ConfigKind
 				}

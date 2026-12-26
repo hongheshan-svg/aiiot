@@ -8,6 +8,8 @@ export function createHttpFirmware(client: HttpClient): FirmwareService {
   const device = (id: string) => ({ path: { device_id: id } })
   return {
     list: () => client.all('GET /firmware', {}),
+    limits: () => client.request('GET /firmware-limits', {}),
+    versions: async () => (await client.request('GET /firmware-versions', {})).items,
     upload(input, control) {
       const form = new FormData()
       for (const [name, value] of Object.entries(input)) {

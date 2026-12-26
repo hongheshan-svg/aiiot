@@ -8,7 +8,7 @@ import type { Firmware, Upgrade, UpgradeState } from '@/api/firmware'
 import { idempotencyKey } from '@/api/http/client'
 import AsyncState from '@/components/AsyncState.vue'
 import Denied from '@/components/Denied.vue'
-import { blockedBy, isRunning, newerReleases } from '@/derive/firmware'
+import { isRunning } from '@/derive/firmware'
 import { act, confirmDanger } from '@/lib/actions'
 import { upgradeError, upgradeTone } from '@/lib/firmware'
 import { useFormat } from '@/lib/format'
@@ -37,17 +37,10 @@ useAutoRefresh(() => status.refresh(), DEVICE_REFRESH_MS)
 const upgrades = computed(() => status.data.value?.state.upgrades ?? [])
 const running = computed(() => upgrades.value.filter(isRunning))
 const version = computed(() => status.data.value?.state.version || props.device.firmware_version)
-const newer = computed(() => {
-  const data = status.data.value
-  if (!data) return []
-  const of = (component: string, current: string) => newerReleases(data.library, props.product.id, component, data.state.board_type, current)
-  const main = of('', version.value)[0]
-  const parts = Object.entries(data.state.components).flatMap(([name, current]) => of(name, current)[0] ?? [])
-  return main ? [main, ...parts] : parts
-})
-const blocked = computed(() => blockedBy({ ...props.device, firmware_version: version.value }, props.product, upgrades.value))
+const newer = computed(() => status.data.value?.state.available ?? [])
+const blocked = computed(() => status.data.value?.state.blocked ?? '')
 /** What the server would refuse whatever is asked. */
-const refused = computed(() => blocked.value === 'disabled' || blocked.value === 'behind_gateway')
+const refused = computed(() => ['disabled', 'behind_gateway', 'unsupported'].includes(blocked.value))
 const libraryVersion = (u: Upgrade) => status.data.value?.library.find((f) => f.id === u.firmware_id)?.component
 
 const busy = ref(false)

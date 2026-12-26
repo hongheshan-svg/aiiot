@@ -245,7 +245,7 @@ func (s *Service) quiet(ctx context.Context, deviceID uuid.UUID, p probe) (bool,
 				continue
 			}
 		}
-		if d.Status != entdevice.StatusActive || d.ParentID != nil {
+		if unfit(d) != "" {
 			continue
 		}
 		// What is withheld is recorded for every campaign, restarting or not.
@@ -284,7 +284,7 @@ func (s *Service) restartBarrier(d *ent.Device, encrypted bool) string {
 // not allow it, or there is no address. A campaign gets a record to count the
 // device by.
 func (s *Service) withhold(ctx context.Context, c *ent.Client, d *ent.Device, component, board, version, reason string) error {
-	if d.Status != entdevice.StatusActive || d.ParentID != nil {
+	if unfit(d) != "" {
 		return nil
 	}
 	r, err := openRecord(ctx, c, d.ID, component)
@@ -611,7 +611,7 @@ func (s *Service) write(ctx context.Context, c *ent.Client, d *ent.Device, ch *c
 // connected anew; it is no further attempt.
 func (s *Service) offer(ctx context.Context, c *ent.Client, d *ent.Device, component, board, version string,
 	resend bool) (*Offer, error) {
-	if d.Status != entdevice.StatusActive || d.ParentID != nil {
+	if unfit(d) != "" {
 		return nil, nil
 	}
 	r, err := openRecord(ctx, c, d.ID, component)
@@ -734,7 +734,7 @@ func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID, encrypted boo
 		if err != nil {
 			return err
 		}
-		if d.Status != entdevice.StatusActive || d.ParentID != nil {
+		if unfit(d) != "" {
 			return nil
 		}
 		if reason := s.restartBarrier(d, encrypted); reason != "" {

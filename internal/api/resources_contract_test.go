@@ -34,7 +34,7 @@ var consoleResources = func() []operation {
 		{"GET", "/products/" + id + "/display", ""}, {"PUT", "/products/" + id + "/display", ""},
 		{"POST", device + "/claim-code", ""}, {"DELETE", device + "/claim-code", ""}, {"POST", "/claim-codes", `{}`},
 		// An upload is not JSON, and an empty object asks for the newest release.
-		{"GET", "/firmware", ""}, {"POST", "/firmware", ""}, {"GET", "/firmware/" + id, ""},
+		{"GET", "/firmware-limits", ""}, {"GET", "/firmware-versions", ""}, {"GET", "/firmware", ""}, {"POST", "/firmware", ""}, {"GET", "/firmware/" + id, ""},
 		{"PATCH", "/firmware/" + id, `{}`}, {"DELETE", "/firmware/" + id, ""}, {"POST", "/firmware/" + id + "/release", ""},
 		{"POST", "/firmware/" + id + "/withdraw", ""}, {"GET", "/firmware-campaigns", ""},
 		{"POST", "/firmware-campaigns", `{}`}, {"GET", "/firmware-campaigns/" + id, ""},

@@ -1,6 +1,6 @@
 // What the console can tell from the firmware records about one device: what is
 // newer, what is running, and why nothing reaches it.
-import type { Firmware, Upgrade, UpgradeState } from '@/api/firmware'
+import type { DeviceFirmware, Firmware, Upgrade, UpgradeState, VersionCount } from '@/api/firmware'
 import type { Device, Product } from '@/api/types'
 
 /** Attempts per version after which the server stops by itself. */
@@ -30,12 +30,20 @@ export function newerReleases(library: Firmware[], productId: string, component:
     .sort((a, b) => compareVersions(b.version, a.version) ?? 0)
 }
 
+/** How many devices run exactly the version of this image, from the counts. */
+export function devicesRunning(rows: VersionCount[], f: Firmware): number {
+  return rows
+    .filter((r) => r.product_id === f.product_id && r.component === f.component && (!f.board_type || r.board_type === f.board_type))
+    .filter((r) => compareVersions(r.version, f.version) === 0)
+    .reduce((n, r) => n + r.devices, 0)
+}
+
 const RUNNING: UpgradeState[] = ['pending', 'offered', 'downloading']
 export const isRunning = (u: Upgrade): boolean => RUNNING.includes(u.status)
 
-export type Blocked = 'disabled' | 'behind_gateway' | 'insecure_link' | 'unusable_address' | 'attempts' | 'no_version'
+export type Blocked = Exclude<DeviceFirmware['blocked'], ''>
 
-/** Why this device gets nothing, the most basic reason first; null when it may. */
+/** The demo's stand-in for what the server answers as `blocked`. */
 export function blockedBy(device: Device, product: Product, upgrades: Upgrade[]): Blocked | null {
   if (device.status === 'disabled') return 'disabled'
   if (device.parent_id) return 'behind_gateway'
@@ -43,6 +51,6 @@ export function blockedBy(device: Device, product: Product, upgrades: Upgrade[])
   if (running?.error === 'insecure_link' || (device.link_encrypted === false && !product.allow_plaintext_control)) return 'insecure_link'
   if (running?.error === 'unusable_address') return 'unusable_address'
   const last = upgrades[0]
-  if (last?.status === 'failed' && last.attempts >= MAX_ATTEMPTS) return 'attempts'
+  if (last?.status === 'failed' && last.attempts >= MAX_ATTEMPTS) return 'given_up'
   return compareVersions(device.firmware_version, '0') === null ? 'no_version' : null
 }

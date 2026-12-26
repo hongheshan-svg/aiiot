@@ -8,8 +8,9 @@ export type FirmwareStatus = Firmware['status']
 export type FirmwareKind = Firmware['kind']
 export type Campaign = Schemas['FirmwareCampaign']
 export type CampaignStatus = Campaign['status']
-/** `unusable_address` is counted on its own by newer servers. */
-export type Progress = Schemas['FirmwareProgress'] & { unusable_address?: number }
+export type Progress = Schemas['FirmwareProgress']
+export type VersionCount = Schemas['FirmwareVersionCount']
+export type FirmwareLimits = Schemas['FirmwareLimits']
 export type NewCampaign = Schemas['NewFirmwareCampaign']
 export type CampaignUpdate = Schemas['FirmwareCampaignUpdate']
 export type Upgrade = Schemas['FirmwareUpgrade']
@@ -39,6 +40,9 @@ export interface UploadControl {
 export interface FirmwareService {
   /** Every image of the tenant. */
   list(): Promise<Firmware[]>
+  limits(): Promise<FirmwareLimits>
+  /** How many active devices run each version. */
+  versions(): Promise<VersionCount[]>
   upload(input: FirmwareUpload, control?: UploadControl): Promise<Firmware>
   setNotes(id: string, notes: Record<string, string>): Promise<Firmware>
   /** Drafts only. */

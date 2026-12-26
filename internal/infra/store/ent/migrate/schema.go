@@ -831,6 +831,11 @@ var (
 				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[28], DevicesColumns[0]},
 			},
 			{
+				Name:    "device_tenant_id_product_id_board_type_firmware_version",
+				Unique:  false,
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[28], DevicesColumns[14], DevicesColumns[12]},
+			},
+			{
 				Name:    "device_group_id",
 				Unique:  false,
 				Columns: []*schema.Column{DevicesColumns[26]},
