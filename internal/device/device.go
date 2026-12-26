@@ -115,7 +115,9 @@ type Options struct {
 type Registry struct {
 	store *store.Store
 	kv    kv.Store
-	opts  Options
+	// counts limits wrong codes and registrations, also while kv is away.
+	counts *kv.Counter
+	opts   Options
 }
 
 // New returns a Registry.
@@ -132,7 +134,7 @@ func New(s *store.Store, k kv.Store, o Options) *Registry {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Registry{store: s, kv: k, opts: o}
+	return &Registry{store: s, kv: k, counts: kv.NewCounter(k), opts: o}
 }
 
 func (r *Registry) now() time.Time { return r.opts.Now().UTC().Truncate(time.Microsecond) }
@@ -453,7 +455,7 @@ func (r *Registry) confirmAs(ctx context.Context, code string, userID uuid.UUID,
 	// same time cannot pass the limit together.
 	tenant, _ := tenancy.Tenant(ctx)
 	guesses := "device:confirm:" + tenant.String() + ":" + userID.String()
-	n, err := r.kv.Incr(ctx, guesses, 1, confirmWindow)
+	n, err := r.counts.Incr(ctx, guesses, 1, confirmWindow)
 	if err != nil {
 		return nil, fmt.Errorf("device: count attempt: %w", err)
 	}
@@ -468,7 +470,7 @@ func (r *Registry) confirmAs(ctx context.Context, code string, userID uuid.UUID,
 	}
 	if !errors.Is(err, ErrCodeNotFound) { // only wrong codes count
 		// Best effort: a count that stays too high only limits this user.
-		_, _ = r.kv.Incr(ctx, guesses, -1, confirmWindow)
+		_, _ = r.counts.Incr(ctx, guesses, -1, confirmWindow)
 	}
 	return d, err
 }
@@ -675,7 +677,7 @@ func (r *Registry) find(ctx context.Context, productID uuid.UUID, key string) (*
 
 // count adds one to a windowed counter and refuses above limit.
 func (r *Registry) count(ctx context.Context, what, who string, window time.Duration, limit int) error {
-	n, err := r.kv.Incr(ctx, "device:"+what+":"+who, 1, window)
+	n, err := r.counts.Incr(ctx, "device:"+what+":"+who, 1, window)
 	if err != nil {
 		return fmt.Errorf("device: count %s: %w", what, err)
 	}

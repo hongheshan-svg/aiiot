@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/sim"
@@ -242,13 +243,13 @@ func TestLoseOneNATSServer(t *testing.T) {
 	require.Greater(t, o.byEnd["succeeded"], o.total*9/10)
 }
 
-// Redis is lost. Devices that are connected stay and report. Everything that
-// keeps a counter or a one-time value there fails closed: signing in, commands
-// through the API (idempotency keys), new DTU connections (replay protection)
-// and check-ins (rate limits).
+// Redis is lost. Devices that are connected stay and report; signing in,
+// check-ins and new toy connections go on, limits being counted by each node.
+// What must happen only once is refused for the moment: a request with an
+// idempotency key answers 503 with Retry-After, and a DTU cannot open a new
+// connection, whose replay protection is kept there. Nothing answers 500.
 //
-// Pass: connected devices and their telemetry stay; after Redis is back,
-// everything works again within a minute.
+// Pass: that, and after Redis is back everything works again within a minute.
 func TestLoseRedis(t *testing.T) {
 	healthy(t)
 	p := newPlant(t, "redis", 10)
@@ -261,15 +262,24 @@ func TestLoseRedis(t *testing.T) {
 		time.Sleep(8 * time.Second)
 		samples := samples(t)
 		during = probe(t, p)
+		token, err := admin.signIn()
+		require.NoError(t, err)
+		path := "/devices/" + p.gateways[1].meterID + "/properties"
+		write := map[string]any{"values": map[string]any{"setpoint": 7}, "wait_seconds": 5}
+		header, status, err := admin.exchange(token, "POST", path, "drill-"+uuid.NewString(), write, nil)
+		require.Equal(t, http.StatusServiceUnavailable, status, "%v", err)
+		require.NotEmpty(t, header.Get("Retry-After"))
+		_, _, err = admin.exchange(token, "POST", path, "", write, nil)
+		require.NoError(t, err, "a command without an idempotency key")
 		require.Greater(t, samplesAfter(t, 2*time.Second), samples, "telemetry has stopped")
 		// The probe has dropped the first one, which cannot come back yet.
 		require.GreaterOrEqual(t, count(must(p.states(t))(t)), len(p.gateways)-1)
 	})
 	require.LessOrEqual(t, p.sessions()-before, 1, "connected devices were disconnected")
-	require.True(t, during["read the device list"])
-	for _, closed := range []string{"sign in", "command a connected device", "a DTU connects", "a toy checks in, connects and talks"} {
-		require.False(t, during[closed], "%s without Redis: update docs/cluster.md", closed)
+	for _, open := range []string{"read the device list", "sign in", "a toy checks in, connects and talks"} {
+		require.True(t, during[open], "%s without Redis", open)
 	}
+	require.False(t, during["a DTU connects"], "a new DTU connection without replay protection")
 	for what, works := range probe(t, p) {
 		require.True(t, works, "after Redis is back: %s", what)
 	}
@@ -391,6 +401,8 @@ func TestClockAhead(t *testing.T) {
 	require.NoError(t, err)
 	defer healthy(t)
 	time.Sleep(20 * time.Second)
+	require.Eventually(t, func() bool { return metric(3, "aiiot_clock_offset_seconds") < -250 }, 40*time.Second, time.Second,
+		"the node whose clock is off does not notice")
 	offline := 0
 	for range 20 {
 		m, err := p.states(t)

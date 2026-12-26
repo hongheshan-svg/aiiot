@@ -101,6 +101,8 @@ type options struct {
 	wrap   func(bus.Bus) bus.Bus // what the sessions see of the bus
 	// peer makes the server a second node beside this one.
 	peer *server
+	// kv replaces the key-value store of a first node.
+	kv kv.Store
 }
 
 func random(t *testing.T) []byte {
@@ -130,6 +132,9 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	} else {
 		srv.product = srv.addProduct(srv.ctx, "xiaozhi")
 		srv.kv = infratest.NewKV()
+		if o.kv != nil {
+			srv.kv = o.kv
+		}
 		b, err := bus.Open(t.Context(), config.Bus{Driver: config.BusEmbedded}, bus.Env{NodeID: "test", DataDir: t.TempDir()})
 		require.NoError(t, err)
 		t.Cleanup(func() { require.NoError(t, b.Close()) })

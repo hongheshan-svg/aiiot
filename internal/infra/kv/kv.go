@@ -25,6 +25,9 @@ var (
 	// ErrInvalidTTL reports a negative TTL, or a zero one where a TTL is
 	// mandatory.
 	ErrInvalidTTL = errors.New("kv: invalid ttl")
+	// ErrUnavailable reports that the store could not be reached, or could not
+	// serve. Drivers over a network wrap such failures in it.
+	ErrUnavailable = errors.New("kv: unavailable")
 )
 
 // Store is implemented by every kv driver and is safe for concurrent use. Each

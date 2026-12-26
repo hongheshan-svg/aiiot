@@ -157,17 +157,23 @@ func (c *console) signIn() (string, error) {
 var client = &http.Client{Timeout: 20 * time.Second}
 
 func (c *console) send(token, method, path string, in, out any) (int, error) {
+	_, status, err := c.exchange(token, method, path, "drill-"+uuid.NewString(), in, out)
+	return status, err
+}
+
+// exchange is one request; key is its Idempotency-Key, none if empty.
+func (c *console) exchange(token, method, path, key string, in, out any) (http.Header, int, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return 0, err
+			return nil, 0, err
 		}
 		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequest(method, baseURL+"/api/admin/v1"+path, body)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -175,23 +181,25 @@ func (c *console) send(token, method, path string, in, out any) (int, error) {
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	req.Header.Set("Idempotency-Key", "drill-"+uuid.NewString())
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	res, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(res.Body)
 	if err != nil {
-		return res.StatusCode, err
+		return res.Header, res.StatusCode, err
 	}
 	if res.StatusCode >= 300 {
-		return res.StatusCode, fmt.Errorf("%s %s: %d: %s", method, path, res.StatusCode, raw)
+		return res.Header, res.StatusCode, fmt.Errorf("%s %s: %d: %s", method, path, res.StatusCode, raw)
 	}
 	if out != nil && len(raw) > 0 {
 		err = json.Unmarshal(raw, out)
 	}
-	return res.StatusCode, err
+	return res.Header, res.StatusCode, err
 }
 
 // try is a call whose failure the caller looks at.

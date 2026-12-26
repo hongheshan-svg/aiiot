@@ -234,7 +234,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	if s.kv != nil {
 		key := "firmware:fetch:" + rec.ID.String() + ":" + strconv.Itoa(rec.Attempts)
-		n, err := s.kv.Incr(ctx, key, 1, s.o.LinkTTL)
+		n, err := s.counts.Incr(ctx, key, 1, s.o.LinkTTL)
 		if err != nil {
 			s.o.Log.Error("firmware download: count", "error", err)
 			refuse(http.StatusInternalServerError)

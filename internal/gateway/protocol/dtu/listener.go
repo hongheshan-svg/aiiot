@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -56,18 +58,20 @@ func (a *adapter) Start(ctx context.Context) error {
 			}
 			return err
 		}
-		secure = tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})
+		secure = l
 	}
 	a.mu.Lock()
 	a.listener, a.secure = plain, secure
 	a.mu.Unlock()
 	if plain != nil {
-		a.accept.Go(func() { a.serve(plain) })
+		a.accept.Go(func() { a.serve(plain, nil) })
 		a.log.Info("listening for DTUs without TLS; their devices can be controlled only where the product allows it",
 			"address", plain.Addr().String())
 	}
 	if secure != nil {
-		a.accept.Go(func() { a.serve(secure) })
+		// TLS starts after the header of a balancer, so the listener is plain.
+		config := &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
+		a.accept.Go(func() { a.serve(secure, config) })
 		a.log.Info("listening for DTUs with TLS", "address", secure.Addr().String())
 	}
 	return nil
@@ -99,7 +103,8 @@ func (a *adapter) address() string {
 	return a.listener.Addr().String()
 }
 
-func (a *adapter) serve(l net.Listener) {
+func (a *adapter) serve(l net.Listener, secure *tls.Config) {
+	trusted := a.cfg.TrustedPrefixes()
 	for {
 		c, err := l.Accept()
 		if err != nil {
@@ -114,16 +119,24 @@ func (a *adapter) serve(l net.Listener) {
 		if host, _, err := net.SplitHostPort(source); err == nil {
 			source = host
 		}
+		// A balancer's header says whose connection it is, so what counts against
+		// a source waits for it, without keeping the next one waiting.
+		peer, _ := netip.ParseAddr(source)
+		behind := slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(peer.Unmap()) })
+		if behind {
+			source = ""
+		}
 		if why := a.take(c, source); why != "" {
 			a.metrics.refused.WithLabelValues(why).Inc()
 			_ = c.Close()
 			continue
 		}
-		go a.handle(c, source)
+		go a.handle(c, source, secure)
 	}
 }
 
 // take counts a new connection against the limits, and says which is reached.
+// An empty source is one that is not known yet.
 func (a *adapter) take(c net.Conn, source string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -132,12 +145,20 @@ func (a *adapter) take(c net.Conn, source string) string {
 		return "stopped"
 	case len(a.opening) >= a.cfg.MaxOpening:
 		return "opening_limit"
-	case a.sources[source] >= a.cfg.ConnectionsPerSource:
+	case source != "" && !a.claim(source):
 		return "source_limit"
 	}
 	a.opening[c] = struct{}{}
-	a.sources[source]++
 	return ""
+}
+
+// claim counts one connection of a source. The caller holds mu.
+func (a *adapter) claim(source string) bool {
+	if a.sources[source] >= a.cfg.ConnectionsPerSource {
+		return false
+	}
+	a.sources[source]++
+	return true
 }
 
 func (a *adapter) opened(c net.Conn) {
@@ -146,15 +167,43 @@ func (a *adapter) opened(c net.Conn) {
 	delete(a.opening, c)
 }
 
-func (a *adapter) handle(c net.Conn, source string) {
+// forwarded reads what a balancer says about a connection and counts it against
+// the source it names. It returns the address of the DTU and the source to give
+// back, empty if nothing was counted.
+func (a *adapter) forwarded(c net.Conn) (remote net.Addr, source string, ok bool) {
+	remote = c.RemoteAddr()
+	from, err := transport.ReadProxyHeader(c)
+	if err != nil {
+		a.metrics.refused.WithLabelValues("no_proxy_header").Inc()
+		a.log.Debug("no PROXY header from a trusted proxy", "remote", remote.String(), "error", err)
+		return nil, "", false
+	}
+	if from.IsValid() {
+		remote = net.TCPAddrFromAddrPort(from)
+	}
+	source, _, _ = net.SplitHostPort(remote.String())
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.claim(source) {
+		a.metrics.refused.WithLabelValues("source_limit").Inc()
+		return nil, "", false
+	}
+	return remote, source, true
+}
+
+func (a *adapter) handle(raw net.Conn, source string, secure *tls.Config) {
 	defer func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		delete(a.opening, c)
+		delete(a.opening, raw)
+		if source == "" {
+			return
+		}
 		if a.sources[source]--; a.sources[source] <= 0 {
 			delete(a.sources, source)
 		}
 	}()
+	c, remote := raw, raw.RemoteAddr()
 	served := false
 	defer func() {
 		if v := recover(); v != nil {
@@ -179,10 +228,18 @@ func (a *adapter) handle(c net.Conn, source string) {
 	if err := c.SetDeadline(time.Now().Add(a.cfg.HelloTimeout)); err != nil {
 		return
 	}
-	if secure, ok := c.(*tls.Conn); ok {
-		if err := secure.Handshake(); err != nil {
+	if source == "" {
+		var ok bool
+		if remote, source, ok = a.forwarded(raw); !ok {
+			return
+		}
+	}
+	if secure != nil {
+		conn := tls.Server(raw, secure)
+		c = conn
+		if err := conn.Handshake(); err != nil {
 			a.metrics.refused.WithLabelValues("tls_handshake").Inc()
-			a.log.Debug("TLS handshake failed", "remote", source, "error", err)
+			a.log.Debug("TLS handshake failed", "remote", remote.String(), "error", err)
 			return
 		}
 	}
@@ -198,14 +255,14 @@ func (a *adapter) handle(c net.Conn, source string) {
 	}
 	h, err := parseHello(line)
 	if err != nil {
-		a.log.Info("connection refused", "remote", source, "error", err)
+		a.log.Info("connection refused", "remote", remote.String(), "error", err)
 		refuse(refusedBadRequest)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), a.cfg.HelloTimeout)
 	defer cancel()
 	ticket, err := a.acceptor.Admit(ctx, transport.Handshake{
-		Kind: kindTCP, RemoteAddr: c.RemoteAddr().String(), Header: h.header(),
+		Kind: kindTCP, RemoteAddr: remote.String(), Header: h.header(),
 	})
 	if err != nil { // the runtime has logged it
 		refuse(refusal(err))

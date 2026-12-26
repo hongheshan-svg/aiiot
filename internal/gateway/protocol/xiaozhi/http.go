@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -88,12 +87,17 @@ func refuse(w http.ResponseWriter, status int, message string) {
 
 func (a *adapter) fail(w http.ResponseWriter, what string, err error) {
 	a.log.Error(what, "error", err)
+	if errors.Is(err, kv.ErrUnavailable) { // what has to happen once waits for the store
+		w.Header().Set("Retry-After", "5")
+		refuse(w, http.StatusServiceUnavailable, "temporarily unavailable")
+		return
+	}
 	refuse(w, http.StatusInternalServerError, "internal error")
 }
 
 func (a *adapter) admit(w http.ResponseWriter, r *http.Request) (caller, bool) {
 	c := caller{ctx: r.Context(), origin: a.origin(r)}
-	n, err := a.kv.Incr(c.ctx, "xiaozhi:requests:"+c.origin.source(), 1, time.Minute)
+	n, err := a.counts.Incr(c.ctx, "xiaozhi:requests:"+c.origin.source(), 1, time.Minute)
 	if err != nil {
 		a.fail(w, "could not count a request", err)
 		return c, false
@@ -333,7 +337,7 @@ func (a *adapter) noteForeign(ctx context.Context, st device.Status) {
 	if st.Bound {
 		a.foreign.Inc()
 	}
-	n, err := a.kv.Incr(ctx, "xiaozhi:foreign:"+st.Device.ID.String(), 1, foreignBurst)
+	n, err := a.counts.Incr(ctx, "xiaozhi:foreign:"+st.Device.ID.String(), 1, foreignBurst)
 	if err != nil {
 		a.log.Warn("could not count a foreign check-in", "error", err)
 		return
@@ -375,14 +379,12 @@ func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failures := failureKey(c.origin.source())
-	if b, err := a.kv.Get(c.ctx, failures); err == nil {
-		if n, _ := strconv.Atoi(string(b)); n >= a.cfg.ActivationFailuresPer10m {
-			w.Header().Set("Retry-After", "600")
-			refuse(w, http.StatusTooManyRequests, "too many failed activations")
-			return
-		}
-	} else if !errors.Is(err, kv.ErrNotFound) {
+	if n, err := a.counts.Value(c.ctx, failures); err != nil {
 		a.fail(w, "could not read a counter", err)
+		return
+	} else if n >= int64(a.cfg.ActivationFailuresPer10m) {
+		w.Header().Set("Retry-After", "600")
+		refuse(w, http.StatusTooManyRequests, "too many failed activations")
 		return
 	}
 	var p proof
@@ -402,7 +404,7 @@ func (a *adapter) activate(w http.ResponseWriter, r *http.Request) {
 	case http.StatusAccepted:
 		refuse(w, status, "Waiting for activation")
 	default:
-		if _, err := a.kv.Incr(c.ctx, failures, 1, 10*time.Minute); err != nil {
+		if _, err := a.counts.Incr(c.ctx, failures, 1, 10*time.Minute); err != nil {
 			a.fail(w, "could not count a failed activation", err)
 			return
 		}

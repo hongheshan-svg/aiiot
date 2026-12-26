@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
@@ -33,7 +34,28 @@ type Infra struct {
 	Blob   blob.Store
 	TSDB   tsdb.Store
 	Sealer *crypto.Sealer
+
+	leaving  atomic.Bool
+	warnings []func() string
 }
+
+// AddWarning registers something that is wrong without making the node unfit:
+// f returns it, or nothing. Call it before the node serves.
+func (i *Infra) AddWarning(f func() string) { i.warnings = append(i.warnings, f) }
+
+// Warnings returns what is registered and wrong now.
+func (i *Infra) Warnings() []string {
+	var out []string
+	for _, f := range i.warnings {
+		if w := f(); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// Leave makes Ready fail from now on: the node is shutting down.
+func (i *Infra) Leave() { i.leaving.Store(true) }
 
 // openers are the constructors Open uses, replaceable in tests.
 type openers struct {
@@ -169,6 +191,9 @@ func (e *ReadyError) Unwrap() []error { return slices.Collect(maps.Values(e.Fail
 // Ready pings all parts concurrently and returns a *ReadyError when any fails
 // or does not answer before ctx ends.
 func (i *Infra) Ready(ctx context.Context) error {
+	if i.leaving.Load() {
+		return &ReadyError{Failures: map[string]error{"shutdown": errors.New("the node is shutting down")}}
+	}
 	type result struct {
 		name string
 		err  error

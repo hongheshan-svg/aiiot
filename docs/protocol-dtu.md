@@ -47,7 +47,7 @@ dtu:
 - 最低版本 TLS 1.2。握手与开场行共用 `dtu.hello_timeout`。
 - TLS 只认证**服务器**，不要求客户端证书；设备仍然靠开场行里的 HMAC 证明身份，开场行的格式不变。
 - 固件**必须校验服务器证书**（证书链和主机名或 IP）。不校验证书的 TLS 挡不住中间人，而平台无从知道固件有没有校验。
-- 前面放四层负载均衡时要透传 TCP。在负载均衡上卸载 TLS、后端走明文的部署，平台看到的是明文链路（不支持由代理声明加密状态）。
+- 前面放四层负载均衡时要透传 TCP。均衡器发 PROXY protocol（v1/v2）时把它的地址写进 `dtu.trusted_proxies`：来自这些地址的连接必须先给出这个头（TLS 端口上在握手之前），单一来源的上限和日志按设备的真实地址算。在负载均衡上卸载 TLS、后端走明文的部署，平台看到的是明文链路（不支持由代理声明加密状态）。
 
 ## 身份与密钥
 
@@ -177,7 +177,8 @@ DTU 应当：校验长度与 SHA-256，不符报 `failed`；安装后重启，�
 | `dtu.clock_window` | 5m | 允许的时钟偏差 |
 | `dtu.heartbeat` | 30s | 保活周期，整数秒 |
 | `dtu.reload_interval` | 15s | 在线网关重读下挂仪表清单的周期 |
-| `dtu.connections_per_source` | 256 | 单个来源地址的连接上限。运营商 NAT 后面很多 DTU 会共用一个地址；**前面放了四层代理时所有连接同源**，要相应调大（不支持 PROXY protocol） |
+| `dtu.connections_per_source` | 256 | 单个来源地址的连接上限。运营商 NAT 后面很多 DTU 会共用一个地址，要相应调大 |
+| `dtu.trusted_proxies` | 空 | 发 PROXY protocol 头的均衡器地址或网段；前面有四层代理时要配，否则所有连接算作同源 |
 | `dtu.max_opening` | 1024 | 尚未完成认证的连接上限 |
 
 ## protocol_config

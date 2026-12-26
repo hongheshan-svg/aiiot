@@ -94,6 +94,9 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 
 	c := h.Infra.Config.Gateway
 	r.runtime, err = session.New(session.Deps{
+		Drain: session.Pace{
+			IdleSpread: h.Infra.Config.Shutdown.IdleSpread, ConversationLimit: h.Infra.Config.Shutdown.ConversationLimit,
+		},
 		Store: h.Infra.Store, Bus: h.Infra.Bus, Metrics: h.Metrics, Log: r.log, Capabilities: caps, Firmware: upgrades, Tap: hub,
 		Limits: session.Limits{
 			MaxConnections: c.MaxConnections, HandshakeTimeout: c.HandshakeTimeout, IdleTimeout: c.IdleTimeout,
@@ -168,21 +171,23 @@ func (r *role) checkCommands(ctx context.Context) {
 	}
 }
 
-// Stop accepts no more connections and closes all device sessions. The HTTP
-// server has stopped by then, so no new ones arrive.
+// Stop accepts no more connections and closes all device sessions, at the pace
+// of the shutdown configuration. The HTTP server has stopped by then, so no new
+// ones arrive.
 func (r *role) Stop(ctx context.Context) error {
 	if r.runtime == nil {
 		return nil
 	}
 	var errs []error
-	if r.stopCheck != nil {
-		r.stopCheck()
-		<-r.checked
-	}
 	for _, runner := range r.runners {
 		errs = append(errs, runner.Stop(ctx))
 	}
 	errs = append(errs, r.runtime.Drain(ctx))
+	// Until here: a session that waits its turn still gets its commands.
+	if r.stopCheck != nil {
+		r.stopCheck()
+		<-r.checked
+	}
 	r.tap.Close() // after the sessions have shown their end
 	return errors.Join(errs...)
 }

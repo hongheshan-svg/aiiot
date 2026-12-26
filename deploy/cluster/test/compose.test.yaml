@@ -13,6 +13,11 @@ x-test: &test
   AIIOT_XIAOZHI__REGISTRATIONS_PER_HOUR: "1000000"
   # All simulated toys come from one address.
   AIIOT_MQTT__CONNECTIONS_PER_SOURCE: "1000000"
+  AIIOT_DTU__CONNECTIONS_PER_SOURCE: "1000000"
+  # Drills restart nodes often; a shorter goodbye keeps them short.
+  AIIOT_SHUTDOWN__ANNOUNCE: "5s"
+  AIIOT_SHUTDOWN__IDLE_SPREAD: "5s"
+  AIIOT_SHUTDOWN__CONVERSATION_LIMIT: "10s"
   AIIOT_MQTT__MAX_OPENING: "${MQTT_MAX_OPENING:-100000}"
   AIIOT_OPS__PPROF: "true"
 

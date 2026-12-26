@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -566,6 +567,68 @@ func TestDrain(t *testing.T) {
 	_, status, err := gatewaytest.Dial(w.tctx(), n.url, n.token(w.device))
 	require.Error(t, err)
 	require.Equal(t, http.StatusServiceUnavailable, status)
+}
+
+// A node lets the idle devices go first, spread over time, and each
+// conversation when it is over.
+func TestDrainLetsConversationsEnd(t *testing.T) {
+	w := newWorld(t, storetest.New(t))
+	var talking atomic.Bool
+	talking.Store(true)
+	n := w.node(limits())
+	n.adapter.InConversation = func(d uuid.UUID) bool { return d == w.device.ID && talking.Load() }
+	session.SetPace(n.runtime, session.Pace{IdleSpread: 900 * time.Millisecond, ConversationLimit: wait})
+
+	busy := n.dial()
+	n.online(busy)
+	var others []*gatewaytest.Client
+	var ids []uuid.UUID
+	for range 3 {
+		d := w.newDevice()
+		c, _, err := gatewaytest.Dial(w.tctx(), n.url, n.token(d))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = c.WS.CloseNow() })
+		others, ids = append(others, c), append(ids, d.ID)
+	}
+	w.eventually("all online", func() bool {
+		for _, id := range ids {
+			if !w.store.Client(w.ctx).Device.GetX(w.ctx, id).Online {
+				return false
+			}
+		}
+		return true
+	})
+
+	start := time.Now()
+	drained := make(chan error, 1)
+	go func() { drained <- n.runtime.Drain(w.tctx()) }()
+	for _, c := range others {
+		require.Equal(t, core.Native{Name: "goodbye"}, n.recv(c))
+		n.closed(c.WS)
+	}
+	require.Greater(t, time.Since(start), 400*time.Millisecond, "not all at once")
+	time.Sleep(300 * time.Millisecond)
+	require.True(t, w.reload().Online, "the conversation goes on")
+	require.Empty(t, drained, "Drain waits for the conversation")
+	talking.Store(false)
+	require.Equal(t, core.Native{Name: "goodbye"}, n.recv(busy))
+	n.closed(busy.WS)
+	require.NoError(t, <-drained)
+}
+
+func TestDrainEndsLongConversations(t *testing.T) {
+	w := newWorld(t, storetest.New(t))
+	n := w.node(limits()) // its connections carry media: each is a conversation
+	session.SetPace(n.runtime, session.Pace{ConversationLimit: 300 * time.Millisecond})
+	c := n.dial()
+	n.online(c)
+	start := time.Now()
+	drained := make(chan error, 1)
+	go func() { drained <- n.runtime.Drain(w.tctx()) }()
+	require.Equal(t, core.Native{Name: "goodbye"}, n.recv(c))
+	n.closed(c.WS)
+	require.NoError(t, <-drained)
+	require.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond)
 }
 
 func TestDrainIsBounded(t *testing.T) {

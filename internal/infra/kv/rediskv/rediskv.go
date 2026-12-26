@@ -161,6 +161,10 @@ type redactedError struct {
 func (e redactedError) Error() string { return e.msg }
 func (e redactedError) Unwrap() error { return e.err }
 
+// Is makes every failure of an operation one of an unavailable store: what the
+// contract answers otherwise is returned as such and not wrapped.
+func (e redactedError) Is(target error) bool { return target == kv.ErrUnavailable }
+
 // wrap adds the operation to an error. Keys are left out: they can hold tokens.
 func (s *store) wrap(op string, err error) error {
 	if err == nil {

@@ -25,7 +25,7 @@ x-node: &node
   image: ${AIIOTD_IMAGE:-aiiotd:local}
   pull_policy: never # aiiotd-1 builds it
   mem_limit: ${NODE_MEM:-2g}
-  stop_grace_period: 30s
+  stop_grace_period: 100s # longer than the shutdown of aiiot.yaml
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -59,8 +59,10 @@ x-env: &env
   AIIOT_API__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
   AIIOT_DTU__LISTEN: ":9500"
   AIIOT_DTU__PUBLIC_ADDRESS: "${DTU_PUBLIC_ADDRESS:-127.0.0.1:18500}"
-  # Behind the balancer every DTU has the balancer's address.
-  AIIOT_DTU__CONNECTIONS_PER_SOURCE: "${DTU_CONNECTIONS_PER_SOURCE:-20000}"
+  # The balancer names each DTU's address with the PROXY protocol. Many share one
+  # behind the address translation of a mobile network.
+  AIIOT_DTU__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
+  AIIOT_DTU__CONNECTIONS_PER_SOURCE: "${DTU_CONNECTIONS_PER_SOURCE:-2000}"
   AIIOT_DTU__MAX_OPENING: "${DTU_MAX_OPENING:-4096}"
   # MQTT for toys, through the balancer, which names the device's address with
   # the PROXY protocol. Without TLS control is refused unless the product allows

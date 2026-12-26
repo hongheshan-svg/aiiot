@@ -130,9 +130,11 @@ type Service struct {
 
 	store *store.Store
 	kv    kv.Store
-	blob  blob.Store
-	o     Options
-	key   []byte
+	// counts limits downloads, also while kv is away.
+	counts *kv.Counter
+	blob   blob.Store
+	o      Options
+	key    []byte
 
 	// recheck is how often a running download looks whether it may go on.
 	recheck time.Duration
@@ -169,7 +171,7 @@ func New(s *store.Store, k kv.Store, objects blob.Store, o Options) *Service {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	svc := &Service{store: s, kv: k, blob: objects, o: o, recheck: 2 * time.Second,
+	svc := &Service{store: s, kv: k, counts: kv.NewCounter(k), blob: objects, o: o, recheck: 2 * time.Second,
 		active: map[string]bool{}, reserved: map[string]time.Time{}}
 	if len(o.Secret) > 0 {
 		m := hmac.New(sha256.New, o.Secret)

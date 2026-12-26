@@ -54,9 +54,11 @@ type adapter struct {
 	masterKey []byte
 	store     *store.Store
 	kv        kv.Store
-	tokens    *token.Signer
-	devices   *device.Registry
-	log       *slog.Logger
+	// counts limits callers, also while kv is away.
+	counts  *kv.Counter
+	tokens  *token.Signer
+	devices *device.Registry
+	log     *slog.Logger
 	// foreign counts check-ins of bound devices under another client id.
 	foreign prometheus.Counter
 	tap     *tap.Hub // nil: nothing is watched
@@ -94,7 +96,7 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 		complaints: transport.Throttle{Every: time.Minute},
 		foreign:    foreign, upgrades: env.Firmware, tap: env.Tap,
 		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
-		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
+		store: env.Infra.Store, kv: env.Infra.KV, counts: kv.NewCounter(env.Infra.KV), tokens: env.Tokens, log: env.Log,
 		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{
 			CodeTTL: c.Xiaozhi.ActivationCodeTTL, RegistrationsPerHour: c.Xiaozhi.RegistrationsPerHour,
 		}),

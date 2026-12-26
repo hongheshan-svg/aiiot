@@ -1,4 +1,4 @@
-package mqtt
+package transport
 
 import (
 	"bytes"
@@ -10,14 +10,14 @@ import (
 	"strings"
 )
 
-var errProxy = errors.New("mqtt: malformed PROXY protocol header")
+var errProxy = errors.New("transport: malformed PROXY protocol header")
 
 var proxyV2 = []byte("\r\n\r\n\x00\r\nQUIT\n")
 
-// readProxyHeader reads a PROXY protocol header of version 1 or 2, and not one
+// ReadProxyHeader reads a PROXY protocol header of version 1 or 2, and not one
 // byte more. The address is invalid when the header names none, as for the
 // health checks of a balancer.
-func readProxyHeader(r io.Reader) (netip.AddrPort, error) {
+func ReadProxyHeader(r io.Reader) (netip.AddrPort, error) {
 	none := netip.AddrPort{}
 	head := make([]byte, 16)
 	if _, err := io.ReadFull(r, head[:8]); err != nil {

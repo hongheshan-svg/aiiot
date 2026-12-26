@@ -119,9 +119,11 @@ type Options struct {
 type Service struct {
 	store *store.Store
 	kv    kv.Store
-	sms   notify.SMS
-	log   *slog.Logger
-	now   func() time.Time
+	// counts limits guesses and calls, also while kv is away.
+	counts *kv.Counter
+	sms    notify.SMS
+	log    *slog.Logger
+	now    func() time.Time
 
 	appKey, adminKey, codeKey []byte
 	// hashing bounds how many passwords are hashed at once, since each takes
@@ -140,7 +142,7 @@ func New(o Options) (*Service, error) {
 	if len(o.Secret) < 32 {
 		return nil, errors.New("iam: the secret needs at least 32 bytes")
 	}
-	s := &Service{store: o.Store, kv: o.KV, sms: o.SMS, log: o.Log, now: o.Now,
+	s := &Service{store: o.Store, kv: o.KV, counts: kv.NewCounter(o.KV), sms: o.SMS, log: o.Log, now: o.Now,
 		hashing: make(chan struct{}, max(2, runtime.GOMAXPROCS(0)))}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)

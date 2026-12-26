@@ -354,7 +354,7 @@ func (s *Server) handle(l *login, secure *tls.Config) {
 	remote := raw.RemoteAddr()
 	peer := addrOf(remote)
 	if slices.ContainsFunc(s.o.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(peer) }) {
-		from, err := readProxyHeader(raw)
+		from, err := transport.ReadProxyHeader(raw)
 		if err != nil {
 			s.log.Debug("no PROXY header from a trusted proxy", "remote", remote.String(), "error", err)
 			return

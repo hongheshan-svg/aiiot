@@ -20,6 +20,8 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 type readyBody struct {
 	Status  string   `json:"status"`
 	Failing []string `json:"failing,omitempty"`
+	// Warnings are shown with the details only; they do not make a node unready.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // readyz answers whether the infrastructure is usable. With details, the body
@@ -30,12 +32,16 @@ func readyz(inf *infra.Infra, log *slog.Logger, details bool) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
 		defer cancel()
 		err := inf.Ready(ctx)
+		body := readyBody{Status: "ok"}
+		if details {
+			body.Warnings = inf.Warnings()
+		}
 		if err == nil {
-			writeJSON(w, http.StatusOK, readyBody{Status: "ok"})
+			writeJSON(w, http.StatusOK, body)
 			return
 		}
 		log.Warn("not ready", "error", err)
-		body := readyBody{Status: "unavailable"}
+		body.Status = "unavailable"
 		if re, ok := errors.AsType[*infra.ReadyError](err); ok && details {
 			body.Failing = re.Components()
 		}

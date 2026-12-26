@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -109,7 +108,7 @@ func (s *KV) Break(broken bool) {
 	s.broken = broken
 }
 
-var errBroken = errors.New("the key-value store is broken")
+var errBroken = fmt.Errorf("the key-value store is broken: %w", kv.ErrUnavailable)
 
 func (s *KV) before(ctx context.Context, keys ...string) error {
 	s.mu.Lock()

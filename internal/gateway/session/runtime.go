@@ -72,6 +72,8 @@ type Deps struct {
 	Metrics prometheus.Registerer
 	Log     *slog.Logger
 	Limits  Limits
+	// Drain is how Runtime.Drain lets the devices go.
+	Drain Pace
 	// Capabilities that products can name. A product may list others; those are
 	// skipped with a warning.
 	Capabilities []capability.Capability
@@ -89,6 +91,7 @@ type Runtime struct {
 	bus      bus.Bus
 	log      *slog.Logger
 	limits   Limits
+	pace     Pace
 	caps     map[string]capability.Capability
 	upgrades *firmware.Service
 	tap      *tap.Hub
@@ -117,7 +120,7 @@ func New(d Deps) (*Runtime, error) {
 		devices:  device.New(d.Store, nil, device.Options{}),
 		upgrades: d.Firmware,
 		tap:      d.Tap,
-		bus:      d.Bus, log: d.Log, limits: d.Limits,
+		bus:      d.Bus, log: d.Log, limits: d.Limits, pace: d.Drain,
 		refusals:       transport.Throttle{Every: time.Minute},
 		sessionsLogged: transport.Throttle{Every: time.Minute},
 		caps:           map[string]capability.Capability{}, metrics: m,
@@ -134,37 +137,6 @@ func New(d Deps) (*Runtime, error) {
 
 // Acceptor returns the entry point for the connections of one adapter.
 func (r *Runtime) Acceptor(a protocol.Adapter) transport.Acceptor { return acceptor{r, a} }
-
-// Drain refuses new connections, closes all sessions and waits for their
-// teardown until ctx ends.
-func (r *Runtime) Drain(ctx context.Context) error {
-	r.mu.Lock()
-	if !r.draining {
-		r.draining = true
-		if r.places == 0 {
-			close(r.empty)
-		}
-	}
-	open := make([]*session, 0, len(r.sessions))
-	for s := range r.sessions {
-		open = append(open, s)
-	}
-	r.mu.Unlock()
-	if err := r.recheck.Unsubscribe(); err != nil {
-		r.log.Debug("could not unsubscribe", "error", err)
-	}
-	for _, s := range open {
-		s.Close(core.ReasonShutdown)
-	}
-	select {
-	case <-r.empty:
-		return nil
-	case <-ctx.Done():
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		return fmt.Errorf("session: %d connections still open: %w", r.places, ctx.Err())
-	}
-}
 
 func (r *Runtime) reserve() error {
 	r.mu.Lock()

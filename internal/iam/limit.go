@@ -16,7 +16,7 @@ func (e *RateLimited) Error() string { return "iam: rate limited" }
 // a fixed window, counted in the key-value store and so shared by all nodes.
 func (s *Service) Limit(ctx context.Context, kind, subject string, limit int, window time.Duration) error {
 	key, rest := s.window(kind, subject, window)
-	n, err := s.kv.Incr(ctx, key, 1, window)
+	n, err := s.counts.Incr(ctx, key, 1, window)
 	if err != nil {
 		return fmt.Errorf("iam: count %s: %w", kind, err)
 	}
@@ -53,7 +53,7 @@ func (s *Service) attempt(ctx context.Context, account string) (clear func(), er
 	}
 	key, _ := s.window("password", account, attemptWindow)
 	return func() {
-		if err := s.kv.Delete(ctx, key); err != nil {
+		if err := s.counts.Reset(ctx, key); err != nil {
 			s.log.Warn("cannot clear a sign-in counter", "error", err)
 		}
 	}, nil

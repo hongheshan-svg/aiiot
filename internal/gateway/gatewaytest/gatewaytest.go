@@ -30,6 +30,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core"
@@ -108,6 +109,9 @@ type helloFrame struct {
 type Adapter struct {
 	Store  *store.Store
 	Tokens *token.Signer
+	// InConversation, if set, makes the sessions such that they stay open
+	// between conversations, and says whether that of a device has one.
+	InConversation func(device uuid.UUID) bool
 
 	mu   sync.Mutex
 	peer protocol.Peer
@@ -202,8 +206,20 @@ func (a *Adapter) Open(_ context.Context, c *transport.Conn, p protocol.Peer) (p
 	if err := c.Send(transport.Frame{Lane: transport.Control, Data: out}); err != nil {
 		return nil, err
 	}
-	return &session{c, media, p.Device.Language}, nil
+	s := &session{c, media, p.Device.Language}
+	if a.InConversation != nil {
+		return &talker{s, func() bool { return a.InConversation(p.Device.DeviceID) }}, nil
+	}
+	return s, nil
 }
+
+type talker struct {
+	*session
+	talking func() bool
+}
+
+func (t *talker) InConversation() bool               { return t.talking() }
+func (t *talker) EndConversation(_ core.CloseReason) {}
 
 type session struct {
 	c     *transport.Conn

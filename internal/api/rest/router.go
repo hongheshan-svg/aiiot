@@ -181,6 +181,12 @@ func (s *Server) respond(r *Request, resp Response) {
 // server's failure: it is logged under the request id and not told.
 func (s *Server) fail(r *Request, err error) {
 	e := translate(err)
+	if e == nil && errors.Is(err, kv.ErrUnavailable) {
+		// Something that must happen only once cannot be promised right now.
+		s.log.Warn("api request refused: the key-value store is unavailable", "error", err, "operation", r.pattern,
+			"request_id", r.id)
+		e = &Error{Status: http.StatusServiceUnavailable, Code: "server.unavailable", RetryAfter: 5 * time.Second}
+	}
 	if e == nil {
 		level := slog.LevelError
 		if r.Context().Err() != nil { // the client went away

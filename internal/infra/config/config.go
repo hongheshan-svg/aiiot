@@ -67,6 +67,7 @@ type Config struct {
 	Blob     Blob     `yaml:"blob"`
 	TSDB     TSDB     `yaml:"tsdb"`
 	Gateway  Gateway  `yaml:"gateway"`
+	Shutdown Shutdown `yaml:"shutdown"`
 	Voice    Voice    `yaml:"voice"`
 	Security Security `yaml:"security"`
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
@@ -114,6 +115,36 @@ var consolePath = regexp.MustCompile(`^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$`)
 // takenPaths begin what the server serves itself: the APIs, the health checks,
 // devices and stored files.
 var takenPaths = []string{"api", "healthz", "readyz", "d", "xiaozhi", "blobs", "files", "firmware"}
+
+// Shutdown is how a node leaves: all zero, it goes at once, which suits a
+// single node.
+type Shutdown struct {
+	// Announce is how long the node goes on as before after /readyz has begun
+	// to fail, for balancers to notice.
+	Announce time.Duration `yaml:"announce"`
+	// IdleSpread is the time over which the connections of devices without a
+	// conversation are then closed.
+	IdleSpread time.Duration `yaml:"idle_spread"`
+	// ConversationLimit is how long after that a conversation may still run.
+	ConversationLimit time.Duration `yaml:"conversation_limit"`
+}
+
+// maxShutdownStep bounds each part of a shutdown.
+const maxShutdownStep = 10 * time.Minute
+
+// Total is the time the three parts may take.
+func (s Shutdown) Total() time.Duration { return s.Announce + s.IdleSpread + s.ConversationLimit }
+
+func (s Shutdown) validate(fail func(format string, a ...any)) {
+	for _, v := range []struct {
+		name string
+		d    time.Duration
+	}{{"announce", s.Announce}, {"idle_spread", s.IdleSpread}, {"conversation_limit", s.ConversationLimit}} {
+		if v.d < 0 || v.d > maxShutdownStep {
+			fail("shutdown.%s: %s is not between 0 and %s", v.name, v.d, maxShutdownStep)
+		}
+	}
+}
 
 // Ops configures the listener for metrics, health and node details. It has no
 // authentication and must not be reachable from outside.
@@ -304,6 +335,10 @@ type DTU struct {
 	ConnectionsPerSource int `yaml:"connections_per_source"`
 	// MaxOpening limits the connections that have not yet proven who they are.
 	MaxOpening int `yaml:"max_opening"`
+	// TrustedProxies are the addresses, or CIDR ranges, of balancers that send
+	// the PROXY protocol header, on either listener. A connection from one must
+	// have it.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 	// TLS is the listener for DTUs that use TLS. Only over it, or where the
 	// product allows otherwise, can their devices be controlled.
 	TLS DTUTLS `yaml:"tls"`
@@ -327,7 +362,23 @@ type DTUTLS struct {
 // Enabled reports whether any listener is on.
 func (d DTU) Enabled() bool { return d.Listen != "" || d.TLS.Listen != "" }
 
+// TrustedPrefixes parses TrustedProxies, skipping what Validate rejects.
+func (d DTU) TrustedPrefixes() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range d.TrustedProxies {
+		if p, ok := parsePrefix(s); ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (d DTU) validate(g Gateway, fail func(format string, a ...any)) {
+	for _, s := range d.TrustedProxies {
+		if _, ok := parsePrefix(s); !ok {
+			fail("dtu.trusted_proxies: %q is not an address or CIDR range", s)
+		}
+	}
 	if d.Listen != "" {
 		if _, _, err := net.SplitHostPort(d.Listen); err != nil {
 			fail("dtu.listen: %q is not host:port (empty turns the listener off)", d.Listen)
@@ -770,6 +821,7 @@ func (c *Config) Validate() error {
 	c.Voice.validate(fail)
 	c.Xiaozhi.validate(fail)
 	c.DTU.validate(c.Gateway, fail)
+	c.Shutdown.validate(fail)
 	for _, l := range []struct{ key, address string }{{"dtu.listen", c.DTU.Listen}, {"dtu.tls.listen", c.DTU.TLS.Listen}} {
 		if l.address != "" && (sameListener(c.HTTP.Listen, l.address) ||
 			(c.Ops.Listen != "" && sameListener(c.Ops.Listen, l.address))) {

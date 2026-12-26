@@ -31,6 +31,16 @@ console:
 # Metrics, health details and node info, WITHOUT authentication. It listens on
 # all interfaces so that Prometheus can scrape it: the port must only be
 # reachable from a private network, never through the public load balancer.
+# How a node leaves on SIGTERM. /readyz fails first and the node goes on for
+# `announce`; then it stops listening, closes the connections of idle devices
+# spread over `idle_spread`, and waits up to `conversation_limit` for the
+# conversations. All zero closes everything at once. Whatever stops the node
+# must wait longer than the three and 20 s more.
+shutdown:
+  announce: 5s
+  idle_spread: 30s
+  conversation_limit: 30s
+
 ops:
   listen: ":9090"
   pprof: false          # Go profiler under /debug/pprof/; dumps can show secrets
@@ -160,6 +170,7 @@ dtu:                    # transparent DTUs, see docs/protocol-dtu.md
   reload_interval: 15s  # how soon a changed meter reaches a connected gateway
   connections_per_source: 256
   max_opening: 1024     # connections that have not yet proven who they are
+  trusted_proxies: []   # balancers that send the PROXY protocol header, on either port
 
 mqtt:                   # MQTT with UDP for toys, see docs/protocol-xiaozhi-mqtt.md
   listen: ""            # without TLS, such as ":1883"

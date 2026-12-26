@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/clockwatch"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
 	"github.com/hongheshan-svg/aiiot/internal/product"
@@ -119,13 +120,20 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 	if err != nil {
 		return err
 	}
+	clocks, err := clockwatch.New(inf.Bus, metrics, clockwatch.Options{Node: inf.Config.Node.ID, Log: inf.Log})
+	if err != nil {
+		return err
+	}
+	inf.AddWarning(clocks.Warning)
+	components = slices.Insert(components, 0, app.Component(clocks))
 	// Last to start and first to stop, so requests only arrive while roles run.
-	components = append(components, srv)
+	// The announcement stops before even that, while all still works.
+	components = append(components, srv, httpserver.NewAnnouncement(inf, inf.Config.Shutdown.Announce))
 	if inf.Config.Ops.Listen != "" {
 		// The other way round, so probes and metrics cover start and shutdown.
 		components = slices.Insert(components, 0, app.Component(httpserver.NewOps(inf, metrics)))
 	}
-	return app.New(inf.Log, app.DefaultShutdownTimeout, components...).Run(ctx)
+	return app.New(inf.Log, app.DefaultShutdownTimeout+inf.Config.Shutdown.Total(), components...).Run(ctx)
 }
 
 func newVersionCmd() *cobra.Command {

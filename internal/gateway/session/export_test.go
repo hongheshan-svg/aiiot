@@ -15,3 +15,6 @@ func AdvanceRosterClock(cs capability.Session, d time.Duration) {
 	old := c.now
 	c.now = func() time.Time { return old().Add(d) }
 }
+
+// SetPace changes how a runtime drains, for a test that has built it.
+func SetPace(r *Runtime, p Pace) { r.pace = p }
