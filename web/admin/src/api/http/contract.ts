@@ -20,12 +20,12 @@ export type Schemas = {
   ProfileUpdate: { locale?: string }
   PasswordChange: { old_password: string; new_password: Schemas['Password'] }
   PasswordReset: { password: Schemas['Password'] }
-  Tenant: { id: Schemas['Id']; name: string; slug: string; status: 'active' | 'suspended'; timezone: string; default_locale: string; created_at: string }
+  Tenant: { platform_services: boolean; id: Schemas['Id']; name: string; slug: string; status: 'active' | 'suspended'; timezone: string; default_locale: string; created_at: string }
   TenantList: { items: Array<Schemas['Tenant']>; next_cursor: string }
   NewTenant: { name: string; slug: string; brand_name?: string; app_key?: string; timezone?: string; locale?: string }
-  TenantUpdate: { status: 'active' | 'suspended' }
+  TenantUpdate: { platform_services?: boolean; status?: 'active' | 'suspended' }
   Context: { may_set_vendor_address?: boolean; account: Schemas['Account']; permissions: Array<string>; tenant?: Schemas['TenantContext'] | null; categories: Array<Schemas['Category']>; provisioning_modes: Array<string> }
-  TenantContext: { id: Schemas['Id']; name: string; slug: string; status: 'active' | 'suspended'; timezone: string; default_locale: string; created_at: string; brands: Array<Schemas['Brand']> }
+  TenantContext: { platform_services: boolean; id: Schemas['Id']; name: string; slug: string; status: 'active' | 'suspended'; timezone: string; default_locale: string; created_at: string; brands: Array<Schemas['Brand']> }
   Brand: { id: Schemas['Id']; name: string; app_key: string }
   Category: { custom?: boolean; icon?: string; color?: string; display_name?: string; name: string; protocol?: string | null; capabilities: Array<string>; provisioning: string }
   ThingModel: { properties: Array<Schemas['Property']>; events: Array<Schemas['Event']>; services: Array<Schemas['Service']> }
@@ -111,9 +111,9 @@ export type Schemas = {
   BrandSettings: { id: Schemas['Id']; app_key: string; logo_url: string; custom_domain: string | null; name: string; primary_color: string; secondary_color: string; dark_mode: 'system' | 'light' | 'dark'; activation_message: string; support_url: string; privacy_url: string; terms_url: string; terms_version: string; features: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods: Array<'sms' | 'email'>; default_locale: string; supported_locales: Array<string>; localized: Record<string, Schemas['BrandText']>; phone_calling_codes: Array<string>; regions: Array<Schemas['Region']>; updated_at: string }
   BrandSettingsList: { items: Array<Schemas['BrandSettings']>; next_cursor: string }
   BrandUpdate: { name?: string; primary_color?: string; secondary_color?: string; dark_mode?: 'system' | 'light' | 'dark'; activation_message?: string; support_url?: string; privacy_url?: string; terms_url?: string; terms_version?: string; features?: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods?: Array<'sms' | 'email'>; default_locale?: string; supported_locales?: Array<string>; localized?: Record<string, Schemas['BrandText']>; phone_calling_codes?: Array<string>; regions?: Array<Schemas['Region']> }
-  Credential: { id: Schemas['Id']; kind: 'asr' | 'llm' | 'tts'; provider: string; name: string; enabled: boolean; is_default: boolean; languages: Array<string>; secret_set: boolean; config_fields: Array<string>; created_at: string; updated_at: string }
+  Credential: { status: Schemas['CredentialStatus']; id: Schemas['Id']; kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider: string; name: string; enabled: boolean; is_default: boolean; languages: Array<string>; secret_set: boolean; config_fields: Array<string>; created_at: string; updated_at: string }
   CredentialList: { items: Array<Schemas['Credential']>; next_cursor: string }
-  NewCredential: { kind: 'asr' | 'llm' | 'tts'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
+  NewCredential: { kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
   CredentialUpdate: { name?: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
   AgentTemplate: { id: Schemas['Id']; name: string; avatar_url: string; description: string; persona_prompt: string; greeting: string; language: string; voice_id: Schemas['Id'] | null; memory_enabled: boolean; created_at: string; updated_at: string; wake_reply?: boolean }
   AgentTemplateList: { items: Array<Schemas['AgentTemplate']>; next_cursor: string }
@@ -121,7 +121,7 @@ export type Schemas = {
   AgentTemplateUpdate: { name?: string; avatar_url?: string; description?: string; persona_prompt?: string; greeting?: string; language?: string; memory_enabled?: boolean; voice_id?: string; wake_reply?: boolean }
   PresetVoice: { id: Schemas['Id']; name: string; gender: 'female' | 'male' | 'child' | 'neutral'; language: string; sample_url: string; tags: Array<string> }
   PresetVoiceList: { items: Array<Schemas['PresetVoice']>; next_cursor: string }
-  UsageAmount: { kind: string; quantity: number }
+  UsageAmount: { kind: string; quantity: number; platform_quantity: number }
   UsageDay: { day: string; usage: Array<Schemas['UsageAmount']> }
   Usage: { from: string; to: string; timezone: string; days: Array<Schemas['UsageDay']>; totals: Array<Schemas['UsageAmount']> }
   CategoryOwn: { id: Schemas['Id']; key: string; names: Record<string, string>; icon: string; color: string; created_at: string; updated_at: string }
@@ -136,6 +136,21 @@ export type Schemas = {
   DeviceImportReport: { dry_run: boolean; total: number; valid: number; imported: number; errors: Array<Schemas['DeviceImportError']> }
   GroupNode: { id: Schemas['Id']; parent_id: Schemas['Id'] | null; name: string; kind: string; device_count: number; subtree_device_count: number; subtree_online_count: number; subtree_alarmed_count: number }
   GroupTree: { items: Array<Schemas['GroupNode']>; next_cursor: string; total: number; ungrouped_device_count: number }
+  CredentialStatus: { state: 'untested' | 'ok' | 'failing'; tested_at?: string; ok_since?: string; reason?: Schemas['ServiceReason'] }
+  ServiceReason: 'wrong_key' | 'no_permission' | 'wrong_address' | 'quota' | 'network' | 'timeout' | 'unavailable' | 'invalid' | 'bad_response' | 'unsupported' | 'failed' | 'not_configured'
+  ServiceText: Record<string, string>
+  ServiceField: { id: string; type: 'string' | 'integer' | 'number' | 'boolean' | 'choice' | 'url' | 'host' | 'object'; secret: boolean; required: boolean; default?: unknown; choices?: Array<{ value: string; name: Schemas['ServiceText'] }>; name: Schemas['ServiceText']; help?: Schemas['ServiceText']; schemes?: Array<string> }
+  ServiceProvider: { name: string; title: Schemas['ServiceText']; purpose: Schemas['ServiceText']; testable: boolean; fields: Array<Schemas['ServiceField']> }
+  ServiceCatalog: { kinds: Array<{ kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; providers: Array<Schemas['ServiceProvider']> }> }
+  ServiceState: { kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; providers: boolean; source: 'tenant' | 'platform' | 'development' | 'none'; state: 'not_configured' | 'disabled' | 'untested' | 'ok' | 'failing'; provider?: string; reason?: Schemas['ServiceReason']; tested_at?: string; ok_since?: string }
+  ServiceFeature: { feature: 'conversation' | 'vision' | 'voiceprint' | 'sms_sign_in' | 'email' | 'push'; ready: boolean; missing: Array<string> }
+  ServiceOverview: { platform_allowed: boolean; kinds: Array<Schemas['ServiceState']>; features: Array<Schemas['ServiceFeature']> }
+  SystemStatus: { components: Array<{ component: string; driver: string; healthy: boolean }> }
+  ServiceTest: { credential_id?: Schemas['Id']; kind?: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider?: string; config?: Record<string, unknown>; secret?: string; to?: string; voice?: string; language?: string; audio?: string }
+  ServiceTestResult: { ok: boolean; reason?: Schemas['ServiceReason']; message?: string; duration_ms: number; text?: string; audio?: string; saved: boolean; tested_at: string }
+  ServiceTry: { agent_id?: Schemas['Id']; language?: string; text?: string; audio?: string }
+  ServiceTryStage: { stage: 'asr' | 'llm' | 'tts'; source: 'tenant' | 'platform'; provider?: string; duration_ms: number; ok: boolean; reason?: Schemas['ServiceReason']; message?: string }
+  ServiceTryResult: { heard: string; reply: string; stages: Array<Schemas['ServiceTryStage']>; audio?: string }
   WakeModel: { id: Schemas['Id']; wake_word_id: Schemas['Id']; version: string; engine: string; chip: string; notes: string; state: 'draft' | 'released' | 'withdrawn'; size: number; sha256: string; created_at: string; updated_at: string }
   WakeWord: { id: Schemas['Id']; product_id: Schemas['Id']; text: string; language: string; status: 'active' | 'retired'; models: Array<Schemas['WakeModel']>; created_at: string }
   WakeWordList: { items: Array<Schemas['WakeWord']> }
@@ -524,7 +539,7 @@ export type Operations = {
     response: Schemas['BrandSettings']
   }
   'GET /provider-credentials': {
-    query: { limit?: number; cursor?: string; kind?: 'asr' | 'llm' | 'tts' }
+    query: { limit?: number; cursor?: string; kind?: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push' }
     body: never
     response: Schemas['CredentialList']
   }
@@ -577,6 +592,61 @@ export type Operations = {
     query: { from?: string; to?: string }
     body: never
     response: Schemas['Usage']
+  }
+  'GET /services/catalog': {
+    query: never
+    body: never
+    response: Schemas['ServiceCatalog']
+  }
+  'GET /services': {
+    query: never
+    body: never
+    response: Schemas['ServiceOverview']
+  }
+  'POST /services/try': {
+    query: never
+    body: Schemas['ServiceTry']
+    response: Schemas['ServiceTryResult']
+  }
+  'POST /provider-credentials/test': {
+    query: never
+    body: Schemas['ServiceTest']
+    response: Schemas['ServiceTestResult']
+  }
+  'GET /platform/services': {
+    query: never
+    body: never
+    response: Schemas['ServiceOverview']
+  }
+  'GET /platform/system': {
+    query: never
+    body: never
+    response: Schemas['SystemStatus']
+  }
+  'GET /platform/provider-credentials': {
+    query: { limit?: number; cursor?: string; kind?: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push' }
+    body: never
+    response: Schemas['CredentialList']
+  }
+  'POST /platform/provider-credentials': {
+    query: never
+    body: Schemas['NewCredential']
+    response: Schemas['Credential']
+  }
+  'POST /platform/provider-credentials/test': {
+    query: never
+    body: Schemas['ServiceTest']
+    response: Schemas['ServiceTestResult']
+  }
+  'PATCH /platform/provider-credentials/{credential_id}': {
+    query: never
+    body: Schemas['CredentialUpdate']
+    response: Schemas['Credential']
+  }
+  'DELETE /platform/provider-credentials/{credential_id}': {
+    query: never
+    body: never
+    response: void
   }
   'GET /products/{product_id}/wake-words': {
     query: never

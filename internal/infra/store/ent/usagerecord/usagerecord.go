@@ -3,6 +3,7 @@
 package usagerecord
 
 import (
+	"fmt"
 	"time"
 
 	"entgo.io/ent"
@@ -34,6 +35,8 @@ const (
 	FieldLlmInputTokens = "llm_input_tokens"
 	// FieldLlmOutputTokens holds the string denoting the llm_output_tokens field in the database.
 	FieldLlmOutputTokens = "llm_output_tokens"
+	// FieldSource holds the string denoting the source field in the database.
+	FieldSource = "source"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the usagerecord in the database.
@@ -59,6 +62,7 @@ var Columns = []string{
 	FieldTtsChars,
 	FieldLlmInputTokens,
 	FieldLlmOutputTokens,
+	FieldSource,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -106,6 +110,32 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
+
+// Source defines the type for the "source" enum field.
+type Source string
+
+// SourceTenant is the default value of the Source enum.
+const DefaultSource = SourceTenant
+
+// Source values.
+const (
+	SourceTenant   Source = "tenant"
+	SourcePlatform Source = "platform"
+)
+
+func (s Source) String() string {
+	return string(s)
+}
+
+// SourceValidator is a validator for the "source" field enum values. It is called by the builders before save.
+func SourceValidator(s Source) error {
+	switch s {
+	case SourceTenant, SourcePlatform:
+		return nil
+	default:
+		return fmt.Errorf("usagerecord: invalid enum value for source field: %q", s)
+	}
+}
 
 // OrderOption defines the ordering options for the UsageRecord queries.
 type OrderOption func(*sql.Selector)
@@ -158,6 +188,11 @@ func ByLlmInputTokens(opts ...sql.OrderTermOption) OrderOption {
 // ByLlmOutputTokens orders the results by the llm_output_tokens field.
 func ByLlmOutputTokens(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLlmOutputTokens, opts...).ToFunc()
+}
+
+// BySource orders the results by the source field.
+func BySource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSource, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

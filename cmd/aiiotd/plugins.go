@@ -20,5 +20,6 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/bus/natsbus"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/memkv"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/rediskv"
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/notify/smtp"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )

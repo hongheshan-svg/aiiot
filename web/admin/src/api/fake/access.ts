@@ -10,7 +10,7 @@ const byRole: Record<Role, string[]> = {
   viewer: viewing,
   operator: [...viewing, ...running],
   tenant_admin: [...viewing, ...running, ...owning],
-  platform_admin: [...viewing, ...running, ...owning, 'tenant.read', 'tenant.manage'],
+  platform_admin: [...viewing, ...running, ...owning, 'tenant.read', 'tenant.manage', 'platform_service.manage'],
 }
 
 export const permissionsOf = (role: Role, grants: string[]): string[] => [...new Set([...byRole[role], ...grants])].sort()

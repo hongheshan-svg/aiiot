@@ -23,6 +23,9 @@ const maxUsageDays = 366
 type usageAmount struct {
 	Kind     string  `json:"kind"`
 	Quantity float64 `json:"quantity"`
+	// PlatformQuantity is the part of Quantity done with the platform's
+	// account.
+	PlatformQuantity float64 `json:"platform_quantity"`
 }
 
 type usageDay struct {
@@ -45,6 +48,7 @@ var usageKinds = []string{usagerecord.FieldAsrSeconds, usagerecord.FieldTtsChars
 func usageOf(ctx context.Context, d *Deps, from, to string) ([]usageDay, []usageAmount, error) {
 	var rows []struct {
 		Day    string  `json:"day"`
+		Source string  `json:"source"`
 		ASR    float64 `json:"asr_seconds"`
 		TTS    float64 `json:"tts_chars"`
 		Input  float64 `json:"llm_input_tokens"`
@@ -55,7 +59,7 @@ func usageOf(ctx context.Context, d *Deps, from, to string) ([]usageDay, []usage
 		sums[i] = ent.As(ent.Sum(k), k)
 	}
 	err := d.Infra.Store.Client(ctx).UsageRecord.Query().Where(usagerecord.DayGTE(from), usagerecord.DayLTE(to)).
-		GroupBy(usagerecord.FieldDay).Aggregate(sums...).Scan(ctx, &rows)
+		GroupBy(usagerecord.FieldDay, usagerecord.FieldSource).Aggregate(sums...).Scan(ctx, &rows)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -63,13 +67,27 @@ func usageOf(ctx context.Context, d *Deps, from, to string) ([]usageDay, []usage
 	for i, k := range usageKinds {
 		totals[i].Kind = k
 	}
+	byDay := map[string][]usageAmount{}
 	for _, r := range rows {
-		day := usageDay{Day: r.Day}
-		for i, q := range []float64{r.ASR, r.TTS, r.Input, r.Output} {
-			day.Usage = append(day.Usage, usageAmount{Kind: usageKinds[i], Quantity: q})
-			totals[i].Quantity += q
+		amounts, ok := byDay[r.Day]
+		if !ok {
+			amounts = make([]usageAmount, len(usageKinds))
+			for i, k := range usageKinds {
+				amounts[i].Kind = k
+			}
+			byDay[r.Day] = amounts
 		}
-		days = append(days, day)
+		for i, q := range []float64{r.ASR, r.TTS, r.Input, r.Output} {
+			amounts[i].Quantity += q
+			totals[i].Quantity += q
+			if r.Source == string(usagerecord.SourcePlatform) {
+				amounts[i].PlatformQuantity += q
+				totals[i].PlatformQuantity += q
+			}
+		}
+	}
+	for day, amounts := range byDay {
+		days = append(days, usageDay{Day: day, Usage: amounts})
 	}
 	slices.SortFunc(days, func(a, b usageDay) int { return strings.Compare(a.Day, b.Day) })
 	return days, totals, nil

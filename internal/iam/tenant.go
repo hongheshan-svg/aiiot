@@ -107,24 +107,56 @@ func (s *Service) NewTenant(ctx context.Context, actor Actor, spec TenantSpec) (
 	return out, nil
 }
 
+// TenantChange is what the platform may change of a tenant; nil keeps what is.
+type TenantChange struct {
+	Active *bool
+	// PlatformServices lets the tenant use the platform's services.
+	PlatformServices *bool
+}
+
 // SetTenantStatus suspends or resumes a tenant. ctx has the platform-admin
 // bypass. It takes effect at the next request of its users and accounts.
 func (s *Service) SetTenantStatus(ctx context.Context, actor Actor, id uuid.UUID, active bool) (*ent.Tenant, error) {
-	status, action := tenant.StatusSuspended, "tenant.suspend"
-	if active {
-		status, action = tenant.StatusActive, "tenant.resume"
-	}
+	return s.UpdateTenant(ctx, actor, id, TenantChange{Active: &active})
+}
+
+// UpdateTenant makes the change and records it. ctx has the platform-admin
+// bypass.
+func (s *Service) UpdateTenant(ctx context.Context, actor Actor, id uuid.UUID, change TenantChange) (*ent.Tenant, error) {
 	var out *ent.Tenant
 	err := s.tx(ctx, func(ctx context.Context) error {
+		u := s.store.Client(ctx).Tenant.UpdateOneID(id)
+		var actions []string
+		if change.Active != nil {
+			status, action := tenant.StatusSuspended, "tenant.suspend"
+			if *change.Active {
+				status, action = tenant.StatusActive, "tenant.resume"
+			}
+			u.SetStatus(status)
+			actions = append(actions, action)
+		}
+		if change.PlatformServices != nil {
+			u.SetPlatformServices(*change.PlatformServices)
+			action := "tenant.platform_services_off"
+			if *change.PlatformServices {
+				action = "tenant.platform_services_on"
+			}
+			actions = append(actions, action)
+		}
 		var err error
-		out, err = s.store.Client(ctx).Tenant.UpdateOneID(id).SetStatus(status).Save(ctx)
+		out, err = u.Save(ctx)
 		if ent.IsNotFound(err) {
 			return ErrTenantNotFound
 		}
 		if err != nil {
 			return err
 		}
-		return s.Audit(tenancy.WithTenant(ctx, id), actor.event(action, "tenant", id, nil))
+		for _, action := range actions {
+			if err := s.Audit(tenancy.WithTenant(ctx, id), actor.event(action, "tenant", id, nil)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("iam: change the tenant: %w", err)

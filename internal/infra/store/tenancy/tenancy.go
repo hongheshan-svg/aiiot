@@ -54,6 +54,10 @@ var (
 	// provisioning. Jobs that work tenant by tenant should narrow the context
 	// with WithTenant inside their loop.
 	Background = Reason{"background"}
+	// ServiceDefaults reads the platform's service set-ups, which have no
+	// tenant, for a tenant that may use them. Every query under it names the
+	// rows without a tenant.
+	ServiceDefaults = Reason{"service-defaults"}
 )
 
 type ctxKey struct{}

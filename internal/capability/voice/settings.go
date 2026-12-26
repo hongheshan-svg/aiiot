@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -32,6 +33,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 // errNotConfigured: the tenant has no usable vendor for a kind of work.
@@ -42,6 +44,8 @@ type Vendor[T any] struct {
 	Name     string // of the provider, for metrics
 	Provider T
 	Err      error
+	// Platform: the account is the platform's, which usage records.
+	Platform bool
 }
 
 // SettingsValue is all that a conversation needs to know about its device. It
@@ -123,12 +127,6 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 	if err != nil {
 		return nil, fmt.Errorf("voice: load tenant: %w", err)
 	}
-	credentials, err := c.ProviderCredential.Query().Where(providercredential.Enabled(true)).
-		Order(providercredential.ByID()).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("voice: load credentials: %w", err)
-	}
-
 	v := &SettingsValue{Remember: true}
 	if v.Zone, err = time.LoadLocation(t.Timezone); err != nil {
 		v.Zone = time.UTC
@@ -146,6 +144,23 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 		preferred, profile = agent.Edges.Voice, agent.Edges.LlmProfile
 	}
 	v.Language = cmp.Or(v.Language, deviceLanguage, t.DefaultLocale)
+	if err := s.vendors(ctx, v, preferred, profile); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// vendors fills in the providers and the voice for v.Language. preferred and
+// profile are the agent's choices, nil for none.
+func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent.Voice, profile *ent.ProviderCredential) error {
+	sets, err := serviceconf.Load(ctx, s.store, service.ASR, service.LLM, service.TTS)
+	if err != nil {
+		return err
+	}
+	var credentials []*ent.ProviderCredential
+	for _, kind := range []service.Kind{service.ASR, service.LLM, service.TTS} {
+		credentials = append(credentials, sets[kind].Rows...)
+	}
 
 	v.ASR = vendor(ctx, s, asr.Open, speechAccount(credentials, v.Language))
 	if profile == nil || !profile.Enabled || profile.Kind != providercredential.KindLlm {
@@ -155,14 +170,14 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 
 	chosen, account, err := s.voice(ctx, preferred, credentials, v.Language)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	v.TTS = vendor(ctx, s, tts.Open, account)
 	if chosen != nil && account != nil {
 		v.Voice = chosen.ProviderVoiceID
 		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
 	}
-	return v, nil
+	return nil
 }
 
 func speechAccount(credentials []*ent.ProviderCredential, lang string) *ent.ProviderCredential {
@@ -187,8 +202,7 @@ func SpeechProvider(i *infra.Infra) func(context.Context, uuid.UUID) (string, st
 		if err != nil {
 			return "", "", fmt.Errorf("voice: load tenant: %w", err)
 		}
-		credentials, err := c.ProviderCredential.Query().Where(providercredential.Enabled(true)).
-			Order(providercredential.ByID()).All(ctx)
+		sets, err := serviceconf.Load(ctx, i.Store, service.ASR)
 		if err != nil {
 			return "", "", fmt.Errorf("voice: load credentials: %w", err)
 		}
@@ -196,7 +210,7 @@ func SpeechProvider(i *infra.Infra) func(context.Context, uuid.UUID) (string, st
 		if agent != nil {
 			lang = core.ParseLanguage(agent.Language)
 		}
-		account := speechAccount(credentials, cmp.Or(lang, d.Language, t.DefaultLocale))
+		account := speechAccount(sets[service.ASR].Rows, cmp.Or(lang, d.Language, t.DefaultLocale))
 		if account == nil {
 			return "", "", nil
 		}
@@ -318,7 +332,7 @@ func vendor[T any](ctx context.Context, s *settings, open func(context.Context, 
 	if c == nil {
 		return Vendor[T]{Err: errNotConfigured}
 	}
-	v := Vendor[T]{Name: c.Provider}
+	v := Vendor[T]{Name: c.Provider, Platform: c.TenantID == nil}
 	current := fingerprint(c)
 	s.mu.Lock()
 	o, ok := s.opened[c.ID]
@@ -331,7 +345,7 @@ func vendor[T any](ctx context.Context, s *settings, open func(context.Context, 
 	}
 	s.mu.Unlock()
 
-	secret, err := credential.Open(s.sealer, c.TenantID, c.ID, c.Secret)
+	secret, err := credential.OpenFor(s.sealer, serviceconf.Owner(c), c.ID, c.Secret)
 	if err != nil {
 		v.Err = err
 		return v
@@ -359,6 +373,24 @@ func keys[K comparable, V any](m map[K]V) []K {
 	out := make([]K, 0, len(m))
 	for k := range m {
 		out = append(out, k)
+	}
+	return out
+}
+
+// secrets lists the secrets of the set-ups that apply to the tenant ctx is bound
+// to, so that what a vendor says can be cleaned of them.
+func (s *settings) secrets(ctx context.Context) []string {
+	sets, err := serviceconf.Load(ctx, s.store, service.ASR, service.LLM, service.TTS)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, set := range sets {
+		for _, c := range set.Rows {
+			if secret, err := credential.OpenFor(s.sealer, serviceconf.Owner(c), c.ID, c.Secret); err == nil && secret != "" {
+				out = append(out, secret)
+			}
+		}
 	}
 	return out
 }

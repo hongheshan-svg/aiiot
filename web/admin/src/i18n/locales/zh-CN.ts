@@ -9,7 +9,7 @@ const zh = {
   },
   nav: {
     group: { hardware: '硬件', users: '用户', settings: '品牌与配置', system: '系统' },
-    overview: '总览', products: '产品', characters: '角色', onboarding: '接入新硬件', catalog: '协议与能力目录', categories: '自定义品类', search: '查找设备', brand: '品牌配置', credentials: '厂商凭据',
+    overview: '总览', products: '产品', characters: '角色', onboarding: '接入新硬件', catalog: '协议与能力目录', categories: '自定义品类', search: '查找设备', brand: '品牌配置', services: '服务配置',
     'app-users': 'App 用户', conversations: '对话记录', agents: '角色与音色', usage: '用量统计', admins: '账号与权限', audit: '审计日志', tenants: '租户',
   },
   switcher: { label: '切换产品线', all: '全部产品线', line: '产品线', platform: '平台视图', none: '还没有产品线' },

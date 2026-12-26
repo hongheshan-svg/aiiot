@@ -21,11 +21,14 @@ type tenantBody struct {
 	Timezone      string    `json:"timezone"`
 	DefaultLocale string    `json:"default_locale"`
 	CreatedAt     time.Time `json:"created_at"`
+	// PlatformServices: the tenant may use the platform's services.
+	PlatformServices bool `json:"platform_services"`
 }
 
 func tenantView(t *ent.Tenant) tenantBody {
 	return tenantBody{ID: t.ID, Name: t.Name, Slug: t.Slug, Status: string(t.Status), Timezone: t.Timezone,
-		DefaultLocale: t.DefaultLocale, CreatedAt: t.CreatedAt.UTC()}
+		DefaultLocale: t.DefaultLocale, CreatedAt: t.CreatedAt.UTC(),
+		PlatformServices: t.PlatformServices}
 }
 
 var (
@@ -58,11 +61,15 @@ func (b *newTenant) Validate(f *rest.Fields) {
 }
 
 type tenantUpdate struct {
-	Status *string `json:"status"`
+	Status           *string `json:"status"`
+	PlatformServices *bool   `json:"platform_services"`
 }
 
 func (b *tenantUpdate) Validate(f *rest.Fields) {
-	if f.Required("status", b.Status) && *b.Status != string(tenant.StatusActive) && *b.Status != string(tenant.StatusSuspended) {
+	switch {
+	case b.Status == nil && b.PlatformServices == nil:
+		f.Add("status", iam.Required)
+	case b.Status != nil && *b.Status != string(tenant.StatusActive) && *b.Status != string(tenant.StatusSuspended):
 		f.Add("status", iam.NotAllowed)
 	}
 }
@@ -116,7 +123,12 @@ func init() {
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
-			t, err := d.IAM.SetTenantStatus(c.Context(), c.Actor(), id, *in.Status == string(tenant.StatusActive))
+			var active *bool
+			if in.Status != nil {
+				v := *in.Status == string(tenant.StatusActive)
+				active = &v
+			}
+			t, err := d.IAM.UpdateTenant(c.Context(), c.Actor(), id, iam.TenantChange{Active: active, PlatformServices: in.PlatformServices})
 			if err != nil {
 				return rest.Response{}, err
 			}

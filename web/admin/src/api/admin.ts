@@ -18,6 +18,18 @@ export type Credential = Schemas['Credential']
 export type CredentialKind = Credential['kind']
 export type NewCredential = Schemas['NewCredential']
 export type CredentialUpdate = Schemas['CredentialUpdate']
+export type ServiceKind = CredentialKind
+export type ServiceCatalog = Schemas['ServiceCatalog']
+export type ServiceProvider = Schemas['ServiceProvider']
+export type ServiceField = Schemas['ServiceField']
+export type ServiceOverview = Schemas['ServiceOverview']
+export type ServiceState = Schemas['ServiceState']
+export type ServiceReason = Schemas['ServiceReason']
+export type ServiceTest = Schemas['ServiceTest']
+export type ServiceTestResult = Schemas['ServiceTestResult']
+export type ServiceTry = Schemas['ServiceTry']
+export type ServiceTryResult = Schemas['ServiceTryResult']
+export type SystemStatus = Schemas['SystemStatus']
 export type AgentTemplate = Schemas['AgentTemplate']
 export type TemplateInput = Schemas['NewAgentTemplate']
 export type PresetVoice = Schemas['PresetVoice']
@@ -67,10 +79,17 @@ export interface AdminService {
   brands(): Promise<BrandSettings[]>
   updateBrand(id: string, patch: BrandUpdate): Promise<BrandSettings>
 
-  credentials(query: Cursored & { kind?: CredentialKind }): Promise<Page<Credential>>
-  createCredential(input: NewCredential): Promise<Credential>
-  updateCredential(id: string, patch: CredentialUpdate): Promise<Credential>
-  removeCredential(id: string): Promise<void>
+  // `platform` is the platform's default, which only platform administrators
+  // see and change; otherwise the tenant's own.
+  credentials(query: Cursored & { kind?: CredentialKind }, platform?: boolean): Promise<Page<Credential>>
+  createCredential(input: NewCredential, platform?: boolean): Promise<Credential>
+  updateCredential(id: string, patch: CredentialUpdate, platform?: boolean): Promise<Credential>
+  removeCredential(id: string, platform?: boolean): Promise<void>
+  serviceCatalog(): Promise<ServiceCatalog>
+  serviceOverview(platform?: boolean): Promise<ServiceOverview>
+  testService(input: ServiceTest, platform?: boolean): Promise<ServiceTestResult>
+  tryConversation(input: ServiceTry): Promise<ServiceTryResult>
+  systemStatus(): Promise<SystemStatus>
 
   templates(query: Cursored): Promise<Page<AgentTemplate>>
   createTemplate(input: TemplateInput): Promise<AgentTemplate>
@@ -89,4 +108,6 @@ export interface AdminService {
   tenantRecords(query: Cursored): Promise<Page<TenantRecord>>
   createTenant(input: NewTenant): Promise<TenantRecord>
   setTenantStatus(id: string, status: TenantRecord['status']): Promise<TenantRecord>
+  /** Whether a tenant may use the platform's services. */
+  setPlatformServices(id: string, allowed: boolean): Promise<TenantRecord>
 }

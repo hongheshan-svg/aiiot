@@ -230,7 +230,10 @@ func (c *conversation) checkWake(p wakeword.Profile, phrase string, pcm []int16)
 	}()
 	ctx, cancel := context.WithTimeout(c.ctx, wakeCheckTimeout)
 	defer cancel()
-	settings, err := c.loader.get(ctx)
+	// Read now, not from the loader: the recogniser that the consent has to
+	// name and the one the audio goes to are those of the set-up in force at
+	// this moment, the tenant's own or else the platform's.
+	settings, err := c.d.Settings.Load(ctx, c.s.Device(), c.s.Language())
 	if err != nil {
 		c.log.Debug("no second check of a wake word", "error", err)
 		return failed
@@ -258,7 +261,7 @@ func (c *conversation) checkWake(p wakeword.Profile, phrase string, pcm []int16)
 		r.ASR = settings.ASR.Provider
 	}
 	res, err := c.d.WakeChecker.Check(ctx, r)
-	c.recorder.use(settings.Zone, Usage{RecognizedSeconds: res.Recognition.Audio.Seconds()})
+	c.recorder.use(settings.Zone, Usage{RecognizedSeconds: res.Recognition.Audio.Seconds(), Platform: settings.ASR.Platform})
 	switch {
 	case err != nil:
 		c.log.Debug("the second check of a wake word failed", "error", err)

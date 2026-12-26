@@ -96,6 +96,21 @@ func IsDefault(v bool) predicate.ProviderCredential {
 	return predicate.ProviderCredential(sql.FieldEQ(FieldIsDefault, v))
 }
 
+// TestedAt applies equality check predicate on the "tested_at" field. It's identical to TestedAtEQ.
+func TestedAt(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldTestedAt, v))
+}
+
+// TestReason applies equality check predicate on the "test_reason" field. It's identical to TestReasonEQ.
+func TestReason(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldTestReason, v))
+}
+
+// OkSince applies equality check predicate on the "ok_since" field. It's identical to OkSinceEQ.
+func OkSince(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldOkSince, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.ProviderCredential {
 	return predicate.ProviderCredential(sql.FieldEQ(FieldCreatedAt, v))
@@ -194,6 +209,16 @@ func TenantIDIn(vs ...uuid.UUID) predicate.ProviderCredential {
 // TenantIDNotIn applies the NotIn predicate on the "tenant_id" field.
 func TenantIDNotIn(vs ...uuid.UUID) predicate.ProviderCredential {
 	return predicate.ProviderCredential(sql.FieldNotIn(FieldTenantID, vs...))
+}
+
+// TenantIDIsNil applies the IsNil predicate on the "tenant_id" field.
+func TenantIDIsNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIsNull(FieldTenantID))
+}
+
+// TenantIDNotNil applies the NotNil predicate on the "tenant_id" field.
+func TenantIDNotNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotNull(FieldTenantID))
 }
 
 // KindEQ applies the EQ predicate on the "kind" field.
@@ -414,6 +439,171 @@ func IsDefaultEQ(v bool) predicate.ProviderCredential {
 // IsDefaultNEQ applies the NEQ predicate on the "is_default" field.
 func IsDefaultNEQ(v bool) predicate.ProviderCredential {
 	return predicate.ProviderCredential(sql.FieldNEQ(FieldIsDefault, v))
+}
+
+// TestedAtEQ applies the EQ predicate on the "tested_at" field.
+func TestedAtEQ(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldTestedAt, v))
+}
+
+// TestedAtNEQ applies the NEQ predicate on the "tested_at" field.
+func TestedAtNEQ(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNEQ(FieldTestedAt, v))
+}
+
+// TestedAtIn applies the In predicate on the "tested_at" field.
+func TestedAtIn(vs ...time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIn(FieldTestedAt, vs...))
+}
+
+// TestedAtNotIn applies the NotIn predicate on the "tested_at" field.
+func TestedAtNotIn(vs ...time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotIn(FieldTestedAt, vs...))
+}
+
+// TestedAtGT applies the GT predicate on the "tested_at" field.
+func TestedAtGT(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGT(FieldTestedAt, v))
+}
+
+// TestedAtGTE applies the GTE predicate on the "tested_at" field.
+func TestedAtGTE(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGTE(FieldTestedAt, v))
+}
+
+// TestedAtLT applies the LT predicate on the "tested_at" field.
+func TestedAtLT(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLT(FieldTestedAt, v))
+}
+
+// TestedAtLTE applies the LTE predicate on the "tested_at" field.
+func TestedAtLTE(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLTE(FieldTestedAt, v))
+}
+
+// TestedAtIsNil applies the IsNil predicate on the "tested_at" field.
+func TestedAtIsNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIsNull(FieldTestedAt))
+}
+
+// TestedAtNotNil applies the NotNil predicate on the "tested_at" field.
+func TestedAtNotNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotNull(FieldTestedAt))
+}
+
+// TestReasonEQ applies the EQ predicate on the "test_reason" field.
+func TestReasonEQ(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldTestReason, v))
+}
+
+// TestReasonNEQ applies the NEQ predicate on the "test_reason" field.
+func TestReasonNEQ(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNEQ(FieldTestReason, v))
+}
+
+// TestReasonIn applies the In predicate on the "test_reason" field.
+func TestReasonIn(vs ...string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIn(FieldTestReason, vs...))
+}
+
+// TestReasonNotIn applies the NotIn predicate on the "test_reason" field.
+func TestReasonNotIn(vs ...string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotIn(FieldTestReason, vs...))
+}
+
+// TestReasonGT applies the GT predicate on the "test_reason" field.
+func TestReasonGT(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGT(FieldTestReason, v))
+}
+
+// TestReasonGTE applies the GTE predicate on the "test_reason" field.
+func TestReasonGTE(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGTE(FieldTestReason, v))
+}
+
+// TestReasonLT applies the LT predicate on the "test_reason" field.
+func TestReasonLT(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLT(FieldTestReason, v))
+}
+
+// TestReasonLTE applies the LTE predicate on the "test_reason" field.
+func TestReasonLTE(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLTE(FieldTestReason, v))
+}
+
+// TestReasonContains applies the Contains predicate on the "test_reason" field.
+func TestReasonContains(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldContains(FieldTestReason, v))
+}
+
+// TestReasonHasPrefix applies the HasPrefix predicate on the "test_reason" field.
+func TestReasonHasPrefix(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldHasPrefix(FieldTestReason, v))
+}
+
+// TestReasonHasSuffix applies the HasSuffix predicate on the "test_reason" field.
+func TestReasonHasSuffix(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldHasSuffix(FieldTestReason, v))
+}
+
+// TestReasonEqualFold applies the EqualFold predicate on the "test_reason" field.
+func TestReasonEqualFold(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEqualFold(FieldTestReason, v))
+}
+
+// TestReasonContainsFold applies the ContainsFold predicate on the "test_reason" field.
+func TestReasonContainsFold(v string) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldContainsFold(FieldTestReason, v))
+}
+
+// OkSinceEQ applies the EQ predicate on the "ok_since" field.
+func OkSinceEQ(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldEQ(FieldOkSince, v))
+}
+
+// OkSinceNEQ applies the NEQ predicate on the "ok_since" field.
+func OkSinceNEQ(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNEQ(FieldOkSince, v))
+}
+
+// OkSinceIn applies the In predicate on the "ok_since" field.
+func OkSinceIn(vs ...time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIn(FieldOkSince, vs...))
+}
+
+// OkSinceNotIn applies the NotIn predicate on the "ok_since" field.
+func OkSinceNotIn(vs ...time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotIn(FieldOkSince, vs...))
+}
+
+// OkSinceGT applies the GT predicate on the "ok_since" field.
+func OkSinceGT(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGT(FieldOkSince, v))
+}
+
+// OkSinceGTE applies the GTE predicate on the "ok_since" field.
+func OkSinceGTE(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldGTE(FieldOkSince, v))
+}
+
+// OkSinceLT applies the LT predicate on the "ok_since" field.
+func OkSinceLT(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLT(FieldOkSince, v))
+}
+
+// OkSinceLTE applies the LTE predicate on the "ok_since" field.
+func OkSinceLTE(v time.Time) predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldLTE(FieldOkSince, v))
+}
+
+// OkSinceIsNil applies the IsNil predicate on the "ok_since" field.
+func OkSinceIsNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldIsNull(FieldOkSince))
+}
+
+// OkSinceNotNil applies the NotNil predicate on the "ok_since" field.
+func OkSinceNotNil() predicate.ProviderCredential {
+	return predicate.ProviderCredential(sql.FieldNotNull(FieldOkSince))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

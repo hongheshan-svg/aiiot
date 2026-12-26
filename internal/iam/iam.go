@@ -166,8 +166,14 @@ func New(o Options) (*Service, error) {
 	return s, nil
 }
 
-// SMSAvailable reports whether codes can be delivered.
-func (s *Service) SMSAvailable() bool { return s.sms != nil }
+// SMSAvailable reports whether codes can be delivered for the tenant ctx is
+// bound to. A sender that depends on the tenant answers for itself.
+func (s *Service) SMSAvailable(ctx context.Context) bool {
+	if a, ok := s.sms.(interface{ SMSAvailable(context.Context) bool }); ok {
+		return a.SMSAvailable(ctx)
+	}
+	return s.sms != nil
+}
 
 // utc is the current time as the database keeps it.
 func (s *Service) utc() time.Time { return s.now().UTC().Truncate(time.Microsecond) }

@@ -185,8 +185,25 @@ func New(o Options) *Guard {
 	return g
 }
 
+// DialContext connects to a service that does not speak HTTP, such as a mail
+// server, under the same checks, with these ports allowed besides.
+func (g *Guard) DialContext(ctx context.Context, network, address string, ports ...int) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 30 * time.Second}
+	if !g.options.AllowPrivate {
+		dialer.Control = func(_, address string, _ syscall.RawConn) error { return g.checkAddress(address, ports) }
+	}
+	if g.options.Resolve != nil {
+		return resolving(dialer, g.options.Resolve)(ctx, network, address)
+	}
+	return dialer.DialContext(ctx, network, address)
+}
+
 // check sees the address of a socket before it connects.
 func (g *Guard) check(_, address string, _ syscall.RawConn) error {
+	return g.checkAddress(address, nil)
+}
+
+func (g *Guard) checkAddress(address string, ports []int) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return refuse("%s is not an address that can be checked", address)
@@ -217,7 +234,7 @@ func (g *Guard) check(_, address string, _ syscall.RawConn) error {
 			}
 		}
 	}
-	if port := int(ap.Port()); port != 443 && !slices.Contains(g.options.ExtraPorts, port) {
+	if port := int(ap.Port()); port != 443 && !slices.Contains(g.options.ExtraPorts, port) && !slices.Contains(ports, port) {
 		return refuse("port %d is not allowed; the server setting %s allows ports besides 443", port, SettingPorts)
 	}
 	return nil

@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 )
 
 // Name is the registry name of this provider.
@@ -143,6 +145,8 @@ type message struct {
 	ReasoningContent string     `json:"reasoning_content,omitempty"`
 	ToolCalls        []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID       string     `json:"tool_call_id,omitempty"`
+	// Parts replace Content in a message with pictures.
+	Parts []contentPart `json:"-"`
 }
 
 type toolCall struct {
@@ -156,6 +160,29 @@ type function struct {
 	Arguments string `json:"arguments"`
 }
 
+// contentPart is one piece of a message with pictures.
+type contentPart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *imageURL `json:"image_url,omitempty"`
+}
+
+type imageURL struct {
+	URL string `json:"url"`
+}
+
+// MarshalJSON sends Parts, when there are any, as the content.
+func (m message) MarshalJSON() ([]byte, error) {
+	type plain message
+	if m.Parts == nil {
+		return json.Marshal(plain(m))
+	}
+	return json.Marshal(struct {
+		plain
+		Content []contentPart `json:"content"`
+	}{plain(m), m.Parts})
+}
+
 // replay is the assistant message as it has to be sent back.
 type replay struct{ message message }
 
@@ -167,6 +194,18 @@ func (p *Provider) body(req llm.Request, names wire.Names) ([]byte, error) {
 	for i, m := range req.Messages {
 		switch m.Role {
 		case llm.RoleUser:
+			if len(m.Images) > 0 {
+				parts := []contentPart{}
+				for _, img := range m.Images {
+					parts = append(parts, contentPart{Type: "image_url", ImageURL: &imageURL{
+						URL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}})
+				}
+				if m.Text != "" {
+					parts = append(parts, contentPart{Type: "text", Text: m.Text})
+				}
+				messages = append(messages, message{Role: "user", Parts: parts})
+				continue
+			}
 			if m.Text != "" {
 				messages = append(messages, message{Role: "user", Content: m.Text})
 			}
@@ -542,7 +581,8 @@ func (p *Provider) failure(t *turn, status int, raw []byte) (*llm.Response, erro
 			Usage:         t.usage,
 		}, nil
 	}
-	e := &provider.Error{Provider: Name, Status: status, Code: code, Message: wire.Redact(msg, p.cfg.APIKey)}
+	e := &provider.Error{Provider: Name, Status: status, Code: service.Clean(code, p.cfg.APIKey),
+		Message: service.Clean(msg, p.cfg.APIKey)}
 	switch {
 	case containsAny(lower, "arrearage", "overdue", "quota", "insufficient_balance", "setlimitexceeded"):
 		e.Kind = provider.KindRateLimited

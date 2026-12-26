@@ -36,6 +36,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/product"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 	// The API reads time series through the driver that the configuration names.
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )
@@ -306,6 +307,11 @@ type Options struct {
 	SealCredential func(*crypto.Sealer) func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error)
 	// CheckCredential checks vendor credentials; nil leaves the server without.
 	CheckCredential func(context.Context, adminapi.CredentialCheck) error
+	// OpenSecret makes what opens the sealed secrets, and Probe and Try test
+	// services; nil leaves the server without, as above.
+	OpenSecret func(*crypto.Sealer) serviceconf.Opener
+	Probe      adminapi.Probe
+	Try        adminapi.Try
 	// PrivateVendorAddresses is a server that lets vendor calls reach addresses
 	// that are not public, which is not the default.
 	PrivateVendorAddresses bool
@@ -357,9 +363,14 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	if o.SealCredential != nil {
 		seal = o.SealCredential(sealer)
 	}
+	var open serviceconf.Opener
+	if o.OpenSecret != nil {
+		open = o.OpenSecret(sealer)
+	}
 	e.Sealer = sealer
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
+		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
 		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout),
 		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {

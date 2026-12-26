@@ -124,6 +124,20 @@ func (_c *UsageRecordCreate) SetNillableLlmOutputTokens(v *int64) *UsageRecordCr
 	return _c
 }
 
+// SetSource sets the "source" field.
+func (_c *UsageRecordCreate) SetSource(v usagerecord.Source) *UsageRecordCreate {
+	_c.mutation.SetSource(v)
+	return _c
+}
+
+// SetNillableSource sets the "source" field if the given value is not nil.
+func (_c *UsageRecordCreate) SetNillableSource(v *usagerecord.Source) *UsageRecordCreate {
+	if v != nil {
+		_c.SetSource(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *UsageRecordCreate) SetID(v uuid.UUID) *UsageRecordCreate {
 	_c.mutation.SetID(v)
@@ -210,6 +224,10 @@ func (_c *UsageRecordCreate) defaults() error {
 		v := usagerecord.DefaultLlmOutputTokens
 		_c.mutation.SetLlmOutputTokens(v)
 	}
+	if _, ok := _c.mutation.Source(); !ok {
+		v := usagerecord.DefaultSource
+		_c.mutation.SetSource(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if usagerecord.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized usagerecord.DefaultID (forgotten import ent/runtime?)")
@@ -272,6 +290,14 @@ func (_c *UsageRecordCreate) check() error {
 	if v, ok := _c.mutation.LlmOutputTokens(); ok {
 		if err := usagerecord.LlmOutputTokensValidator(v); err != nil {
 			return &ValidationError{Name: "llm_output_tokens", err: fmt.Errorf(`ent: validator failed for field "UsageRecord.llm_output_tokens": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Source(); !ok {
+		return &ValidationError{Name: "source", err: errors.New(`ent: missing required field "UsageRecord.source"`)}
+	}
+	if v, ok := _c.mutation.Source(); ok {
+		if err := usagerecord.SourceValidator(v); err != nil {
+			return &ValidationError{Name: "source", err: fmt.Errorf(`ent: validator failed for field "UsageRecord.source": %w`, err)}
 		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
@@ -343,6 +369,10 @@ func (_c *UsageRecordCreate) createSpec() (*UsageRecord, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.LlmOutputTokens(); ok {
 		_spec.SetField(usagerecord.FieldLlmOutputTokens, field.TypeInt64, value)
 		_node.LlmOutputTokens = value
+	}
+	if value, ok := _c.mutation.Source(); ok {
+		_spec.SetField(usagerecord.FieldSource, field.TypeEnum, value)
+		_node.Source = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

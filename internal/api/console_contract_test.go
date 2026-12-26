@@ -35,6 +35,8 @@ var adminResources = func() []adminOperation {
 		read("GET", "/conversations?device_id="+id, ""), read("GET", "/conversations/"+id, ""),
 		read("GET", "/conversations/"+id+"/messages", ""),
 		all("GET", "/brands", ""), all("GET", "/brands/"+id, ""), own("PATCH", "/brands/"+id, `{}`),
+		own("GET", "/services/catalog", ""), own("GET", "/services", ""),
+		own("POST", "/provider-credentials/test", `{}`), own("POST", "/services/try", `{}`),
 		own("GET", "/provider-credentials", ""), own("POST", "/provider-credentials", `{}`),
 		own("PATCH", "/provider-credentials/"+id, `{}`), own("DELETE", "/provider-credentials/"+id, ""),
 		all("GET", "/agent-templates", ""), run("POST", "/agent-templates", `{}`), all("GET", "/agent-templates/"+id, ""),
@@ -106,6 +108,8 @@ func provokeAdmin(t *testing.T, inAcme admin) {
 		"group tree":    func(t *testing.T) { groupTreeScenario(t, storetest.New(t)) },
 		"reset, delete": func(t *testing.T) { lifecycleScenario(t, storetest.New(t)) },
 		"import":        func(t *testing.T) { importScenario(t, storetest.New(t)) },
+		"services":      func(t *testing.T) { platformServiceScenario(t, storetest.New(t)) },
+		"try":           func(t *testing.T) { tryScenario(t, storetest.New(t)) },
 		"repeated":      adminRepeatedScenario,
 		"wake words":    func(t *testing.T) { wakeScenario(t, storetest.New(t)) },
 	} {

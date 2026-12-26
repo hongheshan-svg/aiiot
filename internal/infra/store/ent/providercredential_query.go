@@ -411,7 +411,10 @@ func (_q *ProviderCredentialQuery) loadTenant(ctx context.Context, query *Tenant
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*ProviderCredential)
 	for i := range nodes {
-		fk := nodes[i].TenantID
+		if nodes[i].TenantID == nil {
+			continue
+		}
+		fk := *nodes[i].TenantID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}

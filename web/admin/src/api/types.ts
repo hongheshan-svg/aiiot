@@ -45,6 +45,8 @@ export interface TenantContext {
   provisioning: ProvisioningMode[]
   /** Permission codes of the signed-in role; what is not here is not offered. */
   permissions: string[]
+  /** This account may say where an outside service is called. */
+  may_set_vendor_address?: boolean
   /** Gap: the kinds of hardware the tenant has products of. */
   categories: CategoryInfo[]
 }

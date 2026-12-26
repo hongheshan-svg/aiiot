@@ -58,7 +58,7 @@ var voiceSymbols = map[string]*symbols{
 	"net/http": {names: []string{"Header", "NewRequestWithContext"}, prefixes: []string{"Method", "Status"}, types: []string{"Client"}},
 	"net":      {names: []string{"Error", "ParseIP"}},
 	"github.com/coder/websocket": {
-		names: []string{"Conn", "Dial", "DialOptions", "ErrMessageTooBig"}, prefixes: []string{"Message", "Status"},
+		names: []string{"CloseStatus", "Conn", "Dial", "DialOptions", "ErrMessageTooBig"}, prefixes: []string{"Message", "Status"},
 	},
 	"github.com/anthropics/anthropic-sdk-go/v2": {
 		names:    []string{"NewClient", "NewBetaTextBlock", "NewBetaToolUseBlock", "NewBetaUserMessage", "Bool", "String", "Error"},
@@ -89,6 +89,7 @@ var dialers = map[string]string{
 	"internal/infra/blob/s3blob":                 "object storage that the operator configures",
 	"internal/infra/bus/natsbus":                 "NATS that the operator configures",
 	"internal/infra/egress":                      "the guarded dialer",
+	"internal/infra/notify/smtp":                 "mail server that a tenant may choose, dialled through egress",
 	"internal/infra/kv/rediskv":                  "Redis that the operator configures",
 	"internal/infra/store":                       "the database that the operator configures",
 	"internal/infra/store/internal/migrategen":   "developer tool: runs programs and connects to a scratch database",
@@ -121,6 +122,7 @@ var servers = map[string]string{
 	"internal/infra/blob/localblob":               "serves signed downloads",
 	"internal/infra/config":                       "parses listen addresses",
 	"internal/infra/infratest":                    "test helper",
+	"internal/infra/service":                      "classifies network errors",
 	"internal/modbus":                             "frames on a connection it is given",
 }
 

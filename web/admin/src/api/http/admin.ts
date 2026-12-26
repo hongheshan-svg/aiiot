@@ -27,12 +27,27 @@ export function createHttpAdmin(client: HttpClient): AdminService {
     brands: () => client.all('GET /brands', {}),
     updateBrand: (id, body) => client.request('PATCH /brands/{brand_id}', { path: { brand_id: id }, body }),
 
-    credentials: (query) => client.request('GET /provider-credentials', { query: { kind: query.kind, ...paged(query) } }),
-    createCredential: (body) => client.request('POST /provider-credentials', { body, idempotent: true }),
-    updateCredential: (id, body) => client.request('PATCH /provider-credentials/{credential_id}', { path: { credential_id: id }, body }),
-    async removeCredential(id) {
-      await client.request('DELETE /provider-credentials/{credential_id}', { path: { credential_id: id } })
+    credentials: (query, platform) =>
+      client.request(platform ? 'GET /platform/provider-credentials' : 'GET /provider-credentials', {
+        query: { kind: query.kind, ...paged(query) }, noTenant: platform,
+      }),
+    createCredential: (body, platform) =>
+      client.request(platform ? 'POST /platform/provider-credentials' : 'POST /provider-credentials', { body, idempotent: true, noTenant: platform }),
+    updateCredential: (id, body, platform) =>
+      client.request(platform ? 'PATCH /platform/provider-credentials/{credential_id}' : 'PATCH /provider-credentials/{credential_id}',
+        { path: { credential_id: id }, body, noTenant: platform }),
+    async removeCredential(id, platform) {
+      await client.request(platform ? 'DELETE /platform/provider-credentials/{credential_id}' : 'DELETE /provider-credentials/{credential_id}',
+        { path: { credential_id: id }, noTenant: platform })
     },
+    serviceCatalog: () => client.request('GET /services/catalog', {}),
+    serviceOverview: (platform) =>
+      platform ? client.request('GET /platform/services', { noTenant: true }) : client.request('GET /services', {}),
+    // A call that costs money is sent once.
+    testService: (body, platform) =>
+      client.request(platform ? 'POST /platform/provider-credentials/test' : 'POST /provider-credentials/test', { body, once: true, noTenant: platform }),
+    tryConversation: (body) => client.request('POST /services/try', { body, once: true }),
+    systemStatus: () => client.request('GET /platform/system', { noTenant: true }),
 
     templates: (query) => client.request('GET /agent-templates', { query: paged(query) }),
     createTemplate: (body) => client.request('POST /agent-templates', { body, idempotent: true }),
@@ -52,5 +67,6 @@ export function createHttpAdmin(client: HttpClient): AdminService {
     tenantRecords: (query) => client.request('GET /tenants', { query: paged(query) }),
     createTenant: (body) => client.request('POST /tenants', { body, idempotent: true }),
     setTenantStatus: (id, status) => client.request('PATCH /tenants/{tenant_id}', { path: { tenant_id: id }, body: { status } }),
+    setPlatformServices: (id, allowed) => client.request('PATCH /tenants/{tenant_id}', { path: { tenant_id: id }, body: { platform_services: allowed } }),
   }
 }

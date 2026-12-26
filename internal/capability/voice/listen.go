@@ -182,7 +182,7 @@ func (u *utterance) recognise() {
 	}
 	reader.Wait()
 	_ = s.Close()
-	c.recorder.use(p.Zone, Usage{RecognizedSeconds: s.Usage().Audio.Seconds()})
+	c.recorder.use(p.Zone, Usage{RecognizedSeconds: s.Usage().Audio.Seconds(), Platform: p.ASR.Platform})
 }
 
 // hear takes the next audio.

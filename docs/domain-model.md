@@ -145,7 +145,11 @@
 `id`、`user_id`、`blob_key`。图片重新编码（去掉元数据，最长边 1024）后存对象存储。引用它的 `avatar_url` 字段里存 `upload:<键>`，读接口时换成 24 小时有效的签名地址，地址的片段部分（`#` 之后）是上传记录的 id，客户端原样交回即可识别；其他值（如运维填的外部地址）原样返回。超过 24 小时且本人的资料、角色、成员都没有引用的图片，在本人下次上传时清理。
 
 ### ProviderCredential 厂商配置
-`id`、`kind`（`asr` / `llm` / `tts`）、`provider`（`doubao`、`anthropic`、`openai_compat` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`、`languages`（这份配置是哪些语言的默认；为空表示不限语言）。
+`id`、`kind`（`asr` / `llm` / `tts` / `vision` / `speaker` / `sms` / `email` / `push`）、`provider`（`doubao`、`anthropic`、`openai_compat`、`smtp` 等）、`name`、`config`（JSON：地址、模型名等非敏感项）、`secret`（密文，接口永不返回）、`enabled`、`is_default`、`languages`（这份配置是哪些语言的默认；为空表示不限语言）、`tested_at`、`test_reason`、`ok_since`（最近一次连接测试的结果）。
+
+`tenant_id` 为空的行是**平台默认**配置，只有 `tenancy.Bypass` 能读写；每个种类最多一个默认、名称唯一（部分唯一索引）。`Tenant.platform_services`（默认否）决定租户能否使用它们。取用规则只在 `internal/serviceconf`：某种类租户有自己的行（停用的也算）就只用自己的，否则在允许时用平台的，运行中没有回退；看图模型依次取租户的看图、租户的大模型、平台的看图、平台的大模型。角色的 `llm_profile_id` 只能指向本租户的行。平台级操作的每条语句都带 `tenant_id IS NULL`，否则旁路会让它碰到所有租户的行。密钥的附加认证数据绑定所属租户（平台行为空 UUID）和行 id。
+
+`UsageRecord.source`（`tenant` / `platform`）记这份用量用的是谁的账号，唯一键是（租户、日期、设备、来源）。
 
 ### ChatSession 会话
 `id`、`device_id`、`agent_id`、`user_id`（会话发生时的设备主人）、`started_at`、`ended_at`、`turn_count`、`summary`。
@@ -485,7 +489,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 ## 管理后台接口（`/api/admin/v1`）
 
-唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入；唤醒词、模型版本、唤醒统计、录音条数与导出。
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复、能否使用平台服务（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入；唤醒词、模型版本、唤醒统计、录音条数与导出。
 
 - 下发指令先落库再投递，每条至多发送一次；结果为 `applied`、`mismatch`、`queued`、`refused`、`unknown`、`expired`、`cancelled`，由指令的状态和 `error_code` 得出。超时与断线一律是 `unknown`，不报失败、不重发。链路未加密被拒绝是 `refused`，代码 `link_not_encrypted`，同样不重发。必须带 `Idempotency-Key`。发送前写审计，入库后再写一条带指令 id（失败则记为失败），两条用 `attempt` 关联。服务调用的参数值可能是密钥：审计只记参数名，指令历史里值一律显示为 `[redacted]`（库里的待发指令仍是原值，会话要靠它下发）。服务的 `input_schema` 只能引用自身和内置的 JSON Schema 草案，否则保存产品时拒绝。
 
@@ -506,7 +510,7 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 - 按请求删除 App 用户：`POST /app-users/{user_id}/erase`，需要 `app_user.erase`、`Idempotency-Key`，并在请求体里重填用户 id。与 App 里“注销账号”是同一段删除代码（`internal/account`），停用中的账号也可删除。审计记操作人和用户 id、注明应用户请求，不含联系方式。
 - 对话记录：必须指定设备或用户；只显示当前 `owner` 名下的会话，解绑、易主和没有主人时的记录一概不显示。不返回摘要和录音，工具返回的文本置空，超过 4000 字符的消息截断并标 `truncated`。需要单独授予的 `conversation.read`。每次读取消息写一条审计 `conversation.read`（会话与读者），写不进审计就不返回内容。
 - 品牌：激活播报语及其各语言版本和角色模板一样经内容审核。可改名称、颜色、链接（仅 `https`）、激活播报语、语言、地区、区号、登录方式、协议版本和功能开关（`blufi`、`custom_agents`、`voice_clone`、`voiceprint`）。`logo_url`、`custom_domain`、`app_key` 只读：图片存储按 App 用户归属，不适合放品牌标志。
-- 厂商凭据：密钥只进不出，按行加密（`cmd/aiiotd` 注入语音能力的加密函数）；`config` 只返回字段名，不返回值；存有密钥时改 `config` 必须同时重填密钥（`config` 决定密钥发往哪里）；名字像密钥的 `config` 字段（任意层级）被拒绝；删除时引用它的角色改用默认配置。创建和修改时按运维命令同样的方式检查凭据（打开提供方，不连厂商），不通过则按字段拒绝；没有“连通性测试”。
+- 厂商凭据：密钥只进不出，按行加密（`cmd/aiiotd` 注入语音能力的加密函数）；`config` 只返回字段名，不返回值；存有密钥时改 `config` 必须同时重填密钥（`config` 决定密钥发往哪里）；名字像密钥的 `config` 字段（任意层级）被拒绝；删除时引用它的角色改用默认配置。创建和修改时按运维命令同样的方式检查凭据（打开提供方，不连厂商），不通过则按字段拒绝。表单由提供方在注册处的自述（`internal/infra/service`）生成，控制台不认识任何厂商。连通性测试（`POST /provider-credentials/test`，平台级在 `/platform/…`）做一次最小的真实调用，经 `internal/infra/egress`，限流并审计；测已保存的值才记状态；对键入的设置测试时必须同时给出密钥。厂商返回的文字经清洗、限长，去掉密钥片段。`POST /services/try` 让一句话依次经过识别、大模型、合成，不落对话记录，用量照记。见 [services.md](services.md)。
 - 厂商服务地址：`config.base_url`、`config.endpoint`（按提供方解码方式匹配，不分大小写）决定服务器连到哪里。谁能设置取决于服务器配置 `voice.allow_private_vendor_addresses`：默认关闭，服务器在拨号时拒绝非公网地址，有 `credential.manage` 的账号（租户管理员也是）都能设置；打开后只有平台管理员能设置或修改，租户管理员发送会得到 `set_by_platform`，修改其他设置时已设的地址原样保留且看不到。能设置地址的人发送 `config` 是整体替换，不带地址即删除。填的地址必须是完整的 `https`（`endpoint` 为 `wss`）URL，明文 `http`/`ws` 只允许本机回环，不带用户信息、片段或空的 `?`。演示版允许私有地址，按打开处理。
 - 角色模板：只管理没有归属的角色，文本经内容审核，只能选启用的预置音色，头像只接受 `https` 地址。
 - 用量：按租户时区的自然日汇总，返回“种类 + 数量”；用量表目前只有语音的四列，其他品类的用量还记不进去。

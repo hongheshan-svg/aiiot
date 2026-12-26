@@ -106,14 +106,16 @@ func (Voice) Annotations() []schema.Annotation {
 	})}
 }
 
-// ProviderCredential is a tenant's account with an ASR, LLM or TTS vendor.
+// ProviderCredential is the set-up of an outside service: an account with a
+// vendor or a server of one's own. A row without a tenant is the platform's
+// default, which a tenant uses only if the platform allows it.
 type ProviderCredential struct{ ent.Schema }
 
-func (ProviderCredential) Mixin() []ent.Mixin { return scoped() }
+func (ProviderCredential) Mixin() []ent.Mixin { return platform() }
 
 func (ProviderCredential) Fields() []ent.Field {
 	return []ent.Field{
-		field.Enum("kind").Values("asr", "llm", "tts").Immutable(),
+		field.Enum("kind").Values("asr", "llm", "tts", "vision", "speaker", "sms", "email", "push").Immutable(),
 		field.String("provider").NotEmpty(),
 		field.String("name").NotEmpty(),
 		field.JSON("config", map[string]any{}).Default(map[string]any{}),
@@ -122,6 +124,10 @@ func (ProviderCredential) Fields() []ent.Field {
 		field.Bool("is_default").Default(false),
 		field.Strings("languages").Default([]string{}).Validate(each(locale)).
 			Comment("Languages this credential is the default for; empty means any."),
+		field.Time("tested_at").Optional().Nillable().
+			Comment("When the last connection test of the stored values ended; null if none."),
+		field.String("test_reason").Default("").Comment("Why that test failed; empty if it passed."),
+		field.Time("ok_since").Optional().Nillable().Comment("Since when tests have passed without a failure."),
 	}
 }
 
@@ -129,6 +135,9 @@ func (ProviderCredential) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields(tenantColumn, "kind", "name").Unique(),
 		uniqueWhere("providercredential_one_default", "is_default", tenantColumn, "kind"),
+		// The platform's rows have no tenant, which the indexes above ignore.
+		uniqueWhere("providercredential_platform_name", "tenant_id IS NULL", "kind", "name"),
+		uniqueWhere("providercredential_platform_default", "is_default AND tenant_id IS NULL", "kind"),
 	}
 }
 

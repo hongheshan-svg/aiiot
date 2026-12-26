@@ -32,7 +32,9 @@ type Tenant struct {
 	Timezone string `json:"timezone,omitempty"`
 	// DefaultLocale holds the value of the "default_locale" field.
 	DefaultLocale string `json:"default_locale,omitempty"`
-	selectValues  sql.SelectValues
+	// The tenant may use the platform's services where it has none of its own.
+	PlatformServices bool `json:"platform_services,omitempty"`
+	selectValues     sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -40,6 +42,8 @@ func (*Tenant) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case tenant.FieldPlatformServices:
+			values[i] = new(sql.NullBool)
 		case tenant.FieldName, tenant.FieldSlug, tenant.FieldStatus, tenant.FieldTimezone, tenant.FieldDefaultLocale:
 			values[i] = new(sql.NullString)
 		case tenant.FieldCreatedAt, tenant.FieldUpdatedAt:
@@ -109,6 +113,12 @@ func (_m *Tenant) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.DefaultLocale = value.String
 			}
+		case tenant.FieldPlatformServices:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field platform_services", values[i])
+			} else if value.Valid {
+				_m.PlatformServices = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -165,6 +175,9 @@ func (_m *Tenant) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("default_locale=")
 	builder.WriteString(_m.DefaultLocale)
+	builder.WriteString(", ")
+	builder.WriteString("platform_services=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PlatformServices))
 	builder.WriteByte(')')
 	return builder.String()
 }

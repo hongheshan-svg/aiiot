@@ -12,11 +12,16 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 // appAPIOptions gives the app API the content moderation of the voice
 // capability: the texts that a parent enters are heard by the child too. It
-// also gives it the sealing of vendor credentials, which the pipeline opens.
+// also gives it the sealing and opening of the secrets of services, which the
+// pipeline opens too, and how to test them.
 func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 	dir := inf.Config.Voice.WordsDir
 	var keywords *moderation.Keywords
@@ -34,10 +39,20 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 		return nil, fmt.Errorf("moderation: %w", err)
 	}
 	sealer := func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error) {
-		return credential.Seal(inf.Sealer, tenantID, credentialID, secret)
+		return credential.SealFor(inf.Sealer, tenantID, credentialID, secret)
 	}
-	return []api.Option{api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithCredentialCheck(credentialCheck(inf.Sealer)), api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
-		v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
-		return v.Blocked, err
-	})}, nil
+	opener := func(r *ent.ProviderCredential) (string, error) {
+		return credential.OpenFor(inf.Sealer, serviceconf.Owner(r), r.ID, r.Secret)
+	}
+	env := driver.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "services")}
+	probe := func(ctx context.Context, kind service.Kind, name string, cfg service.Config, in serviceconf.ProbeInput) serviceconf.ProbeResult {
+		return voice.Probe(ctx, kind, name, cfg, env, in)
+	}
+	trial := voice.NewTrial(inf)
+	return []api.Option{api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithSecrets(opener),
+		api.WithProbe(probe, trial.Run), api.WithCredentialCheck(credentialCheck(inf.Sealer, env)),
+		api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
+			v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
+			return v.Blocked, err
+		})}, nil
 }

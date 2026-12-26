@@ -133,7 +133,7 @@ type NewUser struct {
 
 // LoginWithCode signs in with an SMS code and creates the account on first use.
 func (s *Service) LoginWithCode(ctx context.Context, b *ent.Brand, phone, code string, n NewUser, c Client) (Session, error) {
-	if !s.Offers(b, LoginSMS) {
+	if !s.Offers(ctx, b, LoginSMS) {
 		return Session{}, ErrFeatureDisabled
 	}
 	if !phoneRE.MatchString(phone) {
@@ -184,7 +184,7 @@ func (s *Service) LoginWithCode(ctx context.Context, b *ent.Brand, phone, code s
 
 // Register creates an account with email and password and signs it in.
 func (s *Service) Register(ctx context.Context, b *ent.Brand, email, password, nickname string, n NewUser, c Client) (Session, error) {
-	if !s.Offers(b, LoginEmail) {
+	if !s.Offers(ctx, b, LoginEmail) {
 		return Session{}, ErrFeatureDisabled
 	}
 	email, err := Email("email", email)
@@ -215,7 +215,7 @@ func (s *Service) Register(ctx context.Context, b *ent.Brand, email, password, n
 // Login signs in with email and password. An unknown address and a wrong
 // password take the same time and give the same error.
 func (s *Service) Login(ctx context.Context, b *ent.Brand, email, password string, c Client) (Session, error) {
-	if !s.Offers(b, LoginEmail) {
+	if !s.Offers(ctx, b, LoginEmail) {
 		return Session{}, ErrFeatureDisabled
 	}
 	email, err := Email("email", email)

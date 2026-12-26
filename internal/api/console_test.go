@@ -23,6 +23,7 @@ import (
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 func TestOverview(t *testing.T)        { storetest.Each(t, overviewScenario) }
@@ -41,7 +42,7 @@ func TestUsage(t *testing.T)          { storetest.Each(t, usageScenario) }
 // which this package may not import: it refuses a provider it does not know and
 // a setting called "broken".
 func checkStandIn(_ context.Context, in adminapi.CredentialCheck) error {
-	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake"}, in.Provider) {
+	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake", "smtp", "mail_login"}, in.Provider) {
 		return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
 	}
 	if _, broken := in.Config["broken"]; broken {
@@ -50,11 +51,15 @@ func checkStandIn(_ context.Context, in adminapi.CredentialCheck) error {
 	return nil
 }
 
-// credentialOptions seals secrets as cmd/aiiotd does.
+// credentialOptions seals and opens secrets as cmd/aiiotd does.
 func credentialOptions() apitest.Options {
 	return apitest.Options{CheckCredential: checkStandIn, SealCredential: func(s *crypto.Sealer) func(uuid.UUID, uuid.UUID, string) ([]byte, error) {
 		return func(tenant, id uuid.UUID, secret string) ([]byte, error) {
-			return credential.Seal(s, tenant, id, secret)
+			return credential.SealFor(s, tenant, id, secret)
+		}
+	}, OpenSecret: func(s *crypto.Sealer) serviceconf.Opener {
+		return func(r *ent.ProviderCredential) (string, error) {
+			return credential.OpenFor(s, serviceconf.Owner(r), r.ID, r.Secret)
 		}
 	}}
 }

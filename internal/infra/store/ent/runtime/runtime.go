@@ -1329,6 +1329,10 @@ func init() {
 	providercredential.DefaultLanguages = providercredentialDescLanguages.Default.([]string)
 	// providercredential.LanguagesValidator is a validator for the "languages" field. It is called by the builders before save.
 	providercredential.LanguagesValidator = providercredentialDescLanguages.Validators[0].(func([]string) error)
+	// providercredentialDescTestReason is the schema descriptor for test_reason field.
+	providercredentialDescTestReason := providercredentialFields[9].Descriptor()
+	// providercredential.DefaultTestReason holds the default value on creation for the test_reason field.
+	providercredential.DefaultTestReason = providercredentialDescTestReason.Default.(string)
 	// providercredentialDescID is the schema descriptor for id field.
 	providercredentialDescID := providercredentialMixinFields0[0].Descriptor()
 	// providercredential.DefaultID holds the default value on creation for the id field.
@@ -1462,6 +1466,10 @@ func init() {
 	tenant.DefaultDefaultLocale = tenantDescDefaultLocale.Default.(string)
 	// tenant.DefaultLocaleValidator is a validator for the "default_locale" field. It is called by the builders before save.
 	tenant.DefaultLocaleValidator = tenantDescDefaultLocale.Validators[0].(func(string) error)
+	// tenantDescPlatformServices is the schema descriptor for platform_services field.
+	tenantDescPlatformServices := tenantFields[5].Descriptor()
+	// tenant.DefaultPlatformServices holds the default value on creation for the platform_services field.
+	tenant.DefaultPlatformServices = tenantDescPlatformServices.Default.(bool)
 	// tenantDescID is the schema descriptor for id field.
 	tenantDescID := tenantMixinFields0[0].Descriptor()
 	// tenant.DefaultID holds the default value on creation for the id field.

@@ -71,7 +71,7 @@ func codeKeys(ctx context.Context, phone string) (record, cooldown, subject stri
 // the same whether or not the number has an account. locale is the language of
 // the message.
 func (s *Service) SendCode(ctx context.Context, b *ent.Brand, phone, locale string, c Client) error {
-	if !s.Offers(b, LoginSMS) {
+	if !s.Offers(ctx, b, LoginSMS) {
 		return ErrFeatureDisabled
 	}
 	if err := checkPhone(b, phone); err != nil {

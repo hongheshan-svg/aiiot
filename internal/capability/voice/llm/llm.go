@@ -39,6 +39,8 @@ type Message struct {
 	Role Role
 	// Text is the spoken content of a user or assistant message.
 	Text string
+	// Images are pictures of a user message, for a model that sees them.
+	Images []Image
 	// ToolCalls are the calls an assistant message made.
 	ToolCalls []ToolCall
 	// ToolResults answer those calls, in a RoleTool message.
@@ -49,6 +51,13 @@ type Message struct {
 	// ignored by other providers. When a provider recognises it, it is sent in
 	// place of Text and ToolCalls.
 	Replay any
+}
+
+// Image is a picture for the model to look at.
+type Image struct {
+	// MediaType is image/png, image/jpeg, image/gif or image/webp.
+	MediaType string
+	Data      []byte
 }
 
 // ToolCall is a request from the model to run a tool.

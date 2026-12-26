@@ -41,6 +41,8 @@ func (Tenant) Fields() []ent.Field {
 		field.String("timezone").Default("Asia/Shanghai").Validate(timeZone).
 			Comment("IANA name; usage is counted per calendar day in it."),
 		field.String("default_locale").Default(defaultLocale).Validate(locale),
+		field.Bool("platform_services").Default(false).
+			Comment("The tenant may use the platform's services where it has none of its own."),
 	}
 }
 
@@ -265,6 +267,8 @@ func (UsageRecord) Fields() []ent.Field {
 		field.Int64("tts_chars").Default(0).NonNegative(),
 		field.Int64("llm_input_tokens").Default(0).NonNegative(),
 		field.Int64("llm_output_tokens").Default(0).NonNegative(),
+		field.Enum("source").Values("tenant", "platform").Default("tenant").Immutable().
+			Comment("Whose service account was used, the tenant's own or the platform's."),
 	}
 }
 
@@ -275,7 +279,7 @@ func isDay(s string) error {
 
 func (UsageRecord) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields(tenantColumn, "day", "device_id").Unique(),
+		index.Fields(tenantColumn, "day", "device_id", "source").Unique(),
 		index.Fields(tenantColumn, "device_id", "day"),
 	}
 }

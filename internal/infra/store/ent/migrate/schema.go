@@ -1499,7 +1499,7 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
-		{Name: "kind", Type: field.TypeEnum, Enums: []string{"asr", "llm", "tts"}},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"}},
 		{Name: "provider", Type: field.TypeString},
 		{Name: "name", Type: field.TypeString},
 		{Name: "config", Type: field.TypeJSON},
@@ -1507,7 +1507,10 @@ var (
 		{Name: "enabled", Type: field.TypeBool, Default: true},
 		{Name: "is_default", Type: field.TypeBool, Default: false},
 		{Name: "languages", Type: field.TypeJSON},
-		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "tested_at", Type: field.TypeTime, Nullable: true},
+		{Name: "test_reason", Type: field.TypeString, Default: ""},
+		{Name: "ok_since", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// ProviderCredentialsTable holds the schema information for the "provider_credentials" table.
 	ProviderCredentialsTable = &schema.Table{
@@ -1517,7 +1520,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "provider_credentials_tenants_tenant",
-				Columns:    []*schema.Column{ProviderCredentialsColumns[11]},
+				Columns:    []*schema.Column{ProviderCredentialsColumns[14]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1526,19 +1529,35 @@ var (
 			{
 				Name:    "providercredential_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[0]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[14], ProviderCredentialsColumns[0]},
 			},
 			{
 				Name:    "providercredential_tenant_id_kind_name",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[3], ProviderCredentialsColumns[5]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[14], ProviderCredentialsColumns[3], ProviderCredentialsColumns[5]},
 			},
 			{
 				Name:    "providercredential_one_default",
 				Unique:  true,
-				Columns: []*schema.Column{ProviderCredentialsColumns[11], ProviderCredentialsColumns[3]},
+				Columns: []*schema.Column{ProviderCredentialsColumns[14], ProviderCredentialsColumns[3]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "is_default",
+				},
+			},
+			{
+				Name:    "providercredential_platform_name",
+				Unique:  true,
+				Columns: []*schema.Column{ProviderCredentialsColumns[3], ProviderCredentialsColumns[5]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "tenant_id IS NULL",
+				},
+			},
+			{
+				Name:    "providercredential_platform_default",
+				Unique:  true,
+				Columns: []*schema.Column{ProviderCredentialsColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "is_default AND tenant_id IS NULL",
 				},
 			},
 		},
@@ -1723,6 +1742,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "suspended"}, Default: "active"},
 		{Name: "timezone", Type: field.TypeString, Default: "Asia/Shanghai"},
 		{Name: "default_locale", Type: field.TypeString, Default: "zh-CN"},
+		{Name: "platform_services", Type: field.TypeBool, Default: false},
 	}
 	// TenantsTable holds the schema information for the "tenants" table.
 	TenantsTable = &schema.Table{
@@ -1741,6 +1761,7 @@ var (
 		{Name: "tts_chars", Type: field.TypeInt64, Default: 0},
 		{Name: "llm_input_tokens", Type: field.TypeInt64, Default: 0},
 		{Name: "llm_output_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "source", Type: field.TypeEnum, Enums: []string{"tenant", "platform"}, Default: "tenant"},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// UsageRecordsTable holds the schema information for the "usage_records" table.
@@ -1751,7 +1772,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "usage_records_tenants_tenant",
-				Columns:    []*schema.Column{UsageRecordsColumns[9]},
+				Columns:    []*schema.Column{UsageRecordsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1760,17 +1781,17 @@ var (
 			{
 				Name:    "usagerecord_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{UsageRecordsColumns[9], UsageRecordsColumns[0]},
+				Columns: []*schema.Column{UsageRecordsColumns[10], UsageRecordsColumns[0]},
 			},
 			{
-				Name:    "usagerecord_tenant_id_day_device_id",
+				Name:    "usagerecord_tenant_id_day_device_id_source",
 				Unique:  true,
-				Columns: []*schema.Column{UsageRecordsColumns[9], UsageRecordsColumns[3], UsageRecordsColumns[4]},
+				Columns: []*schema.Column{UsageRecordsColumns[10], UsageRecordsColumns[3], UsageRecordsColumns[4], UsageRecordsColumns[9]},
 			},
 			{
 				Name:    "usagerecord_tenant_id_device_id_day",
 				Unique:  false,
-				Columns: []*schema.Column{UsageRecordsColumns[9], UsageRecordsColumns[4], UsageRecordsColumns[3]},
+				Columns: []*schema.Column{UsageRecordsColumns[10], UsageRecordsColumns[4], UsageRecordsColumns[3]},
 			},
 		},
 	}

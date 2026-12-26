@@ -92,10 +92,10 @@ func init() {
 				return fallback
 			}
 			features := []string{}
-			if d.IAM.Offers(b, iam.LoginSMS) {
+			if d.IAM.Offers(c.Context(), b, iam.LoginSMS) {
 				features = append(features, featureSMS)
 			}
-			if d.IAM.Offers(b, iam.LoginEmail) {
+			if d.IAM.Offers(c.Context(), b, iam.LoginEmail) {
 				features = append(features, featureEmail)
 			}
 			for _, f := range b.Features {
