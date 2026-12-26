@@ -34,6 +34,8 @@ var resourceOperations = []string{
 	"GET /devices/{device_id}/wake-word", "PUT /devices/{device_id}/wake-word/sensitivity",
 	"PUT /devices/{device_id}/wake-word/recording-consent", "DELETE /devices/{device_id}/wake-word/recording-consent",
 	"PUT /devices/{device_id}/wake-word/second-check-consent", "DELETE /devices/{device_id}/wake-word/second-check-consent",
+	"PUT /me/push/phones/{installation_id}", "DELETE /me/push/phones/{installation_id}", "GET /me/push/preferences",
+	"PATCH /me/push/preferences", "PUT /devices/{device_id}/push-mute", "DELETE /devices/{device_id}/push-mute",
 }
 
 // The ones that can be repeated with an Idempotency-Key, which is the only way
@@ -49,6 +51,8 @@ var listOperations = map[string]bool{
 	"GET /devices/{device_id}/sessions": true, "GET /members": true, "GET /sessions/{session_id}/messages": true,
 	"GET /voices": true, "GET /alarms": true, "GET /devices/{device_id}/alarms": true,
 	"GET /devices/{device_id}/children": true, "GET /devices/{device_id}/history": true,
+	// Not a list: its path can be refused.
+	"DELETE /me/push/phones/{installation_id}": true,
 }
 
 func init() {
@@ -76,6 +80,8 @@ func init() {
 	}
 	// Acknowledging has no body and nothing else to refuse.
 	unreachable["POST /alarms/{alarm_id}/acknowledge"] = append(unreachable["POST /alarms/{alarm_id}/acknowledge"], 400, 422)
+	// Muting has no body either.
+	unreachable["PUT /devices/{device_id}/push-mute"] = append(unreachable["PUT /devices/{device_id}/push-mute"], 400, 422)
 	// Firmware has no body to read.
 	unreachable["POST /devices/{device_id}/firmware/upgrade"] = append(unreachable["POST /devices/{device_id}/firmware/upgrade"], 400)
 }
@@ -119,6 +125,28 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	expect(t, a.do("PUT", devicePath+"/properties", body{"volume": 5}), 200, "")
 	expect(t, a.do("POST", invoke, body{"arguments": body{}}), 200, "")
 	expect(t, a.upload(t, pngImage(t, 8, 8)), 201, "")
+
+	// Pushes.
+	phone := "/me/push/phones/installation-1"
+	expect(t, a.do("PUT", phone, body{"platform": "ios", "channel": "apns", "token": "contract-token", "locale": "en",
+		"timezone": "UTC"}), 200, "")
+	expect(t, a.do("GET", "/me/push/preferences", nil), 200, "")
+	expect(t, a.do("PATCH", "/me/push/preferences", body{"min_severity": "warning"}), 200, "")
+	expect(t, a.do("PUT", devicePath+"/push-mute", nil), 204, "")
+	muted := expect(t, a.do("GET", "/me/push/preferences", nil), 200, "")
+	require.Contains(t, string(muted.Raw), deviceID)
+	require.NotContains(t, string(muted.Raw), "contract-token")
+	expect(t, a.do("DELETE", devicePath+"/push-mute", nil), 204, "")
+	expect(t, a.do("DELETE", phone, nil), 204, "")
+	expect(t, a.do("DELETE", "/me/push/phones/short", nil), 422, "request.validation_failed")
+	for _, q := range []string{"PUT " + phone, "PATCH /me/push/preferences"} {
+		method, path, _ := strings.Cut(q, " ")
+		expect(t, a.do(method, path, "{"), 400, "request.malformed")
+		expect(t, a.do(method, path, "{}"), 422, "request.validation_failed")
+	}
+	for _, method := range []string{"PUT", "DELETE"} {
+		expect(t, a.do(method, "/devices/"+uuid.NewString()+"/push-mute", nil), 404, "device.not_found")
+	}
 
 	// Refusals of requests.
 	for _, path := range []string{"/agents", "/devices", "/members", "/voices", devicePath + "/services",
@@ -250,7 +278,7 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 		for _, op := range ops {
 			method, path, _ := strings.Cut(op, " ")
 			path = strings.NewReplacer("{agent_id}", nothing, "{device_id}", deviceID, "{member_id}", nothing,
-				"{session_id}", nothing, "{alarm_id}", nothing, "{voice_id}", nothing, "{service_id}", "reboot").Replace(path)
+				"{session_id}", nothing, "{installation_id}", "installation-1", "{alarm_id}", nothing, "{voice_id}", nothing, "{service_id}", "reboot").Replace(path)
 			do(method, path)
 		}
 	}

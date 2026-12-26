@@ -333,6 +333,78 @@ func (f ProviderCredentialFunc) Mutate(ctx context.Context, m ent.Mutation) (ent
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProviderCredentialMutation", m)
 }
 
+// The PushDeliveryFunc type is an adapter to allow the use of ordinary
+// function as PushDelivery mutator.
+type PushDeliveryFunc func(context.Context, *ent.PushDeliveryMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushDeliveryFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushDeliveryMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushDeliveryMutation", m)
+}
+
+// The PushEventFunc type is an adapter to allow the use of ordinary
+// function as PushEvent mutator.
+type PushEventFunc func(context.Context, *ent.PushEventMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushEventMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushEventMutation", m)
+}
+
+// The PushMuteFunc type is an adapter to allow the use of ordinary
+// function as PushMute mutator.
+type PushMuteFunc func(context.Context, *ent.PushMuteMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushMuteFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushMuteMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushMuteMutation", m)
+}
+
+// The PushPhoneFunc type is an adapter to allow the use of ordinary
+// function as PushPhone mutator.
+type PushPhoneFunc func(context.Context, *ent.PushPhoneMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushPhoneFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushPhoneMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushPhoneMutation", m)
+}
+
+// The PushPreferenceFunc type is an adapter to allow the use of ordinary
+// function as PushPreference mutator.
+type PushPreferenceFunc func(context.Context, *ent.PushPreferenceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushPreferenceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushPreferenceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushPreferenceMutation", m)
+}
+
+// The PushQueueFunc type is an adapter to allow the use of ordinary
+// function as PushQueue mutator.
+type PushQueueFunc func(context.Context, *ent.PushQueueMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PushQueueFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PushQueueMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PushQueueMutation", m)
+}
+
 // The RefreshTokenFunc type is an adapter to allow the use of ordinary
 // function as RefreshToken mutator.
 type RefreshTokenFunc func(context.Context, *ent.RefreshTokenMutation) (ent.Value, error)

@@ -65,6 +65,8 @@ type UserCall struct {
 	Call
 	// User is loaded for this request and is active.
 	User *ent.EndUser
+	// Session is the sign-in of the access token.
+	Session uuid.UUID
 }
 
 // Routes is where resources add their operations.
@@ -119,23 +121,24 @@ func (rt *Routes) User(method, pattern string, h func(*UserCall) (rest.Response,
 		if err != nil {
 			return rest.Response{}, err
 		}
-		u, err := rt.user(c.Context(), c.Brand, r.Bearer())
+		u, session, err := rt.user(c.Context(), c.Brand, r.Bearer())
 		if err != nil {
 			return rest.Response{}, err
 		}
-		return h(&UserCall{Call: c, User: u})
+		return h(&UserCall{Call: c, User: u, Session: session})
 	}, opts...)
 }
 
-func (rt *Routes) user(ctx context.Context, b *ent.Brand, token string) (*ent.EndUser, error) {
+func (rt *Routes) user(ctx context.Context, b *ent.Brand, token string) (*ent.EndUser, uuid.UUID, error) {
 	claims, err := rt.iam.VerifyAppToken(token)
 	if err != nil {
-		return nil, err
+		return nil, uuid.Nil, err
 	}
 	if claims.Tenant != b.TenantID {
-		return nil, iam.ErrTenantMismatch
+		return nil, uuid.Nil, iam.ErrTenantMismatch
 	}
-	return rt.iam.User(ctx, claims)
+	u, err := rt.iam.User(ctx, claims)
+	return u, claims.Session, err
 }
 
 func (d *Deps) speechProvider(ctx context.Context, deviceID uuid.UUID) (id, name string, err error) {

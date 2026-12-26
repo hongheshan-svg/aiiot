@@ -511,6 +511,8 @@ export interface Alarm {
   active: boolean
   started_at: string
   acknowledged: boolean
+  /** To how many people it was pushed; absent where there is no push. */
+  push?: { sent: number; failed: number; waiting: number }
 }
 
 export type Comparison = '>' | '>=' | '<' | '<='

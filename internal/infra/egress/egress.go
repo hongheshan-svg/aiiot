@@ -346,6 +346,10 @@ func Default() *Guard { return process.Load() }
 // tenant chose.
 func AllowingPrivate() *Guard { return open }
 
+// Isolated returns a guard under the same policy with connections of its own,
+// for a service that tells callers apart by the connection.
+func (g *Guard) Isolated() *Guard { return New(g.options) }
+
 // Or returns g, or Default if g is nil.
 func (g *Guard) Or() *Guard {
 	if g != nil {

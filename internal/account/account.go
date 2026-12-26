@@ -4,6 +4,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -20,6 +21,11 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushmute"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushpreference"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushqueue"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/voicelib"
 )
@@ -75,6 +81,9 @@ func (d *Deleter) delete(ctx context.Context, userID uuid.UUID,
 		if _, err := c.RefreshToken.Delete().Where(refreshtoken.UserID(userID)).Exec(ctx); err != nil {
 			return err
 		}
+		if err := forgetPushes(ctx, c, userID); err != nil {
+			return err
+		}
 		devices, err := c.DeviceBinding.Query().Where(devicebinding.UserID(userID)).All(ctx)
 		if err != nil {
 			return err
@@ -115,4 +124,14 @@ func (d *Deleter) delete(ctx context.Context, userID uuid.UUID,
 	}
 	d.Trash.Empty(ctx, slices.Concat(unbound, recordings, samples, images)...)
 	return reset, nil
+}
+
+// forgetPushes removes what the account had for the pushing of alarms.
+func forgetPushes(ctx context.Context, c *ent.Client, userID uuid.UUID) error {
+	_, err1 := c.PushPhone.Delete().Where(pushphone.UserID(userID)).Exec(ctx)
+	_, err2 := c.PushPreference.Delete().Where(pushpreference.UserID(userID)).Exec(ctx)
+	_, err3 := c.PushMute.Delete().Where(pushmute.UserID(userID)).Exec(ctx)
+	_, err4 := c.PushDelivery.Delete().Where(pushdelivery.UserID(userID)).Exec(ctx)
+	_, err5 := c.PushQueue.Delete().Where(pushqueue.UserID(userID)).Exec(ctx)
+	return errors.Join(err1, err2, err3, err4, err5)
 }

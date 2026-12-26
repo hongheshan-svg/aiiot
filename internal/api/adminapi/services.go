@@ -40,6 +40,8 @@ const (
 	maxAudioBody   = 2 << 20
 	maxAudioLength = 30 * time.Second
 	maxTryText     = 500
+	// A push token can be long.
+	maxRecipient = 4096
 )
 
 type serviceKindBody struct {
@@ -263,7 +265,7 @@ func (b *testRequest) Validate(f *rest.Fields) {
 		f.Add("secret", iam.TooLong)
 	}
 	if b.To != nil {
-		f.Length("to", *b.To, 0, 254)
+		f.Length("to", *b.To, 0, maxRecipient)
 	}
 	if b.Voice != nil {
 		f.Length("voice", *b.Voice, 0, 200)

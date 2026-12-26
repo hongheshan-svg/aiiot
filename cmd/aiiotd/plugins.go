@@ -21,5 +21,8 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/memkv"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/kv/rediskv"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/notify/smtp"
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/push/apns"
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/push/fcm"
+	_ "github.com/hongheshan-svg/aiiot/internal/infra/push/jpush"
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
 )

@@ -44,6 +44,36 @@ func (a Access) Behind(child *ent.Device) Access {
 	return accessTo(child, &ent.DeviceBinding{Role: a.Role, CreatedAt: a.joined, UserID: a.user})
 }
 
+// User is whose access it is.
+func (a Access) User() uuid.UUID { return a.user }
+
+// Watchers are the accesses that the active users have to a device, the
+// owner's first; none for a device that nobody holds or that is gone.
+func (r *Registry) Watchers(ctx context.Context, deviceID uuid.UUID) ([]Access, error) {
+	c := r.store.Client(ctx)
+	d, err := c.Device.Query().Where(entdevice.ID(deviceID)).WithProduct().Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("device: watchers: %w", err)
+	}
+	bindings, err := c.DeviceBinding.Query().Where(devicebinding.DeviceID(holder(d)),
+		devicebinding.HasUserWith(enduser.StatusEQ(enduser.StatusActive))).Order(devicebinding.ByID()).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("device: watchers: %w", err)
+	}
+	var out []Access
+	for _, b := range bindings {
+		if a := accessTo(d, b); a.Owner() {
+			out = append([]Access{a}, out...)
+		} else {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 // Owner reports that the user owns the device.
 func (a Access) Owner() bool { return a.Role == devicebinding.RoleOwner }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/adminrefreshtoken"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 )
 
@@ -45,7 +46,15 @@ func (t userTokens) insert(ctx context.Context, hash string, family, owner uuid.
 		SetExpiresAt(expires).SetIP(c.IP()).SetUserAgent(clip(c.UserAgent, maxUserAgent)).Exec(ctx)
 }
 
+// revoke also forgets the phones that the sign-in registered for pushes.
 func (t userTokens) revoke(ctx context.Context, family uuid.UUID, now time.Time) (int, error) {
+	if _, err := t.store.Client(ctx).PushPhone.Delete().Where(pushphone.SessionID(family)).Exec(ctx); err != nil {
+		return 0, err
+	}
+	return t.revokeRows(ctx, family, now)
+}
+
+func (t userTokens) revokeRows(ctx context.Context, family uuid.UUID, now time.Time) (int, error) {
 	return t.store.Client(ctx).RefreshToken.Update().
 		Where(refreshtoken.FamilyID(family), refreshtoken.RevokedAtIsNil()).SetRevokedAt(now).Save(ctx)
 }

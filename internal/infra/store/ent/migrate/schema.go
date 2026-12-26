@@ -1568,6 +1568,343 @@ var (
 			},
 		},
 	}
+	// PushDeliveriesColumns holds the columns for the "push_deliveries" table.
+	PushDeliveriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "stage", Type: field.TypeEnum, Enums: []string{"first", "repeat"}},
+		{Name: "repeat_key", Type: field.TypeString},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "sent", "failed", "skipped"}, Default: "pending"},
+		{Name: "held", Type: field.TypeEnum, Enums: []string{"none", "quiet", "cap"}, Default: "none"},
+		{Name: "due_at", Type: field.TypeTime},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "batch", Type: field.TypeUUID, Nullable: true},
+		{Name: "sent_at", Type: field.TypeTime, Nullable: true},
+		{Name: "done_phones", Type: field.TypeJSON},
+		{Name: "reason", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "alarm_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// PushDeliveriesTable holds the schema information for the "push_deliveries" table.
+	PushDeliveriesTable = &schema.Table{
+		Name:       "push_deliveries",
+		Columns:    PushDeliveriesColumns,
+		PrimaryKey: []*schema.Column{PushDeliveriesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_deliveries_tenants_tenant",
+				Columns:    []*schema.Column{PushDeliveriesColumns[13]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_deliveries_alarms_alarm",
+				Columns:    []*schema.Column{PushDeliveriesColumns[14]},
+				RefColumns: []*schema.Column{AlarmsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "push_deliveries_end_users_user",
+				Columns:    []*schema.Column{PushDeliveriesColumns[15]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushdelivery_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushDeliveriesColumns[13], PushDeliveriesColumns[0]},
+			},
+			{
+				Name:    "pushdelivery_alarm_id_user_id_stage",
+				Unique:  true,
+				Columns: []*schema.Column{PushDeliveriesColumns[14], PushDeliveriesColumns[15], PushDeliveriesColumns[3]},
+			},
+			{
+				Name:    "pushdelivery_user_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{PushDeliveriesColumns[15], PushDeliveriesColumns[5]},
+			},
+			{
+				Name:    "pushdelivery_user_id_sent_at",
+				Unique:  false,
+				Columns: []*schema.Column{PushDeliveriesColumns[15], PushDeliveriesColumns[10]},
+			},
+			{
+				Name:    "pushdelivery_status_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{PushDeliveriesColumns[5], PushDeliveriesColumns[2]},
+			},
+		},
+	}
+	// PushEventsColumns holds the columns for the "push_events" table.
+	PushEventsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "stage", Type: field.TypeEnum, Enums: []string{"first", "repeat"}},
+		{Name: "pending", Type: field.TypeBool, Default: true},
+		{Name: "due_at", Type: field.TypeTime},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "claim", Type: field.TypeUUID, Nullable: true},
+		{Name: "claimed_until", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "alarm_id", Type: field.TypeUUID},
+	}
+	// PushEventsTable holds the schema information for the "push_events" table.
+	PushEventsTable = &schema.Table{
+		Name:       "push_events",
+		Columns:    PushEventsColumns,
+		PrimaryKey: []*schema.Column{PushEventsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_events_tenants_tenant",
+				Columns:    []*schema.Column{PushEventsColumns[9]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_events_alarms_alarm",
+				Columns:    []*schema.Column{PushEventsColumns[10]},
+				RefColumns: []*schema.Column{AlarmsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushevent_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushEventsColumns[9], PushEventsColumns[0]},
+			},
+			{
+				Name:    "pushevent_alarm_id_stage",
+				Unique:  true,
+				Columns: []*schema.Column{PushEventsColumns[10], PushEventsColumns[3]},
+			},
+			{
+				Name:    "push_event_due",
+				Unique:  false,
+				Columns: []*schema.Column{PushEventsColumns[5]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "pending",
+				},
+			},
+		},
+	}
+	// PushMutesColumns holds the columns for the "push_mutes" table.
+	PushMutesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "muted_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+	}
+	// PushMutesTable holds the schema information for the "push_mutes" table.
+	PushMutesTable = &schema.Table{
+		Name:       "push_mutes",
+		Columns:    PushMutesColumns,
+		PrimaryKey: []*schema.Column{PushMutesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_mutes_tenants_tenant",
+				Columns:    []*schema.Column{PushMutesColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_mutes_end_users_user",
+				Columns:    []*schema.Column{PushMutesColumns[5]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "push_mutes_devices_device",
+				Columns:    []*schema.Column{PushMutesColumns[6]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushmute_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushMutesColumns[4], PushMutesColumns[0]},
+			},
+			{
+				Name:    "pushmute_user_id_device_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushMutesColumns[5], PushMutesColumns[6]},
+			},
+			{
+				Name:    "pushmute_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{PushMutesColumns[6]},
+			},
+		},
+	}
+	// PushPhonesColumns holds the columns for the "push_phones" table.
+	PushPhonesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "installation_id", Type: field.TypeString},
+		{Name: "platform", Type: field.TypeEnum, Enums: []string{"ios", "android"}},
+		{Name: "channel", Type: field.TypeEnum, Enums: []string{"apns", "fcm", "jpush"}},
+		{Name: "token", Type: field.TypeString},
+		{Name: "token_hash", Type: field.TypeString},
+		{Name: "locale", Type: field.TypeString},
+		{Name: "timezone", Type: field.TypeString},
+		{Name: "session_id", Type: field.TypeUUID},
+		{Name: "last_seen_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// PushPhonesTable holds the schema information for the "push_phones" table.
+	PushPhonesTable = &schema.Table{
+		Name:       "push_phones",
+		Columns:    PushPhonesColumns,
+		PrimaryKey: []*schema.Column{PushPhonesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_phones_tenants_tenant",
+				Columns:    []*schema.Column{PushPhonesColumns[12]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_phones_end_users_user",
+				Columns:    []*schema.Column{PushPhonesColumns[13]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushphone_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushPhonesColumns[12], PushPhonesColumns[0]},
+			},
+			{
+				Name:    "pushphone_tenant_id_installation_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushPhonesColumns[12], PushPhonesColumns[3]},
+			},
+			{
+				Name:    "pushphone_tenant_id_channel_token_hash",
+				Unique:  true,
+				Columns: []*schema.Column{PushPhonesColumns[12], PushPhonesColumns[5], PushPhonesColumns[7]},
+			},
+			{
+				Name:    "pushphone_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{PushPhonesColumns[13]},
+			},
+			{
+				Name:    "pushphone_session_id",
+				Unique:  false,
+				Columns: []*schema.Column{PushPhonesColumns[10]},
+			},
+		},
+	}
+	// PushPreferencesColumns holds the columns for the "push_preferences" table.
+	PushPreferencesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "min_severity", Type: field.TypeEnum, Enums: []string{"info", "warning", "critical"}, Default: "info"},
+		{Name: "quiet_enabled", Type: field.TypeBool, Default: true},
+		{Name: "quiet_start", Type: field.TypeString, Default: "22:00"},
+		{Name: "quiet_end", Type: field.TypeString, Default: "08:00"},
+		{Name: "timezone", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// PushPreferencesTable holds the schema information for the "push_preferences" table.
+	PushPreferencesTable = &schema.Table{
+		Name:       "push_preferences",
+		Columns:    PushPreferencesColumns,
+		PrimaryKey: []*schema.Column{PushPreferencesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_preferences_tenants_tenant",
+				Columns:    []*schema.Column{PushPreferencesColumns[9]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_preferences_end_users_user",
+				Columns:    []*schema.Column{PushPreferencesColumns[10]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushpreference_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushPreferencesColumns[9], PushPreferencesColumns[0]},
+			},
+			{
+				Name:    "pushpreference_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushPreferencesColumns[10]},
+			},
+		},
+	}
+	// PushQueuesColumns holds the columns for the "push_queues" table.
+	PushQueuesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "due_at", Type: field.TypeTime, Nullable: true},
+		{Name: "claim", Type: field.TypeUUID, Nullable: true},
+		{Name: "claimed_until", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// PushQueuesTable holds the schema information for the "push_queues" table.
+	PushQueuesTable = &schema.Table{
+		Name:       "push_queues",
+		Columns:    PushQueuesColumns,
+		PrimaryKey: []*schema.Column{PushQueuesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "push_queues_tenants_tenant",
+				Columns:    []*schema.Column{PushQueuesColumns[6]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "push_queues_end_users_user",
+				Columns:    []*schema.Column{PushQueuesColumns[7]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "pushqueue_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushQueuesColumns[6], PushQueuesColumns[0]},
+			},
+			{
+				Name:    "pushqueue_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{PushQueuesColumns[7]},
+			},
+			{
+				Name:    "pushqueue_due_at",
+				Unique:  false,
+				Columns: []*schema.Column{PushQueuesColumns[3]},
+			},
+		},
+	}
 	// RefreshTokensColumns holds the columns for the "refresh_tokens" table.
 	RefreshTokensColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -2351,6 +2688,12 @@ var (
 		PendingCommandsTable,
 		ProductsTable,
 		ProviderCredentialsTable,
+		PushDeliveriesTable,
+		PushEventsTable,
+		PushMutesTable,
+		PushPhonesTable,
+		PushPreferencesTable,
+		PushQueuesTable,
 		RefreshTokensTable,
 		TelemetrySamplesTable,
 		TelemetrySeriesTable,
@@ -2454,6 +2797,20 @@ func init() {
 	}
 	ProductsTable.ForeignKeys[0].RefTable = TenantsTable
 	ProviderCredentialsTable.ForeignKeys[0].RefTable = TenantsTable
+	PushDeliveriesTable.ForeignKeys[0].RefTable = TenantsTable
+	PushDeliveriesTable.ForeignKeys[1].RefTable = AlarmsTable
+	PushDeliveriesTable.ForeignKeys[2].RefTable = EndUsersTable
+	PushEventsTable.ForeignKeys[0].RefTable = TenantsTable
+	PushEventsTable.ForeignKeys[1].RefTable = AlarmsTable
+	PushMutesTable.ForeignKeys[0].RefTable = TenantsTable
+	PushMutesTable.ForeignKeys[1].RefTable = EndUsersTable
+	PushMutesTable.ForeignKeys[2].RefTable = DevicesTable
+	PushPhonesTable.ForeignKeys[0].RefTable = TenantsTable
+	PushPhonesTable.ForeignKeys[1].RefTable = EndUsersTable
+	PushPreferencesTable.ForeignKeys[0].RefTable = TenantsTable
+	PushPreferencesTable.ForeignKeys[1].RefTable = EndUsersTable
+	PushQueuesTable.ForeignKeys[0].RefTable = TenantsTable
+	PushQueuesTable.ForeignKeys[1].RefTable = EndUsersTable
 	RefreshTokensTable.ForeignKeys[0].RefTable = TenantsTable
 	RefreshTokensTable.ForeignKeys[1].RefTable = EndUsersTable
 	TelemetrySamplesTable.ForeignKeys[0].RefTable = TenantsTable

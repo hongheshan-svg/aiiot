@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarmrule"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	entproduct "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
+	"github.com/hongheshan-svg/aiiot/internal/push"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
 )
 
@@ -39,6 +40,8 @@ type alarmBody struct {
 	ClearedAt      *time.Time `json:"cleared_at"`
 	AcknowledgedAt *time.Time `json:"acknowledged_at"`
 	AcknowledgedBy string     `json:"acknowledged_by"`
+	// Push says to how many people the alarm was pushed, never to whom.
+	Push push.Counts `json:"push"`
 }
 
 // categoryList splits the category filter; nil means none.
@@ -74,11 +77,19 @@ func alarmViews(ctx context.Context, d *Deps, rows []*ent.Alarm) ([]alarmBody, e
 			}
 		}
 	}
+	alarms := make([]uuid.UUID, len(rows))
+	for i, a := range rows {
+		alarms[i] = a.ID
+	}
+	pushed, err := push.Status(ctx, d.Infra.Store, alarms)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]alarmBody, len(rows))
 	for i, a := range rows {
 		b := alarmBody{ID: a.ID, RuleID: a.RuleID, DeviceID: a.DeviceID, Property: a.Property, Severity: string(a.Severity),
 			Active: a.Active, Value: a.Value, Count: a.Count, FirstAt: a.FirstAt.UTC(), LastAt: a.LastAt.UTC(),
-			ClearedAt: utc(a.ClearedAt), AcknowledgedAt: utc(a.AcknowledgedAt), AcknowledgedBy: a.AcknowledgedBy}
+			ClearedAt: utc(a.ClearedAt), AcknowledgedAt: utc(a.AcknowledgedAt), AcknowledgedBy: a.AcknowledgedBy, Push: pushed[a.ID]}
 		if dev := devices[a.DeviceID]; dev != nil {
 			b.DeviceName, b.DeviceKey = dev.Name, dev.DeviceKey
 			b.ProductID, b.Category = dev.ProductID, dev.Edges.Product.Category

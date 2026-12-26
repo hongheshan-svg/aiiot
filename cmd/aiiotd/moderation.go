@@ -41,9 +41,7 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 	sealer := func(tenantID, credentialID uuid.UUID, secret string) ([]byte, error) {
 		return credential.SealFor(inf.Sealer, tenantID, credentialID, secret)
 	}
-	opener := func(r *ent.ProviderCredential) (string, error) {
-		return credential.OpenFor(inf.Sealer, serviceconf.Owner(r), r.ID, r.Secret)
-	}
+	opener := openSecrets(inf)
 	env := driver.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "services")}
 	probe := func(ctx context.Context, kind service.Kind, name string, cfg service.Config, in serviceconf.ProbeInput) serviceconf.ProbeResult {
 		return voice.Probe(ctx, kind, name, cfg, env, in)
@@ -55,4 +53,12 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 			v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
 			return v.Blocked, err
 		})}, nil
+}
+
+// openSecrets opens the sealed secrets of services, for the roles that call
+// them.
+func openSecrets(inf *infra.Infra) serviceconf.Opener {
+	return func(r *ent.ProviderCredential) (string, error) {
+		return credential.OpenFor(inf.Sealer, serviceconf.Owner(r), r.ID, r.Secret)
+	}
 }

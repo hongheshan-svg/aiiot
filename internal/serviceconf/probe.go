@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
+	"github.com/hongheshan-svg/aiiot/internal/infra/push"
 	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 )
 
@@ -61,11 +62,11 @@ func ProbeNotify(ctx context.Context, kind service.Kind, name string, cfg servic
 		return d.SendCode(ctx, notify.Code{Phone: in.To, Code: "000000", TTL: 5 * time.Minute, Locale: in.Language,
 			Text: "Test 000000"})
 	case service.Push:
-		d, err := notify.OpenPush(ctx, name, cfg, env)
-		if err != nil || d == nil {
+		d, err := push.Open(ctx, name, cfg, env)
+		if err != nil {
 			return invalid(err)
 		}
-		return d.Push(ctx, notify.Push{Token: in.To, Locale: in.Language, Title: "Test", Body: "Test"})
+		return d.Send(ctx, push.Message{Token: in.To, Title: "Test", Body: "Test"}).Err()
 	}
 	return invalid(nil)
 }

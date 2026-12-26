@@ -1,0 +1,138 @@
+package push
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushevent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushqueue"
+)
+
+const (
+	// lease is how long a worker holds what it has claimed without renewing.
+	lease = 2 * time.Minute
+	// batchLimit is how much one pass takes up.
+	batchLimit = 500
+)
+
+// backoff is the pause before the next of the tries.
+func backoff(attempts int) time.Duration {
+	return min(time.Minute<<max(min(attempts, 10)-1, 0), time.Hour)
+}
+
+// resolve turns one event of the outbox into deliveries. ctx is bound to the
+// event's tenant.
+func (s *Service) resolve(ctx context.Context, id uuid.UUID) error {
+	c := s.store.Client(ctx)
+	now, claim := s.clock(), store.NewID()
+	n, err := c.PushEvent.Update().Where(pushevent.ID(id), pushevent.Pending(true), pushevent.DueAtLTE(now),
+		pushevent.Or(pushevent.ClaimedUntilIsNil(), pushevent.ClaimedUntilLT(now))).
+		SetClaim(claim).SetClaimedUntil(now.Add(lease)).AddAttempts(1).Save(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	ev, err := c.PushEvent.Query().Where(pushevent.ID(id)).Only(ctx)
+	if err != nil {
+		return err
+	}
+	// Once more at once: two workers that make the queue row of one user at
+	// the same time collide, and the second then finds it.
+	err = s.expand(ctx, ev, claim)
+	if err != nil {
+		err = s.expand(ctx, ev, claim)
+	}
+	if err == nil {
+		return nil
+	}
+	u := c.PushEvent.Update().Where(pushevent.ID(id), pushevent.Claim(claim)).
+		ClearClaim().ClearClaimedUntil().SetDueAt(now.Add(backoff(ev.Attempts)))
+	if ev.Attempts >= s.cfg.MaxAttempts {
+		u.SetPending(false)
+	}
+	return errors.Join(err, u.Exec(ctx))
+}
+
+// expand writes down who is to be told. The first push of an alarm goes to the
+// owner; the repeat of a critical one to everybody with access.
+func (s *Service) expand(ctx context.Context, ev *ent.PushEvent, claim uuid.UUID) error {
+	now := s.clock()
+	done := func(ctx context.Context, c *ent.Client) error {
+		return c.PushEvent.Update().Where(pushevent.ID(ev.ID), pushevent.Claim(claim)).
+			SetPending(false).ClearClaim().ClearClaimedUntil().Exec(ctx)
+	}
+	a, err := s.store.Client(ctx).Alarm.Query().Where(alarm.ID(ev.AlarmID)).Only(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return err
+	}
+	if a == nil || !a.Active || a.AcknowledgedAt != nil || now.Sub(a.RaisedAt) > s.cfg.MaxAge {
+		return done(ctx, s.store.Client(ctx))
+	}
+	watchers, err := s.devices.Watchers(ctx, a.DeviceID)
+	if err != nil {
+		return err
+	}
+	rule := ""
+	if a.RuleID != nil {
+		rule = a.RuleID.String()
+	}
+	return s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		for _, w := range watchers {
+			if a.RaisedAt.Before(w.Since) || ev.Stage == pushevent.StageFirst && !w.Owner() {
+				continue
+			}
+			stage := pushdelivery.Stage(ev.Stage)
+			// The queue row first: writing it keeps the sender of this user
+			// from concluding that nothing is left while this is uncommitted.
+			if err := touchQueue(ctx, c, w.User()); err != nil {
+				return err
+			}
+			have, err := c.PushDelivery.Query().Where(pushdelivery.AlarmID(a.ID), pushdelivery.UserID(w.User()),
+				pushdelivery.StageEQ(stage)).Exist(ctx)
+			if err != nil || have {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			due := now.Add(s.cfg.MergeWindow)
+			if err := c.PushDelivery.Create().SetAlarmID(a.ID).SetUserID(w.User()).SetStage(stage).
+				SetRepeatKey(rule + "|" + a.DeviceID.String() + "|" + a.Property).SetDueAt(due).Exec(ctx); err != nil {
+				return err
+			}
+			if err := c.PushQueue.Update().Where(pushqueue.UserID(w.User()),
+				pushqueue.Or(pushqueue.DueAtIsNil(), pushqueue.DueAtGT(due))).SetDueAt(due).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		if ev.Stage == pushevent.StageFirst && a.Severity == alarm.SeverityCritical {
+			have, err := c.PushEvent.Query().Where(pushevent.AlarmID(a.ID), pushevent.StageEQ(pushevent.StageRepeat)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if !have {
+				if err := c.PushEvent.Create().SetAlarmID(a.ID).SetStage(pushevent.StageRepeat).
+					SetDueAt(now.Add(s.cfg.RepeatAfter)).Exec(ctx); err != nil {
+					return err
+				}
+			}
+		}
+		return done(ctx, c)
+	})
+}
+
+// touchQueue writes the queue row of a user, creating it if there is none. A
+// creation that runs into another fails, and the event is tried again.
+func touchQueue(ctx context.Context, c *ent.Client, userID uuid.UUID) error {
+	n, err := c.PushQueue.Update().Where(pushqueue.UserID(userID)).SetUpdatedAt(time.Now()).Save(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	return c.PushQueue.Create().SetUserID(userID).Exec(ctx)
+}

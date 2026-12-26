@@ -36,6 +36,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushevent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushmute"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushpreference"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushqueue"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/refreshtoken"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrysample"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetryseries"
@@ -1341,6 +1347,218 @@ func init() {
 	providercredentialDescID := providercredentialMixinFields0[0].Descriptor()
 	// providercredential.DefaultID holds the default value on creation for the id field.
 	providercredential.DefaultID = providercredentialDescID.Default.(func() uuid.UUID)
+	pushdeliveryMixin := schema.PushDelivery{}.Mixin()
+	pushdeliveryMixinHooks1 := pushdeliveryMixin[1].Hooks()
+	pushdelivery.Hooks[0] = pushdeliveryMixinHooks1[0]
+	pushdeliveryMixinInters1 := pushdeliveryMixin[1].Interceptors()
+	pushdelivery.Interceptors[0] = pushdeliveryMixinInters1[0]
+	pushdeliveryMixinFields0 := pushdeliveryMixin[0].Fields()
+	_ = pushdeliveryMixinFields0
+	pushdeliveryFields := schema.PushDelivery{}.Fields()
+	_ = pushdeliveryFields
+	// pushdeliveryDescCreatedAt is the schema descriptor for created_at field.
+	pushdeliveryDescCreatedAt := pushdeliveryMixinFields0[1].Descriptor()
+	// pushdelivery.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushdelivery.DefaultCreatedAt = pushdeliveryDescCreatedAt.Default.(func() time.Time)
+	// pushdeliveryDescUpdatedAt is the schema descriptor for updated_at field.
+	pushdeliveryDescUpdatedAt := pushdeliveryMixinFields0[2].Descriptor()
+	// pushdelivery.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushdelivery.DefaultUpdatedAt = pushdeliveryDescUpdatedAt.Default.(func() time.Time)
+	// pushdelivery.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushdelivery.UpdateDefaultUpdatedAt = pushdeliveryDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pushdeliveryDescRepeatKey is the schema descriptor for repeat_key field.
+	pushdeliveryDescRepeatKey := pushdeliveryFields[3].Descriptor()
+	// pushdelivery.RepeatKeyValidator is a validator for the "repeat_key" field. It is called by the builders before save.
+	pushdelivery.RepeatKeyValidator = pushdeliveryDescRepeatKey.Validators[0].(func(string) error)
+	// pushdeliveryDescDueAt is the schema descriptor for due_at field.
+	pushdeliveryDescDueAt := pushdeliveryFields[6].Descriptor()
+	// pushdelivery.DefaultDueAt holds the default value on creation for the due_at field.
+	pushdelivery.DefaultDueAt = pushdeliveryDescDueAt.Default.(func() time.Time)
+	// pushdeliveryDescAttempts is the schema descriptor for attempts field.
+	pushdeliveryDescAttempts := pushdeliveryFields[7].Descriptor()
+	// pushdelivery.DefaultAttempts holds the default value on creation for the attempts field.
+	pushdelivery.DefaultAttempts = pushdeliveryDescAttempts.Default.(int)
+	// pushdelivery.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	pushdelivery.AttemptsValidator = pushdeliveryDescAttempts.Validators[0].(func(int) error)
+	// pushdeliveryDescDonePhones is the schema descriptor for done_phones field.
+	pushdeliveryDescDonePhones := pushdeliveryFields[10].Descriptor()
+	// pushdelivery.DefaultDonePhones holds the default value on creation for the done_phones field.
+	pushdelivery.DefaultDonePhones = pushdeliveryDescDonePhones.Default.([]string)
+	// pushdeliveryDescReason is the schema descriptor for reason field.
+	pushdeliveryDescReason := pushdeliveryFields[11].Descriptor()
+	// pushdelivery.DefaultReason holds the default value on creation for the reason field.
+	pushdelivery.DefaultReason = pushdeliveryDescReason.Default.(string)
+	// pushdeliveryDescID is the schema descriptor for id field.
+	pushdeliveryDescID := pushdeliveryMixinFields0[0].Descriptor()
+	// pushdelivery.DefaultID holds the default value on creation for the id field.
+	pushdelivery.DefaultID = pushdeliveryDescID.Default.(func() uuid.UUID)
+	pusheventMixin := schema.PushEvent{}.Mixin()
+	pusheventMixinHooks1 := pusheventMixin[1].Hooks()
+	pushevent.Hooks[0] = pusheventMixinHooks1[0]
+	pusheventMixinInters1 := pusheventMixin[1].Interceptors()
+	pushevent.Interceptors[0] = pusheventMixinInters1[0]
+	pusheventMixinFields0 := pusheventMixin[0].Fields()
+	_ = pusheventMixinFields0
+	pusheventFields := schema.PushEvent{}.Fields()
+	_ = pusheventFields
+	// pusheventDescCreatedAt is the schema descriptor for created_at field.
+	pusheventDescCreatedAt := pusheventMixinFields0[1].Descriptor()
+	// pushevent.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushevent.DefaultCreatedAt = pusheventDescCreatedAt.Default.(func() time.Time)
+	// pusheventDescUpdatedAt is the schema descriptor for updated_at field.
+	pusheventDescUpdatedAt := pusheventMixinFields0[2].Descriptor()
+	// pushevent.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushevent.DefaultUpdatedAt = pusheventDescUpdatedAt.Default.(func() time.Time)
+	// pushevent.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushevent.UpdateDefaultUpdatedAt = pusheventDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pusheventDescPending is the schema descriptor for pending field.
+	pusheventDescPending := pusheventFields[2].Descriptor()
+	// pushevent.DefaultPending holds the default value on creation for the pending field.
+	pushevent.DefaultPending = pusheventDescPending.Default.(bool)
+	// pusheventDescAttempts is the schema descriptor for attempts field.
+	pusheventDescAttempts := pusheventFields[4].Descriptor()
+	// pushevent.DefaultAttempts holds the default value on creation for the attempts field.
+	pushevent.DefaultAttempts = pusheventDescAttempts.Default.(int)
+	// pushevent.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	pushevent.AttemptsValidator = pusheventDescAttempts.Validators[0].(func(int) error)
+	// pusheventDescID is the schema descriptor for id field.
+	pusheventDescID := pusheventMixinFields0[0].Descriptor()
+	// pushevent.DefaultID holds the default value on creation for the id field.
+	pushevent.DefaultID = pusheventDescID.Default.(func() uuid.UUID)
+	pushmuteMixin := schema.PushMute{}.Mixin()
+	pushmuteMixinHooks1 := pushmuteMixin[1].Hooks()
+	pushmute.Hooks[0] = pushmuteMixinHooks1[0]
+	pushmuteMixinInters1 := pushmuteMixin[1].Interceptors()
+	pushmute.Interceptors[0] = pushmuteMixinInters1[0]
+	pushmuteMixinFields0 := pushmuteMixin[0].Fields()
+	_ = pushmuteMixinFields0
+	pushmuteFields := schema.PushMute{}.Fields()
+	_ = pushmuteFields
+	// pushmuteDescCreatedAt is the schema descriptor for created_at field.
+	pushmuteDescCreatedAt := pushmuteMixinFields0[1].Descriptor()
+	// pushmute.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushmute.DefaultCreatedAt = pushmuteDescCreatedAt.Default.(func() time.Time)
+	// pushmuteDescUpdatedAt is the schema descriptor for updated_at field.
+	pushmuteDescUpdatedAt := pushmuteMixinFields0[2].Descriptor()
+	// pushmute.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushmute.DefaultUpdatedAt = pushmuteDescUpdatedAt.Default.(func() time.Time)
+	// pushmute.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushmute.UpdateDefaultUpdatedAt = pushmuteDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pushmuteDescID is the schema descriptor for id field.
+	pushmuteDescID := pushmuteMixinFields0[0].Descriptor()
+	// pushmute.DefaultID holds the default value on creation for the id field.
+	pushmute.DefaultID = pushmuteDescID.Default.(func() uuid.UUID)
+	pushphoneMixin := schema.PushPhone{}.Mixin()
+	pushphoneMixinHooks1 := pushphoneMixin[1].Hooks()
+	pushphone.Hooks[0] = pushphoneMixinHooks1[0]
+	pushphoneMixinInters1 := pushphoneMixin[1].Interceptors()
+	pushphone.Interceptors[0] = pushphoneMixinInters1[0]
+	pushphoneMixinFields0 := pushphoneMixin[0].Fields()
+	_ = pushphoneMixinFields0
+	pushphoneFields := schema.PushPhone{}.Fields()
+	_ = pushphoneFields
+	// pushphoneDescCreatedAt is the schema descriptor for created_at field.
+	pushphoneDescCreatedAt := pushphoneMixinFields0[1].Descriptor()
+	// pushphone.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushphone.DefaultCreatedAt = pushphoneDescCreatedAt.Default.(func() time.Time)
+	// pushphoneDescUpdatedAt is the schema descriptor for updated_at field.
+	pushphoneDescUpdatedAt := pushphoneMixinFields0[2].Descriptor()
+	// pushphone.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushphone.DefaultUpdatedAt = pushphoneDescUpdatedAt.Default.(func() time.Time)
+	// pushphone.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushphone.UpdateDefaultUpdatedAt = pushphoneDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pushphoneDescInstallationID is the schema descriptor for installation_id field.
+	pushphoneDescInstallationID := pushphoneFields[1].Descriptor()
+	// pushphone.InstallationIDValidator is a validator for the "installation_id" field. It is called by the builders before save.
+	pushphone.InstallationIDValidator = pushphoneDescInstallationID.Validators[0].(func(string) error)
+	// pushphoneDescToken is the schema descriptor for token field.
+	pushphoneDescToken := pushphoneFields[4].Descriptor()
+	// pushphone.TokenValidator is a validator for the "token" field. It is called by the builders before save.
+	pushphone.TokenValidator = pushphoneDescToken.Validators[0].(func(string) error)
+	// pushphoneDescTokenHash is the schema descriptor for token_hash field.
+	pushphoneDescTokenHash := pushphoneFields[5].Descriptor()
+	// pushphone.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
+	pushphone.TokenHashValidator = pushphoneDescTokenHash.Validators[0].(func(string) error)
+	// pushphoneDescLocale is the schema descriptor for locale field.
+	pushphoneDescLocale := pushphoneFields[6].Descriptor()
+	// pushphone.LocaleValidator is a validator for the "locale" field. It is called by the builders before save.
+	pushphone.LocaleValidator = pushphoneDescLocale.Validators[0].(func(string) error)
+	// pushphoneDescTimezone is the schema descriptor for timezone field.
+	pushphoneDescTimezone := pushphoneFields[7].Descriptor()
+	// pushphone.TimezoneValidator is a validator for the "timezone" field. It is called by the builders before save.
+	pushphone.TimezoneValidator = pushphoneDescTimezone.Validators[0].(func(string) error)
+	// pushphoneDescID is the schema descriptor for id field.
+	pushphoneDescID := pushphoneMixinFields0[0].Descriptor()
+	// pushphone.DefaultID holds the default value on creation for the id field.
+	pushphone.DefaultID = pushphoneDescID.Default.(func() uuid.UUID)
+	pushpreferenceMixin := schema.PushPreference{}.Mixin()
+	pushpreferenceMixinHooks1 := pushpreferenceMixin[1].Hooks()
+	pushpreference.Hooks[0] = pushpreferenceMixinHooks1[0]
+	pushpreferenceMixinInters1 := pushpreferenceMixin[1].Interceptors()
+	pushpreference.Interceptors[0] = pushpreferenceMixinInters1[0]
+	pushpreferenceMixinFields0 := pushpreferenceMixin[0].Fields()
+	_ = pushpreferenceMixinFields0
+	pushpreferenceFields := schema.PushPreference{}.Fields()
+	_ = pushpreferenceFields
+	// pushpreferenceDescCreatedAt is the schema descriptor for created_at field.
+	pushpreferenceDescCreatedAt := pushpreferenceMixinFields0[1].Descriptor()
+	// pushpreference.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushpreference.DefaultCreatedAt = pushpreferenceDescCreatedAt.Default.(func() time.Time)
+	// pushpreferenceDescUpdatedAt is the schema descriptor for updated_at field.
+	pushpreferenceDescUpdatedAt := pushpreferenceMixinFields0[2].Descriptor()
+	// pushpreference.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushpreference.DefaultUpdatedAt = pushpreferenceDescUpdatedAt.Default.(func() time.Time)
+	// pushpreference.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushpreference.UpdateDefaultUpdatedAt = pushpreferenceDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pushpreferenceDescEnabled is the schema descriptor for enabled field.
+	pushpreferenceDescEnabled := pushpreferenceFields[1].Descriptor()
+	// pushpreference.DefaultEnabled holds the default value on creation for the enabled field.
+	pushpreference.DefaultEnabled = pushpreferenceDescEnabled.Default.(bool)
+	// pushpreferenceDescQuietEnabled is the schema descriptor for quiet_enabled field.
+	pushpreferenceDescQuietEnabled := pushpreferenceFields[3].Descriptor()
+	// pushpreference.DefaultQuietEnabled holds the default value on creation for the quiet_enabled field.
+	pushpreference.DefaultQuietEnabled = pushpreferenceDescQuietEnabled.Default.(bool)
+	// pushpreferenceDescQuietStart is the schema descriptor for quiet_start field.
+	pushpreferenceDescQuietStart := pushpreferenceFields[4].Descriptor()
+	// pushpreference.DefaultQuietStart holds the default value on creation for the quiet_start field.
+	pushpreference.DefaultQuietStart = pushpreferenceDescQuietStart.Default.(string)
+	// pushpreferenceDescQuietEnd is the schema descriptor for quiet_end field.
+	pushpreferenceDescQuietEnd := pushpreferenceFields[5].Descriptor()
+	// pushpreference.DefaultQuietEnd holds the default value on creation for the quiet_end field.
+	pushpreference.DefaultQuietEnd = pushpreferenceDescQuietEnd.Default.(string)
+	// pushpreferenceDescTimezone is the schema descriptor for timezone field.
+	pushpreferenceDescTimezone := pushpreferenceFields[6].Descriptor()
+	// pushpreference.DefaultTimezone holds the default value on creation for the timezone field.
+	pushpreference.DefaultTimezone = pushpreferenceDescTimezone.Default.(string)
+	// pushpreference.TimezoneValidator is a validator for the "timezone" field. It is called by the builders before save.
+	pushpreference.TimezoneValidator = pushpreferenceDescTimezone.Validators[0].(func(string) error)
+	// pushpreferenceDescID is the schema descriptor for id field.
+	pushpreferenceDescID := pushpreferenceMixinFields0[0].Descriptor()
+	// pushpreference.DefaultID holds the default value on creation for the id field.
+	pushpreference.DefaultID = pushpreferenceDescID.Default.(func() uuid.UUID)
+	pushqueueMixin := schema.PushQueue{}.Mixin()
+	pushqueueMixinHooks1 := pushqueueMixin[1].Hooks()
+	pushqueue.Hooks[0] = pushqueueMixinHooks1[0]
+	pushqueueMixinInters1 := pushqueueMixin[1].Interceptors()
+	pushqueue.Interceptors[0] = pushqueueMixinInters1[0]
+	pushqueueMixinFields0 := pushqueueMixin[0].Fields()
+	_ = pushqueueMixinFields0
+	pushqueueFields := schema.PushQueue{}.Fields()
+	_ = pushqueueFields
+	// pushqueueDescCreatedAt is the schema descriptor for created_at field.
+	pushqueueDescCreatedAt := pushqueueMixinFields0[1].Descriptor()
+	// pushqueue.DefaultCreatedAt holds the default value on creation for the created_at field.
+	pushqueue.DefaultCreatedAt = pushqueueDescCreatedAt.Default.(func() time.Time)
+	// pushqueueDescUpdatedAt is the schema descriptor for updated_at field.
+	pushqueueDescUpdatedAt := pushqueueMixinFields0[2].Descriptor()
+	// pushqueue.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	pushqueue.DefaultUpdatedAt = pushqueueDescUpdatedAt.Default.(func() time.Time)
+	// pushqueue.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	pushqueue.UpdateDefaultUpdatedAt = pushqueueDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// pushqueueDescID is the schema descriptor for id field.
+	pushqueueDescID := pushqueueMixinFields0[0].Descriptor()
+	// pushqueue.DefaultID holds the default value on creation for the id field.
+	pushqueue.DefaultID = pushqueueDescID.Default.(func() uuid.UUID)
 	refreshtokenMixin := schema.RefreshToken{}.Mixin()
 	refreshtokenMixinHooks1 := refreshtokenMixin[1].Hooks()
 	refreshtoken.Hooks[0] = refreshtokenMixinHooks1[0]

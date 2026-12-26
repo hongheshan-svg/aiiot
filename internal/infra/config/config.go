@@ -74,6 +74,7 @@ type Config struct {
 	DTU      DTU      `yaml:"dtu"`
 	MQTT     MQTT     `yaml:"mqtt"`
 	Firmware Firmware `yaml:"firmware"`
+	Push     Push     `yaml:"push"`
 	Log      Log      `yaml:"log"`
 	API      API      `yaml:"api"`
 	SMS      Sender   `yaml:"sms"`
@@ -847,6 +848,7 @@ func (c *Config) Validate() error {
 	c.Xiaozhi.validate(fail)
 	c.DTU.validate(c.Gateway, fail)
 	c.Shutdown.validate(fail)
+	c.Push.validate(fail)
 	for _, l := range []struct{ key, address string }{{"dtu.listen", c.DTU.Listen}, {"dtu.tls.listen", c.DTU.TLS.Listen}} {
 		if l.address != "" && (sameListener(c.HTTP.Listen, l.address) ||
 			(c.Ops.Listen != "" && sameListener(c.Ops.Listen, l.address))) {
