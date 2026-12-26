@@ -52,6 +52,8 @@ var (
 	ErrUnavailable = errors.New("wakeword: recordings are not collected on this server")
 	// ErrOutdated: the text agreed to is not the current one.
 	ErrOutdated = errors.New("wakeword: the consent text has changed")
+	// ErrProviderChanged: the provider agreed to is not the one in use.
+	ErrProviderChanged = errors.New("wakeword: the speech provider has changed")
 )
 
 // Options bounds the collection of recordings.

@@ -2,8 +2,10 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'wake_check_lapsed_reason.dart';
 import 'wake_check_purpose.dart';
 import 'wake_check_sent_to.dart';
+import 'wake_check_state.dart';
 
 part 'wake_check.freezed.dart';
 part 'wake_check.g.dart';
@@ -15,6 +17,28 @@ part 'wake_check.g.dart';
   disallowUnrecognizedKeys: false,
 )
 class const WakeCheck({
+  /// lapsed: agreed to, not withdrawn, and no longer counting. Shown to the owner only; others get none.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: WakeCheck._read_state,
+    toJson: WakeCheck._write_state,
+  )
+  required final WakeCheckState state,
+
+  /// Set when lapsed.
+  @JsonKey(
+    name: "lapsed_reason",
+    required: true,
+    fromJson: WakeCheck._read_lapsedReason,
+    toJson: WakeCheck._write_lapsedReason,
+  )
+  required final WakeCheckLapsedReason? lapsedReason,
+
+  /// Stable id of the speech provider in use for this device, which agreeing names; null: none.
+  @JsonKey(name: "provider_id", required: true)
+  required final String? providerId,
+
   /// The product has the check on and the server has a consent text.
   @JsonKey(required: true, disallowNullValue: true)
   required final bool available,
@@ -66,6 +90,9 @@ class const WakeCheck({
   final Map<String, Object?> additionalProperties = const {},
 }) with _$WakeCheck {
   static const _knownKeys = <String>{
+    "state",
+    "lapsed_reason",
+    "provider_id",
     "available",
     "version",
     "granted",
@@ -79,6 +106,13 @@ class const WakeCheck({
   factory WakeCheck.fromJson(Map<String, Object?> json) =>
       _$WakeCheckFromJson(json);
 
+  static WakeCheckState _read_state(Object? value) =>
+      WakeCheckState.fromJson(value);
+  static Object? _write_state(WakeCheckState value) => value.toJson();
+  static WakeCheckLapsedReason? _read_lapsedReason(Object? value) =>
+      value == null ? null : WakeCheckLapsedReason.fromJson(value);
+  static Object? _write_lapsedReason(WakeCheckLapsedReason? value) =>
+      value?.toJson();
   static DateTime? _read_grantedAt(Object? value) =>
       value == null ? null : DateTime.parse(value as String).toUtc();
   static Object? _write_grantedAt(DateTime? value) =>

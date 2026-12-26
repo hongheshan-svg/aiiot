@@ -42,6 +42,31 @@ func (s *Service) Consent(ctx context.Context, deviceID uuid.UUID) (*ent.WakeCon
 	return row, err
 }
 
+// Lapse says why a consent that was not withdrawn no longer counts; "" if
+// there is none such.
+type Lapse string
+
+// The reasons.
+const (
+	TextChanged     Lapse = "text_changed"
+	ProviderChanged Lapse = "provider_changed"
+)
+
+// Lapsed reports why the consent of a device to recordings no longer counts.
+func (s *Service) Lapsed(ctx context.Context, deviceID uuid.UUID) (Lapse, error) {
+	row, err := s.store.Client(ctx).WakeConsent.Query().Where(wakeconsent.DeviceID(deviceID),
+		wakeconsent.RevokedAtIsNil()).Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return "", nil
+	case err != nil:
+		return "", err
+	case row.Version != s.opts.ConsentVersion:
+		return TextChanged, nil
+	}
+	return "", nil
+}
+
 // Grant records that the owner of a device agrees to the text of version. then
 // runs in the same transaction, if something was recorded.
 func (s *Service) Grant(ctx context.Context, userID, deviceID uuid.UUID, version string, includeEarlier bool, then func(context.Context) error) (out *ent.WakeConsent, err error) {

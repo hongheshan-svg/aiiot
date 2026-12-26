@@ -307,16 +307,104 @@ void main() {
       await expireMessages(tester);
     });
 
-    testWidgets('another provider: says so and asks again', (tester) async {
-      await open(tester, before: () => toy().check = ('demo-1', '演示语音服务'));
+    testWidgets('another provider: says why, on a page opened afresh', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        before: () {
+          toy().check = ('demo-1', 'demo');
+          store
+            ..providerId = 'other'
+            ..providerName = '另一家';
+        },
+      );
       await reveal(tester, _check);
-      expect(on(tester, _check), isTrue);
-      store.providerName = '另一家';
-      await app.container.read(wakeProvider(bear).notifier).refresh();
-      await tester.pumpAndSettle();
       expect(on(tester, _check), isFalse);
-      expect(within(_check, '之前的同意不再有效'), findsOneWidget);
+      expect(within(_check, '语音服务商换了'), findsOneWidget);
+      expect(within(_check, '请重新同意'), findsOneWidget);
       expect(within(_check, '另一家'), findsOneWidget);
+      await flip(tester, _check);
+      await tap(tester, byKey('wake.agree'));
+      expect(toy().check, ('demo-1', 'other'));
+      await reveal(tester, _check);
+      expect(within(_check, '语音服务商换了'), findsNothing);
+      await expireMessages(tester);
+    });
+
+    testWidgets('a new text for the check is the reason given', (tester) async {
+      await open(
+        tester,
+        before: () {
+          toy().check = ('demo-1', 'demo');
+          store.checkVersion = 'demo-2';
+        },
+      );
+      await reveal(tester, _check);
+      expect(within(_check, '同意说明更新了'), findsOneWidget);
+      expect(within(_check, '语音服务商换了'), findsNothing);
+    });
+
+    testWidgets('a lapsed check can be withdrawn, offered or not', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        before: () {
+          toy().check = ('demo-1', 'demo');
+          store
+            ..providerId = null
+            ..providerName = null;
+        },
+      );
+      await reveal(tester, _check);
+      expect(within(_check, '语音服务商换了'), findsOneWidget);
+      expect(within(_check, '请重新同意'), findsNothing);
+      await reveal(tester, byKey('wake.withdraw'));
+      await tap(tester, byKey('wake.withdraw'));
+      expect(toy().check, isNull);
+      expect(_check, findsNothing);
+      await expireMessages(tester);
+    });
+
+    testWidgets('a lapsed recording consent is told with nothing recorded', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        before: () {
+          toy().recording = ('demo-1', false);
+          store.recordingVersion = 'demo-2';
+        },
+      );
+      await reveal(tester, _recording);
+      expect(within(_recording, '之前的同意不再有效'), findsOneWidget);
+    });
+
+    testWidgets('says how many days recordings are kept', (tester) async {
+      await open(tester, before: () => store.retentionDays = 30);
+      await reveal(tester, _recording);
+      expect(within(_recording, '每条录音保存 30 天'), findsOneWidget);
+      await flip(tester, _recording);
+      expect(find.textContaining('每条录音保存 30 天'), findsOneWidget);
+    });
+
+    testWidgets('a provider that changes under the reader is not agreed to', (
+      tester,
+    ) async {
+      await open(tester);
+      await flip(tester, _check);
+      store
+        ..providerId = 'other'
+        ..providerName = '另一家';
+      await tap(tester, byKey('wake.agree'));
+      expect(toy().check, isNull);
+      expect(find.text('语音服务商刚刚换了，请看过后再决定'), findsOneWidget);
+      expect(find.textContaining('另一家'), findsOneWidget);
+      expect(app.location, ToyPaths.wakeConsent(bear, 'check'));
+      await tap(tester, byKey('wake.agree'));
+      expect(toy().check, ('demo-1', 'other'));
+      await expireMessages(tester);
     });
 
     testWidgets('a text that changes under the reader is not agreed to', (
@@ -360,7 +448,7 @@ void main() {
       await open(
         tester,
         before: () {
-          toy().check = ('demo-1', '演示语音服务');
+          toy().check = ('demo-1', 'demo');
           store.productCheck = false;
         },
       );
@@ -391,7 +479,7 @@ void main() {
         tester,
         release: true,
         before: () => toy()
-          ..check = ('demo-1', '演示语音服务')
+          ..check = ('demo-1', 'demo')
           ..recording = ('demo-1', false),
       );
       await flip(tester, _check);

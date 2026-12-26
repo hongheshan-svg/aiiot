@@ -32,12 +32,16 @@ abstract class WakeStrings {
   String checkPurpose(String? provider);
   String get checkNotKept;
   String get checkAgainNote;
-  String get checkLapsed;
+  String get checkTextLapsed;
+  String get checkProviderLapsed;
+  String get agreeAgain;
+  String get withdraw;
+  String get providerChanged;
   String get checkNotInUse;
 
   String get recordingTitle;
   String get recordingWhat;
-  String get recordingKept;
+  String recordingKept(int days, String formatted);
   String get recordingRevoke;
   String recordingCount(String count);
   String recordingEarlier(String count);
@@ -113,7 +117,15 @@ class _Zh extends WakeStrings {
   @override
   String get checkAgainNote => '说明更新或更换服务商后，需要你重新同意。';
   @override
-  String get checkLapsed => '说明或服务商有变化，之前的同意不再有效。需要的话请重新同意。';
+  String get checkTextLapsed => '同意说明更新了，之前的同意不再有效，现在不会发送声音。';
+  @override
+  String get checkProviderLapsed => '语音服务商换了，之前的同意不再有效，现在不会发送声音。';
+  @override
+  String get agreeAgain => '需要的话请重新同意。';
+  @override
+  String get withdraw => '撤回之前的同意';
+  @override
+  String get providerChanged => '语音服务商刚刚换了，请看过后再决定';
   @override
   String get checkNotInUse => '现在没有在使用这项功能。关闭可以撤回你的同意。';
 
@@ -122,7 +134,8 @@ class _Zh extends WakeStrings {
   @override
   String get recordingWhat => '打开后，玩具被唤醒时那几秒带唤醒词的声音会保存下来，用来训练和改进唤醒词识别。';
   @override
-  String get recordingKept => '保存期限见同意书，到期删除。';
+  String recordingKept(int days, String formatted) =>
+      '每条录音保存 $formatted 天，到期删除。';
   @override
   String get recordingRevoke => '可以随时关闭。关闭、解绑或注销账号后，平台保存的这些录音会删除。';
   @override
@@ -234,9 +247,20 @@ class _En extends WakeStrings {
   String get checkAgainNote =>
       'A new text or another provider needs your agreement again.';
   @override
-  String get checkLapsed =>
-      'The text or the provider has changed, so the earlier consent no longer '
-      'counts. Agree again if you want this.';
+  String get checkTextLapsed =>
+      'The consent text has changed, so the earlier consent no longer counts '
+      'and no sound is sent.';
+  @override
+  String get checkProviderLapsed =>
+      'The speech provider has changed, so the earlier consent no longer '
+      'counts and no sound is sent.';
+  @override
+  String get agreeAgain => 'Agree again if you want this.';
+  @override
+  String get withdraw => 'Withdraw the earlier consent';
+  @override
+  String get providerChanged =>
+      'The speech provider has just changed. Look again before deciding';
   @override
   String get checkNotInUse =>
       'This is not in use at the moment. Turn it off to withdraw your consent.';
@@ -248,8 +272,9 @@ class _En extends WakeStrings {
       'While on, the few seconds with the wake word when the toy wakes are '
       'kept, to train and improve wake word recognition.';
   @override
-  String get recordingKept =>
-      'How long they are kept is in the consent form; then they are deleted.';
+  String recordingKept(int days, String formatted) =>
+      'Each recording is kept for $formatted ${days == 1 ? 'day' : 'days'}, '
+      'then deleted.';
   @override
   String get recordingRevoke =>
       'You can turn this off at any time. Turning it off, removing the toy or '

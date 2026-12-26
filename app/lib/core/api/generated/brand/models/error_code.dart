@@ -68,7 +68,8 @@ enum ErrorCodeValue {
   wakeRecordingUnavailable("wake_recording.unavailable"),
   wakeRecordingConsentOutdated("wake_recording.consent_outdated"),
   wakeCheckUnavailable("wake_check.unavailable"),
-  wakeCheckConsentOutdated("wake_check.consent_outdated");
+  wakeCheckConsentOutdated("wake_check.consent_outdated"),
+  wakeCheckProviderChanged("wake_check.provider_changed");
 
   const ErrorCodeValue(this.value);
   final String value;
@@ -231,6 +232,9 @@ sealed class ErrorCode {
   );
   static const wakeCheckConsentOutdated = ErrorCodeKnown(
     ErrorCodeValue.wakeCheckConsentOutdated,
+  );
+  static const wakeCheckProviderChanged = ErrorCodeKnown(
+    ErrorCodeValue.wakeCheckProviderChanged,
   );
   factory ErrorCode.fromJson(Object? json) {
     if (!(json is String)) {

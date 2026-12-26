@@ -10,11 +10,13 @@ abstract interface class WakeRepository {
   /// Null goes back to the product's default.
   Future<DeviceWakeWord> setSensitivity(String deviceId, String? level);
 
+  /// The check also names [provider], the id of the one the user was shown;
   /// [includeEarlier] counts for recordings only.
   Future<DeviceWakeWord> grant(
     String deviceId,
     WakeConsentKind kind, {
     required String version,
+    String? provider,
     bool includeEarlier = false,
   });
 

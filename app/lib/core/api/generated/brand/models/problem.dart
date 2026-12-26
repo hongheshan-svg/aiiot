@@ -47,6 +47,7 @@ class const Problem({
   /// | `wake_recording.consent_outdated` | The consent text has changed; show the current one. |
   /// | `wake_check.unavailable` | The second check is not offered for this device. |
   /// | `wake_check.consent_outdated` | The consent text has changed; show the current one. |
+  /// | `wake_check.provider_changed` | The speech provider is not the one that was shown; load again and ask again. |
   /// | `app.unknown_key` | `X-App-Key` is missing or unknown. |
   /// | `app.suspended` | The tenant is suspended. |
   /// | `app.tenant_mismatch` | The token belongs to another tenant than the app key. |

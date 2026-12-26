@@ -10,6 +10,9 @@ WakeCheck _$WakeCheckFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
+      'state',
+      'lapsed_reason',
+      'provider_id',
       'available',
       'version',
       'granted',
@@ -20,6 +23,7 @@ WakeCheck _$WakeCheckFromJson(Map<String, dynamic> json) {
       'kept_by_platform',
     ],
     disallowNullValues: const [
+      'state',
       'available',
       'granted',
       'purpose',
@@ -28,6 +32,9 @@ WakeCheck _$WakeCheckFromJson(Map<String, dynamic> json) {
     ],
   );
   return WakeCheck(
+    state: WakeCheck._read_state(json['state']),
+    lapsedReason: WakeCheck._read_lapsedReason(json['lapsed_reason']),
+    providerId: json['provider_id'] as String?,
     available: json['available'] as bool,
     version: json['version'] as String?,
     granted: json['granted'] as bool,
@@ -46,6 +53,9 @@ WakeCheck _$WakeCheckFromJson(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _$WakeCheckToJson(WakeCheck instance) => <String, dynamic>{
+  'state': ?WakeCheck._write_state(instance.state),
+  'lapsed_reason': WakeCheck._write_lapsedReason(instance.lapsedReason),
+  'provider_id': instance.providerId,
   'available': instance.available,
   'version': instance.version,
   'granted': instance.granted,

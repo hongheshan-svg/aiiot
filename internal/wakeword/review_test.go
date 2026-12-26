@@ -99,6 +99,13 @@ func TestEarlierConsentTextIsNotExported(t *testing.T) {
 			return len(rows)
 		}
 		require.Zero(t, list())
+		lapsed := func(svc *wakeword.Service) wakeword.Lapse {
+			l, err := svc.Lapsed(w.ctx, w.device)
+			require.NoError(t, err)
+			return l
+		}
+		require.Empty(t, lapsed(w.wakes))
+		require.Equal(t, wakeword.TextChanged, lapsed(next))
 		_, _, err = next.Export(w.ctx, id)
 		require.ErrorIs(t, err, wakeword.ErrNoSample)
 		counts, err := next.Collected(w.ctx, w.product)
@@ -120,6 +127,7 @@ func TestEarlierConsentTextIsNotExported(t *testing.T) {
 		require.False(t, covered)
 
 		agree(next, "2028-01", false)
+		require.Empty(t, lapsed(next))
 		require.Zero(t, list(), "agreeing anew does not cover them")
 		n, covered = earlier()
 		require.Equal(t, 1, n)

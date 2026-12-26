@@ -56,11 +56,18 @@ class WakeController extends AsyncNotifier<DeviceWakeWord?> {
   Future<void> grant(
     WakeConsentKind kind, {
     required String version,
+    String? provider,
     bool includeEarlier = false,
   }) async => _show(
     await ref
         .read(wakeRepositoryProvider)
-        .grant(id, kind, version: version, includeEarlier: includeEarlier),
+        .grant(
+          id,
+          kind,
+          version: version,
+          provider: provider,
+          includeEarlier: includeEarlier,
+        ),
   );
 
   Future<void> revoke(WakeConsentKind kind) async {

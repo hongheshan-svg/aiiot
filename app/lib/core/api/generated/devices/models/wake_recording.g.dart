@@ -10,6 +10,9 @@ WakeRecording _$WakeRecordingFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
+      'state',
+      'lapsed_reason',
+      'retention_days',
       'earlier_count',
       'earlier_covered',
       'available',
@@ -19,6 +22,8 @@ WakeRecording _$WakeRecordingFromJson(Map<String, dynamic> json) {
       'count',
     ],
     disallowNullValues: const [
+      'state',
+      'retention_days',
       'earlier_count',
       'earlier_covered',
       'available',
@@ -27,6 +32,9 @@ WakeRecording _$WakeRecordingFromJson(Map<String, dynamic> json) {
     ],
   );
   return WakeRecording(
+    state: WakeRecording._read_state(json['state']),
+    lapsedReason: WakeRecording._read_lapsedReason(json['lapsed_reason']),
+    retentionDays: WakeRecording._read_retentionDays(json['retention_days']),
     earlierCount: WakeRecording._read_earlierCount(json['earlier_count']),
     earlierCovered: json['earlier_covered'] as bool,
     available: json['available'] as bool,
@@ -46,6 +54,9 @@ WakeRecording _$WakeRecordingFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$WakeRecordingToJson(
   WakeRecording instance,
 ) => <String, dynamic>{
+  'state': ?WakeRecording._write_state(instance.state),
+  'lapsed_reason': WakeRecording._write_lapsedReason(instance.lapsedReason),
+  'retention_days': ?WakeRecording._write_retentionDays(instance.retentionDays),
   'earlier_count': ?WakeRecording._write_earlierCount(instance.earlierCount),
   'earlier_covered': instance.earlierCovered,
   'available': instance.available,
