@@ -107,7 +107,8 @@ export function deviceFrom(d: Schemas['Device'], parentOnline?: boolean): Device
     owner_label: '',
     child_count: d.child_count,
     children_online: d.children_online,
-    ...('bound' in d ? { bound: d.bound as boolean } : {}),
+    bound: d.bound,
+    ...('claim_code' in d ? { claim_code: d.claim_code as Schemas['ClaimCodeState'] | null } : {}),
     ...('services' in d && d.services ? { services: servicesFrom(d.services as Schemas['DeviceService'][]) } : {}),
     ...('tools_discovered_at' in d ? { tools_discovered_at: d.tools_discovered_at as string | null } : {}),
   }

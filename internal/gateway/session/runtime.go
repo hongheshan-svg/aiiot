@@ -42,6 +42,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 // Limits are the operating limits of a node. All must be positive.
@@ -74,6 +75,8 @@ type Deps struct {
 	// Firmware upgrades connected devices of adapters that are a
 	// protocol.Upgrader. Nil turns that off.
 	Firmware *firmware.Service
+	// Tap captures the messages of watched devices. Nil turns that off.
+	Tap *tap.Hub
 }
 
 // Runtime runs the sessions of one node.
@@ -85,6 +88,7 @@ type Runtime struct {
 	limits   Limits
 	caps     map[string]capability.Capability
 	upgrades *firmware.Service
+	tap      *tap.Hub
 	metrics  *metrics
 
 	mu       sync.Mutex
@@ -105,6 +109,7 @@ func New(d Deps) (*Runtime, error) {
 		// What the runtime asks of the registry needs no key-value store.
 		devices:  device.New(d.Store, nil, device.Options{}),
 		upgrades: d.Firmware,
+		tap:      d.Tap,
 		bus:      d.Bus, log: d.Log, limits: d.Limits,
 		caps: map[string]capability.Capability{}, metrics: m,
 		sessions: map[*session]struct{}{}, empty: make(chan struct{}),
@@ -219,6 +224,7 @@ func (a acceptor) Admit(ctx context.Context, h transport.Handshake) (_ transport
 		return nil, err
 	}
 	if t.peer, err = a.r.load(ctx, a.adapter.Name(), ref); err != nil {
+		a.r.refused(ref, h.Kind, err)
 		return nil, err
 	}
 	admitted = true

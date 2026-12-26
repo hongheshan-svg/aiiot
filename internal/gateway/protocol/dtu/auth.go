@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 var (
@@ -26,11 +27,25 @@ var (
 // connects for the first time.
 func (a *adapter) authenticate(ctx context.Context, h hello) (core.DeviceRef, error) {
 	none := core.DeviceRef{}
+	// Set once the opening line names a device, so that whoever watches it sees
+	// why it is turned away. The reason holds nothing of the line.
+	var named core.DeviceRef
+	refused := func(why string) {
+		if w := a.tap.Watched(named.TenantID, named.DeviceID); w != nil {
+			w.Emit(tap.Entry{Direction: tap.Up, Transport: transportTCP, Kind: tap.KindError, Name: "connection refused",
+				Body: map[string]any{"error": why}})
+		}
+	}
 	refuse := func(why string) (core.DeviceRef, error) {
+		refused(why)
 		return none, fmt.Errorf("%w: %s", transport.ErrUnauthenticated, why)
 	}
 	// Checked first: it needs no secret and tells nothing.
 	if skew := a.now().Unix() - h.Time; skew > int64(a.cfg.ClockWindow.Seconds()) || -skew > int64(a.cfg.ClockWindow.Seconds()) {
+		if a.tap.Any() { // only then is the device looked up
+			named = a.name(ctx, h)
+			refused("the clock of the DTU is wrong by " + strconv.FormatInt(skew, 10) + "s")
+		}
 		return none, fmt.Errorf("%w: %w by %ss", transport.ErrUnauthenticated, errClock, strconv.FormatInt(skew, 10))
 	}
 	boot := tenancy.Bypass(ctx, tenancy.DeviceBootstrap)
@@ -54,6 +69,7 @@ func (a *adapter) authenticate(ctx context.Context, h hello) (core.DeviceRef, er
 	if err != nil {
 		return none, fmt.Errorf("dtu: find the device: %w", err)
 	}
+	named = core.DeviceRef{TenantID: p.TenantID, DeviceID: d.ID}
 	if d.SerialNumber != "" && d.SerialNumber != h.Serial {
 		return refuse("the registered serial number is another")
 	}
@@ -71,6 +87,7 @@ func (a *adapter) authenticate(ctx context.Context, h hello) (core.DeviceRef, er
 		return none, fmt.Errorf("dtu: remember the nonce: %w", err)
 	}
 	if !fresh {
+		refused("the opening was used before")
 		return none, fmt.Errorf("%w: %w", transport.ErrUnauthenticated, errReplay)
 	}
 	// The runtime checks these too, but a device that it would refuse must not
@@ -96,4 +113,19 @@ func (a *adapter) authenticate(ctx context.Context, h hello) (core.DeviceRef, er
 		// later generation: raising the device's epoch revokes it for good.
 		Epoch: core.Epoch(0),
 	}, nil
+}
+
+// name finds the device an opening line claims to be, or nothing.
+func (a *adapter) name(ctx context.Context, h hello) core.DeviceRef {
+	boot := tenancy.Bypass(ctx, tenancy.DeviceBootstrap)
+	p, err := a.store.Client(boot).Product.Query().Where(product.Key(h.Product), product.Protocol(Name)).Only(boot)
+	if err != nil {
+		return core.DeviceRef{}
+	}
+	ctx = tenancy.WithTenant(ctx, p.TenantID)
+	d, err := a.store.Client(ctx).Device.Query().Where(entdevice.ProductID(p.ID), entdevice.DeviceKey(h.Serial)).Only(ctx)
+	if err != nil {
+		return core.DeviceRef{}
+	}
+	return core.DeviceRef{TenantID: p.TenantID, DeviceID: d.ID}
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -18,8 +19,18 @@ type listener struct {
 	failed chan error
 }
 
+type shutdownKey struct{}
+
+// ShuttingDown is closed when the server that serves the request of ctx begins
+// to stop. A handler that answers for as long as its client listens ends then,
+// or the server would wait for it. Elsewhere it is nil, which never closes.
+func ShuttingDown(ctx context.Context) <-chan struct{} {
+	ch, _ := ctx.Value(shutdownKey{}).(chan struct{})
+	return ch
+}
+
 func newListener(name, addr string, h http.Handler, log *slog.Logger) *listener {
-	return &listener{
+	l := &listener{
 		name: name,
 		log:  log,
 		srv: &http.Server{
@@ -32,6 +43,12 @@ func newListener(name, addr string, h http.Handler, log *slog.Logger) *listener 
 		},
 		failed: make(chan error, 1),
 	}
+	stopping := make(chan struct{})
+	l.srv.BaseContext = func(net.Listener) context.Context {
+		return context.WithValue(context.Background(), shutdownKey{}, stopping)
+	}
+	l.srv.RegisterOnShutdown(sync.OnceFunc(func() { close(stopping) }))
+	return l
 }
 
 // Name implements app.Component.

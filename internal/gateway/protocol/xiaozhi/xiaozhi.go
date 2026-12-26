@@ -25,6 +25,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 // Name is the protocol products name to be served by this adapter. It is also
@@ -55,6 +56,7 @@ type adapter struct {
 	log       *slog.Logger
 	// foreign counts check-ins of bound devices under another client id.
 	foreign prometheus.Counter
+	tap     *tap.Hub // nil: nothing is watched
 }
 
 var (
@@ -80,7 +82,7 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 		}
 	}
 	return &adapter{
-		foreign: foreign, upgrades: env.Firmware,
+		foreign: foreign, upgrades: env.Firmware, tap: env.Tap,
 		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
 		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{

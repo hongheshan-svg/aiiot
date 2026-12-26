@@ -2,7 +2,7 @@
 // sample data. Loaded when first used.
 import { parseCsv } from '@/lib/csv'
 import { ApiError, type CategoryService, type DeviceService } from '../services'
-import type { ClaimCode, Device, DeviceRemoval, ImportReport, OwnCategory } from '../types'
+import type { ClaimCode, Device, DeviceRemoval, ImportReport, OwnCategory, ClaimState } from '../types'
 import type { TenantData } from './seed'
 import { ago } from './seed'
 
@@ -22,6 +22,9 @@ export function heldBy(data: TenantData, device: Device): string {
 }
 
 type DeviceOperations = Pick<DeviceService, 'reset' | 'remove' | 'import' | 'createClaimCode' | 'createClaimCodes' | 'revokeClaimCode'>
+
+/** What became of the claim codes made here; the codes are not kept. */
+export const claimCodes = new WeakMap<Device, ClaimState>()
 
 export function createOperations(host: OperationsHost): { devices: DeviceOperations; categories: CategoryService } {
   const need = (code: string) => {
@@ -50,6 +53,7 @@ export function createOperations(host: OperationsHost): { devices: DeviceOperati
     if (device.owner_label) throw new ApiError(409, 'device.already_bound')
     const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
     const text = Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => alphabet[b % 32]).join('')
+    claimCodes.set(device, { state: 'active', expires_at: expires ? ago(-expires / 60) : null })
     return {
       device_id: device.id,
       device_key: device.device_key,
@@ -140,7 +144,12 @@ export function createOperations(host: OperationsHost): { devices: DeviceOperati
             }
           })
         }),
-      revokeClaimCode: (id) => host.write('devices.revokeClaim', () => void find(id)),
+      revokeClaimCode: (id) =>
+        host.write('devices.revokeClaim', () => {
+          const device = find(id)
+          const made = claimCodes.get(device)
+          if (made?.state === 'active') claimCodes.set(device, { ...made, state: 'revoked' })
+        }),
       import: (request) =>
         host.write('devices.import', () => {
           need('device.manage')

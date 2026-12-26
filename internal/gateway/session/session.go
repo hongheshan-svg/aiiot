@@ -26,6 +26,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 const (
@@ -103,6 +104,11 @@ type session struct {
 	unfit map[string]bool
 	late  chan lateAttach // for pump, from calls
 
+	// What describes the frames of this connection once it is watched.
+	describing sync.Mutex
+	describer  tap.Describer
+	described  bool
+
 	dispatch sync.Mutex // held while handlers see a message
 	detached bool       // no more messages for handlers
 }
@@ -146,6 +152,9 @@ func newSession(t *ticket, l transport.Link) *session {
 		OnClosing: func(reason core.CloseReason) { s.cancel(&transport.ClosedError{Reason: reason}) },
 	}
 	t.r.metrics.observe(&o, t.adapter.Name(), l.Kind())
+	if t.r.tap != nil {
+		o.Tap = s.tapFrame
+	}
 	s.conn = transport.NewConn(id, l, t.handshake, o)
 	return s
 }
@@ -178,7 +187,11 @@ func (s *session) Send(m core.Message) error {
 	if _, ok := m.(core.MediaOpen); ok {
 		s.conversing.Store(true)
 	}
-	return s.protocol().Send(m)
+	if err := s.protocol().Send(m); err != nil {
+		return err
+	}
+	s.tapMessage(m)
+	return nil
 }
 
 func (s *session) Close(reason core.CloseReason) {
@@ -259,6 +272,7 @@ func (s *session) ask(ctx context.Context, m core.Message) (core.ServiceReply, e
 	}
 	// Before the handlers, which may carry out a call on the device themselves.
 	if err := s.permit(ctx, m); errors.Is(err, core.ErrLinkNotEncrypted) {
+		s.tapError("refused", core.CodeLinkNotEncrypted, nil)
 		return complete(core.ServiceReply{Error: &core.ServiceError{
 			Code:    core.CodeLinkNotEncrypted,
 			Message: "the connection of the device is not encrypted, and its product does not allow control over such a link",
@@ -319,6 +333,7 @@ func (s *session) exchange(ctx context.Context, request string, m core.Message) 
 	if err := s.protocol().Send(m); err != nil {
 		return core.ServiceReply{}, err
 	}
+	s.tapMessage(m)
 	select {
 	case reply := <-answer:
 		return reply, nil
@@ -362,6 +377,7 @@ func (s *session) run() {
 		reason := string(s.conn.Reason())
 		open.Dec()
 		s.r.metrics.closed.WithLabelValues(s.adapter.Name(), kind, reason).Inc()
+		s.tapDisconnect(reason)
 		s.log.Info("session ended", "reason", reason, "duration", time.Since(s.started).Round(time.Millisecond))
 	}()
 
@@ -376,11 +392,13 @@ func (s *session) run() {
 		if s.ctx.Err() == nil { // otherwise the connection ended first, which is logged anyway
 			s.log.Warn("session not established", "error", err)
 		}
+		s.tapError("session not established", string(reason), err)
 		s.Close(reason)
 		return
 	}
 	late.Stop()
 	s.log.Info("session started", "setup", time.Since(s.started).Round(time.Millisecond))
+	s.tapConnect()
 
 	pumping = true
 	go s.read()
@@ -560,6 +578,7 @@ func (s *session) read() {
 		if err != nil {
 			if !errors.Is(err, transport.ErrClosed) {
 				s.log.Warn("protocol error", "error", err)
+				s.tapError("protocol error", string(core.ReasonProtocolError), err)
 				s.Close(core.ReasonProtocolError)
 			}
 			return
@@ -591,6 +610,7 @@ func (s *session) pump() {
 			if !ok {
 				return
 			}
+			s.tapMessage(m)
 			if r, ok := m.(core.ServiceReply); !ok || !s.resolve(r) {
 				s.deliver(m)
 			}

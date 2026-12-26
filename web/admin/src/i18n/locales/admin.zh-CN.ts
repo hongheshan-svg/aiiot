@@ -26,13 +26,14 @@ const zh = {
     anyAnswering: '全部总线状态', answering: '总线上应答', silent: '总线上不应答', anyGroup: '全部分组', subgroups: '含子分组',
   },
   claim: {
-    title: '生成认领码', section: '认领码', sectionNote: 'App 用户用认领码绑定预先登记的设备。服务端只保存哈希，查不到某台设备现在是否有码。',
+    title: '生成认领码', section: '认领码', sectionNote: 'App 用户用认领码绑定预先登记的设备。服务端只保存哈希，之后查不到码本身，只能看到它的状态。',
     boundNote: '这台设备已经有主人，不能再生成认领码。', about: '为 {n} 台设备生成认领码。',
     replaces: '设备原有的未使用认领码会作废。', skipped: '另有 {n} 台不能生成认领码（非预先登记、在网关下面或已有主人），已略过。',
     lifetime: '有效期', never: '长期有效', days: '{n} 天', make: '生成认领码', once: '认领码只显示这一次。关闭后无法再查看，请现在下载或打印并妥善保管。',
     code: '认领码', expires: '过期时间', download: '下载 CSV', print: '打印', closeUnsaved: '还没有下载或打印。关闭后这些认领码无法找回，确定关闭？',
     revoke: '撤销认领码', confirmRevoke: '撤销“{name}”未使用的认领码？已经发出去的码将不能再用。', revoked: '已撤销',
-    lastMade: '刚才在本页生成过一个认领码，过期时间：{expires}', refused: '这些设备不能生成认领码：{names}。一台都没有生成。',
+    state: { none: '还没有生成过认领码。', active: '有一个未使用的认领码。', expired: '最近一个认领码已过期。', used: '最近一个认领码已被使用。', revoked: '最近一个认领码已撤销。' },
+    expiry: '过期时间：{expires}', refused: '这些设备不能生成认领码：{names}。一台都没有生成。',
   },
   imp: {
     open: '批量导入', title: '批量导入设备', about: '上传 CSV 表格。第一行是列名，至少要有 device_key。服务端逐行检查，全部合格才会登记，否则一台都不登记。',

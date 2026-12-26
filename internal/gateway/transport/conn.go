@@ -50,6 +50,10 @@ type Options struct {
 	OnClosing func(core.CloseReason)
 	// Received, Sent and Dropped, if set, count frames.
 	Received, Sent, Dropped func(Lane)
+	// Tap, if set, sees each frame that was received (up) or written. It is on
+	// the path of every frame: it must not block, keep or change the data, or
+	// cost anything when nobody looks.
+	Tap func(up bool, f Frame)
 }
 
 // Conn is a device connection as an adapter uses it. Send, Close and the other
@@ -136,6 +140,9 @@ func (c *Conn) Recv() (Frame, error) {
 		}
 		c.touch()
 		count(c.opts.Received, f.Lane)
+		if c.opts.Tap != nil {
+			c.opts.Tap(true, f)
+		}
 		return f, nil
 	}
 }
@@ -290,6 +297,9 @@ func (c *Conn) write() {
 		}
 		c.touch()
 		count(c.opts.Sent, f.Lane)
+		if c.opts.Tap != nil {
+			c.opts.Tap(false, f)
+		}
 	}
 	c.link.Close(c.Reason())
 }

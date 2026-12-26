@@ -117,7 +117,7 @@ const zh = {
     name: '名称', product: '产品', serial: '序列号', deviceKey: '设备标识', statusLabel: '状态', presenceLabel: '在线情况',
     status: { active: '已启用', inactive: '未激活', disabled: '已停用' },
     presence: { online: '在线', offline: '离线', silent: '不应答', never: '从未上线' },
-    belongs: '分组 / 主人', group: '分组', owner: '绑定用户', unbound: '尚未绑定', firmware: '固件版本', board: '板型',
+    belongs: '分组 / 主人', group: '分组', owner: '绑定用户', unbound: '尚未绑定', bound: '已绑定', firmware: '固件版本', board: '板型',
     ip: 'IP 地址', details: '关键信息', gateway: '所属网关', busAddress: '总线地址', character: '当前角色',
     language: '设备语言', lastSeen: '最近上线', activatedAt: '激活时间',
     summary: { address: '地址 {address}', children: '下挂 {n} 台', answering: '下挂 {n} 台 · 应答 {m} 台' },
@@ -130,7 +130,7 @@ const zh = {
   },
   devices: {
     add: '添加设备', groups: '分组', allDevices: '全部设备',
-    search: '名称、序列号、标识或手机号', anyProduct: '全部产品', anyStatus: '全部状态', anyPresence: '全部在线情况',
+    search: '名称、序列号、标识或手机号', anyProduct: '全部产品', anyStatus: '全部状态', anyBinding: '绑定与否', anyPresence: '全部在线情况',
     includeSub: '显示下挂设备', noMatch: '没有符合条件的设备。', none: '还没有设备。', noGroup: '不分组', selected: '已选 {n} 台',
     bulk: { move: '移动分组', enable: '启用', disable: '停用', upgrade: '升级固件' },
     confirm: {
@@ -218,7 +218,7 @@ const zh = {
     word: '外语单词', takenAt: '拍摄时间', confirm: '删除“{name}”？照片和知识卡片无法恢复。', deleted: '已删除',
   },
   debug: {
-    stream: '实时消息', type: '消息类型', allTypes: '全部类型', live: '实时', none: '还没有收到消息。', call: '下发调用', tool: '要调用的服务',
+    call: '下发调用', tool: '要调用的服务',
   },
   eventType: { online: '上线', offline: '离线', event: '事件', command: '指令', property: '数据', message: '消息', alarm: '告警' },
   config: {
@@ -338,6 +338,7 @@ const zh = {
       has_devices_behind: '网关下面还有设备，不能删除',
       already_bound: '这台设备已经有主人',
       behind_gateway: '这台设备挂在网关下面，随网关一起认领',
+      watch_limit: '打开的消息流太多，关掉一个再试。',
       disabled: '设备已停用',
       nested_parent: '网关不能再挂在网关下面',
       has_children: '它下面还有设备',

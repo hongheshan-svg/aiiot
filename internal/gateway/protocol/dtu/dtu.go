@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 // Name is the protocol products name to be served by this adapter.
@@ -41,6 +42,7 @@ type adapter struct {
 	devices     *device.Registry
 	upgrades    *firmware.Service // nil: nothing is upgraded
 	log         *slog.Logger
+	tap         *tap.Hub // nil: nothing is watched
 	metrics     *metrics
 	now         func() time.Time
 
@@ -80,8 +82,8 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 		cfg: c.DTU, idleTimeout: c.Gateway.IdleTimeout, publicURL: c.HTTP.PublicURL, masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, log: env.Log, metrics: m, now: time.Now,
 		devices:  device.New(env.Infra.Store, env.Infra.KV, device.Options{}),
-		upgrades: env.Firmware,
-		opening:  map[net.Conn]struct{}{}, sources: map[string]int{},
+		upgrades: env.Firmware, tap: env.Tap,
+		opening: map[net.Conn]struct{}{}, sources: map[string]int{},
 	}, nil
 }
 

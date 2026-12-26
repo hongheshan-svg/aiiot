@@ -89,6 +89,9 @@ func (s *Server) Routes() ([]string, error) {
 type Response struct {
 	Status int
 	Body   any
+	// Stream, if set, writes the answer itself, for as long as it takes. The
+	// status is 200 and it sets its own headers.
+	Stream func(w http.ResponseWriter)
 }
 
 // OK is a 200 with a body.
@@ -156,6 +159,10 @@ func (s *Server) fixed(e *Error) http.HandlerFunc {
 }
 
 func (s *Server) respond(r *Request, resp Response) {
+	if resp.Stream != nil {
+		resp.Stream(r.w)
+		return
+	}
 	if resp.Status == 0 || resp.Status == http.StatusNoContent || resp.Body == nil {
 		r.w.WriteHeader(http.StatusNoContent)
 		return

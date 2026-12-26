@@ -28,13 +28,14 @@ const en: AdminMessages = {
     anyAnswering: 'Any bus state', answering: 'Answering on the bus', silent: 'Silent on the bus', anyGroup: 'All groups', subgroups: 'With subgroups',
   },
   claim: {
-    title: 'Claim codes', section: 'Claim code', sectionNote: 'With a claim code an app user binds a device that was registered in advance. The server keeps only a hash and does not say whether a device has one.',
+    title: 'Claim codes', section: 'Claim code', sectionNote: 'With a claim code an app user binds a device that was registered in advance. The server keeps only a hash and shows the state of a code afterwards, never the code.',
     boundNote: 'Somebody already owns this device, so it gets no claim code.', about: 'Make a claim code for {n} device. | Make claim codes for {n} devices.',
     replaces: 'An unused code the device already had stops working.', skipped: '{n} more cannot have a code (not registered in advance, behind a gateway or already owned) and is left out. | {n} more cannot have a code (not registered in advance, behind a gateway or already owned) and are left out.',
     lifetime: 'Valid for', never: 'No expiry', days: '{n} day | {n} days', make: 'Make code', once: 'The codes are shown this once. Download or print them now and keep them safe: they cannot be shown again.',
     code: 'Claim code', expires: 'Expires', download: 'Download CSV', print: 'Print', closeUnsaved: 'Nothing has been downloaded or printed. These codes cannot be recovered once closed. Close anyway?',
     revoke: 'Revoke code', confirmRevoke: 'Revoke the unused claim code of “{name}”? A code already handed out stops working.', revoked: 'Revoked',
-    lastMade: 'A code was made on this page just now. Expires: {expires}', refused: 'These devices cannot have a claim code: {names}. No code was made.',
+    state: { none: 'No claim code has been made yet.', active: 'There is an unused claim code.', expired: 'The latest claim code has expired.', used: 'The latest claim code was used.', revoked: 'The latest claim code was revoked.' },
+    expiry: 'Expires: {expires}', refused: 'These devices cannot have a claim code: {names}. No code was made.',
   },
   imp: {
     open: 'Import', title: 'Import devices', about: 'Upload a CSV table. The first line names the columns; device_key at least. Every row is checked, and either all devices are registered or none.',

@@ -44,7 +44,7 @@ var adminResources = func() []adminOperation {
 		all("GET", "/voices", ""), all("GET", "/usage", ""),
 		all("GET", "/categories", ""), run("POST", "/categories", `{}`), run("PATCH", "/categories/"+id, `{}`),
 		run("DELETE", "/categories/"+id, ""), all("GET", "/group-tree", ""),
-		run("POST", "/devices/import", `{}`),
+		run("POST", "/devices/import", `{}`), run("GET", "/devices/"+id+"/messages", ""),
 		// An empty object is a request to these, so none is sent here.
 		own("POST", "/devices/"+id+"/reset", ""), own("POST", "/devices/"+id+"/delete", ""),
 		all("GET", "/products/"+id+"/wake-words", ""), run("POST", "/products/"+id+"/wake-words", `{}`),

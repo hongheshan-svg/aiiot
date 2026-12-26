@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/tap"
 )
 
 // Adapter serves the devices of all products whose protocol is its name. Its
@@ -217,6 +218,18 @@ type Env struct {
 	// Firmware decides what a device is to install. It may be nil, as for
 	// operator commands: nothing is offered then.
 	Firmware *firmware.Service
+	// Tap is where an adapter shows what it receives and sends outside a
+	// connection, such as a check-in over HTTP. It may be nil.
+	Tap *tap.Hub
+}
+
+// FrameDescriber is implemented by an adapter that says what the frames of its
+// connections mean, for the live message stream of a device. Without it only
+// their size is shown.
+type FrameDescriber interface {
+	// Describer is asked for one per watched connection, when the first frame is
+	// to be shown. ctx is that of the session.
+	Describer(ctx context.Context, p Peer) tap.Describer
 }
 
 // Upgrader is an optional interface of an Adapter whose devices can have their

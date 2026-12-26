@@ -8,7 +8,6 @@ import type {
   Capability,
   Device,
   Display,
-  DeviceEvent,
   Id,
   NewProduct,
   PendingCommand,
@@ -98,21 +97,6 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     }
     data().commands.unshift(entry)
     return entry
-  }
-
-  function events(d: Device): DeviceEvent[] {
-    const rand = random(d.id.length * 97 + d.id.charCodeAt(d.id.length - 1))
-    const p = findProduct(d.product_id)
-    const samples: [DeviceEvent['type'], string][] = []
-    for (const prop of p.thing_model.properties.slice(0, 3)) samples.push(['property', `${prop.id} = ${data().reports.get(d.id)?.find((r) => r.property_id === prop.id)?.value ?? '—'}`])
-    for (const s of p.thing_model.services.slice(0, 2)) samples.push(['command', `${s.id} → ok`])
-    if (p.capabilities.includes('voice')) samples.push(['message', '{"type":"listen","state":"start"}'], ['message', '{"type":"tts","state":"stop"}'])
-    samples.push(['online', d.ip || d.address])
-    const start = d.online ? 0.1 : 200
-    return Array.from({ length: d.status === 'inactive' ? 0 : 14 }, (_, i) => {
-      const [type, detail] = samples[Math.floor(rand() * samples.length)]!
-      return { id: `ev-${d.id}-${i}`, time: ago(start + i * 1.7), type, device_id: d.id, device_name: d.name, detail }
-    })
   }
 
   /** Devices get plausible values for new properties and lose removed ones. */
@@ -346,15 +330,16 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           const start = Number(query.cursor || 0)
           const limit = Math.min(Math.max(query.limit, 1), 100)
           const items = all.slice(start, start + limit)
+          for (const d of items) d.bound = !!d.owner_label
           return { items, next_cursor: start + limit < all.length ? String(start + limit) : '', total: all.length }
         }),
       async get(id) {
         const { detailOf } = await import('./tools')
-        const { heldBy } = await import('./operations')
+        const { heldBy, claimCodes } = await import('./operations')
         return read('devices.get', () => {
           const d = findDevice(id)
           const online = data().devices.filter((x) => x.parent_id === id && x.online).length
-          return { ...detailOf(findProduct(d.product_id), d), bound: !d.parent_id && !!heldBy(data(), d), children_online: online }
+          return { ...detailOf(findProduct(d.product_id), d), bound: !d.parent_id && !!heldBy(data(), d), children_online: online, claim_code: claimCodes.get(d) ?? null }
         })
       },
       groups: () =>
@@ -485,7 +470,14 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           const t = data()
           t.commands = t.commands.filter((c) => c.id !== commandId)
         }),
-      events: (id) => read('devices.events', () => events(findDevice(id))),
+      async watch(id, on, signal) {
+        const { playMessages } = await import('./messages')
+        const device = await read('devices.watch', () => {
+          if (!me().permissions.includes('device.debug')) throw new ApiError(403, 'admin.permission_denied')
+          return findDevice(id)
+        })
+        await playMessages(device, findProduct(device.product_id), me().permissions.includes('conversation.read'), on, signal)
+      },
       learningItems: (id) => read('devices.learningItems', () => listOf(data().learning.get(id) ?? [])),
       removeLearningItem: (itemId) =>
         write('devices.removeLearningItem', () => {

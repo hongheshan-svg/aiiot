@@ -1065,6 +1065,7 @@ paths:
         - {"name": "answering", "in": "query", "description": "Behind a gateway that is online: true for those that are online, false for those that are not although active and heard of before.", "schema": {"type": "boolean"}}
         - {"name": "include_subgroups", "in": "query", "description": "With `group_id`: also the devices of the groups within it.", "schema": {"type": "boolean"}}
         - {"name": "ungrouped", "in": "query", "description": "In no group, or in any.", "schema": {"type": "boolean"}}
+        - {"name": "bound", "in": "query", "description": "With an app user bound to it, or without.", "schema": {"type": "boolean"}}
       responses:
         '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceList"}}}}
         '400': {"$ref": "#/components/responses/BadRequest"}
@@ -1204,6 +1205,39 @@ paths:
         '404': [tenant.not_found, device.not_found]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: watchDeviceMessages
+      tags: [devices]
+      summary: "Watch live what a device sends and receives"
+      description: "Requires `device.debug`; with `conversation.read` what was said is shown, and watching is on record as reading a conversation. The answer is a stream of server-sent events that lasts until the client closes it, at most 30 minutes. Read it with `fetch`: the token goes in the `Authorization` header. Events: `watching` (`DeviceMessageWatching`) first, then `entries` (`DeviceMessages`), `skipped` (`DeviceMessagesSkipped`) and last `end` (`DeviceMessagesEnd`); lines starting with `:` keep the connection alive. The watch ends at once when the device changes hands, moves or is deleted, or the account or its permission is withdrawn. A device that is offline can be watched. Nothing is stored. An account may watch 3 streams at a time and a device may have 3."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "The stream.", "content": {"text/event-stream": {"schema": {"type": "string"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [device.behind_gateway]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited, device.watch_limit]
         '500': [server.internal]
         '503': [server.unavailable]
 
@@ -4605,6 +4639,7 @@ components:
         | `device.not_found` | No such device. |
         | `device.already_bound` | An app user owns the device. |
         | `device.behind_gateway` | The device is behind a gateway and goes with it. |
+        | `device.watch_limit` | Too many message streams are open for the account, the device or the server. |
         | `device.already_exists` | The product has a device with this key. |
         | `device.bound` | An app user is bound to the device: confirm with its key. |
         | `device.has_devices_behind` | Devices sit behind the gateway. |
@@ -4690,6 +4725,7 @@ components:
         - device.not_behind_gateway
         - device.already_bound
         - device.behind_gateway
+        - device.watch_limit
         - device.service_not_found
         - group.not_found
         - group.not_empty
@@ -4841,6 +4877,79 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/GrantablePermission'
+    ClaimCodeState:
+      type: object
+      required: [state, expires_at]
+      properties:
+        state:
+          type: string
+          enum: [active, expired, used, revoked]
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+      additionalProperties: false
+    DeviceMessageWatching:
+      type: object
+      description: "The data of the first event, `watching`."
+      required: [content, online, expires_at]
+      properties:
+        content:
+          type: boolean
+          description: "What was said is shown; else it reads `[N characters]`, because the account lacks `conversation.read`."
+        online: {type: boolean}
+        expires_at: {type: string, format: date-time}
+      additionalProperties: false
+    DeviceMessages:
+      type: object
+      description: "The data of an `entries` event."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/DeviceMessage'}
+      additionalProperties: false
+    DeviceMessage:
+      type: object
+      required: [at, kind]
+      properties:
+        at: {type: string, format: date-time, description: "Server time, UTC."}
+        direction: {type: string, enum: [up, down], description: "From or to the device; left out for what is neither."}
+        transport: {type: string, description: "Such as `websocket`, `tcp` or `http`."}
+        kind:
+          type: string
+          enum: [check_in, activation, connect, disconnect, hello, listen, text, tool, property, command, result, firmware, presence, control, audio, frame, error]
+        name: {type: string}
+        size: {type: integer, description: "Bytes on the wire."}
+        sub: {type: string, description: "The address of the device behind the gateway that the entry is about."}
+        hex: {type: string, description: "A binary frame as it was."}
+        audio:
+          type: object
+          description: "One second of sound in one direction. The sound itself is never carried."
+          required: [frames, bytes, duration_ms]
+          properties:
+            frames: {type: integer}
+            bytes: {type: integer}
+            duration_ms: {type: integer}
+          additionalProperties: false
+        body:
+          description: "The message as it may be shown: known fields, secrets removed, anything unknown by name, type and length."
+      additionalProperties: false
+    DeviceMessagesSkipped:
+      type: object
+      description: "The data of a `skipped` event: entries that were lost, oldest first."
+      required: [count]
+      properties:
+        count: {type: integer}
+      additionalProperties: false
+    DeviceMessagesEnd:
+      type: object
+      description: "The data of the last event, `end`."
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [expired, device_changed, device_gone, permission, server]
+      additionalProperties: false
     GrantablePermission:
       type: string
       description: A permission that is granted to a single account.
@@ -5242,11 +5351,11 @@ components:
     Device:
       type: "object"
       required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "link_encrypted", "active_alarms", "alarm_severity", "values", "created_at"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}}
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}}
     DeviceDetail:
       type: "object"
       required: ["id", "product_id", "product_key", "product_name", "category", "device_key", "serial_number", "name", "status", "online", "last_seen_at", "firmware_version", "board_type", "ip", "language", "activated_at", "group_id", "parent_id", "address", "child_count", "link_encrypted", "active_alarms", "alarm_severity", "values", "created_at", "parent", "protocol_config"]
-      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceService"}, "description": "Those of the product together with the tools the device reported, hidden ones included: `hidden` keeps a service from end users, not from operators. These are what `callDeviceService` accepts."}, "tools_discovered_at": {"type": ["string", "null"], "format": "date-time", "description": "When the device last gave the list of its tools; null if it never has, or if its product does not have the capability that asks."}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}}
+      properties: {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "product_key": {"type": "string"}, "product_name": {"type": "string"}, "category": {"type": "string"}, "device_key": {"type": "string"}, "serial_number": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["inactive", "active", "disabled"]}, "online": {"type": "boolean", "description": "Behind a gateway: the gateway says the device answers."}, "last_seen_at": {"type": ["string", "null"], "format": "date-time"}, "firmware_version": {"type": "string"}, "board_type": {"type": "string"}, "ip": {"type": "string"}, "language": {"type": "string"}, "activated_at": {"type": ["string", "null"], "format": "date-time"}, "group_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "parent_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "address": {"type": "string", "description": "Where the device is behind its gateway."}, "child_count": {"type": "integer"}, "link_encrypted": {"type": ["boolean", "null"], "description": "Whether the current connection, for a device behind a gateway the gateway's, is encrypted. It means something only while the device is online, and is null otherwise."}, "active_alarms": {"type": "integer"}, "alarm_severity": {"type": ["string", "null"], "enum": ["info", "warning", "critical", null], "description": "The worst active alarm."}, "values": {"type": "array", "items": {"$ref": "#/components/schemas/Value"}, "description": "Latest values of the properties whose presentation says `list` or `key`, in the order of the thing model."}, "created_at": {"type": "string", "format": "date-time"}, "parent": {"anyOf": [{"$ref": "#/components/schemas/DeviceRef"}, {"type": "null"}]}, "protocol_config": {"type": "object"}, "services": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceService"}, "description": "Those of the product together with the tools the device reported, hidden ones included: `hidden` keeps a service from end users, not from operators. These are what `callDeviceService` accepts."}, "tools_discovered_at": {"type": ["string", "null"], "format": "date-time", "description": "When the device last gave the list of its tools; null if it never has, or if its product does not have the capability that asks."}, "children_online": {"type": "integer", "description": "How many of the devices behind it are online."}, "bound": {"type": "boolean", "description": "An app user is bound to the device."}, "claim_code": {"anyOf": [{"$ref": "#/components/schemas/ClaimCodeState"}, {"type": "null"}], "description": "What became of the latest claim code made for the device; null if none was. The code itself is never shown again."}}
     DeviceRef:
       type: "object"
       required: ["id", "name", "device_key", "online"]

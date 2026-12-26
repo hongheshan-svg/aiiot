@@ -229,30 +229,41 @@ func (s *Service) Admin(ctx context.Context, token string) (*ent.AdminUser, Clai
 	if err != nil {
 		return nil, Claims{}, err
 	}
-	all := adminScope(ctx)
-	a, err := s.store.Client(all).AdminUser.Query().Where(adminuser.ID(c.Account)).Only(all)
-	if ent.IsNotFound(err) {
-		return nil, Claims{}, ErrTokenInvalid
-	}
+	a, err := s.SignedIn(ctx, c.Account, c.Session)
 	if err != nil {
-		return nil, Claims{}, fmt.Errorf("iam: find the account: %w", err)
-	}
-	if a.Status != adminuser.StatusActive {
-		return nil, Claims{}, ErrAccountDisabled
-	}
-	alive, err := s.store.Client(all).AdminRefreshToken.Query().Where(adminrefreshtoken.AdminUserID(a.ID),
-		adminrefreshtoken.FamilyID(c.Session), adminrefreshtoken.RevokedAtIsNil(),
-		adminrefreshtoken.ExpiresAtGT(s.utc())).Exist(all)
-	if err != nil {
-		return nil, Claims{}, fmt.Errorf("iam: find the session: %w", err)
-	}
-	if !alive {
-		return nil, Claims{}, ErrTokenInvalid
-	}
-	if err := s.tenantActive(all, a.TenantID); err != nil {
 		return nil, Claims{}, err
 	}
 	return a, c, nil
+}
+
+// SignedIn loads an account whose sign-in is still alive: not signed out, the
+// account active and its tenant too. It is for what outlasts the request that
+// presented the token, such as a stream. ctx has no tenant.
+func (s *Service) SignedIn(ctx context.Context, account, session uuid.UUID) (*ent.AdminUser, error) {
+	all := adminScope(ctx)
+	a, err := s.store.Client(all).AdminUser.Query().Where(adminuser.ID(account)).Only(all)
+	if ent.IsNotFound(err) {
+		return nil, ErrTokenInvalid
+	}
+	if err != nil {
+		return nil, fmt.Errorf("iam: find the account: %w", err)
+	}
+	if a.Status != adminuser.StatusActive {
+		return nil, ErrAccountDisabled
+	}
+	alive, err := s.store.Client(all).AdminRefreshToken.Query().Where(adminrefreshtoken.AdminUserID(a.ID),
+		adminrefreshtoken.FamilyID(session), adminrefreshtoken.RevokedAtIsNil(),
+		adminrefreshtoken.ExpiresAtGT(s.utc())).Exist(all)
+	if err != nil {
+		return nil, fmt.Errorf("iam: find the session: %w", err)
+	}
+	if !alive {
+		return nil, ErrTokenInvalid
+	}
+	if err := s.tenantActive(all, a.TenantID); err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // SetOwnLocale changes the display language of the console; "" clears it.

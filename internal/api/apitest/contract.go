@@ -203,7 +203,11 @@ func (c *Contract) Check(t testing.TB, method, path string, status int, header h
 	} else {
 		media := header.Get("Content-Type")
 		require.Contains(t, content, media, "%s %d: content type", name, status)
-		c.validate(t, fmt.Sprintf("%s %d", name, status), pointer+"/content/"+escape(media)+"/schema", body)
+		if media == "text/event-stream" {
+			c.validateEvents(t, name, body)
+		} else {
+			c.validate(t, fmt.Sprintf("%s %d", name, status), pointer+"/content/"+escape(media)+"/schema", body)
+		}
 	}
 	if status >= 400 {
 		var problem struct {
@@ -232,4 +236,26 @@ func (c *Contract) validate(t testing.TB, what, pointer string, body []byte) {
 	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
 	require.NoError(t, err, "%s: %s", what, body)
 	require.NoError(t, schema.Validate(v), "%s: %s", what, body)
+}
+
+// eventSchemas name the schema of the data of each server-sent event.
+var eventSchemas = map[string]string{
+	"watching": "DeviceMessageWatching", "entries": "DeviceMessages",
+	"skipped": "DeviceMessagesSkipped", "end": "DeviceMessagesEnd",
+}
+
+func (c *Contract) validateEvents(t testing.TB, name string, body []byte) {
+	t.Helper()
+	for _, block := range bytes.Split(body, []byte("\n\n")) {
+		var event string
+		for _, line := range bytes.Split(block, []byte("\n")) {
+			if v, ok := bytes.CutPrefix(line, []byte("event: ")); ok {
+				event = string(v)
+			}
+			if v, ok := bytes.CutPrefix(line, []byte("data: ")); ok {
+				require.Contains(t, eventSchemas, event, "%s: unknown event", name)
+				c.validate(t, name+" "+event, "#/components/schemas/"+eventSchemas[event], v)
+			}
+		}
+	}
 }

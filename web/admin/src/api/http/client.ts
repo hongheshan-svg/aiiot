@@ -220,6 +220,46 @@ export class HttpClient {
     }
   }
 
+  /**
+   * Server-sent events, read with `fetch` so that the token goes in a header.
+   * Returns when the server closes the stream or `signal` aborts.
+   */
+  async stream(path: string, on: (event: string, data: unknown) => void, signal: AbortSignal): Promise<void> {
+    const open = async () => {
+      const sent = this.authorised(this.build('GET', path, {}), path)
+      try {
+        return await this.send(sent.url, { headers: { ...sent.headers, Accept: 'text/event-stream' }, signal, cache: 'no-store' })
+      } catch {
+        if (signal.aborted) return null
+        throw new ApiError(0, 'console.network')
+      }
+    }
+    if (!this.access || this.now() >= this.expiresAt - EARLY_MS) await this.refresh()
+    const used = this.access
+    let response = await open()
+    if (response?.status === 401) {
+      if (this.access === used) await this.refresh()
+      response = await open()
+    }
+    if (!response) return
+    if (!response.ok || !response.body) {
+      answer(response.status, await response.text())
+      throw new ApiError(response.status, 'server.unavailable')
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    const parse = eventParser(on)
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return
+        parse(decoder.decode(value, { stream: true }))
+      }
+    } catch {
+      if (!signal.aborted) throw new ApiError(0, 'console.network')
+    }
+  }
+
   /** Every item of a list, page by page, up to `max`. */
   async all<K extends Operation>(
     operation: K,
@@ -265,6 +305,24 @@ export class HttpClient {
       throw new ApiError(0, 'console.network')
     }
     return answer(response.status, text)
+  }
+}
+
+/** Takes the text of an event stream in any pieces; `data` is JSON. */
+export function eventParser(on: (event: string, data: unknown) => void): (text: string) => void {
+  let rest = ''
+  return (text) => {
+    const blocks = (rest + text).split('\n\n')
+    rest = blocks.pop()!
+    for (const block of blocks) {
+      let event = ''
+      const data: string[] = []
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7)
+        else if (line.startsWith('data: ')) data.push(line.slice(6))
+      }
+      if (event && data.length) on(event, JSON.parse(data.join('\n')))
+    }
   }
 }
 

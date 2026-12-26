@@ -489,13 +489,14 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 ## 管理后台接口（`/api/admin/v1`）
 
-唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复、能否使用平台服务（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入；唤醒词、模型版本、唤醒统计、录音条数与导出。
+唯一依据是 `api/openapi/admin-v1.yaml`。目前有：登录、刷新、退出；`/me` 与改密码；`/context`（角色、权限码、当前租户及其品牌、可用品类与开通方式）；租户的列表、创建、停用与恢复、能否使用平台服务（仅平台管理员）；后台账号的列表、创建、改角色与状态、重置密码；服务器目录（`/catalog`：品类、协议、能力）；产品；设备（列表、登记、改名、停用、挂到网关下）；设备的最新值与历史；下发指令（写属性、调用服务、查看与撤销）；告警与告警规则；设备分组；总览数字；审计日志；App 用户；对话记录；品牌配置；厂商凭据；角色模板与预置音色；用量；租户自定义品类（`/categories`）；分组树（`/group-tree`）；设备的重置、删除和批量导入；唤醒词、模型版本、唤醒统计、录音条数与导出；设备的实时消息流。
 
 - 下发指令先落库再投递，每条至多发送一次；结果为 `applied`、`mismatch`、`queued`、`refused`、`unknown`、`expired`、`cancelled`，由指令的状态和 `error_code` 得出。超时与断线一律是 `unknown`，不报失败、不重发。链路未加密被拒绝是 `refused`，代码 `link_not_encrypted`，同样不重发。必须带 `Idempotency-Key`。发送前写审计，入库后再写一条带指令 id（失败则记为失败），两条用 `attempt` 关联。服务调用的参数值可能是密钥：审计只记参数名，指令历史里值一律显示为 `[redacted]`（库里的待发指令仍是原值，会话要靠它下发）。服务的 `input_schema` 只能引用自身和内置的 JSON Schema 草案，否则保存产品时拒绝。
 
 - 平台管理员不属于任何租户，操作某个租户时每个请求带 `X-Tenant-Id` 指明；租户账号带这个头一律 403（`admin.tenant_header_not_allowed`），哪怕填的是自己的租户。
-- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）；`tenant_admin` 另管账号、品牌和厂商配置，能查看审计日志，能按家长请求删除 App 用户（`app_user.erase`），能重置和删除设备（`device.reset`、`device.delete`，删掉的是主人的东西且不可恢复，所以不给 `operator`）；`platform_admin` 另管租户。
+- 权限码与四个角色的对应表只在 `internal/iam/permission.go`。`viewer` 只读；`operator` 管产品、设备、分组、告警、固件、角色和 App 用户，并可向设备下发指令（`device.control`，与编辑分开）、查看设备的实时消息流（`device.debug`）；`tenant_admin` 另管账号、品牌和厂商配置，能查看审计日志，能按家长请求删除 App 用户（`app_user.erase`），能重置和删除设备（`device.reset`、`device.delete`，删掉的是主人的东西且不可恢复，所以不给 `operator`）；`platform_admin` 另管租户。
 - 单独授予的权限：`conversation.read`（看对话记录）**不属于任何角色**，只有单独授予给某个账号才有，平台管理员也一样。授权存在 `AdminUser.grants`，可授予的代码是封闭集合，目前是它和 `wake_recording.export`（导出经同意收集的唤醒录音，同样不属于任何角色）。`tenant_admin` 给本租户账号（包括自己）授予和收回，`platform_admin` 给任何账号；走 `PATCH /accounts/{id}`。权限不写进访问令牌，每个请求读账号，授予和收回立即生效。每次授予和收回各写一条审计（`account.grant` / `account.revoke`：谁、给谁、哪个权限）。`/me`、登录应答和 `/context` 给出含授权在内的实际权限。
+- 设备的实时消息流（`GET /devices/{id}/messages`，见 [device-messages.md](device-messages.md)）：需要 `device.debug`，有租户限制的账号只能看本租户设备，网关下挂的设备随网关看。对话原文另需 `conversation.read`，否则只给字数。开始和结束各写审计（`device.watch.start` / `device.watch.end`：谁、哪台、起止、是否含内容），含内容时另写一条 `conversation.read`。设备换主人或位置、被删除，账号退出、停用或失去权限时立即结束。内容不落库。设备列表的 `bound`（可过滤）与设备详情的 `claim_code`（状态与过期时间，不含码）同批加入。
 - 租户管理员只能管理本租户的 `operator` 和 `viewer`；平台管理员还能管理租户管理员和平台账号。没有人能改自己的角色、状态或用管理接口重置自己的密码；最后一个可用的平台管理员不能被停用。
 
 - 租户自定义品类：标识（与内置品类不重复，至多 32 字符）、各语言名称、图标名、颜色，每个租户至多 100 个。没有默认值：这种品类的产品必须指定协议，不带能力和物模型，“补品类默认值”什么也不加。有产品使用时不能删除。目录和 `/context` 与内置品类一起列出（`custom: true`）。命令行的 `product create` 也接受。

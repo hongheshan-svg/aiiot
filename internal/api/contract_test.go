@@ -107,6 +107,7 @@ var adminUnreachable = map[string][]int{
 	"GET /devices":                                          {429, 503},
 	"POST /devices":                                         {429},
 	"GET /devices/{device_id}":                              {422, 429, 503},
+	"GET /devices/{device_id}/messages":                     {422, 503},
 	"PATCH /devices/{device_id}":                            {429, 503},
 	"PUT /devices/{device_id}/parent":                       {429, 503},
 	"GET /devices/{device_id}/data":                         {422, 429, 503},
