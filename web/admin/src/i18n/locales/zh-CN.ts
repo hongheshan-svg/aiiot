@@ -388,6 +388,25 @@ const zh = {
       not_found: '没有这条凭据',
       name_taken: '同类凭据里已有这个名称',
     },
+    wake_word: {
+      not_found: '没有这个唤醒词',
+      exists: '产品已经有这个唤醒词',
+      unsupported: '这台设备没有唤醒词',
+    },
+    wake_model: {
+      not_found: '没有这个唤醒词模型',
+      exists: '该芯片已经有这个版本',
+      wrong_state: '模型当前的状态不允许这个操作',
+      no_file: '还没有上传模型文件',
+      in_use: '有产品正在使用这个模型',
+      not_deliverable: '这个模型无法下发到设备',
+    },
+    wake_recording: {
+      not_found: '没有这条录音',
+    },
+    upload: {
+      too_large: '文件太大',
+    },
     field: {
       required: '必填',
       too_short: '太短',

@@ -64,6 +64,13 @@ func WithCredentialSealer(seal func(tenantID, credentialID uuid.UUID, secret str
 	return func(_ *appapi.Deps, d *adminapi.Deps) { d.SealSecret = seal }
 }
 
+// WithSpeechProvider sets how the recogniser that serves a device is named, so
+// that a parent is told where its audio goes. Without it the second check of
+// wake words is not offered.
+func WithSpeechProvider(of func(ctx context.Context, deviceID uuid.UUID) (id, name string, err error)) Option {
+	return func(a *appapi.Deps, _ *adminapi.Deps) { a.SpeechProvider = of }
+}
+
 // WithCredentialCheck sets how the console checks a vendor credential before
 // it stores it.
 func WithCredentialCheck(check func(context.Context, adminapi.CredentialCheck) error) Option {

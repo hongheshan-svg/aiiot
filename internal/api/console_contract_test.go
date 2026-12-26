@@ -47,6 +47,14 @@ var adminResources = func() []adminOperation {
 		run("POST", "/devices/import", `{}`),
 		// An empty object is a request to these, so none is sent here.
 		own("POST", "/devices/"+id+"/reset", ""), own("POST", "/devices/"+id+"/delete", ""),
+		all("GET", "/products/"+id+"/wake-words", ""), run("POST", "/products/"+id+"/wake-words", `{}`),
+		run("PATCH", "/wake-words/"+id, `{}`), run("POST", "/wake-words/"+id+"/models", `{}`),
+		// The file is not JSON, so no body is sent here.
+		run("PUT", "/wake-models/"+id+"/file", ""), run("PATCH", "/wake-models/"+id, `{}`),
+		all("GET", "/products/"+id+"/wake-settings", ""), run("PUT", "/products/"+id+"/wake-settings", `{}`),
+		all("GET", "/products/"+id+"/wake-statistics", ""), all("GET", "/products/"+id+"/wake-recordings", ""),
+		read("GET", "/products/"+id+"/wake-samples", ""), read("GET", "/wake-samples/"+id, ""),
+		run("POST", "/devices/"+id+"/wake-model", `{}`),
 	}
 }()
 
@@ -79,7 +87,8 @@ func provokeAdmin(t *testing.T, inAcme admin) {
 	nowhere := uuid.NewString()
 	for _, path := range []string{"/audit-logs?limit=0", "/app-users?limit=0", "/app-users/" + nowhere + "/devices?limit=0",
 		"/conversations", "/brands?limit=0", "/provider-credentials?limit=0", "/agent-templates?limit=0",
-		"/voices?language=_", "/usage?from=yesterday", "/categories?limit=0", "/group-tree?limit=0"} {
+		"/voices?language=_", "/usage?from=yesterday", "/categories?limit=0", "/group-tree?limit=0",
+		"/products/" + nowhere + "/wake-statistics?from=yesterday", "/products/" + nowhere + "/wake-samples?limit=0"} {
 		r := inAcme.do("GET", path, nil)
 		if r.Status != 404 && r.Status != 403 {
 			expect(t, r, 422, "request.validation_failed")
@@ -102,6 +111,7 @@ func provokeAdmin(t *testing.T, inAcme admin) {
 		"services":      func(t *testing.T) { platformServiceScenario(t, storetest.New(t)) },
 		"try":           func(t *testing.T) { tryScenario(t, storetest.New(t)) },
 		"repeated":      adminRepeatedScenario,
+		"wake words":    func(t *testing.T) { wakeScenario(t, storetest.New(t)) },
 	} {
 		t.Run(name, scenario)
 	}

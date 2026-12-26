@@ -178,6 +178,20 @@ var adminUnreachable = map[string][]int{
 	"POST /devices/{device_id}/claim-code":   {429, 503},
 	"DELETE /devices/{device_id}/claim-code": {422, 429, 503},
 	"POST /claim-codes":                      {429, 503},
+	// Wake words. Nothing of a GET without a query can be refused.
+	"GET /products/{product_id}/wake-words":      {422, 429, 503},
+	"POST /products/{product_id}/wake-words":     {429, 503},
+	"PATCH /wake-words/{wake_word_id}":           {429, 503},
+	"POST /wake-words/{wake_word_id}/models":     {429, 503},
+	"PUT /wake-models/{model_id}/file":           {429, 503},
+	"PATCH /wake-models/{model_id}":              {429, 503},
+	"GET /products/{product_id}/wake-settings":   {422, 429, 503},
+	"PUT /products/{product_id}/wake-settings":   {429, 503},
+	"GET /products/{product_id}/wake-statistics": {429, 503},
+	"GET /products/{product_id}/wake-recordings": {422, 429, 503},
+	"GET /products/{product_id}/wake-samples":    {429, 503},
+	"GET /wake-samples/{sample_id}":              {422, 429, 503},
+	"POST /devices/{device_id}/wake-model":       {429},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first
@@ -308,9 +322,9 @@ func TestResponsesMatchTheContracts(t *testing.T) {
 	expect(t, boss.do("GET", "/context", nil), 200, "")
 	expect(t, boss.do("PUT", "/me/password", body{"old_password": consolePassword, "new_password": consolePassword}), 204, "")
 
-	// So that conversations answer root as other operations do.
+	// So that conversations and recordings answer root as other operations do.
 	expect(t, root.do("PATCH", "/accounts/"+rootIn.Object("account")["id"].(string),
-		body{"grants": []string{"conversation.read"}}), 200, "")
+		body{"grants": []string{"conversation.read", "wake_recording.export"}}), 200, "")
 
 	platformRow := "/platform/provider-credentials/" + uuid.NewString()
 	signed := []struct{ method, path, body string }{

@@ -296,6 +296,7 @@ type session struct {
 }
 
 func (s *session) failure(kind provider.ErrorKind, message string, err error) *provider.Error {
+	err = s.cfg.Cleaned(err)
 	return &provider.Error{Kind: kind, Provider: volc.Provider, Message: message, LogID: s.logID, Err: err}
 }
 

@@ -34,6 +34,9 @@ type Command struct {
 	TTL time.Duration
 	// CreatedBy says who asked, as free text.
 	CreatedBy string
+	// Subject names what the command delivers, so that whoever takes that back
+	// can cancel the command while it waits; zero for most.
+	Subject uuid.UUID
 }
 
 // Queue stores a command for a device and returns its id. If the device has a
@@ -69,7 +72,7 @@ func Enqueue(ctx context.Context, s *store.Store, device uuid.UUID, cmd Command)
 	}
 	id := store.NewID()
 	create := s.Client(ctx).PendingCommand.Create().SetID(id).SetDeviceID(device).
-		SetExpiresAt(time.Now().Add(cmd.TTL)).SetCreatedBy(cmd.CreatedBy)
+		SetExpiresAt(time.Now().Add(cmd.TTL)).SetCreatedBy(cmd.CreatedBy).SetNillableSubjectID(subject(cmd.Subject))
 	switch m := cmd.Message.(type) {
 	case core.ServiceCall:
 		if m.Service == "" {
@@ -130,4 +133,11 @@ func SweepCommands(ctx context.Context, s *store.Store) (int, error) {
 		return expired, fmt.Errorf("downlink: sweep commands: %w", err)
 	}
 	return expired + abandoned, nil
+}
+
+func subject(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
 }

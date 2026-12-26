@@ -15,6 +15,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
 )
 
 // VoiceProductSettingUpdate is the builder for updating VoiceProductSetting entities.
@@ -56,9 +57,62 @@ func (_u *VoiceProductSettingUpdate) ClearDefaultAgentID() *VoiceProductSettingU
 	return _u
 }
 
+// SetWakeModelID sets the "wake_model_id" field.
+func (_u *VoiceProductSettingUpdate) SetWakeModelID(v uuid.UUID) *VoiceProductSettingUpdate {
+	_u.mutation.SetWakeModelID(v)
+	return _u
+}
+
+// SetNillableWakeModelID sets the "wake_model_id" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdate) SetNillableWakeModelID(v *uuid.UUID) *VoiceProductSettingUpdate {
+	if v != nil {
+		_u.SetWakeModelID(*v)
+	}
+	return _u
+}
+
+// ClearWakeModelID clears the value of the "wake_model_id" field.
+func (_u *VoiceProductSettingUpdate) ClearWakeModelID() *VoiceProductSettingUpdate {
+	_u.mutation.ClearWakeModelID()
+	return _u
+}
+
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_u *VoiceProductSettingUpdate) SetWakeSensitivity(v voiceproductsetting.WakeSensitivity) *VoiceProductSettingUpdate {
+	_u.mutation.SetWakeSensitivity(v)
+	return _u
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdate) SetNillableWakeSensitivity(v *voiceproductsetting.WakeSensitivity) *VoiceProductSettingUpdate {
+	if v != nil {
+		_u.SetWakeSensitivity(*v)
+	}
+	return _u
+}
+
+// SetWakeSecondCheck sets the "wake_second_check" field.
+func (_u *VoiceProductSettingUpdate) SetWakeSecondCheck(v bool) *VoiceProductSettingUpdate {
+	_u.mutation.SetWakeSecondCheck(v)
+	return _u
+}
+
+// SetNillableWakeSecondCheck sets the "wake_second_check" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdate) SetNillableWakeSecondCheck(v *bool) *VoiceProductSettingUpdate {
+	if v != nil {
+		_u.SetWakeSecondCheck(*v)
+	}
+	return _u
+}
+
 // SetDefaultAgent sets the "default_agent" edge to the Agent entity.
 func (_u *VoiceProductSettingUpdate) SetDefaultAgent(v *Agent) *VoiceProductSettingUpdate {
 	return _u.SetDefaultAgentID(v.ID)
+}
+
+// SetWakeModel sets the "wake_model" edge to the WakeModel entity.
+func (_u *VoiceProductSettingUpdate) SetWakeModel(v *WakeModel) *VoiceProductSettingUpdate {
+	return _u.SetWakeModelID(v.ID)
 }
 
 // Mutation returns the VoiceProductSettingMutation object of the builder.
@@ -69,6 +123,12 @@ func (_u *VoiceProductSettingUpdate) Mutation() *VoiceProductSettingMutation {
 // ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
 func (_u *VoiceProductSettingUpdate) ClearDefaultAgent() *VoiceProductSettingUpdate {
 	_u.mutation.ClearDefaultAgent()
+	return _u
+}
+
+// ClearWakeModel clears the "wake_model" edge to the WakeModel entity.
+func (_u *VoiceProductSettingUpdate) ClearWakeModel() *VoiceProductSettingUpdate {
+	_u.mutation.ClearWakeModel()
 	return _u
 }
 
@@ -116,6 +176,11 @@ func (_u *VoiceProductSettingUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *VoiceProductSettingUpdate) check() error {
+	if v, ok := _u.mutation.WakeSensitivity(); ok {
+		if err := voiceproductsetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceProductSetting.wake_sensitivity": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceProductSetting.tenant"`)
 	}
@@ -140,6 +205,12 @@ func (_u *VoiceProductSettingUpdate) sqlSave(ctx context.Context) (_node int, er
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voiceproductsetting.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSensitivity, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.WakeSecondCheck(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSecondCheck, field.TypeBool, value)
+	}
 	if _u.mutation.DefaultAgentCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -162,6 +233,35 @@ func (_u *VoiceProductSettingUpdate) sqlSave(ctx context.Context) (_node int, er
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.WakeModelCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voiceproductsetting.WakeModelTable,
+			Columns: []string{voiceproductsetting.WakeModelColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(wakemodel.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WakeModelIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voiceproductsetting.WakeModelTable,
+			Columns: []string{voiceproductsetting.WakeModelColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(wakemodel.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
@@ -215,9 +315,62 @@ func (_u *VoiceProductSettingUpdateOne) ClearDefaultAgentID() *VoiceProductSetti
 	return _u
 }
 
+// SetWakeModelID sets the "wake_model_id" field.
+func (_u *VoiceProductSettingUpdateOne) SetWakeModelID(v uuid.UUID) *VoiceProductSettingUpdateOne {
+	_u.mutation.SetWakeModelID(v)
+	return _u
+}
+
+// SetNillableWakeModelID sets the "wake_model_id" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdateOne) SetNillableWakeModelID(v *uuid.UUID) *VoiceProductSettingUpdateOne {
+	if v != nil {
+		_u.SetWakeModelID(*v)
+	}
+	return _u
+}
+
+// ClearWakeModelID clears the value of the "wake_model_id" field.
+func (_u *VoiceProductSettingUpdateOne) ClearWakeModelID() *VoiceProductSettingUpdateOne {
+	_u.mutation.ClearWakeModelID()
+	return _u
+}
+
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_u *VoiceProductSettingUpdateOne) SetWakeSensitivity(v voiceproductsetting.WakeSensitivity) *VoiceProductSettingUpdateOne {
+	_u.mutation.SetWakeSensitivity(v)
+	return _u
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdateOne) SetNillableWakeSensitivity(v *voiceproductsetting.WakeSensitivity) *VoiceProductSettingUpdateOne {
+	if v != nil {
+		_u.SetWakeSensitivity(*v)
+	}
+	return _u
+}
+
+// SetWakeSecondCheck sets the "wake_second_check" field.
+func (_u *VoiceProductSettingUpdateOne) SetWakeSecondCheck(v bool) *VoiceProductSettingUpdateOne {
+	_u.mutation.SetWakeSecondCheck(v)
+	return _u
+}
+
+// SetNillableWakeSecondCheck sets the "wake_second_check" field if the given value is not nil.
+func (_u *VoiceProductSettingUpdateOne) SetNillableWakeSecondCheck(v *bool) *VoiceProductSettingUpdateOne {
+	if v != nil {
+		_u.SetWakeSecondCheck(*v)
+	}
+	return _u
+}
+
 // SetDefaultAgent sets the "default_agent" edge to the Agent entity.
 func (_u *VoiceProductSettingUpdateOne) SetDefaultAgent(v *Agent) *VoiceProductSettingUpdateOne {
 	return _u.SetDefaultAgentID(v.ID)
+}
+
+// SetWakeModel sets the "wake_model" edge to the WakeModel entity.
+func (_u *VoiceProductSettingUpdateOne) SetWakeModel(v *WakeModel) *VoiceProductSettingUpdateOne {
+	return _u.SetWakeModelID(v.ID)
 }
 
 // Mutation returns the VoiceProductSettingMutation object of the builder.
@@ -228,6 +381,12 @@ func (_u *VoiceProductSettingUpdateOne) Mutation() *VoiceProductSettingMutation 
 // ClearDefaultAgent clears the "default_agent" edge to the Agent entity.
 func (_u *VoiceProductSettingUpdateOne) ClearDefaultAgent() *VoiceProductSettingUpdateOne {
 	_u.mutation.ClearDefaultAgent()
+	return _u
+}
+
+// ClearWakeModel clears the "wake_model" edge to the WakeModel entity.
+func (_u *VoiceProductSettingUpdateOne) ClearWakeModel() *VoiceProductSettingUpdateOne {
+	_u.mutation.ClearWakeModel()
 	return _u
 }
 
@@ -288,6 +447,11 @@ func (_u *VoiceProductSettingUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *VoiceProductSettingUpdateOne) check() error {
+	if v, ok := _u.mutation.WakeSensitivity(); ok {
+		if err := voiceproductsetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceProductSetting.wake_sensitivity": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceProductSetting.tenant"`)
 	}
@@ -329,6 +493,12 @@ func (_u *VoiceProductSettingUpdateOne) sqlSave(ctx context.Context) (_node *Voi
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voiceproductsetting.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSensitivity, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.WakeSecondCheck(); ok {
+		_spec.SetField(voiceproductsetting.FieldWakeSecondCheck, field.TypeBool, value)
+	}
 	if _u.mutation.DefaultAgentCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -351,6 +521,35 @@ func (_u *VoiceProductSettingUpdateOne) sqlSave(ctx context.Context) (_node *Voi
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(agent.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.WakeModelCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voiceproductsetting.WakeModelTable,
+			Columns: []string{voiceproductsetting.WakeModelColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(wakemodel.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WakeModelIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   voiceproductsetting.WakeModelTable,
+			Columns: []string{voiceproductsetting.WakeModelColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(wakemodel.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

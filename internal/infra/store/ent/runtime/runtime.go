@@ -45,6 +45,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakesample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakestat"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeword"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
@@ -1530,10 +1536,278 @@ func init() {
 	voiceproductsetting.DefaultUpdatedAt = voiceproductsettingDescUpdatedAt.Default.(func() time.Time)
 	// voiceproductsetting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	voiceproductsetting.UpdateDefaultUpdatedAt = voiceproductsettingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceproductsettingDescWakeSecondCheck is the schema descriptor for wake_second_check field.
+	voiceproductsettingDescWakeSecondCheck := voiceproductsettingFields[4].Descriptor()
+	// voiceproductsetting.DefaultWakeSecondCheck holds the default value on creation for the wake_second_check field.
+	voiceproductsetting.DefaultWakeSecondCheck = voiceproductsettingDescWakeSecondCheck.Default.(bool)
 	// voiceproductsettingDescID is the schema descriptor for id field.
 	voiceproductsettingDescID := voiceproductsettingMixinFields0[0].Descriptor()
 	// voiceproductsetting.DefaultID holds the default value on creation for the id field.
 	voiceproductsetting.DefaultID = voiceproductsettingDescID.Default.(func() uuid.UUID)
+	wakecheckconsentMixin := schema.WakeCheckConsent{}.Mixin()
+	wakecheckconsentMixinHooks1 := wakecheckconsentMixin[1].Hooks()
+	wakecheckconsent.Hooks[0] = wakecheckconsentMixinHooks1[0]
+	wakecheckconsentMixinInters1 := wakecheckconsentMixin[1].Interceptors()
+	wakecheckconsent.Interceptors[0] = wakecheckconsentMixinInters1[0]
+	wakecheckconsentMixinFields0 := wakecheckconsentMixin[0].Fields()
+	_ = wakecheckconsentMixinFields0
+	wakecheckconsentFields := schema.WakeCheckConsent{}.Fields()
+	_ = wakecheckconsentFields
+	// wakecheckconsentDescCreatedAt is the schema descriptor for created_at field.
+	wakecheckconsentDescCreatedAt := wakecheckconsentMixinFields0[1].Descriptor()
+	// wakecheckconsent.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakecheckconsent.DefaultCreatedAt = wakecheckconsentDescCreatedAt.Default.(func() time.Time)
+	// wakecheckconsentDescUpdatedAt is the schema descriptor for updated_at field.
+	wakecheckconsentDescUpdatedAt := wakecheckconsentMixinFields0[2].Descriptor()
+	// wakecheckconsent.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakecheckconsent.DefaultUpdatedAt = wakecheckconsentDescUpdatedAt.Default.(func() time.Time)
+	// wakecheckconsent.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakecheckconsent.UpdateDefaultUpdatedAt = wakecheckconsentDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakecheckconsentDescProvider is the schema descriptor for provider field.
+	wakecheckconsentDescProvider := wakecheckconsentFields[2].Descriptor()
+	// wakecheckconsent.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	wakecheckconsent.ProviderValidator = wakecheckconsentDescProvider.Validators[0].(func(string) error)
+	// wakecheckconsentDescVersion is the schema descriptor for version field.
+	wakecheckconsentDescVersion := wakecheckconsentFields[3].Descriptor()
+	// wakecheckconsent.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	wakecheckconsent.VersionValidator = wakecheckconsentDescVersion.Validators[0].(func(string) error)
+	// wakecheckconsentDescID is the schema descriptor for id field.
+	wakecheckconsentDescID := wakecheckconsentMixinFields0[0].Descriptor()
+	// wakecheckconsent.DefaultID holds the default value on creation for the id field.
+	wakecheckconsent.DefaultID = wakecheckconsentDescID.Default.(func() uuid.UUID)
+	wakeconsentMixin := schema.WakeConsent{}.Mixin()
+	wakeconsentMixinHooks1 := wakeconsentMixin[1].Hooks()
+	wakeconsent.Hooks[0] = wakeconsentMixinHooks1[0]
+	wakeconsentMixinInters1 := wakeconsentMixin[1].Interceptors()
+	wakeconsent.Interceptors[0] = wakeconsentMixinInters1[0]
+	wakeconsentMixinFields0 := wakeconsentMixin[0].Fields()
+	_ = wakeconsentMixinFields0
+	wakeconsentFields := schema.WakeConsent{}.Fields()
+	_ = wakeconsentFields
+	// wakeconsentDescCreatedAt is the schema descriptor for created_at field.
+	wakeconsentDescCreatedAt := wakeconsentMixinFields0[1].Descriptor()
+	// wakeconsent.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakeconsent.DefaultCreatedAt = wakeconsentDescCreatedAt.Default.(func() time.Time)
+	// wakeconsentDescUpdatedAt is the schema descriptor for updated_at field.
+	wakeconsentDescUpdatedAt := wakeconsentMixinFields0[2].Descriptor()
+	// wakeconsent.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakeconsent.DefaultUpdatedAt = wakeconsentDescUpdatedAt.Default.(func() time.Time)
+	// wakeconsent.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakeconsent.UpdateDefaultUpdatedAt = wakeconsentDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakeconsentDescVersion is the schema descriptor for version field.
+	wakeconsentDescVersion := wakeconsentFields[2].Descriptor()
+	// wakeconsent.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	wakeconsent.VersionValidator = wakeconsentDescVersion.Validators[0].(func(string) error)
+	// wakeconsentDescID is the schema descriptor for id field.
+	wakeconsentDescID := wakeconsentMixinFields0[0].Descriptor()
+	// wakeconsent.DefaultID holds the default value on creation for the id field.
+	wakeconsent.DefaultID = wakeconsentDescID.Default.(func() uuid.UUID)
+	wakemodelMixin := schema.WakeModel{}.Mixin()
+	wakemodelMixinHooks1 := wakemodelMixin[1].Hooks()
+	wakemodel.Hooks[0] = wakemodelMixinHooks1[0]
+	wakemodelMixinInters1 := wakemodelMixin[1].Interceptors()
+	wakemodel.Interceptors[0] = wakemodelMixinInters1[0]
+	wakemodelMixinFields0 := wakemodelMixin[0].Fields()
+	_ = wakemodelMixinFields0
+	wakemodelFields := schema.WakeModel{}.Fields()
+	_ = wakemodelFields
+	// wakemodelDescCreatedAt is the schema descriptor for created_at field.
+	wakemodelDescCreatedAt := wakemodelMixinFields0[1].Descriptor()
+	// wakemodel.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakemodel.DefaultCreatedAt = wakemodelDescCreatedAt.Default.(func() time.Time)
+	// wakemodelDescUpdatedAt is the schema descriptor for updated_at field.
+	wakemodelDescUpdatedAt := wakemodelMixinFields0[2].Descriptor()
+	// wakemodel.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakemodel.DefaultUpdatedAt = wakemodelDescUpdatedAt.Default.(func() time.Time)
+	// wakemodel.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakemodel.UpdateDefaultUpdatedAt = wakemodelDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakemodelDescVersion is the schema descriptor for version field.
+	wakemodelDescVersion := wakemodelFields[1].Descriptor()
+	// wakemodel.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	wakemodel.VersionValidator = wakemodelDescVersion.Validators[0].(func(string) error)
+	// wakemodelDescEngine is the schema descriptor for engine field.
+	wakemodelDescEngine := wakemodelFields[2].Descriptor()
+	// wakemodel.EngineValidator is a validator for the "engine" field. It is called by the builders before save.
+	wakemodel.EngineValidator = wakemodelDescEngine.Validators[0].(func(string) error)
+	// wakemodelDescChip is the schema descriptor for chip field.
+	wakemodelDescChip := wakemodelFields[3].Descriptor()
+	// wakemodel.ChipValidator is a validator for the "chip" field. It is called by the builders before save.
+	wakemodel.ChipValidator = wakemodelDescChip.Validators[0].(func(string) error)
+	// wakemodelDescNotes is the schema descriptor for notes field.
+	wakemodelDescNotes := wakemodelFields[4].Descriptor()
+	// wakemodel.DefaultNotes holds the default value on creation for the notes field.
+	wakemodel.DefaultNotes = wakemodelDescNotes.Default.(string)
+	// wakemodelDescBlobKey is the schema descriptor for blob_key field.
+	wakemodelDescBlobKey := wakemodelFields[6].Descriptor()
+	// wakemodel.DefaultBlobKey holds the default value on creation for the blob_key field.
+	wakemodel.DefaultBlobKey = wakemodelDescBlobKey.Default.(string)
+	// wakemodelDescSize is the schema descriptor for size field.
+	wakemodelDescSize := wakemodelFields[7].Descriptor()
+	// wakemodel.DefaultSize holds the default value on creation for the size field.
+	wakemodel.DefaultSize = wakemodelDescSize.Default.(int64)
+	// wakemodel.SizeValidator is a validator for the "size" field. It is called by the builders before save.
+	wakemodel.SizeValidator = wakemodelDescSize.Validators[0].(func(int64) error)
+	// wakemodelDescSha256 is the schema descriptor for sha256 field.
+	wakemodelDescSha256 := wakemodelFields[8].Descriptor()
+	// wakemodel.DefaultSha256 holds the default value on creation for the sha256 field.
+	wakemodel.DefaultSha256 = wakemodelDescSha256.Default.(string)
+	// wakemodelDescID is the schema descriptor for id field.
+	wakemodelDescID := wakemodelMixinFields0[0].Descriptor()
+	// wakemodel.DefaultID holds the default value on creation for the id field.
+	wakemodel.DefaultID = wakemodelDescID.Default.(func() uuid.UUID)
+	wakesampleMixin := schema.WakeSample{}.Mixin()
+	wakesampleMixinHooks1 := wakesampleMixin[1].Hooks()
+	wakesample.Hooks[0] = wakesampleMixinHooks1[0]
+	wakesampleMixinInters1 := wakesampleMixin[1].Interceptors()
+	wakesample.Interceptors[0] = wakesampleMixinInters1[0]
+	wakesampleMixinFields0 := wakesampleMixin[0].Fields()
+	_ = wakesampleMixinFields0
+	wakesampleFields := schema.WakeSample{}.Fields()
+	_ = wakesampleFields
+	// wakesampleDescCreatedAt is the schema descriptor for created_at field.
+	wakesampleDescCreatedAt := wakesampleMixinFields0[1].Descriptor()
+	// wakesample.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakesample.DefaultCreatedAt = wakesampleDescCreatedAt.Default.(func() time.Time)
+	// wakesampleDescUpdatedAt is the schema descriptor for updated_at field.
+	wakesampleDescUpdatedAt := wakesampleMixinFields0[2].Descriptor()
+	// wakesample.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakesample.DefaultUpdatedAt = wakesampleDescUpdatedAt.Default.(func() time.Time)
+	// wakesample.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakesample.UpdateDefaultUpdatedAt = wakesampleDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakesampleDescBlobKey is the schema descriptor for blob_key field.
+	wakesampleDescBlobKey := wakesampleFields[3].Descriptor()
+	// wakesample.BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
+	wakesample.BlobKeyValidator = wakesampleDescBlobKey.Validators[0].(func(string) error)
+	// wakesampleDescSize is the schema descriptor for size field.
+	wakesampleDescSize := wakesampleFields[4].Descriptor()
+	// wakesample.SizeValidator is a validator for the "size" field. It is called by the builders before save.
+	wakesample.SizeValidator = wakesampleDescSize.Validators[0].(func(int64) error)
+	// wakesampleDescDurationMs is the schema descriptor for duration_ms field.
+	wakesampleDescDurationMs := wakesampleFields[5].Descriptor()
+	// wakesample.DurationMsValidator is a validator for the "duration_ms" field. It is called by the builders before save.
+	wakesample.DurationMsValidator = wakesampleDescDurationMs.Validators[0].(func(int64) error)
+	// wakesampleDescLanguage is the schema descriptor for language field.
+	wakesampleDescLanguage := wakesampleFields[6].Descriptor()
+	// wakesample.DefaultLanguage holds the default value on creation for the language field.
+	wakesample.DefaultLanguage = wakesampleDescLanguage.Default.(string)
+	// wakesampleDescModelVersion is the schema descriptor for model_version field.
+	wakesampleDescModelVersion := wakesampleFields[7].Descriptor()
+	// wakesample.DefaultModelVersion holds the default value on creation for the model_version field.
+	wakesample.DefaultModelVersion = wakesampleDescModelVersion.Default.(string)
+	// wakesampleDescSensitivity is the schema descriptor for sensitivity field.
+	wakesampleDescSensitivity := wakesampleFields[8].Descriptor()
+	// wakesample.DefaultSensitivity holds the default value on creation for the sensitivity field.
+	wakesample.DefaultSensitivity = wakesampleDescSensitivity.Default.(string)
+	// wakesampleDescID is the schema descriptor for id field.
+	wakesampleDescID := wakesampleMixinFields0[0].Descriptor()
+	// wakesample.DefaultID holds the default value on creation for the id field.
+	wakesample.DefaultID = wakesampleDescID.Default.(func() uuid.UUID)
+	wakestatMixin := schema.WakeStat{}.Mixin()
+	wakestatMixinHooks1 := wakestatMixin[1].Hooks()
+	wakestat.Hooks[0] = wakestatMixinHooks1[0]
+	wakestatMixinInters1 := wakestatMixin[1].Interceptors()
+	wakestat.Interceptors[0] = wakestatMixinInters1[0]
+	wakestatMixinFields0 := wakestatMixin[0].Fields()
+	_ = wakestatMixinFields0
+	wakestatFields := schema.WakeStat{}.Fields()
+	_ = wakestatFields
+	// wakestatDescCreatedAt is the schema descriptor for created_at field.
+	wakestatDescCreatedAt := wakestatMixinFields0[1].Descriptor()
+	// wakestat.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakestat.DefaultCreatedAt = wakestatDescCreatedAt.Default.(func() time.Time)
+	// wakestatDescUpdatedAt is the schema descriptor for updated_at field.
+	wakestatDescUpdatedAt := wakestatMixinFields0[2].Descriptor()
+	// wakestat.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakestat.DefaultUpdatedAt = wakestatDescUpdatedAt.Default.(func() time.Time)
+	// wakestat.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakestat.UpdateDefaultUpdatedAt = wakestatDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakestatDescDay is the schema descriptor for day field.
+	wakestatDescDay := wakestatFields[1].Descriptor()
+	// wakestat.DayValidator is a validator for the "day" field. It is called by the builders before save.
+	wakestat.DayValidator = wakestatDescDay.Validators[0].(func(string) error)
+	// wakestatDescModelVersion is the schema descriptor for model_version field.
+	wakestatDescModelVersion := wakestatFields[2].Descriptor()
+	// wakestat.DefaultModelVersion holds the default value on creation for the model_version field.
+	wakestat.DefaultModelVersion = wakestatDescModelVersion.Default.(string)
+	// wakestatDescFirmwareVersion is the schema descriptor for firmware_version field.
+	wakestatDescFirmwareVersion := wakestatFields[3].Descriptor()
+	// wakestat.DefaultFirmwareVersion holds the default value on creation for the firmware_version field.
+	wakestat.DefaultFirmwareVersion = wakestatDescFirmwareVersion.Default.(string)
+	// wakestatDescSensitivity is the schema descriptor for sensitivity field.
+	wakestatDescSensitivity := wakestatFields[4].Descriptor()
+	// wakestat.DefaultSensitivity holds the default value on creation for the sensitivity field.
+	wakestat.DefaultSensitivity = wakestatDescSensitivity.Default.(string)
+	// wakestatDescWakes is the schema descriptor for wakes field.
+	wakestatDescWakes := wakestatFields[5].Descriptor()
+	// wakestat.DefaultWakes holds the default value on creation for the wakes field.
+	wakestat.DefaultWakes = wakestatDescWakes.Default.(int64)
+	// wakestat.WakesValidator is a validator for the "wakes" field. It is called by the builders before save.
+	wakestat.WakesValidator = wakestatDescWakes.Validators[0].(func(int64) error)
+	// wakestatDescFollowedSpeech is the schema descriptor for followed_speech field.
+	wakestatDescFollowedSpeech := wakestatFields[6].Descriptor()
+	// wakestat.DefaultFollowedSpeech holds the default value on creation for the followed_speech field.
+	wakestat.DefaultFollowedSpeech = wakestatDescFollowedSpeech.Default.(int64)
+	// wakestat.FollowedSpeechValidator is a validator for the "followed_speech" field. It is called by the builders before save.
+	wakestat.FollowedSpeechValidator = wakestatDescFollowedSpeech.Validators[0].(func(int64) error)
+	// wakestatDescFollowedSilence is the schema descriptor for followed_silence field.
+	wakestatDescFollowedSilence := wakestatFields[7].Descriptor()
+	// wakestat.DefaultFollowedSilence holds the default value on creation for the followed_silence field.
+	wakestat.DefaultFollowedSilence = wakestatDescFollowedSilence.Default.(int64)
+	// wakestat.FollowedSilenceValidator is a validator for the "followed_silence" field. It is called by the builders before save.
+	wakestat.FollowedSilenceValidator = wakestatDescFollowedSilence.Validators[0].(func(int64) error)
+	// wakestatDescCheckAccepted is the schema descriptor for check_accepted field.
+	wakestatDescCheckAccepted := wakestatFields[8].Descriptor()
+	// wakestat.DefaultCheckAccepted holds the default value on creation for the check_accepted field.
+	wakestat.DefaultCheckAccepted = wakestatDescCheckAccepted.Default.(int64)
+	// wakestat.CheckAcceptedValidator is a validator for the "check_accepted" field. It is called by the builders before save.
+	wakestat.CheckAcceptedValidator = wakestatDescCheckAccepted.Validators[0].(func(int64) error)
+	// wakestatDescCheckRejected is the schema descriptor for check_rejected field.
+	wakestatDescCheckRejected := wakestatFields[9].Descriptor()
+	// wakestat.DefaultCheckRejected holds the default value on creation for the check_rejected field.
+	wakestat.DefaultCheckRejected = wakestatDescCheckRejected.Default.(int64)
+	// wakestat.CheckRejectedValidator is a validator for the "check_rejected" field. It is called by the builders before save.
+	wakestat.CheckRejectedValidator = wakestatDescCheckRejected.Validators[0].(func(int64) error)
+	// wakestatDescCheckFailed is the schema descriptor for check_failed field.
+	wakestatDescCheckFailed := wakestatFields[10].Descriptor()
+	// wakestat.DefaultCheckFailed holds the default value on creation for the check_failed field.
+	wakestat.DefaultCheckFailed = wakestatDescCheckFailed.Default.(int64)
+	// wakestat.CheckFailedValidator is a validator for the "check_failed" field. It is called by the builders before save.
+	wakestat.CheckFailedValidator = wakestatDescCheckFailed.Validators[0].(func(int64) error)
+	// wakestatDescID is the schema descriptor for id field.
+	wakestatDescID := wakestatMixinFields0[0].Descriptor()
+	// wakestat.DefaultID holds the default value on creation for the id field.
+	wakestat.DefaultID = wakestatDescID.Default.(func() uuid.UUID)
+	wakewordMixin := schema.WakeWord{}.Mixin()
+	wakewordMixinHooks1 := wakewordMixin[1].Hooks()
+	wakeword.Hooks[0] = wakewordMixinHooks1[0]
+	wakewordMixinInters1 := wakewordMixin[1].Interceptors()
+	wakeword.Interceptors[0] = wakewordMixinInters1[0]
+	wakewordMixinFields0 := wakewordMixin[0].Fields()
+	_ = wakewordMixinFields0
+	wakewordFields := schema.WakeWord{}.Fields()
+	_ = wakewordFields
+	// wakewordDescCreatedAt is the schema descriptor for created_at field.
+	wakewordDescCreatedAt := wakewordMixinFields0[1].Descriptor()
+	// wakeword.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wakeword.DefaultCreatedAt = wakewordDescCreatedAt.Default.(func() time.Time)
+	// wakewordDescUpdatedAt is the schema descriptor for updated_at field.
+	wakewordDescUpdatedAt := wakewordMixinFields0[2].Descriptor()
+	// wakeword.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wakeword.DefaultUpdatedAt = wakewordDescUpdatedAt.Default.(func() time.Time)
+	// wakeword.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wakeword.UpdateDefaultUpdatedAt = wakewordDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// wakewordDescText is the schema descriptor for text field.
+	wakewordDescText := wakewordFields[1].Descriptor()
+	// wakeword.TextValidator is a validator for the "text" field. It is called by the builders before save.
+	wakeword.TextValidator = wakewordDescText.Validators[0].(func(string) error)
+	// wakewordDescLanguage is the schema descriptor for language field.
+	wakewordDescLanguage := wakewordFields[2].Descriptor()
+	// wakeword.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
+	wakeword.LanguageValidator = wakewordDescLanguage.Validators[0].(func(string) error)
+	// wakewordDescID is the schema descriptor for id field.
+	wakewordDescID := wakewordMixinFields0[0].Descriptor()
+	// wakeword.DefaultID holds the default value on creation for the id field.
+	wakeword.DefaultID = wakewordDescID.Default.(func() uuid.UUID)
 }
 
 const (

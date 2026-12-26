@@ -194,6 +194,20 @@ func (_c *PendingCommandCreate) SetNillableCreatedBy(v *string) *PendingCommandC
 	return _c
 }
 
+// SetSubjectID sets the "subject_id" field.
+func (_c *PendingCommandCreate) SetSubjectID(v uuid.UUID) *PendingCommandCreate {
+	_c.mutation.SetSubjectID(v)
+	return _c
+}
+
+// SetNillableSubjectID sets the "subject_id" field if the given value is not nil.
+func (_c *PendingCommandCreate) SetNillableSubjectID(v *uuid.UUID) *PendingCommandCreate {
+	if v != nil {
+		_c.SetSubjectID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *PendingCommandCreate) SetID(v uuid.UUID) *PendingCommandCreate {
 	_c.mutation.SetID(v)
@@ -452,6 +466,10 @@ func (_c *PendingCommandCreate) createSpec() (*PendingCommand, *sqlgraph.CreateS
 	if value, ok := _c.mutation.CreatedBy(); ok {
 		_spec.SetField(pendingcommand.FieldCreatedBy, field.TypeString, value)
 		_node.CreatedBy = value
+	}
+	if value, ok := _c.mutation.SubjectID(); ok {
+		_spec.SetField(pendingcommand.FieldSubjectID, field.TypeUUID, value)
+		_node.SubjectID = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

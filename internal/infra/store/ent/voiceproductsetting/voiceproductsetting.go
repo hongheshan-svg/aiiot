@@ -3,6 +3,7 @@
 package voiceproductsetting
 
 import (
+	"fmt"
 	"time"
 
 	"entgo.io/ent"
@@ -26,12 +27,20 @@ const (
 	FieldProductID = "product_id"
 	// FieldDefaultAgentID holds the string denoting the default_agent_id field in the database.
 	FieldDefaultAgentID = "default_agent_id"
+	// FieldWakeModelID holds the string denoting the wake_model_id field in the database.
+	FieldWakeModelID = "wake_model_id"
+	// FieldWakeSensitivity holds the string denoting the wake_sensitivity field in the database.
+	FieldWakeSensitivity = "wake_sensitivity"
+	// FieldWakeSecondCheck holds the string denoting the wake_second_check field in the database.
+	FieldWakeSecondCheck = "wake_second_check"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeProduct holds the string denoting the product edge name in mutations.
 	EdgeProduct = "product"
 	// EdgeDefaultAgent holds the string denoting the default_agent edge name in mutations.
 	EdgeDefaultAgent = "default_agent"
+	// EdgeWakeModel holds the string denoting the wake_model edge name in mutations.
+	EdgeWakeModel = "wake_model"
 	// Table holds the table name of the voiceproductsetting in the database.
 	Table = "voice_product_settings"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -55,6 +64,13 @@ const (
 	DefaultAgentInverseTable = "agents"
 	// DefaultAgentColumn is the table column denoting the default_agent relation/edge.
 	DefaultAgentColumn = "default_agent_id"
+	// WakeModelTable is the table that holds the wake_model relation/edge.
+	WakeModelTable = "voice_product_settings"
+	// WakeModelInverseTable is the table name for the WakeModel entity.
+	// It exists in this package in order to avoid circular dependency with the "wakemodel" package.
+	WakeModelInverseTable = "wake_models"
+	// WakeModelColumn is the table column denoting the wake_model relation/edge.
+	WakeModelColumn = "wake_model_id"
 )
 
 // Columns holds all SQL columns for voiceproductsetting fields.
@@ -65,6 +81,9 @@ var Columns = []string{
 	FieldTenantID,
 	FieldProductID,
 	FieldDefaultAgentID,
+	FieldWakeModelID,
+	FieldWakeSensitivity,
+	FieldWakeSecondCheck,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -91,9 +110,38 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
+	// DefaultWakeSecondCheck holds the default value on creation for the "wake_second_check" field.
+	DefaultWakeSecondCheck bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
+
+// WakeSensitivity defines the type for the "wake_sensitivity" enum field.
+type WakeSensitivity string
+
+// WakeSensitivityMedium is the default value of the WakeSensitivity enum.
+const DefaultWakeSensitivity = WakeSensitivityMedium
+
+// WakeSensitivity values.
+const (
+	WakeSensitivityLow    WakeSensitivity = "low"
+	WakeSensitivityMedium WakeSensitivity = "medium"
+	WakeSensitivityHigh   WakeSensitivity = "high"
+)
+
+func (ws WakeSensitivity) String() string {
+	return string(ws)
+}
+
+// WakeSensitivityValidator is a validator for the "wake_sensitivity" field enum values. It is called by the builders before save.
+func WakeSensitivityValidator(ws WakeSensitivity) error {
+	switch ws {
+	case WakeSensitivityLow, WakeSensitivityMedium, WakeSensitivityHigh:
+		return nil
+	default:
+		return fmt.Errorf("voiceproductsetting: invalid enum value for wake_sensitivity field: %q", ws)
+	}
+}
 
 // OrderOption defines the ordering options for the VoiceProductSetting queries.
 type OrderOption func(*sql.Selector)
@@ -128,6 +176,21 @@ func ByDefaultAgentID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDefaultAgentID, opts...).ToFunc()
 }
 
+// ByWakeModelID orders the results by the wake_model_id field.
+func ByWakeModelID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWakeModelID, opts...).ToFunc()
+}
+
+// ByWakeSensitivity orders the results by the wake_sensitivity field.
+func ByWakeSensitivity(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWakeSensitivity, opts...).ToFunc()
+}
+
+// ByWakeSecondCheck orders the results by the wake_second_check field.
+func ByWakeSecondCheck(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWakeSecondCheck, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -146,6 +209,13 @@ func ByProductField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByDefaultAgentField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newDefaultAgentStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByWakeModelField orders the results by wake_model field.
+func ByWakeModelField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newWakeModelStep(), sql.OrderByField(field, opts...))
 	}
 }
 func newTenantStep() *sqlgraph.Step {
@@ -167,5 +237,12 @@ func newDefaultAgentStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(DefaultAgentInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, DefaultAgentTable, DefaultAgentColumn),
+	)
+}
+func newWakeModelStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(WakeModelInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, WakeModelTable, WakeModelColumn),
 	)
 }

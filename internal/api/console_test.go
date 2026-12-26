@@ -42,7 +42,7 @@ func TestUsage(t *testing.T)          { storetest.Each(t, usageScenario) }
 // which this package may not import: it refuses a provider it does not know and
 // a setting called "broken".
 func checkStandIn(_ context.Context, in adminapi.CredentialCheck) error {
-	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake", "smtp"}, in.Provider) {
+	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake", "smtp", "mail_login"}, in.Provider) {
 		return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
 	}
 	if _, broken := in.Config["broken"]; broken {

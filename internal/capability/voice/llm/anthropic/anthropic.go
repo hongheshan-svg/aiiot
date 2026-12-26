@@ -37,6 +37,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 )
 
 // Name is the registry name of this provider.
@@ -361,7 +362,7 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 			return partial(), err
 		}
 		if err := msg.Accumulate(event); err != nil {
-			return partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: wire.Redact(err.Error(), p.cfg.APIKey)}
+			return partial(), &provider.Error{Kind: provider.KindBadResponse, Provider: Name, Message: service.Clean(err.Error(), p.cfg.APIKey)}
 		}
 		delta := ""
 		switch event.Type {
@@ -510,7 +511,7 @@ func (p *Provider) classify(w *wire.Watch, err error) error {
 		Provider: Name,
 		Status:   apiErr.StatusCode,
 		Code:     string(apiErr.Type()),
-		Message:  wire.Redact(apiErr.Message, p.cfg.APIKey),
+		Message:  service.Clean(apiErr.Message, p.cfg.APIKey),
 	}
 	// An error event inside a stream has the stream's 200, so the type decides.
 	switch e.Code {

@@ -78,6 +78,20 @@ func (_c *VoiceDeviceSettingCreate) SetNillableAgentID(v *uuid.UUID) *VoiceDevic
 	return _c
 }
 
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_c *VoiceDeviceSettingCreate) SetWakeSensitivity(v voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingCreate {
+	_c.mutation.SetWakeSensitivity(v)
+	return _c
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_c *VoiceDeviceSettingCreate) SetNillableWakeSensitivity(v *voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingCreate {
+	if v != nil {
+		_c.SetWakeSensitivity(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *VoiceDeviceSettingCreate) SetID(v uuid.UUID) *VoiceDeviceSettingCreate {
 	_c.mutation.SetID(v)
@@ -182,6 +196,11 @@ func (_c *VoiceDeviceSettingCreate) check() error {
 	if _, ok := _c.mutation.DeviceID(); !ok {
 		return &ValidationError{Name: "device_id", err: errors.New(`ent: missing required field "VoiceDeviceSetting.device_id"`)}
 	}
+	if v, ok := _c.mutation.WakeSensitivity(); ok {
+		if err := voicedevicesetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
+		}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "VoiceDeviceSetting.tenant"`)}
 	}
@@ -230,6 +249,10 @@ func (_c *VoiceDeviceSettingCreate) createSpec() (*VoiceDeviceSetting, *sqlgraph
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(voicedevicesetting.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum, value)
+		_node.WakeSensitivity = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

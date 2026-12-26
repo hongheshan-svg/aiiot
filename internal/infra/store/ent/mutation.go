@@ -52,6 +52,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakesample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakestat"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeword"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/schema"
 )
 
@@ -100,6 +106,12 @@ const (
 	TypeVoice               = "Voice"
 	TypeVoiceDeviceSetting  = "VoiceDeviceSetting"
 	TypeVoiceProductSetting = "VoiceProductSetting"
+	TypeWakeCheckConsent    = "WakeCheckConsent"
+	TypeWakeConsent         = "WakeConsent"
+	TypeWakeModel           = "WakeModel"
+	TypeWakeSample          = "WakeSample"
+	TypeWakeStat            = "WakeStat"
+	TypeWakeWord            = "WakeWord"
 )
 
 // ActivationCodeMutation represents an operation that mutates the ActivationCode nodes in the graph.
@@ -25089,6 +25101,7 @@ type PendingCommandMutation struct {
 	delivered_at    *time.Time
 	finished_at     *time.Time
 	created_by      *string
+	subject_id      *uuid.UUID
 	clearedFields   map[string]struct{}
 	tenant          *uuid.UUID
 	clearedtenant   bool
@@ -25813,6 +25826,55 @@ func (m *PendingCommandMutation) ResetCreatedBy() {
 	m.created_by = nil
 }
 
+// SetSubjectID sets the "subject_id" field.
+func (m *PendingCommandMutation) SetSubjectID(u uuid.UUID) {
+	m.subject_id = &u
+}
+
+// SubjectID returns the value of the "subject_id" field in the mutation.
+func (m *PendingCommandMutation) SubjectID() (r uuid.UUID, exists bool) {
+	v := m.subject_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubjectID returns the old "subject_id" field's value of the PendingCommand entity.
+// If the PendingCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PendingCommandMutation) OldSubjectID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubjectID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubjectID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubjectID: %w", err)
+	}
+	return oldValue.SubjectID, nil
+}
+
+// ClearSubjectID clears the value of the "subject_id" field.
+func (m *PendingCommandMutation) ClearSubjectID() {
+	m.subject_id = nil
+	m.clearedFields[pendingcommand.FieldSubjectID] = struct{}{}
+}
+
+// SubjectIDCleared returns if the "subject_id" field was cleared in this mutation.
+func (m *PendingCommandMutation) SubjectIDCleared() bool {
+	_, ok := m.clearedFields[pendingcommand.FieldSubjectID]
+	return ok
+}
+
+// ResetSubjectID resets all changes to the "subject_id" field.
+func (m *PendingCommandMutation) ResetSubjectID() {
+	m.subject_id = nil
+	delete(m.clearedFields, pendingcommand.FieldSubjectID)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *PendingCommandMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -25901,7 +25963,7 @@ func (m *PendingCommandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PendingCommandMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, pendingcommand.FieldCreatedAt)
 	}
@@ -25947,6 +26009,9 @@ func (m *PendingCommandMutation) Fields() []string {
 	if m.created_by != nil {
 		fields = append(fields, pendingcommand.FieldCreatedBy)
 	}
+	if m.subject_id != nil {
+		fields = append(fields, pendingcommand.FieldSubjectID)
+	}
 	return fields
 }
 
@@ -25985,6 +26050,8 @@ func (m *PendingCommandMutation) Field(name string) (ent.Value, bool) {
 		return m.FinishedAt()
 	case pendingcommand.FieldCreatedBy:
 		return m.CreatedBy()
+	case pendingcommand.FieldSubjectID:
+		return m.SubjectID()
 	}
 	return nil, false
 }
@@ -26024,6 +26091,8 @@ func (m *PendingCommandMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldFinishedAt(ctx)
 	case pendingcommand.FieldCreatedBy:
 		return m.OldCreatedBy(ctx)
+	case pendingcommand.FieldSubjectID:
+		return m.OldSubjectID(ctx)
 	}
 	return nil, fmt.Errorf("unknown PendingCommand field %s", name)
 }
@@ -26138,6 +26207,13 @@ func (m *PendingCommandMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCreatedBy(v)
 		return nil
+	case pendingcommand.FieldSubjectID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubjectID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown PendingCommand field %s", name)
 }
@@ -26177,6 +26253,9 @@ func (m *PendingCommandMutation) ClearedFields() []string {
 	if m.FieldCleared(pendingcommand.FieldFinishedAt) {
 		fields = append(fields, pendingcommand.FieldFinishedAt)
 	}
+	if m.FieldCleared(pendingcommand.FieldSubjectID) {
+		fields = append(fields, pendingcommand.FieldSubjectID)
+	}
 	return fields
 }
 
@@ -26199,6 +26278,9 @@ func (m *PendingCommandMutation) ClearField(name string) error {
 		return nil
 	case pendingcommand.FieldFinishedAt:
 		m.ClearFinishedAt()
+		return nil
+	case pendingcommand.FieldSubjectID:
+		m.ClearSubjectID()
 		return nil
 	}
 	return fmt.Errorf("unknown PendingCommand nullable field %s", name)
@@ -26252,6 +26334,9 @@ func (m *PendingCommandMutation) ResetField(name string) error {
 		return nil
 	case pendingcommand.FieldCreatedBy:
 		m.ResetCreatedBy()
+		return nil
+	case pendingcommand.FieldSubjectID:
+		m.ResetSubjectID()
 		return nil
 	}
 	return fmt.Errorf("unknown PendingCommand field %s", name)
@@ -35287,21 +35372,22 @@ func (m *VoiceMutation) ResetEdge(name string) error {
 // VoiceDeviceSettingMutation represents an operation that mutates the VoiceDeviceSetting nodes in the graph.
 type VoiceDeviceSettingMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *uuid.UUID
-	created_at    *time.Time
-	updated_at    *time.Time
-	clearedFields map[string]struct{}
-	tenant        *uuid.UUID
-	clearedtenant bool
-	device        *uuid.UUID
-	cleareddevice bool
-	agent         *uuid.UUID
-	clearedagent  bool
-	done          bool
-	oldValue      func(context.Context) (*VoiceDeviceSetting, error)
-	predicates    []predicate.VoiceDeviceSetting
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	wake_sensitivity *voicedevicesetting.WakeSensitivity
+	clearedFields    map[string]struct{}
+	tenant           *uuid.UUID
+	clearedtenant    bool
+	device           *uuid.UUID
+	cleareddevice    bool
+	agent            *uuid.UUID
+	clearedagent     bool
+	done             bool
+	oldValue         func(context.Context) (*VoiceDeviceSetting, error)
+	predicates       []predicate.VoiceDeviceSetting
 }
 
 var _ ent.Mutation = (*VoiceDeviceSettingMutation)(nil)
@@ -35601,6 +35687,55 @@ func (m *VoiceDeviceSettingMutation) ResetAgentID() {
 	delete(m.clearedFields, voicedevicesetting.FieldAgentID)
 }
 
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (m *VoiceDeviceSettingMutation) SetWakeSensitivity(vs voicedevicesetting.WakeSensitivity) {
+	m.wake_sensitivity = &vs
+}
+
+// WakeSensitivity returns the value of the "wake_sensitivity" field in the mutation.
+func (m *VoiceDeviceSettingMutation) WakeSensitivity() (r voicedevicesetting.WakeSensitivity, exists bool) {
+	v := m.wake_sensitivity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakeSensitivity returns the old "wake_sensitivity" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldWakeSensitivity(ctx context.Context) (v *voicedevicesetting.WakeSensitivity, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakeSensitivity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakeSensitivity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakeSensitivity: %w", err)
+	}
+	return oldValue.WakeSensitivity, nil
+}
+
+// ClearWakeSensitivity clears the value of the "wake_sensitivity" field.
+func (m *VoiceDeviceSettingMutation) ClearWakeSensitivity() {
+	m.wake_sensitivity = nil
+	m.clearedFields[voicedevicesetting.FieldWakeSensitivity] = struct{}{}
+}
+
+// WakeSensitivityCleared returns if the "wake_sensitivity" field was cleared in this mutation.
+func (m *VoiceDeviceSettingMutation) WakeSensitivityCleared() bool {
+	_, ok := m.clearedFields[voicedevicesetting.FieldWakeSensitivity]
+	return ok
+}
+
+// ResetWakeSensitivity resets all changes to the "wake_sensitivity" field.
+func (m *VoiceDeviceSettingMutation) ResetWakeSensitivity() {
+	m.wake_sensitivity = nil
+	delete(m.clearedFields, voicedevicesetting.FieldWakeSensitivity)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *VoiceDeviceSettingMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -35716,7 +35851,7 @@ func (m *VoiceDeviceSettingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *VoiceDeviceSettingMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.created_at != nil {
 		fields = append(fields, voicedevicesetting.FieldCreatedAt)
 	}
@@ -35731,6 +35866,9 @@ func (m *VoiceDeviceSettingMutation) Fields() []string {
 	}
 	if m.agent != nil {
 		fields = append(fields, voicedevicesetting.FieldAgentID)
+	}
+	if m.wake_sensitivity != nil {
+		fields = append(fields, voicedevicesetting.FieldWakeSensitivity)
 	}
 	return fields
 }
@@ -35750,6 +35888,8 @@ func (m *VoiceDeviceSettingMutation) Field(name string) (ent.Value, bool) {
 		return m.DeviceID()
 	case voicedevicesetting.FieldAgentID:
 		return m.AgentID()
+	case voicedevicesetting.FieldWakeSensitivity:
+		return m.WakeSensitivity()
 	}
 	return nil, false
 }
@@ -35769,6 +35909,8 @@ func (m *VoiceDeviceSettingMutation) OldField(ctx context.Context, name string) 
 		return m.OldDeviceID(ctx)
 	case voicedevicesetting.FieldAgentID:
 		return m.OldAgentID(ctx)
+	case voicedevicesetting.FieldWakeSensitivity:
+		return m.OldWakeSensitivity(ctx)
 	}
 	return nil, fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
 }
@@ -35813,6 +35955,13 @@ func (m *VoiceDeviceSettingMutation) SetField(name string, value ent.Value) erro
 		}
 		m.SetAgentID(v)
 		return nil
+	case voicedevicesetting.FieldWakeSensitivity:
+		v, ok := value.(voicedevicesetting.WakeSensitivity)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakeSensitivity(v)
+		return nil
 	}
 	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
 }
@@ -35846,6 +35995,9 @@ func (m *VoiceDeviceSettingMutation) ClearedFields() []string {
 	if m.FieldCleared(voicedevicesetting.FieldAgentID) {
 		fields = append(fields, voicedevicesetting.FieldAgentID)
 	}
+	if m.FieldCleared(voicedevicesetting.FieldWakeSensitivity) {
+		fields = append(fields, voicedevicesetting.FieldWakeSensitivity)
+	}
 	return fields
 }
 
@@ -35862,6 +36014,9 @@ func (m *VoiceDeviceSettingMutation) ClearField(name string) error {
 	switch name {
 	case voicedevicesetting.FieldAgentID:
 		m.ClearAgentID()
+		return nil
+	case voicedevicesetting.FieldWakeSensitivity:
+		m.ClearWakeSensitivity()
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceDeviceSetting nullable field %s", name)
@@ -35885,6 +36040,9 @@ func (m *VoiceDeviceSettingMutation) ResetField(name string) error {
 		return nil
 	case voicedevicesetting.FieldAgentID:
 		m.ResetAgentID()
+		return nil
+	case voicedevicesetting.FieldWakeSensitivity:
+		m.ResetWakeSensitivity()
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
@@ -36008,6 +36166,8 @@ type VoiceProductSettingMutation struct {
 	id                   *uuid.UUID
 	created_at           *time.Time
 	updated_at           *time.Time
+	wake_sensitivity     *voiceproductsetting.WakeSensitivity
+	wake_second_check    *bool
 	clearedFields        map[string]struct{}
 	tenant               *uuid.UUID
 	clearedtenant        bool
@@ -36015,6 +36175,8 @@ type VoiceProductSettingMutation struct {
 	clearedproduct       bool
 	default_agent        *uuid.UUID
 	cleareddefault_agent bool
+	wake_model           *uuid.UUID
+	clearedwake_model    bool
 	done                 bool
 	oldValue             func(context.Context) (*VoiceProductSetting, error)
 	predicates           []predicate.VoiceProductSetting
@@ -36317,6 +36479,127 @@ func (m *VoiceProductSettingMutation) ResetDefaultAgentID() {
 	delete(m.clearedFields, voiceproductsetting.FieldDefaultAgentID)
 }
 
+// SetWakeModelID sets the "wake_model_id" field.
+func (m *VoiceProductSettingMutation) SetWakeModelID(u uuid.UUID) {
+	m.wake_model = &u
+}
+
+// WakeModelID returns the value of the "wake_model_id" field in the mutation.
+func (m *VoiceProductSettingMutation) WakeModelID() (r uuid.UUID, exists bool) {
+	v := m.wake_model
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakeModelID returns the old "wake_model_id" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldWakeModelID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakeModelID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakeModelID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakeModelID: %w", err)
+	}
+	return oldValue.WakeModelID, nil
+}
+
+// ClearWakeModelID clears the value of the "wake_model_id" field.
+func (m *VoiceProductSettingMutation) ClearWakeModelID() {
+	m.wake_model = nil
+	m.clearedFields[voiceproductsetting.FieldWakeModelID] = struct{}{}
+}
+
+// WakeModelIDCleared returns if the "wake_model_id" field was cleared in this mutation.
+func (m *VoiceProductSettingMutation) WakeModelIDCleared() bool {
+	_, ok := m.clearedFields[voiceproductsetting.FieldWakeModelID]
+	return ok
+}
+
+// ResetWakeModelID resets all changes to the "wake_model_id" field.
+func (m *VoiceProductSettingMutation) ResetWakeModelID() {
+	m.wake_model = nil
+	delete(m.clearedFields, voiceproductsetting.FieldWakeModelID)
+}
+
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (m *VoiceProductSettingMutation) SetWakeSensitivity(vs voiceproductsetting.WakeSensitivity) {
+	m.wake_sensitivity = &vs
+}
+
+// WakeSensitivity returns the value of the "wake_sensitivity" field in the mutation.
+func (m *VoiceProductSettingMutation) WakeSensitivity() (r voiceproductsetting.WakeSensitivity, exists bool) {
+	v := m.wake_sensitivity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakeSensitivity returns the old "wake_sensitivity" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldWakeSensitivity(ctx context.Context) (v voiceproductsetting.WakeSensitivity, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakeSensitivity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakeSensitivity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakeSensitivity: %w", err)
+	}
+	return oldValue.WakeSensitivity, nil
+}
+
+// ResetWakeSensitivity resets all changes to the "wake_sensitivity" field.
+func (m *VoiceProductSettingMutation) ResetWakeSensitivity() {
+	m.wake_sensitivity = nil
+}
+
+// SetWakeSecondCheck sets the "wake_second_check" field.
+func (m *VoiceProductSettingMutation) SetWakeSecondCheck(b bool) {
+	m.wake_second_check = &b
+}
+
+// WakeSecondCheck returns the value of the "wake_second_check" field in the mutation.
+func (m *VoiceProductSettingMutation) WakeSecondCheck() (r bool, exists bool) {
+	v := m.wake_second_check
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakeSecondCheck returns the old "wake_second_check" field's value of the VoiceProductSetting entity.
+// If the VoiceProductSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceProductSettingMutation) OldWakeSecondCheck(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakeSecondCheck is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakeSecondCheck requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakeSecondCheck: %w", err)
+	}
+	return oldValue.WakeSecondCheck, nil
+}
+
+// ResetWakeSecondCheck resets all changes to the "wake_second_check" field.
+func (m *VoiceProductSettingMutation) ResetWakeSecondCheck() {
+	m.wake_second_check = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *VoiceProductSettingMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -36398,6 +36681,33 @@ func (m *VoiceProductSettingMutation) ResetDefaultAgent() {
 	m.cleareddefault_agent = false
 }
 
+// ClearWakeModel clears the "wake_model" edge to the WakeModel entity.
+func (m *VoiceProductSettingMutation) ClearWakeModel() {
+	m.clearedwake_model = true
+	m.clearedFields[voiceproductsetting.FieldWakeModelID] = struct{}{}
+}
+
+// WakeModelCleared reports if the "wake_model" edge to the WakeModel entity was cleared.
+func (m *VoiceProductSettingMutation) WakeModelCleared() bool {
+	return m.WakeModelIDCleared() || m.clearedwake_model
+}
+
+// WakeModelIDs returns the "wake_model" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// WakeModelID instead. It exists only for internal usage by the builders.
+func (m *VoiceProductSettingMutation) WakeModelIDs() (ids []uuid.UUID) {
+	if id := m.wake_model; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetWakeModel resets all changes to the "wake_model" edge.
+func (m *VoiceProductSettingMutation) ResetWakeModel() {
+	m.wake_model = nil
+	m.clearedwake_model = false
+}
+
 // Where appends a list predicates to the VoiceProductSettingMutation builder.
 func (m *VoiceProductSettingMutation) Where(ps ...predicate.VoiceProductSetting) {
 	m.predicates = append(m.predicates, ps...)
@@ -36432,7 +36742,7 @@ func (m *VoiceProductSettingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *VoiceProductSettingMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 8)
 	if m.created_at != nil {
 		fields = append(fields, voiceproductsetting.FieldCreatedAt)
 	}
@@ -36447,6 +36757,15 @@ func (m *VoiceProductSettingMutation) Fields() []string {
 	}
 	if m.default_agent != nil {
 		fields = append(fields, voiceproductsetting.FieldDefaultAgentID)
+	}
+	if m.wake_model != nil {
+		fields = append(fields, voiceproductsetting.FieldWakeModelID)
+	}
+	if m.wake_sensitivity != nil {
+		fields = append(fields, voiceproductsetting.FieldWakeSensitivity)
+	}
+	if m.wake_second_check != nil {
+		fields = append(fields, voiceproductsetting.FieldWakeSecondCheck)
 	}
 	return fields
 }
@@ -36466,6 +36785,12 @@ func (m *VoiceProductSettingMutation) Field(name string) (ent.Value, bool) {
 		return m.ProductID()
 	case voiceproductsetting.FieldDefaultAgentID:
 		return m.DefaultAgentID()
+	case voiceproductsetting.FieldWakeModelID:
+		return m.WakeModelID()
+	case voiceproductsetting.FieldWakeSensitivity:
+		return m.WakeSensitivity()
+	case voiceproductsetting.FieldWakeSecondCheck:
+		return m.WakeSecondCheck()
 	}
 	return nil, false
 }
@@ -36485,6 +36810,12 @@ func (m *VoiceProductSettingMutation) OldField(ctx context.Context, name string)
 		return m.OldProductID(ctx)
 	case voiceproductsetting.FieldDefaultAgentID:
 		return m.OldDefaultAgentID(ctx)
+	case voiceproductsetting.FieldWakeModelID:
+		return m.OldWakeModelID(ctx)
+	case voiceproductsetting.FieldWakeSensitivity:
+		return m.OldWakeSensitivity(ctx)
+	case voiceproductsetting.FieldWakeSecondCheck:
+		return m.OldWakeSecondCheck(ctx)
 	}
 	return nil, fmt.Errorf("unknown VoiceProductSetting field %s", name)
 }
@@ -36529,6 +36860,27 @@ func (m *VoiceProductSettingMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetDefaultAgentID(v)
 		return nil
+	case voiceproductsetting.FieldWakeModelID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakeModelID(v)
+		return nil
+	case voiceproductsetting.FieldWakeSensitivity:
+		v, ok := value.(voiceproductsetting.WakeSensitivity)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakeSensitivity(v)
+		return nil
+	case voiceproductsetting.FieldWakeSecondCheck:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakeSecondCheck(v)
+		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting field %s", name)
 }
@@ -36562,6 +36914,9 @@ func (m *VoiceProductSettingMutation) ClearedFields() []string {
 	if m.FieldCleared(voiceproductsetting.FieldDefaultAgentID) {
 		fields = append(fields, voiceproductsetting.FieldDefaultAgentID)
 	}
+	if m.FieldCleared(voiceproductsetting.FieldWakeModelID) {
+		fields = append(fields, voiceproductsetting.FieldWakeModelID)
+	}
 	return fields
 }
 
@@ -36578,6 +36933,9 @@ func (m *VoiceProductSettingMutation) ClearField(name string) error {
 	switch name {
 	case voiceproductsetting.FieldDefaultAgentID:
 		m.ClearDefaultAgentID()
+		return nil
+	case voiceproductsetting.FieldWakeModelID:
+		m.ClearWakeModelID()
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting nullable field %s", name)
@@ -36602,13 +36960,22 @@ func (m *VoiceProductSettingMutation) ResetField(name string) error {
 	case voiceproductsetting.FieldDefaultAgentID:
 		m.ResetDefaultAgentID()
 		return nil
+	case voiceproductsetting.FieldWakeModelID:
+		m.ResetWakeModelID()
+		return nil
+	case voiceproductsetting.FieldWakeSensitivity:
+		m.ResetWakeSensitivity()
+		return nil
+	case voiceproductsetting.FieldWakeSecondCheck:
+		m.ResetWakeSecondCheck()
+		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting field %s", name)
 }
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *VoiceProductSettingMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.tenant != nil {
 		edges = append(edges, voiceproductsetting.EdgeTenant)
 	}
@@ -36617,6 +36984,9 @@ func (m *VoiceProductSettingMutation) AddedEdges() []string {
 	}
 	if m.default_agent != nil {
 		edges = append(edges, voiceproductsetting.EdgeDefaultAgent)
+	}
+	if m.wake_model != nil {
+		edges = append(edges, voiceproductsetting.EdgeWakeModel)
 	}
 	return edges
 }
@@ -36637,13 +37007,17 @@ func (m *VoiceProductSettingMutation) AddedIDs(name string) []ent.Value {
 		if id := m.default_agent; id != nil {
 			return []ent.Value{*id}
 		}
+	case voiceproductsetting.EdgeWakeModel:
+		if id := m.wake_model; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *VoiceProductSettingMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	return edges
 }
 
@@ -36655,7 +37029,7 @@ func (m *VoiceProductSettingMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *VoiceProductSettingMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedtenant {
 		edges = append(edges, voiceproductsetting.EdgeTenant)
 	}
@@ -36664,6 +37038,9 @@ func (m *VoiceProductSettingMutation) ClearedEdges() []string {
 	}
 	if m.cleareddefault_agent {
 		edges = append(edges, voiceproductsetting.EdgeDefaultAgent)
+	}
+	if m.clearedwake_model {
+		edges = append(edges, voiceproductsetting.EdgeWakeModel)
 	}
 	return edges
 }
@@ -36678,6 +37055,8 @@ func (m *VoiceProductSettingMutation) EdgeCleared(name string) bool {
 		return m.clearedproduct
 	case voiceproductsetting.EdgeDefaultAgent:
 		return m.cleareddefault_agent
+	case voiceproductsetting.EdgeWakeModel:
+		return m.clearedwake_model
 	}
 	return false
 }
@@ -36694,6 +37073,9 @@ func (m *VoiceProductSettingMutation) ClearEdge(name string) error {
 		return nil
 	case voiceproductsetting.EdgeDefaultAgent:
 		m.ClearDefaultAgent()
+		return nil
+	case voiceproductsetting.EdgeWakeModel:
+		m.ClearWakeModel()
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting unique edge %s", name)
@@ -36712,6 +37094,6235 @@ func (m *VoiceProductSettingMutation) ResetEdge(name string) error {
 	case voiceproductsetting.EdgeDefaultAgent:
 		m.ResetDefaultAgent()
 		return nil
+	case voiceproductsetting.EdgeWakeModel:
+		m.ResetWakeModel()
+		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting edge %s", name)
+}
+
+// WakeCheckConsentMutation represents an operation that mutates the WakeCheckConsent nodes in the graph.
+type WakeCheckConsentMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	provider      *string
+	version       *string
+	granted_at    *time.Time
+	revoked_at    *time.Time
+	clearedFields map[string]struct{}
+	tenant        *uuid.UUID
+	clearedtenant bool
+	device        *uuid.UUID
+	cleareddevice bool
+	user          *uuid.UUID
+	cleareduser   bool
+	done          bool
+	oldValue      func(context.Context) (*WakeCheckConsent, error)
+	predicates    []predicate.WakeCheckConsent
+}
+
+var _ ent.Mutation = (*WakeCheckConsentMutation)(nil)
+
+// wakecheckconsentOption allows management of the mutation configuration using functional options.
+type wakecheckconsentOption func(*WakeCheckConsentMutation)
+
+// newWakeCheckConsentMutation creates new mutation for the WakeCheckConsent entity.
+func newWakeCheckConsentMutation(c config, op Op, opts ...wakecheckconsentOption) *WakeCheckConsentMutation {
+	m := &WakeCheckConsentMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeCheckConsent,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeCheckConsentID sets the ID field of the mutation.
+func withWakeCheckConsentID(id uuid.UUID) wakecheckconsentOption {
+	return func(m *WakeCheckConsentMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeCheckConsent
+		)
+		m.oldValue = func(ctx context.Context) (*WakeCheckConsent, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeCheckConsent.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeCheckConsent sets the old WakeCheckConsent of the mutation.
+func withWakeCheckConsent(node *WakeCheckConsent) wakecheckconsentOption {
+	return func(m *WakeCheckConsentMutation) {
+		m.oldValue = func(context.Context) (*WakeCheckConsent, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeCheckConsentMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeCheckConsentMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeCheckConsent entities.
+func (m *WakeCheckConsentMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeCheckConsentMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeCheckConsentMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeCheckConsent.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeCheckConsentMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeCheckConsentMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeCheckConsentMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeCheckConsentMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeCheckConsentMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeCheckConsentMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeCheckConsentMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeCheckConsentMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeCheckConsentMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *WakeCheckConsentMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *WakeCheckConsentMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *WakeCheckConsentMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *WakeCheckConsentMutation) SetUserID(u uuid.UUID) {
+	m.user = &u
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *WakeCheckConsentMutation) UserID() (r uuid.UUID, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *WakeCheckConsentMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetProvider sets the "provider" field.
+func (m *WakeCheckConsentMutation) SetProvider(s string) {
+	m.provider = &s
+}
+
+// Provider returns the value of the "provider" field in the mutation.
+func (m *WakeCheckConsentMutation) Provider() (r string, exists bool) {
+	v := m.provider
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProvider returns the old "provider" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldProvider(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProvider is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProvider requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProvider: %w", err)
+	}
+	return oldValue.Provider, nil
+}
+
+// ResetProvider resets all changes to the "provider" field.
+func (m *WakeCheckConsentMutation) ResetProvider() {
+	m.provider = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *WakeCheckConsentMutation) SetVersion(s string) {
+	m.version = &s
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *WakeCheckConsentMutation) Version() (r string, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *WakeCheckConsentMutation) ResetVersion() {
+	m.version = nil
+}
+
+// SetGrantedAt sets the "granted_at" field.
+func (m *WakeCheckConsentMutation) SetGrantedAt(t time.Time) {
+	m.granted_at = &t
+}
+
+// GrantedAt returns the value of the "granted_at" field in the mutation.
+func (m *WakeCheckConsentMutation) GrantedAt() (r time.Time, exists bool) {
+	v := m.granted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGrantedAt returns the old "granted_at" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldGrantedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGrantedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGrantedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGrantedAt: %w", err)
+	}
+	return oldValue.GrantedAt, nil
+}
+
+// ResetGrantedAt resets all changes to the "granted_at" field.
+func (m *WakeCheckConsentMutation) ResetGrantedAt() {
+	m.granted_at = nil
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *WakeCheckConsentMutation) SetRevokedAt(t time.Time) {
+	m.revoked_at = &t
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *WakeCheckConsentMutation) RevokedAt() (r time.Time, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the WakeCheckConsent entity.
+// If the WakeCheckConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeCheckConsentMutation) OldRevokedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// ClearRevokedAt clears the value of the "revoked_at" field.
+func (m *WakeCheckConsentMutation) ClearRevokedAt() {
+	m.revoked_at = nil
+	m.clearedFields[wakecheckconsent.FieldRevokedAt] = struct{}{}
+}
+
+// RevokedAtCleared returns if the "revoked_at" field was cleared in this mutation.
+func (m *WakeCheckConsentMutation) RevokedAtCleared() bool {
+	_, ok := m.clearedFields[wakecheckconsent.FieldRevokedAt]
+	return ok
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *WakeCheckConsentMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	delete(m.clearedFields, wakecheckconsent.FieldRevokedAt)
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeCheckConsentMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakecheckconsent.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeCheckConsentMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeCheckConsentMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeCheckConsentMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *WakeCheckConsentMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[wakecheckconsent.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *WakeCheckConsentMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *WakeCheckConsentMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *WakeCheckConsentMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// ClearUser clears the "user" edge to the EndUser entity.
+func (m *WakeCheckConsentMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[wakecheckconsent.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the EndUser entity was cleared.
+func (m *WakeCheckConsentMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *WakeCheckConsentMutation) UserIDs() (ids []uuid.UUID) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *WakeCheckConsentMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// Where appends a list predicates to the WakeCheckConsentMutation builder.
+func (m *WakeCheckConsentMutation) Where(ps ...predicate.WakeCheckConsent) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeCheckConsentMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeCheckConsentMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeCheckConsent, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeCheckConsentMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeCheckConsentMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeCheckConsent).
+func (m *WakeCheckConsentMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeCheckConsentMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.created_at != nil {
+		fields = append(fields, wakecheckconsent.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakecheckconsent.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakecheckconsent.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, wakecheckconsent.FieldDeviceID)
+	}
+	if m.user != nil {
+		fields = append(fields, wakecheckconsent.FieldUserID)
+	}
+	if m.provider != nil {
+		fields = append(fields, wakecheckconsent.FieldProvider)
+	}
+	if m.version != nil {
+		fields = append(fields, wakecheckconsent.FieldVersion)
+	}
+	if m.granted_at != nil {
+		fields = append(fields, wakecheckconsent.FieldGrantedAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, wakecheckconsent.FieldRevokedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeCheckConsentMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakecheckconsent.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakecheckconsent.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakecheckconsent.FieldTenantID:
+		return m.TenantID()
+	case wakecheckconsent.FieldDeviceID:
+		return m.DeviceID()
+	case wakecheckconsent.FieldUserID:
+		return m.UserID()
+	case wakecheckconsent.FieldProvider:
+		return m.Provider()
+	case wakecheckconsent.FieldVersion:
+		return m.Version()
+	case wakecheckconsent.FieldGrantedAt:
+		return m.GrantedAt()
+	case wakecheckconsent.FieldRevokedAt:
+		return m.RevokedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeCheckConsentMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakecheckconsent.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakecheckconsent.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakecheckconsent.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakecheckconsent.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case wakecheckconsent.FieldUserID:
+		return m.OldUserID(ctx)
+	case wakecheckconsent.FieldProvider:
+		return m.OldProvider(ctx)
+	case wakecheckconsent.FieldVersion:
+		return m.OldVersion(ctx)
+	case wakecheckconsent.FieldGrantedAt:
+		return m.OldGrantedAt(ctx)
+	case wakecheckconsent.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeCheckConsent field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeCheckConsentMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakecheckconsent.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakecheckconsent.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakecheckconsent.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakecheckconsent.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case wakecheckconsent.FieldUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case wakecheckconsent.FieldProvider:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProvider(v)
+		return nil
+	case wakecheckconsent.FieldVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case wakecheckconsent.FieldGrantedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGrantedAt(v)
+		return nil
+	case wakecheckconsent.FieldRevokedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeCheckConsent field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeCheckConsentMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeCheckConsentMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeCheckConsentMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown WakeCheckConsent numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeCheckConsentMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(wakecheckconsent.FieldRevokedAt) {
+		fields = append(fields, wakecheckconsent.FieldRevokedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeCheckConsentMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeCheckConsentMutation) ClearField(name string) error {
+	switch name {
+	case wakecheckconsent.FieldRevokedAt:
+		m.ClearRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeCheckConsent nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeCheckConsentMutation) ResetField(name string) error {
+	switch name {
+	case wakecheckconsent.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakecheckconsent.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakecheckconsent.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakecheckconsent.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case wakecheckconsent.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case wakecheckconsent.FieldProvider:
+		m.ResetProvider()
+		return nil
+	case wakecheckconsent.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case wakecheckconsent.FieldGrantedAt:
+		m.ResetGrantedAt()
+		return nil
+	case wakecheckconsent.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeCheckConsent field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeCheckConsentMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, wakecheckconsent.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, wakecheckconsent.EdgeDevice)
+	}
+	if m.user != nil {
+		edges = append(edges, wakecheckconsent.EdgeUser)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeCheckConsentMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakecheckconsent.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakecheckconsent.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakecheckconsent.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeCheckConsentMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeCheckConsentMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeCheckConsentMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, wakecheckconsent.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, wakecheckconsent.EdgeDevice)
+	}
+	if m.cleareduser {
+		edges = append(edges, wakecheckconsent.EdgeUser)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeCheckConsentMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakecheckconsent.EdgeTenant:
+		return m.clearedtenant
+	case wakecheckconsent.EdgeDevice:
+		return m.cleareddevice
+	case wakecheckconsent.EdgeUser:
+		return m.cleareduser
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeCheckConsentMutation) ClearEdge(name string) error {
+	switch name {
+	case wakecheckconsent.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakecheckconsent.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	case wakecheckconsent.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeCheckConsent unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeCheckConsentMutation) ResetEdge(name string) error {
+	switch name {
+	case wakecheckconsent.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakecheckconsent.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	case wakecheckconsent.EdgeUser:
+		m.ResetUser()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeCheckConsent edge %s", name)
+}
+
+// WakeConsentMutation represents an operation that mutates the WakeConsent nodes in the graph.
+type WakeConsentMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	version       *string
+	granted_at    *time.Time
+	revoked_at    *time.Time
+	clearedFields map[string]struct{}
+	tenant        *uuid.UUID
+	clearedtenant bool
+	device        *uuid.UUID
+	cleareddevice bool
+	user          *uuid.UUID
+	cleareduser   bool
+	done          bool
+	oldValue      func(context.Context) (*WakeConsent, error)
+	predicates    []predicate.WakeConsent
+}
+
+var _ ent.Mutation = (*WakeConsentMutation)(nil)
+
+// wakeconsentOption allows management of the mutation configuration using functional options.
+type wakeconsentOption func(*WakeConsentMutation)
+
+// newWakeConsentMutation creates new mutation for the WakeConsent entity.
+func newWakeConsentMutation(c config, op Op, opts ...wakeconsentOption) *WakeConsentMutation {
+	m := &WakeConsentMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeConsent,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeConsentID sets the ID field of the mutation.
+func withWakeConsentID(id uuid.UUID) wakeconsentOption {
+	return func(m *WakeConsentMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeConsent
+		)
+		m.oldValue = func(ctx context.Context) (*WakeConsent, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeConsent.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeConsent sets the old WakeConsent of the mutation.
+func withWakeConsent(node *WakeConsent) wakeconsentOption {
+	return func(m *WakeConsentMutation) {
+		m.oldValue = func(context.Context) (*WakeConsent, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeConsentMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeConsentMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeConsent entities.
+func (m *WakeConsentMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeConsentMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeConsentMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeConsent.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeConsentMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeConsentMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeConsentMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeConsentMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeConsentMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeConsentMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeConsentMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeConsentMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeConsentMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *WakeConsentMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *WakeConsentMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *WakeConsentMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *WakeConsentMutation) SetUserID(u uuid.UUID) {
+	m.user = &u
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *WakeConsentMutation) UserID() (r uuid.UUID, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *WakeConsentMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *WakeConsentMutation) SetVersion(s string) {
+	m.version = &s
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *WakeConsentMutation) Version() (r string, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *WakeConsentMutation) ResetVersion() {
+	m.version = nil
+}
+
+// SetGrantedAt sets the "granted_at" field.
+func (m *WakeConsentMutation) SetGrantedAt(t time.Time) {
+	m.granted_at = &t
+}
+
+// GrantedAt returns the value of the "granted_at" field in the mutation.
+func (m *WakeConsentMutation) GrantedAt() (r time.Time, exists bool) {
+	v := m.granted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGrantedAt returns the old "granted_at" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldGrantedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGrantedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGrantedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGrantedAt: %w", err)
+	}
+	return oldValue.GrantedAt, nil
+}
+
+// ResetGrantedAt resets all changes to the "granted_at" field.
+func (m *WakeConsentMutation) ResetGrantedAt() {
+	m.granted_at = nil
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *WakeConsentMutation) SetRevokedAt(t time.Time) {
+	m.revoked_at = &t
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *WakeConsentMutation) RevokedAt() (r time.Time, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the WakeConsent entity.
+// If the WakeConsent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeConsentMutation) OldRevokedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// ClearRevokedAt clears the value of the "revoked_at" field.
+func (m *WakeConsentMutation) ClearRevokedAt() {
+	m.revoked_at = nil
+	m.clearedFields[wakeconsent.FieldRevokedAt] = struct{}{}
+}
+
+// RevokedAtCleared returns if the "revoked_at" field was cleared in this mutation.
+func (m *WakeConsentMutation) RevokedAtCleared() bool {
+	_, ok := m.clearedFields[wakeconsent.FieldRevokedAt]
+	return ok
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *WakeConsentMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	delete(m.clearedFields, wakeconsent.FieldRevokedAt)
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeConsentMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakeconsent.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeConsentMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeConsentMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeConsentMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *WakeConsentMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[wakeconsent.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *WakeConsentMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *WakeConsentMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *WakeConsentMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// ClearUser clears the "user" edge to the EndUser entity.
+func (m *WakeConsentMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[wakeconsent.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the EndUser entity was cleared.
+func (m *WakeConsentMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *WakeConsentMutation) UserIDs() (ids []uuid.UUID) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *WakeConsentMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// Where appends a list predicates to the WakeConsentMutation builder.
+func (m *WakeConsentMutation) Where(ps ...predicate.WakeConsent) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeConsentMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeConsentMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeConsent, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeConsentMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeConsentMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeConsent).
+func (m *WakeConsentMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeConsentMutation) Fields() []string {
+	fields := make([]string, 0, 8)
+	if m.created_at != nil {
+		fields = append(fields, wakeconsent.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakeconsent.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakeconsent.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, wakeconsent.FieldDeviceID)
+	}
+	if m.user != nil {
+		fields = append(fields, wakeconsent.FieldUserID)
+	}
+	if m.version != nil {
+		fields = append(fields, wakeconsent.FieldVersion)
+	}
+	if m.granted_at != nil {
+		fields = append(fields, wakeconsent.FieldGrantedAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, wakeconsent.FieldRevokedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeConsentMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakeconsent.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakeconsent.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakeconsent.FieldTenantID:
+		return m.TenantID()
+	case wakeconsent.FieldDeviceID:
+		return m.DeviceID()
+	case wakeconsent.FieldUserID:
+		return m.UserID()
+	case wakeconsent.FieldVersion:
+		return m.Version()
+	case wakeconsent.FieldGrantedAt:
+		return m.GrantedAt()
+	case wakeconsent.FieldRevokedAt:
+		return m.RevokedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeConsentMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakeconsent.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakeconsent.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakeconsent.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakeconsent.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case wakeconsent.FieldUserID:
+		return m.OldUserID(ctx)
+	case wakeconsent.FieldVersion:
+		return m.OldVersion(ctx)
+	case wakeconsent.FieldGrantedAt:
+		return m.OldGrantedAt(ctx)
+	case wakeconsent.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeConsent field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeConsentMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakeconsent.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakeconsent.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakeconsent.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakeconsent.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case wakeconsent.FieldUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case wakeconsent.FieldVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case wakeconsent.FieldGrantedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGrantedAt(v)
+		return nil
+	case wakeconsent.FieldRevokedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeConsent field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeConsentMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeConsentMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeConsentMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown WakeConsent numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeConsentMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(wakeconsent.FieldRevokedAt) {
+		fields = append(fields, wakeconsent.FieldRevokedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeConsentMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeConsentMutation) ClearField(name string) error {
+	switch name {
+	case wakeconsent.FieldRevokedAt:
+		m.ClearRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeConsent nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeConsentMutation) ResetField(name string) error {
+	switch name {
+	case wakeconsent.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakeconsent.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakeconsent.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakeconsent.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case wakeconsent.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case wakeconsent.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case wakeconsent.FieldGrantedAt:
+		m.ResetGrantedAt()
+		return nil
+	case wakeconsent.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeConsent field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeConsentMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.tenant != nil {
+		edges = append(edges, wakeconsent.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, wakeconsent.EdgeDevice)
+	}
+	if m.user != nil {
+		edges = append(edges, wakeconsent.EdgeUser)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeConsentMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakeconsent.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakeconsent.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakeconsent.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeConsentMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeConsentMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeConsentMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedtenant {
+		edges = append(edges, wakeconsent.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, wakeconsent.EdgeDevice)
+	}
+	if m.cleareduser {
+		edges = append(edges, wakeconsent.EdgeUser)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeConsentMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakeconsent.EdgeTenant:
+		return m.clearedtenant
+	case wakeconsent.EdgeDevice:
+		return m.cleareddevice
+	case wakeconsent.EdgeUser:
+		return m.cleareduser
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeConsentMutation) ClearEdge(name string) error {
+	switch name {
+	case wakeconsent.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakeconsent.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	case wakeconsent.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeConsent unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeConsentMutation) ResetEdge(name string) error {
+	switch name {
+	case wakeconsent.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakeconsent.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	case wakeconsent.EdgeUser:
+		m.ResetUser()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeConsent edge %s", name)
+}
+
+// WakeModelMutation represents an operation that mutates the WakeModel nodes in the graph.
+type WakeModelMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	version          *string
+	engine           *string
+	chip             *string
+	notes            *string
+	state            *wakemodel.State
+	blob_key         *string
+	size             *int64
+	addsize          *int64
+	sha256           *string
+	clearedFields    map[string]struct{}
+	tenant           *uuid.UUID
+	clearedtenant    bool
+	wake_word        *uuid.UUID
+	clearedwake_word bool
+	done             bool
+	oldValue         func(context.Context) (*WakeModel, error)
+	predicates       []predicate.WakeModel
+}
+
+var _ ent.Mutation = (*WakeModelMutation)(nil)
+
+// wakemodelOption allows management of the mutation configuration using functional options.
+type wakemodelOption func(*WakeModelMutation)
+
+// newWakeModelMutation creates new mutation for the WakeModel entity.
+func newWakeModelMutation(c config, op Op, opts ...wakemodelOption) *WakeModelMutation {
+	m := &WakeModelMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeModel,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeModelID sets the ID field of the mutation.
+func withWakeModelID(id uuid.UUID) wakemodelOption {
+	return func(m *WakeModelMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeModel
+		)
+		m.oldValue = func(ctx context.Context) (*WakeModel, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeModel.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeModel sets the old WakeModel of the mutation.
+func withWakeModel(node *WakeModel) wakemodelOption {
+	return func(m *WakeModelMutation) {
+		m.oldValue = func(context.Context) (*WakeModel, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeModelMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeModelMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeModel entities.
+func (m *WakeModelMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeModelMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeModelMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeModel.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeModelMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeModelMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeModelMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeModelMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeModelMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeModelMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeModelMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeModelMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeModelMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetWakeWordID sets the "wake_word_id" field.
+func (m *WakeModelMutation) SetWakeWordID(u uuid.UUID) {
+	m.wake_word = &u
+}
+
+// WakeWordID returns the value of the "wake_word_id" field in the mutation.
+func (m *WakeModelMutation) WakeWordID() (r uuid.UUID, exists bool) {
+	v := m.wake_word
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakeWordID returns the old "wake_word_id" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldWakeWordID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakeWordID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakeWordID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakeWordID: %w", err)
+	}
+	return oldValue.WakeWordID, nil
+}
+
+// ResetWakeWordID resets all changes to the "wake_word_id" field.
+func (m *WakeModelMutation) ResetWakeWordID() {
+	m.wake_word = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *WakeModelMutation) SetVersion(s string) {
+	m.version = &s
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *WakeModelMutation) Version() (r string, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *WakeModelMutation) ResetVersion() {
+	m.version = nil
+}
+
+// SetEngine sets the "engine" field.
+func (m *WakeModelMutation) SetEngine(s string) {
+	m.engine = &s
+}
+
+// Engine returns the value of the "engine" field in the mutation.
+func (m *WakeModelMutation) Engine() (r string, exists bool) {
+	v := m.engine
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEngine returns the old "engine" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldEngine(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEngine is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEngine requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEngine: %w", err)
+	}
+	return oldValue.Engine, nil
+}
+
+// ResetEngine resets all changes to the "engine" field.
+func (m *WakeModelMutation) ResetEngine() {
+	m.engine = nil
+}
+
+// SetChip sets the "chip" field.
+func (m *WakeModelMutation) SetChip(s string) {
+	m.chip = &s
+}
+
+// Chip returns the value of the "chip" field in the mutation.
+func (m *WakeModelMutation) Chip() (r string, exists bool) {
+	v := m.chip
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChip returns the old "chip" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldChip(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChip is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChip requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChip: %w", err)
+	}
+	return oldValue.Chip, nil
+}
+
+// ResetChip resets all changes to the "chip" field.
+func (m *WakeModelMutation) ResetChip() {
+	m.chip = nil
+}
+
+// SetNotes sets the "notes" field.
+func (m *WakeModelMutation) SetNotes(s string) {
+	m.notes = &s
+}
+
+// Notes returns the value of the "notes" field in the mutation.
+func (m *WakeModelMutation) Notes() (r string, exists bool) {
+	v := m.notes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNotes returns the old "notes" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldNotes(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNotes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNotes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNotes: %w", err)
+	}
+	return oldValue.Notes, nil
+}
+
+// ResetNotes resets all changes to the "notes" field.
+func (m *WakeModelMutation) ResetNotes() {
+	m.notes = nil
+}
+
+// SetState sets the "state" field.
+func (m *WakeModelMutation) SetState(w wakemodel.State) {
+	m.state = &w
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *WakeModelMutation) State() (r wakemodel.State, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldState(ctx context.Context) (v wakemodel.State, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *WakeModelMutation) ResetState() {
+	m.state = nil
+}
+
+// SetBlobKey sets the "blob_key" field.
+func (m *WakeModelMutation) SetBlobKey(s string) {
+	m.blob_key = &s
+}
+
+// BlobKey returns the value of the "blob_key" field in the mutation.
+func (m *WakeModelMutation) BlobKey() (r string, exists bool) {
+	v := m.blob_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBlobKey returns the old "blob_key" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldBlobKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBlobKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBlobKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBlobKey: %w", err)
+	}
+	return oldValue.BlobKey, nil
+}
+
+// ResetBlobKey resets all changes to the "blob_key" field.
+func (m *WakeModelMutation) ResetBlobKey() {
+	m.blob_key = nil
+}
+
+// SetSize sets the "size" field.
+func (m *WakeModelMutation) SetSize(i int64) {
+	m.size = &i
+	m.addsize = nil
+}
+
+// Size returns the value of the "size" field in the mutation.
+func (m *WakeModelMutation) Size() (r int64, exists bool) {
+	v := m.size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSize returns the old "size" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldSize(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSize: %w", err)
+	}
+	return oldValue.Size, nil
+}
+
+// AddSize adds i to the "size" field.
+func (m *WakeModelMutation) AddSize(i int64) {
+	if m.addsize != nil {
+		*m.addsize += i
+	} else {
+		m.addsize = &i
+	}
+}
+
+// AddedSize returns the value that was added to the "size" field in this mutation.
+func (m *WakeModelMutation) AddedSize() (r int64, exists bool) {
+	v := m.addsize
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSize resets all changes to the "size" field.
+func (m *WakeModelMutation) ResetSize() {
+	m.size = nil
+	m.addsize = nil
+}
+
+// SetSha256 sets the "sha256" field.
+func (m *WakeModelMutation) SetSha256(s string) {
+	m.sha256 = &s
+}
+
+// Sha256 returns the value of the "sha256" field in the mutation.
+func (m *WakeModelMutation) Sha256() (r string, exists bool) {
+	v := m.sha256
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSha256 returns the old "sha256" field's value of the WakeModel entity.
+// If the WakeModel object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeModelMutation) OldSha256(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSha256 is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSha256 requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSha256: %w", err)
+	}
+	return oldValue.Sha256, nil
+}
+
+// ResetSha256 resets all changes to the "sha256" field.
+func (m *WakeModelMutation) ResetSha256() {
+	m.sha256 = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeModelMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakemodel.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeModelMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeModelMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeModelMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearWakeWord clears the "wake_word" edge to the WakeWord entity.
+func (m *WakeModelMutation) ClearWakeWord() {
+	m.clearedwake_word = true
+	m.clearedFields[wakemodel.FieldWakeWordID] = struct{}{}
+}
+
+// WakeWordCleared reports if the "wake_word" edge to the WakeWord entity was cleared.
+func (m *WakeModelMutation) WakeWordCleared() bool {
+	return m.clearedwake_word
+}
+
+// WakeWordIDs returns the "wake_word" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// WakeWordID instead. It exists only for internal usage by the builders.
+func (m *WakeModelMutation) WakeWordIDs() (ids []uuid.UUID) {
+	if id := m.wake_word; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetWakeWord resets all changes to the "wake_word" edge.
+func (m *WakeModelMutation) ResetWakeWord() {
+	m.wake_word = nil
+	m.clearedwake_word = false
+}
+
+// Where appends a list predicates to the WakeModelMutation builder.
+func (m *WakeModelMutation) Where(ps ...predicate.WakeModel) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeModelMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeModelMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeModel, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeModelMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeModelMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeModel).
+func (m *WakeModelMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeModelMutation) Fields() []string {
+	fields := make([]string, 0, 12)
+	if m.created_at != nil {
+		fields = append(fields, wakemodel.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakemodel.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakemodel.FieldTenantID)
+	}
+	if m.wake_word != nil {
+		fields = append(fields, wakemodel.FieldWakeWordID)
+	}
+	if m.version != nil {
+		fields = append(fields, wakemodel.FieldVersion)
+	}
+	if m.engine != nil {
+		fields = append(fields, wakemodel.FieldEngine)
+	}
+	if m.chip != nil {
+		fields = append(fields, wakemodel.FieldChip)
+	}
+	if m.notes != nil {
+		fields = append(fields, wakemodel.FieldNotes)
+	}
+	if m.state != nil {
+		fields = append(fields, wakemodel.FieldState)
+	}
+	if m.blob_key != nil {
+		fields = append(fields, wakemodel.FieldBlobKey)
+	}
+	if m.size != nil {
+		fields = append(fields, wakemodel.FieldSize)
+	}
+	if m.sha256 != nil {
+		fields = append(fields, wakemodel.FieldSha256)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeModelMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakemodel.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakemodel.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakemodel.FieldTenantID:
+		return m.TenantID()
+	case wakemodel.FieldWakeWordID:
+		return m.WakeWordID()
+	case wakemodel.FieldVersion:
+		return m.Version()
+	case wakemodel.FieldEngine:
+		return m.Engine()
+	case wakemodel.FieldChip:
+		return m.Chip()
+	case wakemodel.FieldNotes:
+		return m.Notes()
+	case wakemodel.FieldState:
+		return m.State()
+	case wakemodel.FieldBlobKey:
+		return m.BlobKey()
+	case wakemodel.FieldSize:
+		return m.Size()
+	case wakemodel.FieldSha256:
+		return m.Sha256()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeModelMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakemodel.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakemodel.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakemodel.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakemodel.FieldWakeWordID:
+		return m.OldWakeWordID(ctx)
+	case wakemodel.FieldVersion:
+		return m.OldVersion(ctx)
+	case wakemodel.FieldEngine:
+		return m.OldEngine(ctx)
+	case wakemodel.FieldChip:
+		return m.OldChip(ctx)
+	case wakemodel.FieldNotes:
+		return m.OldNotes(ctx)
+	case wakemodel.FieldState:
+		return m.OldState(ctx)
+	case wakemodel.FieldBlobKey:
+		return m.OldBlobKey(ctx)
+	case wakemodel.FieldSize:
+		return m.OldSize(ctx)
+	case wakemodel.FieldSha256:
+		return m.OldSha256(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeModel field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeModelMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakemodel.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakemodel.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakemodel.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakemodel.FieldWakeWordID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakeWordID(v)
+		return nil
+	case wakemodel.FieldVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case wakemodel.FieldEngine:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEngine(v)
+		return nil
+	case wakemodel.FieldChip:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChip(v)
+		return nil
+	case wakemodel.FieldNotes:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNotes(v)
+		return nil
+	case wakemodel.FieldState:
+		v, ok := value.(wakemodel.State)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	case wakemodel.FieldBlobKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBlobKey(v)
+		return nil
+	case wakemodel.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSize(v)
+		return nil
+	case wakemodel.FieldSha256:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSha256(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeModel field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeModelMutation) AddedFields() []string {
+	var fields []string
+	if m.addsize != nil {
+		fields = append(fields, wakemodel.FieldSize)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeModelMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case wakemodel.FieldSize:
+		return m.AddedSize()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeModelMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case wakemodel.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSize(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeModel numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeModelMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeModelMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeModelMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown WakeModel nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeModelMutation) ResetField(name string) error {
+	switch name {
+	case wakemodel.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakemodel.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakemodel.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakemodel.FieldWakeWordID:
+		m.ResetWakeWordID()
+		return nil
+	case wakemodel.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case wakemodel.FieldEngine:
+		m.ResetEngine()
+		return nil
+	case wakemodel.FieldChip:
+		m.ResetChip()
+		return nil
+	case wakemodel.FieldNotes:
+		m.ResetNotes()
+		return nil
+	case wakemodel.FieldState:
+		m.ResetState()
+		return nil
+	case wakemodel.FieldBlobKey:
+		m.ResetBlobKey()
+		return nil
+	case wakemodel.FieldSize:
+		m.ResetSize()
+		return nil
+	case wakemodel.FieldSha256:
+		m.ResetSha256()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeModel field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeModelMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, wakemodel.EdgeTenant)
+	}
+	if m.wake_word != nil {
+		edges = append(edges, wakemodel.EdgeWakeWord)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeModelMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakemodel.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakemodel.EdgeWakeWord:
+		if id := m.wake_word; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeModelMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeModelMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeModelMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, wakemodel.EdgeTenant)
+	}
+	if m.clearedwake_word {
+		edges = append(edges, wakemodel.EdgeWakeWord)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeModelMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakemodel.EdgeTenant:
+		return m.clearedtenant
+	case wakemodel.EdgeWakeWord:
+		return m.clearedwake_word
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeModelMutation) ClearEdge(name string) error {
+	switch name {
+	case wakemodel.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakemodel.EdgeWakeWord:
+		m.ClearWakeWord()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeModel unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeModelMutation) ResetEdge(name string) error {
+	switch name {
+	case wakemodel.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakemodel.EdgeWakeWord:
+		m.ResetWakeWord()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeModel edge %s", name)
+}
+
+// WakeSampleMutation represents an operation that mutates the WakeSample nodes in the graph.
+type WakeSampleMutation struct {
+	config
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	blob_key          *string
+	size              *int64
+	addsize           *int64
+	duration_ms       *int64
+	addduration_ms    *int64
+	language          *string
+	model_version     *string
+	sensitivity       *string
+	expires_at        *time.Time
+	clearedFields     map[string]struct{}
+	tenant            *uuid.UUID
+	clearedtenant     bool
+	device            *uuid.UUID
+	cleareddevice     bool
+	consent           *uuid.UUID
+	clearedconsent    bool
+	covered_by        *uuid.UUID
+	clearedcovered_by bool
+	done              bool
+	oldValue          func(context.Context) (*WakeSample, error)
+	predicates        []predicate.WakeSample
+}
+
+var _ ent.Mutation = (*WakeSampleMutation)(nil)
+
+// wakesampleOption allows management of the mutation configuration using functional options.
+type wakesampleOption func(*WakeSampleMutation)
+
+// newWakeSampleMutation creates new mutation for the WakeSample entity.
+func newWakeSampleMutation(c config, op Op, opts ...wakesampleOption) *WakeSampleMutation {
+	m := &WakeSampleMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeSample,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeSampleID sets the ID field of the mutation.
+func withWakeSampleID(id uuid.UUID) wakesampleOption {
+	return func(m *WakeSampleMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeSample
+		)
+		m.oldValue = func(ctx context.Context) (*WakeSample, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeSample.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeSample sets the old WakeSample of the mutation.
+func withWakeSample(node *WakeSample) wakesampleOption {
+	return func(m *WakeSampleMutation) {
+		m.oldValue = func(context.Context) (*WakeSample, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeSampleMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeSampleMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeSample entities.
+func (m *WakeSampleMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeSampleMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeSampleMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeSample.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeSampleMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeSampleMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeSampleMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeSampleMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeSampleMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeSampleMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeSampleMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeSampleMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeSampleMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetDeviceID sets the "device_id" field.
+func (m *WakeSampleMutation) SetDeviceID(u uuid.UUID) {
+	m.device = &u
+}
+
+// DeviceID returns the value of the "device_id" field in the mutation.
+func (m *WakeSampleMutation) DeviceID() (r uuid.UUID, exists bool) {
+	v := m.device
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceID returns the old "device_id" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceID: %w", err)
+	}
+	return oldValue.DeviceID, nil
+}
+
+// ResetDeviceID resets all changes to the "device_id" field.
+func (m *WakeSampleMutation) ResetDeviceID() {
+	m.device = nil
+}
+
+// SetConsentID sets the "consent_id" field.
+func (m *WakeSampleMutation) SetConsentID(u uuid.UUID) {
+	m.consent = &u
+}
+
+// ConsentID returns the value of the "consent_id" field in the mutation.
+func (m *WakeSampleMutation) ConsentID() (r uuid.UUID, exists bool) {
+	v := m.consent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldConsentID returns the old "consent_id" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldConsentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldConsentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldConsentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldConsentID: %w", err)
+	}
+	return oldValue.ConsentID, nil
+}
+
+// ResetConsentID resets all changes to the "consent_id" field.
+func (m *WakeSampleMutation) ResetConsentID() {
+	m.consent = nil
+}
+
+// SetCoveredByID sets the "covered_by_id" field.
+func (m *WakeSampleMutation) SetCoveredByID(u uuid.UUID) {
+	m.covered_by = &u
+}
+
+// CoveredByID returns the value of the "covered_by_id" field in the mutation.
+func (m *WakeSampleMutation) CoveredByID() (r uuid.UUID, exists bool) {
+	v := m.covered_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCoveredByID returns the old "covered_by_id" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldCoveredByID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCoveredByID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCoveredByID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCoveredByID: %w", err)
+	}
+	return oldValue.CoveredByID, nil
+}
+
+// ClearCoveredByID clears the value of the "covered_by_id" field.
+func (m *WakeSampleMutation) ClearCoveredByID() {
+	m.covered_by = nil
+	m.clearedFields[wakesample.FieldCoveredByID] = struct{}{}
+}
+
+// CoveredByIDCleared returns if the "covered_by_id" field was cleared in this mutation.
+func (m *WakeSampleMutation) CoveredByIDCleared() bool {
+	_, ok := m.clearedFields[wakesample.FieldCoveredByID]
+	return ok
+}
+
+// ResetCoveredByID resets all changes to the "covered_by_id" field.
+func (m *WakeSampleMutation) ResetCoveredByID() {
+	m.covered_by = nil
+	delete(m.clearedFields, wakesample.FieldCoveredByID)
+}
+
+// SetBlobKey sets the "blob_key" field.
+func (m *WakeSampleMutation) SetBlobKey(s string) {
+	m.blob_key = &s
+}
+
+// BlobKey returns the value of the "blob_key" field in the mutation.
+func (m *WakeSampleMutation) BlobKey() (r string, exists bool) {
+	v := m.blob_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBlobKey returns the old "blob_key" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldBlobKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBlobKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBlobKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBlobKey: %w", err)
+	}
+	return oldValue.BlobKey, nil
+}
+
+// ResetBlobKey resets all changes to the "blob_key" field.
+func (m *WakeSampleMutation) ResetBlobKey() {
+	m.blob_key = nil
+}
+
+// SetSize sets the "size" field.
+func (m *WakeSampleMutation) SetSize(i int64) {
+	m.size = &i
+	m.addsize = nil
+}
+
+// Size returns the value of the "size" field in the mutation.
+func (m *WakeSampleMutation) Size() (r int64, exists bool) {
+	v := m.size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSize returns the old "size" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldSize(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSize: %w", err)
+	}
+	return oldValue.Size, nil
+}
+
+// AddSize adds i to the "size" field.
+func (m *WakeSampleMutation) AddSize(i int64) {
+	if m.addsize != nil {
+		*m.addsize += i
+	} else {
+		m.addsize = &i
+	}
+}
+
+// AddedSize returns the value that was added to the "size" field in this mutation.
+func (m *WakeSampleMutation) AddedSize() (r int64, exists bool) {
+	v := m.addsize
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSize resets all changes to the "size" field.
+func (m *WakeSampleMutation) ResetSize() {
+	m.size = nil
+	m.addsize = nil
+}
+
+// SetDurationMs sets the "duration_ms" field.
+func (m *WakeSampleMutation) SetDurationMs(i int64) {
+	m.duration_ms = &i
+	m.addduration_ms = nil
+}
+
+// DurationMs returns the value of the "duration_ms" field in the mutation.
+func (m *WakeSampleMutation) DurationMs() (r int64, exists bool) {
+	v := m.duration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDurationMs returns the old "duration_ms" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldDurationMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDurationMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDurationMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDurationMs: %w", err)
+	}
+	return oldValue.DurationMs, nil
+}
+
+// AddDurationMs adds i to the "duration_ms" field.
+func (m *WakeSampleMutation) AddDurationMs(i int64) {
+	if m.addduration_ms != nil {
+		*m.addduration_ms += i
+	} else {
+		m.addduration_ms = &i
+	}
+}
+
+// AddedDurationMs returns the value that was added to the "duration_ms" field in this mutation.
+func (m *WakeSampleMutation) AddedDurationMs() (r int64, exists bool) {
+	v := m.addduration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDurationMs resets all changes to the "duration_ms" field.
+func (m *WakeSampleMutation) ResetDurationMs() {
+	m.duration_ms = nil
+	m.addduration_ms = nil
+}
+
+// SetLanguage sets the "language" field.
+func (m *WakeSampleMutation) SetLanguage(s string) {
+	m.language = &s
+}
+
+// Language returns the value of the "language" field in the mutation.
+func (m *WakeSampleMutation) Language() (r string, exists bool) {
+	v := m.language
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLanguage returns the old "language" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldLanguage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLanguage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLanguage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLanguage: %w", err)
+	}
+	return oldValue.Language, nil
+}
+
+// ResetLanguage resets all changes to the "language" field.
+func (m *WakeSampleMutation) ResetLanguage() {
+	m.language = nil
+}
+
+// SetModelVersion sets the "model_version" field.
+func (m *WakeSampleMutation) SetModelVersion(s string) {
+	m.model_version = &s
+}
+
+// ModelVersion returns the value of the "model_version" field in the mutation.
+func (m *WakeSampleMutation) ModelVersion() (r string, exists bool) {
+	v := m.model_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldModelVersion returns the old "model_version" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldModelVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldModelVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldModelVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldModelVersion: %w", err)
+	}
+	return oldValue.ModelVersion, nil
+}
+
+// ResetModelVersion resets all changes to the "model_version" field.
+func (m *WakeSampleMutation) ResetModelVersion() {
+	m.model_version = nil
+}
+
+// SetSensitivity sets the "sensitivity" field.
+func (m *WakeSampleMutation) SetSensitivity(s string) {
+	m.sensitivity = &s
+}
+
+// Sensitivity returns the value of the "sensitivity" field in the mutation.
+func (m *WakeSampleMutation) Sensitivity() (r string, exists bool) {
+	v := m.sensitivity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSensitivity returns the old "sensitivity" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldSensitivity(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSensitivity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSensitivity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSensitivity: %w", err)
+	}
+	return oldValue.Sensitivity, nil
+}
+
+// ResetSensitivity resets all changes to the "sensitivity" field.
+func (m *WakeSampleMutation) ResetSensitivity() {
+	m.sensitivity = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *WakeSampleMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *WakeSampleMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the WakeSample entity.
+// If the WakeSample object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeSampleMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *WakeSampleMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeSampleMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakesample.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeSampleMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeSampleMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeSampleMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearDevice clears the "device" edge to the Device entity.
+func (m *WakeSampleMutation) ClearDevice() {
+	m.cleareddevice = true
+	m.clearedFields[wakesample.FieldDeviceID] = struct{}{}
+}
+
+// DeviceCleared reports if the "device" edge to the Device entity was cleared.
+func (m *WakeSampleMutation) DeviceCleared() bool {
+	return m.cleareddevice
+}
+
+// DeviceIDs returns the "device" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeviceID instead. It exists only for internal usage by the builders.
+func (m *WakeSampleMutation) DeviceIDs() (ids []uuid.UUID) {
+	if id := m.device; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDevice resets all changes to the "device" edge.
+func (m *WakeSampleMutation) ResetDevice() {
+	m.device = nil
+	m.cleareddevice = false
+}
+
+// ClearConsent clears the "consent" edge to the WakeConsent entity.
+func (m *WakeSampleMutation) ClearConsent() {
+	m.clearedconsent = true
+	m.clearedFields[wakesample.FieldConsentID] = struct{}{}
+}
+
+// ConsentCleared reports if the "consent" edge to the WakeConsent entity was cleared.
+func (m *WakeSampleMutation) ConsentCleared() bool {
+	return m.clearedconsent
+}
+
+// ConsentIDs returns the "consent" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ConsentID instead. It exists only for internal usage by the builders.
+func (m *WakeSampleMutation) ConsentIDs() (ids []uuid.UUID) {
+	if id := m.consent; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetConsent resets all changes to the "consent" edge.
+func (m *WakeSampleMutation) ResetConsent() {
+	m.consent = nil
+	m.clearedconsent = false
+}
+
+// ClearCoveredBy clears the "covered_by" edge to the WakeConsent entity.
+func (m *WakeSampleMutation) ClearCoveredBy() {
+	m.clearedcovered_by = true
+	m.clearedFields[wakesample.FieldCoveredByID] = struct{}{}
+}
+
+// CoveredByCleared reports if the "covered_by" edge to the WakeConsent entity was cleared.
+func (m *WakeSampleMutation) CoveredByCleared() bool {
+	return m.CoveredByIDCleared() || m.clearedcovered_by
+}
+
+// CoveredByIDs returns the "covered_by" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// CoveredByID instead. It exists only for internal usage by the builders.
+func (m *WakeSampleMutation) CoveredByIDs() (ids []uuid.UUID) {
+	if id := m.covered_by; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetCoveredBy resets all changes to the "covered_by" edge.
+func (m *WakeSampleMutation) ResetCoveredBy() {
+	m.covered_by = nil
+	m.clearedcovered_by = false
+}
+
+// Where appends a list predicates to the WakeSampleMutation builder.
+func (m *WakeSampleMutation) Where(ps ...predicate.WakeSample) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeSampleMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeSampleMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeSample, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeSampleMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeSampleMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeSample).
+func (m *WakeSampleMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeSampleMutation) Fields() []string {
+	fields := make([]string, 0, 13)
+	if m.created_at != nil {
+		fields = append(fields, wakesample.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakesample.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakesample.FieldTenantID)
+	}
+	if m.device != nil {
+		fields = append(fields, wakesample.FieldDeviceID)
+	}
+	if m.consent != nil {
+		fields = append(fields, wakesample.FieldConsentID)
+	}
+	if m.covered_by != nil {
+		fields = append(fields, wakesample.FieldCoveredByID)
+	}
+	if m.blob_key != nil {
+		fields = append(fields, wakesample.FieldBlobKey)
+	}
+	if m.size != nil {
+		fields = append(fields, wakesample.FieldSize)
+	}
+	if m.duration_ms != nil {
+		fields = append(fields, wakesample.FieldDurationMs)
+	}
+	if m.language != nil {
+		fields = append(fields, wakesample.FieldLanguage)
+	}
+	if m.model_version != nil {
+		fields = append(fields, wakesample.FieldModelVersion)
+	}
+	if m.sensitivity != nil {
+		fields = append(fields, wakesample.FieldSensitivity)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, wakesample.FieldExpiresAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeSampleMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakesample.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakesample.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakesample.FieldTenantID:
+		return m.TenantID()
+	case wakesample.FieldDeviceID:
+		return m.DeviceID()
+	case wakesample.FieldConsentID:
+		return m.ConsentID()
+	case wakesample.FieldCoveredByID:
+		return m.CoveredByID()
+	case wakesample.FieldBlobKey:
+		return m.BlobKey()
+	case wakesample.FieldSize:
+		return m.Size()
+	case wakesample.FieldDurationMs:
+		return m.DurationMs()
+	case wakesample.FieldLanguage:
+		return m.Language()
+	case wakesample.FieldModelVersion:
+		return m.ModelVersion()
+	case wakesample.FieldSensitivity:
+		return m.Sensitivity()
+	case wakesample.FieldExpiresAt:
+		return m.ExpiresAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeSampleMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakesample.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakesample.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakesample.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakesample.FieldDeviceID:
+		return m.OldDeviceID(ctx)
+	case wakesample.FieldConsentID:
+		return m.OldConsentID(ctx)
+	case wakesample.FieldCoveredByID:
+		return m.OldCoveredByID(ctx)
+	case wakesample.FieldBlobKey:
+		return m.OldBlobKey(ctx)
+	case wakesample.FieldSize:
+		return m.OldSize(ctx)
+	case wakesample.FieldDurationMs:
+		return m.OldDurationMs(ctx)
+	case wakesample.FieldLanguage:
+		return m.OldLanguage(ctx)
+	case wakesample.FieldModelVersion:
+		return m.OldModelVersion(ctx)
+	case wakesample.FieldSensitivity:
+		return m.OldSensitivity(ctx)
+	case wakesample.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeSample field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeSampleMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakesample.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakesample.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakesample.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakesample.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case wakesample.FieldConsentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetConsentID(v)
+		return nil
+	case wakesample.FieldCoveredByID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCoveredByID(v)
+		return nil
+	case wakesample.FieldBlobKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBlobKey(v)
+		return nil
+	case wakesample.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSize(v)
+		return nil
+	case wakesample.FieldDurationMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDurationMs(v)
+		return nil
+	case wakesample.FieldLanguage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLanguage(v)
+		return nil
+	case wakesample.FieldModelVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModelVersion(v)
+		return nil
+	case wakesample.FieldSensitivity:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSensitivity(v)
+		return nil
+	case wakesample.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeSampleMutation) AddedFields() []string {
+	var fields []string
+	if m.addsize != nil {
+		fields = append(fields, wakesample.FieldSize)
+	}
+	if m.addduration_ms != nil {
+		fields = append(fields, wakesample.FieldDurationMs)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeSampleMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case wakesample.FieldSize:
+		return m.AddedSize()
+	case wakesample.FieldDurationMs:
+		return m.AddedDurationMs()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeSampleMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case wakesample.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSize(v)
+		return nil
+	case wakesample.FieldDurationMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDurationMs(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeSampleMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(wakesample.FieldCoveredByID) {
+		fields = append(fields, wakesample.FieldCoveredByID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeSampleMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeSampleMutation) ClearField(name string) error {
+	switch name {
+	case wakesample.FieldCoveredByID:
+		m.ClearCoveredByID()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeSampleMutation) ResetField(name string) error {
+	switch name {
+	case wakesample.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakesample.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakesample.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakesample.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case wakesample.FieldConsentID:
+		m.ResetConsentID()
+		return nil
+	case wakesample.FieldCoveredByID:
+		m.ResetCoveredByID()
+		return nil
+	case wakesample.FieldBlobKey:
+		m.ResetBlobKey()
+		return nil
+	case wakesample.FieldSize:
+		m.ResetSize()
+		return nil
+	case wakesample.FieldDurationMs:
+		m.ResetDurationMs()
+		return nil
+	case wakesample.FieldLanguage:
+		m.ResetLanguage()
+		return nil
+	case wakesample.FieldModelVersion:
+		m.ResetModelVersion()
+		return nil
+	case wakesample.FieldSensitivity:
+		m.ResetSensitivity()
+		return nil
+	case wakesample.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeSampleMutation) AddedEdges() []string {
+	edges := make([]string, 0, 4)
+	if m.tenant != nil {
+		edges = append(edges, wakesample.EdgeTenant)
+	}
+	if m.device != nil {
+		edges = append(edges, wakesample.EdgeDevice)
+	}
+	if m.consent != nil {
+		edges = append(edges, wakesample.EdgeConsent)
+	}
+	if m.covered_by != nil {
+		edges = append(edges, wakesample.EdgeCoveredBy)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeSampleMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakesample.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakesample.EdgeDevice:
+		if id := m.device; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakesample.EdgeConsent:
+		if id := m.consent; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakesample.EdgeCoveredBy:
+		if id := m.covered_by; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeSampleMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 4)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeSampleMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeSampleMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 4)
+	if m.clearedtenant {
+		edges = append(edges, wakesample.EdgeTenant)
+	}
+	if m.cleareddevice {
+		edges = append(edges, wakesample.EdgeDevice)
+	}
+	if m.clearedconsent {
+		edges = append(edges, wakesample.EdgeConsent)
+	}
+	if m.clearedcovered_by {
+		edges = append(edges, wakesample.EdgeCoveredBy)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeSampleMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakesample.EdgeTenant:
+		return m.clearedtenant
+	case wakesample.EdgeDevice:
+		return m.cleareddevice
+	case wakesample.EdgeConsent:
+		return m.clearedconsent
+	case wakesample.EdgeCoveredBy:
+		return m.clearedcovered_by
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeSampleMutation) ClearEdge(name string) error {
+	switch name {
+	case wakesample.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakesample.EdgeDevice:
+		m.ClearDevice()
+		return nil
+	case wakesample.EdgeConsent:
+		m.ClearConsent()
+		return nil
+	case wakesample.EdgeCoveredBy:
+		m.ClearCoveredBy()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeSampleMutation) ResetEdge(name string) error {
+	switch name {
+	case wakesample.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakesample.EdgeDevice:
+		m.ResetDevice()
+		return nil
+	case wakesample.EdgeConsent:
+		m.ResetConsent()
+		return nil
+	case wakesample.EdgeCoveredBy:
+		m.ResetCoveredBy()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeSample edge %s", name)
+}
+
+// WakeStatMutation represents an operation that mutates the WakeStat nodes in the graph.
+type WakeStatMutation struct {
+	config
+	op                  Op
+	typ                 string
+	id                  *uuid.UUID
+	created_at          *time.Time
+	updated_at          *time.Time
+	day                 *string
+	model_version       *string
+	firmware_version    *string
+	sensitivity         *string
+	wakes               *int64
+	addwakes            *int64
+	followed_speech     *int64
+	addfollowed_speech  *int64
+	followed_silence    *int64
+	addfollowed_silence *int64
+	check_accepted      *int64
+	addcheck_accepted   *int64
+	check_rejected      *int64
+	addcheck_rejected   *int64
+	check_failed        *int64
+	addcheck_failed     *int64
+	clearedFields       map[string]struct{}
+	tenant              *uuid.UUID
+	clearedtenant       bool
+	product             *uuid.UUID
+	clearedproduct      bool
+	done                bool
+	oldValue            func(context.Context) (*WakeStat, error)
+	predicates          []predicate.WakeStat
+}
+
+var _ ent.Mutation = (*WakeStatMutation)(nil)
+
+// wakestatOption allows management of the mutation configuration using functional options.
+type wakestatOption func(*WakeStatMutation)
+
+// newWakeStatMutation creates new mutation for the WakeStat entity.
+func newWakeStatMutation(c config, op Op, opts ...wakestatOption) *WakeStatMutation {
+	m := &WakeStatMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeStat,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeStatID sets the ID field of the mutation.
+func withWakeStatID(id uuid.UUID) wakestatOption {
+	return func(m *WakeStatMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeStat
+		)
+		m.oldValue = func(ctx context.Context) (*WakeStat, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeStat.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeStat sets the old WakeStat of the mutation.
+func withWakeStat(node *WakeStat) wakestatOption {
+	return func(m *WakeStatMutation) {
+		m.oldValue = func(context.Context) (*WakeStat, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeStatMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeStatMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeStat entities.
+func (m *WakeStatMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeStatMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeStatMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeStat.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeStatMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeStatMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeStatMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeStatMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeStatMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeStatMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeStatMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeStatMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeStatMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetProductID sets the "product_id" field.
+func (m *WakeStatMutation) SetProductID(u uuid.UUID) {
+	m.product = &u
+}
+
+// ProductID returns the value of the "product_id" field in the mutation.
+func (m *WakeStatMutation) ProductID() (r uuid.UUID, exists bool) {
+	v := m.product
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductID returns the old "product_id" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldProductID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductID: %w", err)
+	}
+	return oldValue.ProductID, nil
+}
+
+// ResetProductID resets all changes to the "product_id" field.
+func (m *WakeStatMutation) ResetProductID() {
+	m.product = nil
+}
+
+// SetDay sets the "day" field.
+func (m *WakeStatMutation) SetDay(s string) {
+	m.day = &s
+}
+
+// Day returns the value of the "day" field in the mutation.
+func (m *WakeStatMutation) Day() (r string, exists bool) {
+	v := m.day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDay returns the old "day" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldDay(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDay: %w", err)
+	}
+	return oldValue.Day, nil
+}
+
+// ResetDay resets all changes to the "day" field.
+func (m *WakeStatMutation) ResetDay() {
+	m.day = nil
+}
+
+// SetModelVersion sets the "model_version" field.
+func (m *WakeStatMutation) SetModelVersion(s string) {
+	m.model_version = &s
+}
+
+// ModelVersion returns the value of the "model_version" field in the mutation.
+func (m *WakeStatMutation) ModelVersion() (r string, exists bool) {
+	v := m.model_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldModelVersion returns the old "model_version" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldModelVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldModelVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldModelVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldModelVersion: %w", err)
+	}
+	return oldValue.ModelVersion, nil
+}
+
+// ResetModelVersion resets all changes to the "model_version" field.
+func (m *WakeStatMutation) ResetModelVersion() {
+	m.model_version = nil
+}
+
+// SetFirmwareVersion sets the "firmware_version" field.
+func (m *WakeStatMutation) SetFirmwareVersion(s string) {
+	m.firmware_version = &s
+}
+
+// FirmwareVersion returns the value of the "firmware_version" field in the mutation.
+func (m *WakeStatMutation) FirmwareVersion() (r string, exists bool) {
+	v := m.firmware_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirmwareVersion returns the old "firmware_version" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldFirmwareVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirmwareVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirmwareVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirmwareVersion: %w", err)
+	}
+	return oldValue.FirmwareVersion, nil
+}
+
+// ResetFirmwareVersion resets all changes to the "firmware_version" field.
+func (m *WakeStatMutation) ResetFirmwareVersion() {
+	m.firmware_version = nil
+}
+
+// SetSensitivity sets the "sensitivity" field.
+func (m *WakeStatMutation) SetSensitivity(s string) {
+	m.sensitivity = &s
+}
+
+// Sensitivity returns the value of the "sensitivity" field in the mutation.
+func (m *WakeStatMutation) Sensitivity() (r string, exists bool) {
+	v := m.sensitivity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSensitivity returns the old "sensitivity" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldSensitivity(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSensitivity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSensitivity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSensitivity: %w", err)
+	}
+	return oldValue.Sensitivity, nil
+}
+
+// ResetSensitivity resets all changes to the "sensitivity" field.
+func (m *WakeStatMutation) ResetSensitivity() {
+	m.sensitivity = nil
+}
+
+// SetWakes sets the "wakes" field.
+func (m *WakeStatMutation) SetWakes(i int64) {
+	m.wakes = &i
+	m.addwakes = nil
+}
+
+// Wakes returns the value of the "wakes" field in the mutation.
+func (m *WakeStatMutation) Wakes() (r int64, exists bool) {
+	v := m.wakes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWakes returns the old "wakes" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldWakes(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWakes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWakes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWakes: %w", err)
+	}
+	return oldValue.Wakes, nil
+}
+
+// AddWakes adds i to the "wakes" field.
+func (m *WakeStatMutation) AddWakes(i int64) {
+	if m.addwakes != nil {
+		*m.addwakes += i
+	} else {
+		m.addwakes = &i
+	}
+}
+
+// AddedWakes returns the value that was added to the "wakes" field in this mutation.
+func (m *WakeStatMutation) AddedWakes() (r int64, exists bool) {
+	v := m.addwakes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetWakes resets all changes to the "wakes" field.
+func (m *WakeStatMutation) ResetWakes() {
+	m.wakes = nil
+	m.addwakes = nil
+}
+
+// SetFollowedSpeech sets the "followed_speech" field.
+func (m *WakeStatMutation) SetFollowedSpeech(i int64) {
+	m.followed_speech = &i
+	m.addfollowed_speech = nil
+}
+
+// FollowedSpeech returns the value of the "followed_speech" field in the mutation.
+func (m *WakeStatMutation) FollowedSpeech() (r int64, exists bool) {
+	v := m.followed_speech
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFollowedSpeech returns the old "followed_speech" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldFollowedSpeech(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFollowedSpeech is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFollowedSpeech requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFollowedSpeech: %w", err)
+	}
+	return oldValue.FollowedSpeech, nil
+}
+
+// AddFollowedSpeech adds i to the "followed_speech" field.
+func (m *WakeStatMutation) AddFollowedSpeech(i int64) {
+	if m.addfollowed_speech != nil {
+		*m.addfollowed_speech += i
+	} else {
+		m.addfollowed_speech = &i
+	}
+}
+
+// AddedFollowedSpeech returns the value that was added to the "followed_speech" field in this mutation.
+func (m *WakeStatMutation) AddedFollowedSpeech() (r int64, exists bool) {
+	v := m.addfollowed_speech
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFollowedSpeech resets all changes to the "followed_speech" field.
+func (m *WakeStatMutation) ResetFollowedSpeech() {
+	m.followed_speech = nil
+	m.addfollowed_speech = nil
+}
+
+// SetFollowedSilence sets the "followed_silence" field.
+func (m *WakeStatMutation) SetFollowedSilence(i int64) {
+	m.followed_silence = &i
+	m.addfollowed_silence = nil
+}
+
+// FollowedSilence returns the value of the "followed_silence" field in the mutation.
+func (m *WakeStatMutation) FollowedSilence() (r int64, exists bool) {
+	v := m.followed_silence
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFollowedSilence returns the old "followed_silence" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldFollowedSilence(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFollowedSilence is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFollowedSilence requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFollowedSilence: %w", err)
+	}
+	return oldValue.FollowedSilence, nil
+}
+
+// AddFollowedSilence adds i to the "followed_silence" field.
+func (m *WakeStatMutation) AddFollowedSilence(i int64) {
+	if m.addfollowed_silence != nil {
+		*m.addfollowed_silence += i
+	} else {
+		m.addfollowed_silence = &i
+	}
+}
+
+// AddedFollowedSilence returns the value that was added to the "followed_silence" field in this mutation.
+func (m *WakeStatMutation) AddedFollowedSilence() (r int64, exists bool) {
+	v := m.addfollowed_silence
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFollowedSilence resets all changes to the "followed_silence" field.
+func (m *WakeStatMutation) ResetFollowedSilence() {
+	m.followed_silence = nil
+	m.addfollowed_silence = nil
+}
+
+// SetCheckAccepted sets the "check_accepted" field.
+func (m *WakeStatMutation) SetCheckAccepted(i int64) {
+	m.check_accepted = &i
+	m.addcheck_accepted = nil
+}
+
+// CheckAccepted returns the value of the "check_accepted" field in the mutation.
+func (m *WakeStatMutation) CheckAccepted() (r int64, exists bool) {
+	v := m.check_accepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckAccepted returns the old "check_accepted" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldCheckAccepted(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckAccepted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckAccepted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckAccepted: %w", err)
+	}
+	return oldValue.CheckAccepted, nil
+}
+
+// AddCheckAccepted adds i to the "check_accepted" field.
+func (m *WakeStatMutation) AddCheckAccepted(i int64) {
+	if m.addcheck_accepted != nil {
+		*m.addcheck_accepted += i
+	} else {
+		m.addcheck_accepted = &i
+	}
+}
+
+// AddedCheckAccepted returns the value that was added to the "check_accepted" field in this mutation.
+func (m *WakeStatMutation) AddedCheckAccepted() (r int64, exists bool) {
+	v := m.addcheck_accepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCheckAccepted resets all changes to the "check_accepted" field.
+func (m *WakeStatMutation) ResetCheckAccepted() {
+	m.check_accepted = nil
+	m.addcheck_accepted = nil
+}
+
+// SetCheckRejected sets the "check_rejected" field.
+func (m *WakeStatMutation) SetCheckRejected(i int64) {
+	m.check_rejected = &i
+	m.addcheck_rejected = nil
+}
+
+// CheckRejected returns the value of the "check_rejected" field in the mutation.
+func (m *WakeStatMutation) CheckRejected() (r int64, exists bool) {
+	v := m.check_rejected
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckRejected returns the old "check_rejected" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldCheckRejected(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckRejected is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckRejected requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckRejected: %w", err)
+	}
+	return oldValue.CheckRejected, nil
+}
+
+// AddCheckRejected adds i to the "check_rejected" field.
+func (m *WakeStatMutation) AddCheckRejected(i int64) {
+	if m.addcheck_rejected != nil {
+		*m.addcheck_rejected += i
+	} else {
+		m.addcheck_rejected = &i
+	}
+}
+
+// AddedCheckRejected returns the value that was added to the "check_rejected" field in this mutation.
+func (m *WakeStatMutation) AddedCheckRejected() (r int64, exists bool) {
+	v := m.addcheck_rejected
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCheckRejected resets all changes to the "check_rejected" field.
+func (m *WakeStatMutation) ResetCheckRejected() {
+	m.check_rejected = nil
+	m.addcheck_rejected = nil
+}
+
+// SetCheckFailed sets the "check_failed" field.
+func (m *WakeStatMutation) SetCheckFailed(i int64) {
+	m.check_failed = &i
+	m.addcheck_failed = nil
+}
+
+// CheckFailed returns the value of the "check_failed" field in the mutation.
+func (m *WakeStatMutation) CheckFailed() (r int64, exists bool) {
+	v := m.check_failed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckFailed returns the old "check_failed" field's value of the WakeStat entity.
+// If the WakeStat object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeStatMutation) OldCheckFailed(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckFailed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckFailed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckFailed: %w", err)
+	}
+	return oldValue.CheckFailed, nil
+}
+
+// AddCheckFailed adds i to the "check_failed" field.
+func (m *WakeStatMutation) AddCheckFailed(i int64) {
+	if m.addcheck_failed != nil {
+		*m.addcheck_failed += i
+	} else {
+		m.addcheck_failed = &i
+	}
+}
+
+// AddedCheckFailed returns the value that was added to the "check_failed" field in this mutation.
+func (m *WakeStatMutation) AddedCheckFailed() (r int64, exists bool) {
+	v := m.addcheck_failed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCheckFailed resets all changes to the "check_failed" field.
+func (m *WakeStatMutation) ResetCheckFailed() {
+	m.check_failed = nil
+	m.addcheck_failed = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeStatMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakestat.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeStatMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeStatMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeStatMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearProduct clears the "product" edge to the Product entity.
+func (m *WakeStatMutation) ClearProduct() {
+	m.clearedproduct = true
+	m.clearedFields[wakestat.FieldProductID] = struct{}{}
+}
+
+// ProductCleared reports if the "product" edge to the Product entity was cleared.
+func (m *WakeStatMutation) ProductCleared() bool {
+	return m.clearedproduct
+}
+
+// ProductIDs returns the "product" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProductID instead. It exists only for internal usage by the builders.
+func (m *WakeStatMutation) ProductIDs() (ids []uuid.UUID) {
+	if id := m.product; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProduct resets all changes to the "product" edge.
+func (m *WakeStatMutation) ResetProduct() {
+	m.product = nil
+	m.clearedproduct = false
+}
+
+// Where appends a list predicates to the WakeStatMutation builder.
+func (m *WakeStatMutation) Where(ps ...predicate.WakeStat) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeStatMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeStatMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeStat, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeStatMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeStatMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeStat).
+func (m *WakeStatMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeStatMutation) Fields() []string {
+	fields := make([]string, 0, 14)
+	if m.created_at != nil {
+		fields = append(fields, wakestat.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakestat.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakestat.FieldTenantID)
+	}
+	if m.product != nil {
+		fields = append(fields, wakestat.FieldProductID)
+	}
+	if m.day != nil {
+		fields = append(fields, wakestat.FieldDay)
+	}
+	if m.model_version != nil {
+		fields = append(fields, wakestat.FieldModelVersion)
+	}
+	if m.firmware_version != nil {
+		fields = append(fields, wakestat.FieldFirmwareVersion)
+	}
+	if m.sensitivity != nil {
+		fields = append(fields, wakestat.FieldSensitivity)
+	}
+	if m.wakes != nil {
+		fields = append(fields, wakestat.FieldWakes)
+	}
+	if m.followed_speech != nil {
+		fields = append(fields, wakestat.FieldFollowedSpeech)
+	}
+	if m.followed_silence != nil {
+		fields = append(fields, wakestat.FieldFollowedSilence)
+	}
+	if m.check_accepted != nil {
+		fields = append(fields, wakestat.FieldCheckAccepted)
+	}
+	if m.check_rejected != nil {
+		fields = append(fields, wakestat.FieldCheckRejected)
+	}
+	if m.check_failed != nil {
+		fields = append(fields, wakestat.FieldCheckFailed)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeStatMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakestat.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakestat.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakestat.FieldTenantID:
+		return m.TenantID()
+	case wakestat.FieldProductID:
+		return m.ProductID()
+	case wakestat.FieldDay:
+		return m.Day()
+	case wakestat.FieldModelVersion:
+		return m.ModelVersion()
+	case wakestat.FieldFirmwareVersion:
+		return m.FirmwareVersion()
+	case wakestat.FieldSensitivity:
+		return m.Sensitivity()
+	case wakestat.FieldWakes:
+		return m.Wakes()
+	case wakestat.FieldFollowedSpeech:
+		return m.FollowedSpeech()
+	case wakestat.FieldFollowedSilence:
+		return m.FollowedSilence()
+	case wakestat.FieldCheckAccepted:
+		return m.CheckAccepted()
+	case wakestat.FieldCheckRejected:
+		return m.CheckRejected()
+	case wakestat.FieldCheckFailed:
+		return m.CheckFailed()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeStatMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakestat.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakestat.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakestat.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakestat.FieldProductID:
+		return m.OldProductID(ctx)
+	case wakestat.FieldDay:
+		return m.OldDay(ctx)
+	case wakestat.FieldModelVersion:
+		return m.OldModelVersion(ctx)
+	case wakestat.FieldFirmwareVersion:
+		return m.OldFirmwareVersion(ctx)
+	case wakestat.FieldSensitivity:
+		return m.OldSensitivity(ctx)
+	case wakestat.FieldWakes:
+		return m.OldWakes(ctx)
+	case wakestat.FieldFollowedSpeech:
+		return m.OldFollowedSpeech(ctx)
+	case wakestat.FieldFollowedSilence:
+		return m.OldFollowedSilence(ctx)
+	case wakestat.FieldCheckAccepted:
+		return m.OldCheckAccepted(ctx)
+	case wakestat.FieldCheckRejected:
+		return m.OldCheckRejected(ctx)
+	case wakestat.FieldCheckFailed:
+		return m.OldCheckFailed(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeStat field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeStatMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakestat.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakestat.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakestat.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakestat.FieldProductID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductID(v)
+		return nil
+	case wakestat.FieldDay:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDay(v)
+		return nil
+	case wakestat.FieldModelVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModelVersion(v)
+		return nil
+	case wakestat.FieldFirmwareVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirmwareVersion(v)
+		return nil
+	case wakestat.FieldSensitivity:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSensitivity(v)
+		return nil
+	case wakestat.FieldWakes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWakes(v)
+		return nil
+	case wakestat.FieldFollowedSpeech:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFollowedSpeech(v)
+		return nil
+	case wakestat.FieldFollowedSilence:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFollowedSilence(v)
+		return nil
+	case wakestat.FieldCheckAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckAccepted(v)
+		return nil
+	case wakestat.FieldCheckRejected:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckRejected(v)
+		return nil
+	case wakestat.FieldCheckFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckFailed(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeStat field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeStatMutation) AddedFields() []string {
+	var fields []string
+	if m.addwakes != nil {
+		fields = append(fields, wakestat.FieldWakes)
+	}
+	if m.addfollowed_speech != nil {
+		fields = append(fields, wakestat.FieldFollowedSpeech)
+	}
+	if m.addfollowed_silence != nil {
+		fields = append(fields, wakestat.FieldFollowedSilence)
+	}
+	if m.addcheck_accepted != nil {
+		fields = append(fields, wakestat.FieldCheckAccepted)
+	}
+	if m.addcheck_rejected != nil {
+		fields = append(fields, wakestat.FieldCheckRejected)
+	}
+	if m.addcheck_failed != nil {
+		fields = append(fields, wakestat.FieldCheckFailed)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeStatMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case wakestat.FieldWakes:
+		return m.AddedWakes()
+	case wakestat.FieldFollowedSpeech:
+		return m.AddedFollowedSpeech()
+	case wakestat.FieldFollowedSilence:
+		return m.AddedFollowedSilence()
+	case wakestat.FieldCheckAccepted:
+		return m.AddedCheckAccepted()
+	case wakestat.FieldCheckRejected:
+		return m.AddedCheckRejected()
+	case wakestat.FieldCheckFailed:
+		return m.AddedCheckFailed()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeStatMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case wakestat.FieldWakes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddWakes(v)
+		return nil
+	case wakestat.FieldFollowedSpeech:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFollowedSpeech(v)
+		return nil
+	case wakestat.FieldFollowedSilence:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFollowedSilence(v)
+		return nil
+	case wakestat.FieldCheckAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckAccepted(v)
+		return nil
+	case wakestat.FieldCheckRejected:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckRejected(v)
+		return nil
+	case wakestat.FieldCheckFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckFailed(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeStat numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeStatMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeStatMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeStatMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown WakeStat nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeStatMutation) ResetField(name string) error {
+	switch name {
+	case wakestat.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakestat.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakestat.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakestat.FieldProductID:
+		m.ResetProductID()
+		return nil
+	case wakestat.FieldDay:
+		m.ResetDay()
+		return nil
+	case wakestat.FieldModelVersion:
+		m.ResetModelVersion()
+		return nil
+	case wakestat.FieldFirmwareVersion:
+		m.ResetFirmwareVersion()
+		return nil
+	case wakestat.FieldSensitivity:
+		m.ResetSensitivity()
+		return nil
+	case wakestat.FieldWakes:
+		m.ResetWakes()
+		return nil
+	case wakestat.FieldFollowedSpeech:
+		m.ResetFollowedSpeech()
+		return nil
+	case wakestat.FieldFollowedSilence:
+		m.ResetFollowedSilence()
+		return nil
+	case wakestat.FieldCheckAccepted:
+		m.ResetCheckAccepted()
+		return nil
+	case wakestat.FieldCheckRejected:
+		m.ResetCheckRejected()
+		return nil
+	case wakestat.FieldCheckFailed:
+		m.ResetCheckFailed()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeStat field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeStatMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, wakestat.EdgeTenant)
+	}
+	if m.product != nil {
+		edges = append(edges, wakestat.EdgeProduct)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeStatMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakestat.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakestat.EdgeProduct:
+		if id := m.product; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeStatMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeStatMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeStatMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, wakestat.EdgeTenant)
+	}
+	if m.clearedproduct {
+		edges = append(edges, wakestat.EdgeProduct)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeStatMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakestat.EdgeTenant:
+		return m.clearedtenant
+	case wakestat.EdgeProduct:
+		return m.clearedproduct
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeStatMutation) ClearEdge(name string) error {
+	switch name {
+	case wakestat.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakestat.EdgeProduct:
+		m.ClearProduct()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeStat unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeStatMutation) ResetEdge(name string) error {
+	switch name {
+	case wakestat.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakestat.EdgeProduct:
+		m.ResetProduct()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeStat edge %s", name)
+}
+
+// WakeWordMutation represents an operation that mutates the WakeWord nodes in the graph.
+type WakeWordMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	created_at     *time.Time
+	updated_at     *time.Time
+	text           *string
+	language       *string
+	status         *wakeword.Status
+	clearedFields  map[string]struct{}
+	tenant         *uuid.UUID
+	clearedtenant  bool
+	product        *uuid.UUID
+	clearedproduct bool
+	done           bool
+	oldValue       func(context.Context) (*WakeWord, error)
+	predicates     []predicate.WakeWord
+}
+
+var _ ent.Mutation = (*WakeWordMutation)(nil)
+
+// wakewordOption allows management of the mutation configuration using functional options.
+type wakewordOption func(*WakeWordMutation)
+
+// newWakeWordMutation creates new mutation for the WakeWord entity.
+func newWakeWordMutation(c config, op Op, opts ...wakewordOption) *WakeWordMutation {
+	m := &WakeWordMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWakeWord,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWakeWordID sets the ID field of the mutation.
+func withWakeWordID(id uuid.UUID) wakewordOption {
+	return func(m *WakeWordMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WakeWord
+		)
+		m.oldValue = func(ctx context.Context) (*WakeWord, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WakeWord.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWakeWord sets the old WakeWord of the mutation.
+func withWakeWord(node *WakeWord) wakewordOption {
+	return func(m *WakeWordMutation) {
+		m.oldValue = func(context.Context) (*WakeWord, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WakeWordMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WakeWordMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WakeWord entities.
+func (m *WakeWordMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WakeWordMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WakeWordMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WakeWord.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WakeWordMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WakeWordMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WakeWordMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WakeWordMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WakeWordMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WakeWordMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *WakeWordMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *WakeWordMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *WakeWordMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetProductID sets the "product_id" field.
+func (m *WakeWordMutation) SetProductID(u uuid.UUID) {
+	m.product = &u
+}
+
+// ProductID returns the value of the "product_id" field in the mutation.
+func (m *WakeWordMutation) ProductID() (r uuid.UUID, exists bool) {
+	v := m.product
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductID returns the old "product_id" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldProductID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductID: %w", err)
+	}
+	return oldValue.ProductID, nil
+}
+
+// ResetProductID resets all changes to the "product_id" field.
+func (m *WakeWordMutation) ResetProductID() {
+	m.product = nil
+}
+
+// SetText sets the "text" field.
+func (m *WakeWordMutation) SetText(s string) {
+	m.text = &s
+}
+
+// Text returns the value of the "text" field in the mutation.
+func (m *WakeWordMutation) Text() (r string, exists bool) {
+	v := m.text
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldText returns the old "text" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldText(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldText is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldText requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldText: %w", err)
+	}
+	return oldValue.Text, nil
+}
+
+// ResetText resets all changes to the "text" field.
+func (m *WakeWordMutation) ResetText() {
+	m.text = nil
+}
+
+// SetLanguage sets the "language" field.
+func (m *WakeWordMutation) SetLanguage(s string) {
+	m.language = &s
+}
+
+// Language returns the value of the "language" field in the mutation.
+func (m *WakeWordMutation) Language() (r string, exists bool) {
+	v := m.language
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLanguage returns the old "language" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldLanguage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLanguage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLanguage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLanguage: %w", err)
+	}
+	return oldValue.Language, nil
+}
+
+// ResetLanguage resets all changes to the "language" field.
+func (m *WakeWordMutation) ResetLanguage() {
+	m.language = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *WakeWordMutation) SetStatus(w wakeword.Status) {
+	m.status = &w
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *WakeWordMutation) Status() (r wakeword.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the WakeWord entity.
+// If the WakeWord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WakeWordMutation) OldStatus(ctx context.Context) (v wakeword.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *WakeWordMutation) ResetStatus() {
+	m.status = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *WakeWordMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[wakeword.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *WakeWordMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *WakeWordMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *WakeWordMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearProduct clears the "product" edge to the Product entity.
+func (m *WakeWordMutation) ClearProduct() {
+	m.clearedproduct = true
+	m.clearedFields[wakeword.FieldProductID] = struct{}{}
+}
+
+// ProductCleared reports if the "product" edge to the Product entity was cleared.
+func (m *WakeWordMutation) ProductCleared() bool {
+	return m.clearedproduct
+}
+
+// ProductIDs returns the "product" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProductID instead. It exists only for internal usage by the builders.
+func (m *WakeWordMutation) ProductIDs() (ids []uuid.UUID) {
+	if id := m.product; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProduct resets all changes to the "product" edge.
+func (m *WakeWordMutation) ResetProduct() {
+	m.product = nil
+	m.clearedproduct = false
+}
+
+// Where appends a list predicates to the WakeWordMutation builder.
+func (m *WakeWordMutation) Where(ps ...predicate.WakeWord) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WakeWordMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WakeWordMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WakeWord, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WakeWordMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WakeWordMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WakeWord).
+func (m *WakeWordMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WakeWordMutation) Fields() []string {
+	fields := make([]string, 0, 7)
+	if m.created_at != nil {
+		fields = append(fields, wakeword.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, wakeword.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, wakeword.FieldTenantID)
+	}
+	if m.product != nil {
+		fields = append(fields, wakeword.FieldProductID)
+	}
+	if m.text != nil {
+		fields = append(fields, wakeword.FieldText)
+	}
+	if m.language != nil {
+		fields = append(fields, wakeword.FieldLanguage)
+	}
+	if m.status != nil {
+		fields = append(fields, wakeword.FieldStatus)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WakeWordMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case wakeword.FieldCreatedAt:
+		return m.CreatedAt()
+	case wakeword.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case wakeword.FieldTenantID:
+		return m.TenantID()
+	case wakeword.FieldProductID:
+		return m.ProductID()
+	case wakeword.FieldText:
+		return m.Text()
+	case wakeword.FieldLanguage:
+		return m.Language()
+	case wakeword.FieldStatus:
+		return m.Status()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WakeWordMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case wakeword.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case wakeword.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case wakeword.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case wakeword.FieldProductID:
+		return m.OldProductID(ctx)
+	case wakeword.FieldText:
+		return m.OldText(ctx)
+	case wakeword.FieldLanguage:
+		return m.OldLanguage(ctx)
+	case wakeword.FieldStatus:
+		return m.OldStatus(ctx)
+	}
+	return nil, fmt.Errorf("unknown WakeWord field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeWordMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case wakeword.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case wakeword.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case wakeword.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case wakeword.FieldProductID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductID(v)
+		return nil
+	case wakeword.FieldText:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetText(v)
+		return nil
+	case wakeword.FieldLanguage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLanguage(v)
+		return nil
+	case wakeword.FieldStatus:
+		v, ok := value.(wakeword.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WakeWord field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WakeWordMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WakeWordMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WakeWordMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown WakeWord numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WakeWordMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WakeWordMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WakeWordMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown WakeWord nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WakeWordMutation) ResetField(name string) error {
+	switch name {
+	case wakeword.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case wakeword.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case wakeword.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case wakeword.FieldProductID:
+		m.ResetProductID()
+		return nil
+	case wakeword.FieldText:
+		m.ResetText()
+		return nil
+	case wakeword.FieldLanguage:
+		m.ResetLanguage()
+		return nil
+	case wakeword.FieldStatus:
+		m.ResetStatus()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeWord field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WakeWordMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, wakeword.EdgeTenant)
+	}
+	if m.product != nil {
+		edges = append(edges, wakeword.EdgeProduct)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WakeWordMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case wakeword.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case wakeword.EdgeProduct:
+		if id := m.product; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WakeWordMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WakeWordMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WakeWordMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, wakeword.EdgeTenant)
+	}
+	if m.clearedproduct {
+		edges = append(edges, wakeword.EdgeProduct)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WakeWordMutation) EdgeCleared(name string) bool {
+	switch name {
+	case wakeword.EdgeTenant:
+		return m.clearedtenant
+	case wakeword.EdgeProduct:
+		return m.clearedproduct
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WakeWordMutation) ClearEdge(name string) error {
+	switch name {
+	case wakeword.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case wakeword.EdgeProduct:
+		m.ClearProduct()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeWord unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WakeWordMutation) ResetEdge(name string) error {
+	switch name {
+	case wakeword.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case wakeword.EdgeProduct:
+		m.ResetProduct()
+		return nil
+	}
+	return fmt.Errorf("unknown WakeWord edge %s", name)
 }

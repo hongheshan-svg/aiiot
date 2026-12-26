@@ -231,6 +231,36 @@ func AgentIDNotNil() predicate.VoiceDeviceSetting {
 	return predicate.VoiceDeviceSetting(sql.FieldNotNull(FieldAgentID))
 }
 
+// WakeSensitivityEQ applies the EQ predicate on the "wake_sensitivity" field.
+func WakeSensitivityEQ(v WakeSensitivity) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldEQ(FieldWakeSensitivity, v))
+}
+
+// WakeSensitivityNEQ applies the NEQ predicate on the "wake_sensitivity" field.
+func WakeSensitivityNEQ(v WakeSensitivity) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldNEQ(FieldWakeSensitivity, v))
+}
+
+// WakeSensitivityIn applies the In predicate on the "wake_sensitivity" field.
+func WakeSensitivityIn(vs ...WakeSensitivity) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldIn(FieldWakeSensitivity, vs...))
+}
+
+// WakeSensitivityNotIn applies the NotIn predicate on the "wake_sensitivity" field.
+func WakeSensitivityNotIn(vs ...WakeSensitivity) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldNotIn(FieldWakeSensitivity, vs...))
+}
+
+// WakeSensitivityIsNil applies the IsNil predicate on the "wake_sensitivity" field.
+func WakeSensitivityIsNil() predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldIsNull(FieldWakeSensitivity))
+}
+
+// WakeSensitivityNotNil applies the NotNil predicate on the "wake_sensitivity" field.
+func WakeSensitivityNotNil() predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldNotNull(FieldWakeSensitivity))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.VoiceDeviceSetting {
 	return predicate.VoiceDeviceSetting(func(s *sql.Selector) {

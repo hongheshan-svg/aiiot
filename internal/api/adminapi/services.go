@@ -34,6 +34,8 @@ const (
 	// Calls to services cost money and reach outside.
 	testsPerMinute = 10
 	testsPerHour   = 60
+	// Across the accounts of a tenant, so that more of them spend no more.
+	testsPerTenantHour = 60
 
 	maxAudioBody   = 2 << 20
 	maxAudioLength = 30 * time.Second
@@ -296,12 +298,19 @@ type testBody struct {
 	TestedAt time.Time `json:"tested_at"`
 }
 
-// limitCalls bounds the calls an account makes to outside services.
+// limitCalls bounds the calls to outside services, of an account and of its
+// tenant.
 func limitCalls(c *Call, d *Deps) error {
 	if err := d.IAM.Limit(c.Context(), "service-test", c.Account.ID.String(), testsPerMinute, time.Minute); err != nil {
 		return err
 	}
-	return d.IAM.Limit(c.Context(), "service-test-hour", c.Account.ID.String(), testsPerHour, time.Hour)
+	if err := d.IAM.Limit(c.Context(), "service-test-hour", c.Account.ID.String(), testsPerHour, time.Hour); err != nil {
+		return err
+	}
+	if c.Tenant == uuid.Nil {
+		return nil
+	}
+	return d.IAM.Limit(c.Context(), "service-test-tenant", c.Tenant.String(), testsPerTenantHour, time.Hour)
 }
 
 // testCredential makes one small real call with stored or typed values.
@@ -372,7 +381,7 @@ func testCredential(c *Call, d *Deps, platform bool) (rest.Response, error) {
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	if err := checkForm(kind, name, settings, secret != ""); err != nil {
+	if err := checkForm(kind, name, settings, secret != "", !platform); err != nil {
 		return rest.Response{}, err
 	}
 	if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: kind, Provider: name,

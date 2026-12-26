@@ -49,8 +49,9 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 		return voice.Probe(ctx, kind, name, cfg, env, in)
 	}
 	trial := voice.NewTrial(inf)
-	return []api.Option{api.WithCredentialSealer(sealer), api.WithSecrets(opener), api.WithProbe(probe, trial.Run),
-		api.WithCredentialCheck(credentialCheck(inf.Sealer, env)), api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
+	return []api.Option{api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithSecrets(opener),
+		api.WithProbe(probe, trial.Run), api.WithCredentialCheck(credentialCheck(inf.Sealer, env)),
+		api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
 			v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
 			return v.Blocked, err
 		})}, nil

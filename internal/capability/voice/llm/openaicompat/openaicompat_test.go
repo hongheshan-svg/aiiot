@@ -360,6 +360,18 @@ func TestErrors(t *testing.T) {
 	})
 }
 
+func TestAnErrorQuotesNoPieceOfTheKey(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprintf(w, `{"error":{"code":"bad %s","message":"key ending %s, %s"}}`,
+			testKey[len(testKey)-8:], testKey[len(testKey)-8:], strings.Join(strings.Split(testKey, ""), " "))
+	})
+	_, err := newProvider(t, s).Stream(t.Context(), ask("hi"), nil)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), testKey[len(testKey)-8:])
+	require.NotContains(t, strings.ReplaceAll(err.Error(), " ", ""), testKey)
+}
+
 func TestConfig(t *testing.T) {
 	c := Config{APIKey: testKey}
 	require.NotContains(t, fmt.Sprintf("%v %+v %#v %v", c, c, c, &c), testKey)

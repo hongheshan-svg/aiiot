@@ -14,6 +14,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
 )
 
 // VoiceProductSetting is the model entity for the VoiceProductSetting schema.
@@ -31,6 +32,12 @@ type VoiceProductSetting struct {
 	ProductID uuid.UUID `json:"product_id,omitempty"`
 	// Character of the devices that have none of their own.
 	DefaultAgentID *uuid.UUID `json:"default_agent_id,omitempty"`
+	// Released wake word model that the product uses.
+	WakeModelID *uuid.UUID `json:"wake_model_id,omitempty"`
+	// Default of the devices whose owner has not chosen.
+	WakeSensitivity voiceproductsetting.WakeSensitivity `json:"wake_sensitivity,omitempty"`
+	// Recognise the audio of wake words again and count the result. It never stops a wake-up.
+	WakeSecondCheck bool `json:"wake_second_check,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the VoiceProductSettingQuery when eager-loading is set.
 	Edges        VoiceProductSettingEdges `json:"edges"`
@@ -45,9 +52,11 @@ type VoiceProductSettingEdges struct {
 	Product *Product `json:"product,omitempty"`
 	// DefaultAgent holds the value of the default_agent edge.
 	DefaultAgent *Agent `json:"default_agent,omitempty"`
+	// WakeModel holds the value of the wake_model edge.
+	WakeModel *WakeModel `json:"wake_model,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -83,13 +92,28 @@ func (e VoiceProductSettingEdges) DefaultAgentOrErr() (*Agent, error) {
 	return nil, &NotLoadedError{edge: "default_agent"}
 }
 
+// WakeModelOrErr returns the WakeModel value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e VoiceProductSettingEdges) WakeModelOrErr() (*WakeModel, error) {
+	if e.WakeModel != nil {
+		return e.WakeModel, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: wakemodel.Label}
+	}
+	return nil, &NotLoadedError{edge: "wake_model"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*VoiceProductSetting) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case voiceproductsetting.FieldDefaultAgentID:
+		case voiceproductsetting.FieldDefaultAgentID, voiceproductsetting.FieldWakeModelID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case voiceproductsetting.FieldWakeSecondCheck:
+			values[i] = new(sql.NullBool)
+		case voiceproductsetting.FieldWakeSensitivity:
+			values[i] = new(sql.NullString)
 		case voiceproductsetting.FieldCreatedAt, voiceproductsetting.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		case voiceproductsetting.FieldID, voiceproductsetting.FieldTenantID, voiceproductsetting.FieldProductID:
@@ -146,6 +170,25 @@ func (_m *VoiceProductSetting) assignValues(columns []string, values []any) erro
 				_m.DefaultAgentID = new(uuid.UUID)
 				*_m.DefaultAgentID = *value.S.(*uuid.UUID)
 			}
+		case voiceproductsetting.FieldWakeModelID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field wake_model_id", values[i])
+			} else if value.Valid {
+				_m.WakeModelID = new(uuid.UUID)
+				*_m.WakeModelID = *value.S.(*uuid.UUID)
+			}
+		case voiceproductsetting.FieldWakeSensitivity:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field wake_sensitivity", values[i])
+			} else if value.Valid {
+				_m.WakeSensitivity = voiceproductsetting.WakeSensitivity(value.String)
+			}
+		case voiceproductsetting.FieldWakeSecondCheck:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field wake_second_check", values[i])
+			} else if value.Valid {
+				_m.WakeSecondCheck = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -172,6 +215,11 @@ func (_m *VoiceProductSetting) QueryProduct() *ProductQuery {
 // QueryDefaultAgent queries the "default_agent" edge of the VoiceProductSetting entity.
 func (_m *VoiceProductSetting) QueryDefaultAgent() *AgentQuery {
 	return NewVoiceProductSettingClient(_m.config).QueryDefaultAgent(_m)
+}
+
+// QueryWakeModel queries the "wake_model" edge of the VoiceProductSetting entity.
+func (_m *VoiceProductSetting) QueryWakeModel() *WakeModelQuery {
+	return NewVoiceProductSettingClient(_m.config).QueryWakeModel(_m)
 }
 
 // Update returns a builder for updating this VoiceProductSetting.
@@ -213,6 +261,17 @@ func (_m *VoiceProductSetting) String() string {
 		builder.WriteString("default_agent_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	if v := _m.WakeModelID; v != nil {
+		builder.WriteString("wake_model_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("wake_sensitivity=")
+	builder.WriteString(fmt.Sprintf("%v", _m.WakeSensitivity))
+	builder.WriteString(", ")
+	builder.WriteString("wake_second_check=")
+	builder.WriteString(fmt.Sprintf("%v", _m.WakeSecondCheck))
 	builder.WriteByte(')')
 	return builder.String()
 }

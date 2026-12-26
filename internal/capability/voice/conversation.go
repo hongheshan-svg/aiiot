@@ -83,10 +83,13 @@ type conversation struct {
 	activity   time.Time
 	greetAt    time.Time // zero when there is nothing to greet
 	greeted    bool
-	waking     bool      // what greetAt is waiting to do is to answer a wake word
-	woken      bool      // a wake word arrived; the device has not listened since
-	closed     int       // frames that arrived while the device was not listening
-	hangupAt   time.Time // zero unless the connection is to be ended
+	waking     bool        // what greetAt is waiting to do is to answer a wake word
+	woken      bool        // a wake word arrived; the device has not listened since
+	closed     int         // frames that arrived while the device was not listening
+	hangupAt   time.Time   // zero unless the connection is to be ended
+	heardAwake wakeRing    // the audio of a wake word, until its detect
+	wakes      *wakeWorker // nil if wake words are not taken note of
+	pending    *waking     // the wake word whose outcome is open
 }
 
 func newConversation(ctx context.Context, cp *Capability, s capability.Session) *conversation {
@@ -100,6 +103,9 @@ func newConversation(ctx context.Context, cp *Capability, s capability.Session) 
 	}
 	c.loader = &loader{d: &cp.d, s: s, ctx: ctx, run: c.run}
 	c.loader.refresh()
+	if cp.d.Wake != nil {
+		c.wakes = c.newWakeWorker()
+	}
 	c.run(c.loop)
 	return c
 }
@@ -162,13 +168,16 @@ func (c *conversation) Handle(_ context.Context, m core.Message) {
 	case core.MediaAbort:
 		c.post(c.onAbort)
 	case core.WakeWord:
-		c.post(c.onWakeWord)
+		c.post(func() { c.onWakeWord(m.Text) })
 	}
 }
 
 // Close implements capability.Handler. The session's context has ended.
 func (c *conversation) Close() {
 	c.wg.Wait()
+	if c.wakes != nil {
+		c.wakes.stop()
+	}
 	c.recorder.close()
 }
 
@@ -203,6 +212,13 @@ func (c *conversation) loop() {
 
 // finish ends whatever is going on when the session has closed.
 func (c *conversation) finish() {
+	if u := c.utterance; u != nil && u.text != "" {
+		c.settleWake(followedSpeech)
+	}
+	c.settleWake(followedSilence)
+	if c.wakes != nil {
+		close(c.wakes.jobs)
+	}
 	c.mu.Lock()
 	c.over = true
 	c.queue = nil
@@ -231,6 +247,9 @@ func (c *conversation) tick(now time.Time) time.Time {
 			next = t
 		}
 		return false
+	}
+	if at := c.tickWake(now); !at.IsZero() {
+		earliest(at)
 	}
 	if !c.hangupAt.IsZero() && earliest(c.hangupAt) {
 		c.hangupAt = time.Time{}
@@ -306,18 +325,20 @@ func (c *conversation) onOpen(mode core.ListenMode) {
 		c.greetAt, c.waking = c.activity.Add(c.cfg.GreetingDelay), false
 	}
 	c.woken, c.greeted, c.closed = false, true, 0
+	c.heardAwake.take(time.Now())
 	c.listen(nil)
 }
 
 // onWakeWord: the device has heard its wake word. The firmware then waits for
 // nothing: it starts to listen at once, and only after that can it be answered,
 // because listening again would cut the answer off.
-func (c *conversation) onWakeWord() {
+func (c *conversation) onWakeWord(phrase string) {
 	// What came since the device last listened was the wake word itself. It is
 	// dropped on purpose: there is nothing to do with the words that woke the
 	// toy, and recognised they would be taken for a question.
 	c.metrics.wake.Add(float64(c.closed))
 	c.closed = 0
+	c.watchWake(phrase, c.heardAwake.take(time.Now()))
 	if c.micOpen {
 		if c.mode != core.ListenManual && c.turn == nil {
 			c.answerWake()
@@ -337,6 +358,10 @@ func (c *conversation) onFrame(f core.MediaFrame) {
 	if !c.micOpen || u == nil {
 		if !c.micOpen {
 			c.closed++
+			// Only an idle session hears a wake word.
+			if c.wakes != nil && c.utterance == nil && c.turn == nil {
+				c.heardAwake.add(f.Payload, time.Now())
+			}
 		}
 		return
 	}
@@ -356,6 +381,7 @@ func (c *conversation) onFrame(f core.MediaFrame) {
 }
 
 func (c *conversation) onClose() {
+	c.heardAwake = wakeRing{}
 	c.micOpen = false
 	c.greetAt = time.Time{}
 	if u := c.utterance; u != nil && u.ended.IsZero() {
@@ -364,6 +390,7 @@ func (c *conversation) onClose() {
 }
 
 func (c *conversation) onAbort() {
+	c.heardAwake = wakeRing{}
 	c.greetAt = time.Time{}
 	c.interrupt()
 	c.dropUtterance()
@@ -388,6 +415,7 @@ func (c *conversation) listen(head []int16) {
 
 // dropUtterance forgets what is being heard, and what was prepared for it.
 func (c *conversation) dropUtterance() {
+	c.heardAwake = wakeRing{}
 	if u := c.utterance; u != nil {
 		c.utterance = nil
 		u.cancel()
@@ -475,6 +503,7 @@ func (c *conversation) clearly(heard string) bool {
 
 // accept takes the final text of an utterance and answers it.
 func (c *conversation) accept(u *utterance, said string) {
+	c.heardAwake = wakeRing{}
 	c.utterance = nil
 	u.cancel()
 	c.failures = 0
@@ -491,6 +520,7 @@ func (c *conversation) accept(u *utterance, said string) {
 		return
 	}
 	c.greetAt = time.Time{}
+	c.settleWake(followedSpeech)
 	u.speaker()
 	c.prepare()
 	now := time.Now()
@@ -511,6 +541,7 @@ func (c *conversation) accept(u *utterance, said string) {
 // trouble apologises for an utterance that could not be recognised, if there
 // was one.
 func (c *conversation) trouble(u *utterance) {
+	c.heardAwake = wakeRing{}
 	c.utterance = nil
 	u.cancel()
 	if u.voice.Voiced() < realVoice || c.turn != nil {
@@ -521,6 +552,7 @@ func (c *conversation) trouble(u *utterance) {
 	}
 	c.failures++
 	c.greetAt = time.Time{}
+	c.settleWake(followedUnknown) // somebody spoke, or something sounded
 	c.start(c.newTurn(turnTrouble, "", u.speechEnd(), nil))
 	if c.micOpen && c.mode == core.ListenRealtime {
 		c.listen(u.tail)
@@ -530,6 +562,7 @@ func (c *conversation) trouble(u *utterance) {
 // Answering.
 
 func (c *conversation) start(t *turn) {
+	c.heardAwake = wakeRing{}
 	c.turn = t
 	c.run(t.run)
 }
@@ -584,11 +617,16 @@ func (c *conversation) onTurnDone(t *turn) {
 	if c.turn != t {
 		return // interrupted and settled
 	}
-	c.turn = nil
+	c.turn, c.heardAwake = nil, wakeRing{}
 	opened := t.out.close()
 	t.settle(false)
 	c.observe(t.who)
 	c.activity = time.Now()
+	// Whoever woke the toy has the whole window after its answer.
+	if w := c.pending; w != nil && t.kind == turnWake {
+		w.deadline = c.activity.Add(c.cfg.WakeFollowWindow)
+		w.limit = w.deadline.Add(c.cfg.MaxUtterance + c.cfg.RecognitionTimeout)
+	}
 	if opened {
 		_ = c.s.Send(core.MediaClose{Direction: core.Down})
 		c.closeMic()

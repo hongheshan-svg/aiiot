@@ -162,7 +162,7 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 		credentials = append(credentials, sets[kind].Rows...)
 	}
 
-	v.ASR = vendor(ctx, s, asr.Open, pick(credentials, providercredential.KindAsr, "", v.Language))
+	v.ASR = vendor(ctx, s, asr.Open, speechAccount(credentials, v.Language))
 	if profile == nil || !profile.Enabled || profile.Kind != providercredential.KindLlm {
 		profile = pick(credentials, providercredential.KindLlm, "", v.Language)
 	}
@@ -178,6 +178,44 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
 	}
 	return nil
+}
+
+func speechAccount(credentials []*ent.ProviderCredential, lang string) *ent.ProviderCredential {
+	return pick(credentials, providercredential.KindAsr, "", lang)
+}
+
+// SpeechProvider returns a function that names the recogniser which the audio
+// of a device goes to, going by the language it last reported: its id and its
+// display name, both "" if there is none. It opens no provider.
+func SpeechProvider(i *infra.Infra) func(context.Context, uuid.UUID) (string, string, error) {
+	return func(ctx context.Context, deviceID uuid.UUID) (string, string, error) {
+		c := i.Store.Client(ctx)
+		d, err := c.Device.Query().Where(device.ID(deviceID)).Only(ctx)
+		if err != nil {
+			return "", "", fmt.Errorf("voice: load device: %w", err)
+		}
+		agent, err := agentOf(ctx, c, d)
+		if err != nil {
+			return "", "", fmt.Errorf("voice: load agent: %w", err)
+		}
+		t, err := c.Tenant.Query().Only(ctx)
+		if err != nil {
+			return "", "", fmt.Errorf("voice: load tenant: %w", err)
+		}
+		sets, err := serviceconf.Load(ctx, i.Store, service.ASR)
+		if err != nil {
+			return "", "", fmt.Errorf("voice: load credentials: %w", err)
+		}
+		var lang string
+		if agent != nil {
+			lang = core.ParseLanguage(agent.Language)
+		}
+		account := speechAccount(sets[service.ASR].Rows, cmp.Or(lang, d.Language, t.DefaultLocale))
+		if account == nil {
+			return "", "", nil
+		}
+		return account.Provider, asr.DisplayName(account.Provider), nil
+	}
 }
 
 // agentOf returns the character a device talks as: its own, else the default of

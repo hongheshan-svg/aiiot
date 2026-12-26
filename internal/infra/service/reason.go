@@ -67,20 +67,25 @@ func Clean(message string, secrets ...string) string {
 	}, strings.ToValidUTF8(message, ""))
 	message = strings.Join(strings.Fields(message), " ")
 	hidden := make([]bool, len(message))
+	// Looked for with spaces and case set aside: a key may come back spelled
+	// out or in groups.
+	text, at := loose(message)
 	mark := func(part string) {
 		for from := 0; part != ""; {
-			i := strings.Index(message[from:], part)
+			i := strings.Index(text[from:], part)
 			if i < 0 {
 				return
 			}
-			for j := range len(part) {
-				hidden[from+i+j] = true
+			start, end := at[from+i], at[from+i+len(part)-1]
+			for j := start; j <= end; j++ {
+				hidden[j] = true
 			}
 			from += i + 1
 		}
 	}
 	for _, secret := range secrets {
-		for _, s := range spellings(secret) {
+		for _, spelled := range spellings(secret) {
+			s, _ := loose(spelled)
 			if len(s) <= fragment {
 				mark(s)
 				continue

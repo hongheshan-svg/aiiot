@@ -303,6 +303,14 @@ type Options struct {
 	// PrivateVendorAddresses is a server that lets vendor calls reach addresses
 	// that are not public, which is not the default.
 	PrivateVendorAddresses bool
+	// WakeConsent is the version of the text for recording wake words; empty,
+	// as by default, offers no consent.
+	WakeConsent string
+	// WakeCheckConsent is that for the second check.
+	WakeCheckConsent string
+	// SpeechProvider names the recogniser that serves a device, as the voice
+	// capability would; nil leaves the server without.
+	SpeechProvider func(ctx context.Context, deviceID uuid.UUID) (id, name string, err error)
 }
 
 // Refused is a word that the content moderation of an Env refuses.
@@ -319,6 +327,8 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	cfg, err := config.Load("", config.WithEnviron([]string{
 		"AIIOT_SECURITY__JWT_SECRET=" + key, "AIIOT_SECURITY__MASTER_KEY=" + key, "AIIOT_DATA_DIR=" + t.TempDir(),
 		"AIIOT_API__TRUSTED_PROXIES=" + strings.Join(o.TrustedProxies, ","),
+		"AIIOT_VOICE__WAKE_CONSENT_VERSION=" + o.WakeConsent,
+		"AIIOT_VOICE__WAKE_CHECK_CONSENT_VERSION=" + o.WakeCheckConsent,
 	}))
 	require.NoError(t, err)
 	master, err := cfg.Security.MasterKeyBytes()
@@ -349,7 +359,7 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
-		api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
+		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
 		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil

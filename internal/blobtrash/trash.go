@@ -6,6 +6,7 @@ package blobtrash
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -51,6 +52,29 @@ func (b Bin) Discard(ctx context.Context, keys ...string) error {
 	return nil
 }
 
+// Reserve records, before an object is written, that it is to be removed at
+// due unless Keep is called by then. So an upload that fails or whose node dies
+// leaves no file behind. due must be well after the write has to be over.
+func (b Bin) Reserve(ctx context.Context, key string, due time.Time) error {
+	if err := b.Store.Client(ctx).BlobDeletion.Create().SetBlobKey(key).SetUpdatedAt(due.UTC()).Exec(ctx); err != nil {
+		return fmt.Errorf("blobtrash: reserve: %w", err)
+	}
+	return nil
+}
+
+// Keep takes back a reservation. Call it in the transaction that names the
+// object. It fails if the reservation has been acted on.
+func (b Bin) Keep(ctx context.Context, key string) error {
+	n, err := b.Store.Client(ctx).BlobDeletion.Delete().Where(blobdeletion.BlobKey(key)).Exec(ctx)
+	if err == nil && n != 1 {
+		err = errors.New("the object has been removed meanwhile")
+	}
+	if err != nil {
+		return fmt.Errorf("blobtrash: keep: %w", err)
+	}
+	return nil
+}
+
 // Empty removes discarded objects now. It goes on when ctx is cancelled, so
 // that a client that hangs up leaves no files behind; what cannot be removed is
 // logged and left to Sweep. Do not call it inside a transaction.
@@ -82,7 +106,8 @@ func (b Bin) warn(message string, err error) {
 // binding to sweep them all.
 func Sweep(ctx context.Context, s *store.Store, objects blob.Store) (int, error) {
 	c := s.Client(ctx)
-	rows, err := c.BlobDeletion.Query().
+	// A later time is that of a reservation that is not due.
+	rows, err := c.BlobDeletion.Query().Where(blobdeletion.UpdatedAtLTE(time.Now().UTC())).
 		Order(blobdeletion.ByUpdatedAt(), blobdeletion.ByID()).Limit(sweepBatch).All(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("blobtrash: sweep: %w", err)

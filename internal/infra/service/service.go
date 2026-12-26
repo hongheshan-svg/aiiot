@@ -66,6 +66,8 @@ const SecretID = "secret"
 type Option struct {
 	Value string `json:"value"`
 	Name  Text   `json:"name"`
+	// PlatformOnly: a tenant's own set-up may not choose it.
+	PlatformOnly bool `json:"-"`
 }
 
 // Field is one value of a provider's form. The secret, if any, has the id
@@ -82,6 +84,9 @@ type Field struct {
 	// Schemes of a URL field: the secure one, and the plain one allowed to this
 	// machine only.
 	Schemes []string `json:"schemes,omitempty"`
+	// RequiredOfTenants: a tenant's own set-up must have it, the platform's
+	// need not.
+	RequiredOfTenants bool `json:"-"`
 }
 
 // Address reports whether the field names where the server connects.

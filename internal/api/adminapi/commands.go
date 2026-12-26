@@ -142,6 +142,8 @@ type commandOptions struct {
 	TTL *int `json:"ttl_seconds"`
 	// Wait is how long to wait for the outcome before answering, in seconds.
 	Wait *int `json:"wait_seconds"`
+	// subject is set by operations that deliver something.
+	subject uuid.UUID
 }
 
 func (o *commandOptions) check(f *rest.Fields) {
@@ -235,7 +237,7 @@ func send(c *Call, d *Deps, t target, o *commandOptions, m core.Message, detail 
 		return rest.Response{}, err
 	}
 	id, err := d.Downlink.Queue(ctx, t.device.ID, downlink.Command{Message: m, TTL: o.ttl(),
-		CreatedBy: "admin:" + c.Account.Username})
+		CreatedBy: "admin:" + c.Account.Username, Subject: o.subject})
 	result := event(c, action+".queued", "device", t.device.ID, map[string]any{"attempt": attempt})
 	if err != nil {
 		result.Failed = true

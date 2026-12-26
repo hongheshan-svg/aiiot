@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
 	"github.com/hongheshan-svg/aiiot/internal/audio"
+	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
@@ -35,6 +37,14 @@ func init() {
 		Title: text, Purpose: text, SampleVoice: "sample", Fields: []service.Field{secret}})
 	service.Describe(service.Provider{Name: "smtp", Kinds: []service.Kind{service.Email}, Testable: true,
 		Title: text, Purpose: text, Fields: []service.Field{{ID: "host", Type: service.Host, Required: true, Name: text}, secret}})
+	// As the mail driver describes itself to tenants.
+	password := secret
+	password.RequiredOfTenants = true
+	service.Describe(service.Provider{Name: "mail_login", Kinds: []service.Kind{service.Email}, Testable: true,
+		Title: text, Purpose: text, Fields: []service.Field{
+			{ID: "security", Type: service.Choice, Default: "tls", Name: text,
+				Choices: []service.Option{{Value: "tls", Name: text}, {Value: "none", Name: text, PlatformOnly: true}}},
+			{ID: "username", Type: service.String, Name: text, RequiredOfTenants: true}, password}})
 }
 
 // probes stands for the calls to services.
@@ -401,4 +411,89 @@ func TestUsageShowsWhoseAccount(t *testing.T) {
 	require.Equal(t, map[string]any{"kind": "asr_seconds", "quantity": float64(5), "platform_quantity": float64(3)}, totals[0])
 	require.Equal(t, float64(0), totals[2].(map[string]any)["platform_quantity"])
 	require.Len(t, r.JSON["days"], 1)
+}
+
+// More accounts must not mean more money: the calls of a tenant are counted
+// together too.
+func TestServiceCallsAreLimitedPerTenant(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w, boss, _ := serviceWorld(t, s)
+		typed := body{"kind": "llm", "provider": "openai_compat", "secret": typedKey,
+			"config": body{"base_url": "https://models.example.com/v1", "model": "m"}}
+		w.e.Secret(typedKey)
+		as := func(i int) admin {
+			if i == 0 {
+				return boss
+			}
+			name := "caller" + strconv.Itoa(i)
+			account(t, w.e, w.f.id, name, iam.TenantAdmin)
+			a, _ := signIn(t, w.e, name)
+			return a
+		}
+		for i := range 6 {
+			a := as(i)
+			for range 10 {
+				expect(t, a.do("POST", "/provider-credentials/test", typed), 200, "")
+			}
+		}
+		next := as(6)
+		expect(t, next.do("POST", "/provider-credentials/test", typed), 429, "request.rate_limited")
+		expect(t, next.do("POST", "/services/try", body{"text": "hi"}), 429, "request.rate_limited")
+	})
+}
+
+// A tenant's own mail server must be signed in to and reached encrypted;
+// the platform's need not be.
+func TestATenantsMailNeedsALogin(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w, boss, _ := serviceWorld(t, s)
+		root := boss.without()
+		w.e.Secret(typedKey)
+		open := body{"security": "none"}
+		full := body{"username": "bot", "security": "tls"}
+		row := func(name string, config body, secret string) body {
+			return body{"kind": "email", "provider": "mail_login", "name": name, "config": config, "secret": secret}
+		}
+		r := expect(t, boss.do("POST", "/provider-credentials", row("open", open, "")), 422, "request.validation_failed")
+		require.Len(t, refusedFields(r), 3)
+		for _, field := range []string{"config.security", "config.username", "secret"} {
+			require.Contains(t, refusedFields(r), field)
+		}
+		r = expect(t, boss.do("POST", "/provider-credentials/test",
+			body{"kind": "email", "provider": "mail_login", "config": open, "to": "me@example.com"}), 422, "request.validation_failed")
+		require.Len(t, refusedFields(r), 3)
+		for _, field := range []string{"config.security", "config.username", "secret"} {
+			require.Contains(t, refusedFields(r), field)
+		}
+
+		id := expect(t, boss.do("POST", "/provider-credentials", row("own", full, typedKey)), 201, "").String("id")
+		expect(t, boss.do("PATCH", "/provider-credentials/"+id, body{"secret": ""}), 422, "request.validation_failed")
+		expect(t, boss.do("PATCH", "/provider-credentials/"+id, body{"config": open, "secret": typedKey}), 422, "request.validation_failed")
+
+		expect(t, root.do("POST", "/platform/provider-credentials", row("open", open, "")), 201, "")
+		expect(t, root.do("POST", "/platform/provider-credentials/test",
+			body{"kind": "email", "provider": "mail_login", "config": open, "to": "me@example.com"}), 200, "")
+	})
+}
+
+func TestExtraBodyTakesNoSecrets(t *testing.T) {
+	parallel(t)
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		_, boss, _ := serviceWorld(t, s)
+		row := func(name string, extra body) body {
+			return body{"kind": "llm", "provider": "openai_compat", "name": name,
+				"config": body{"base_url": "https://models.example.com/v1", "model": "m", "extra_body": extra}}
+		}
+		for i, name := range []string{"token", "Token", "x-api-key", "X_Api_Key", "api-key", "APIKey", "auth_token",
+			"Access-Token", "private_key", "cookie"} {
+			for _, extra := range []body{{name: "v"}, {"a": []any{body{"b": body{name: "v"}}}}} {
+				r := expect(t, boss.do("POST", "/provider-credentials", row("n"+strconv.Itoa(i), extra)), 422, "request.validation_failed")
+				require.Contains(t, refusedFields(r), "config", name)
+			}
+		}
+		expect(t, boss.do("POST", "/provider-credentials", row("fine",
+			body{"max_tokens": 5, "thinking": body{"budget_tokens": 1}, "max_completion_tokens": 2, "tokenizer": "x"})), 201, "")
+	})
 }

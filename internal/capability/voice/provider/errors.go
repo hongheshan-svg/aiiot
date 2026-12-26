@@ -91,10 +91,13 @@ func (e *Error) Error() string {
 		fmt.Fprintf(&b, ", code %s", e.Code)
 	}
 	b.WriteByte(')')
-	if e.Message != "" {
+	// Errors are logged. About a rejected key a vendor may quote it, in a way
+	// that cleaning does not recognise: our reason and its code are enough.
+	rejected := e.Kind == KindAuth || e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden
+	if !rejected && e.Message != "" {
 		b.WriteString(": " + e.Message)
 	}
-	if e.Err != nil {
+	if !rejected && e.Err != nil {
 		b.WriteString(": " + e.Err.Error())
 	}
 	if e.LogID != "" {

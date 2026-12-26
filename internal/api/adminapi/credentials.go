@@ -48,16 +48,21 @@ var providerRE = regexp.MustCompile(`^[a-z0-9]+([._-][a-z0-9]+)*$`)
 
 // secretNames are what a setting may not be called: such a value belongs in
 // the secret, which is sealed.
-var secretNames = []string{"secret", "password", "api_key", "apikey", "access_key", "access_token", "authorization"}
+var secretNames = []string{"secret", "password", "apikey", "accesskey", "accesstoken", "privatekey", "authorization", "cookie"}
+
+// secretName compares without case, "-" and "_". A name ending in "token" is a
+// secret; "max_tokens" and the like, which count them, are not.
+func secretName(name string) bool {
+	n := strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(name))
+	return strings.HasSuffix(n, "token") || slices.ContainsFunc(secretNames, func(s string) bool { return strings.Contains(n, s) })
+}
 
 // hasSecretName looks for a setting called like a secret, at any depth.
 func hasSecretName(v any) bool {
 	switch v := v.(type) {
 	case map[string]any:
 		for name, inner := range v {
-			lower := strings.ToLower(name)
-			if slices.ContainsFunc(secretNames, func(s string) bool { return strings.Contains(lower, s) }) ||
-				hasSecretName(inner) {
+			if secretName(name) || hasSecretName(inner) {
 				return true
 			}
 		}
@@ -161,8 +166,9 @@ func keepAddresses(kind, provider string, settings, stored map[string]any) {
 }
 
 // checkForm refuses what the description of the provider rules out, naming the
-// field. What it does not know is left to whoever opens the provider.
-func checkForm(kind, provider string, settings map[string]any, secretSet bool) error {
+// field; tenant says that the set-up is a tenant's own, of which some ask more.
+// What it does not know is left to whoever opens the provider.
+func checkForm(kind, provider string, settings map[string]any, secretSet, tenant bool) error {
 	d, ok := service.Lookup(service.Kind(kind), provider)
 	if !ok {
 		return nil
@@ -171,16 +177,25 @@ func checkForm(kind, provider string, settings map[string]any, secretSet bool) e
 	refuse := func(field, code string) { refused = append(refused, rest.FieldError{Field: field, Code: code}) }
 	for _, f := range d.Fields {
 		if f.Secret {
-			if f.Required && !secretSet {
+			if (f.Required || tenant && f.RequiredOfTenants) && !secretSet {
 				refuse("secret", iam.Required)
 			}
 			continue
 		}
 		v, set := settings[f.ID]
+		must := f.Required || tenant && f.RequiredOfTenants
+		if tenant && slices.ContainsFunc(f.Choices, func(o service.Option) bool { return o.PlatformOnly && v == o.Value }) {
+			refuse("config."+f.ID, iam.NotAllowed)
+			continue
+		}
+		if tenant && f.RequiredOfTenants && set && v == "" {
+			refuse("config."+f.ID, iam.Required)
+			continue
+		}
 		if !set {
 			// A setting that only the platform sets may be missing here and
 			// still be kept.
-			if f.Required {
+			if must {
 				refuse("config."+f.ID, iam.Required)
 			}
 			continue
@@ -441,7 +456,7 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 			if settings == nil {
 				settings = map[string]any{}
 			}
-			if err := checkForm(*in.Kind, *in.Provider, settings, secret != ""); err != nil {
+			if err := checkForm(*in.Kind, *in.Provider, settings, secret != "", !platform); err != nil {
 				return rest.Response{}, err
 			}
 			if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: *in.Kind,
@@ -540,7 +555,7 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 				if in.Secret != nil {
 					secretSet = *in.Secret != ""
 				}
-				if err := checkForm(string(old.Kind), old.Provider, settings, secretSet); err != nil {
+				if err := checkForm(string(old.Kind), old.Provider, settings, secretSet, !platform); err != nil {
 					return err
 				}
 				if err := check(c, d, CredentialCheck{TenantID: c.Tenant, ID: id, Kind: string(old.Kind),

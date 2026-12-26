@@ -56,6 +56,26 @@ func (_u *VoiceDeviceSettingUpdate) ClearAgentID() *VoiceDeviceSettingUpdate {
 	return _u
 }
 
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_u *VoiceDeviceSettingUpdate) SetWakeSensitivity(v voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingUpdate {
+	_u.mutation.SetWakeSensitivity(v)
+	return _u
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_u *VoiceDeviceSettingUpdate) SetNillableWakeSensitivity(v *voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingUpdate {
+	if v != nil {
+		_u.SetWakeSensitivity(*v)
+	}
+	return _u
+}
+
+// ClearWakeSensitivity clears the value of the "wake_sensitivity" field.
+func (_u *VoiceDeviceSettingUpdate) ClearWakeSensitivity() *VoiceDeviceSettingUpdate {
+	_u.mutation.ClearWakeSensitivity()
+	return _u
+}
+
 // SetAgent sets the "agent" edge to the Agent entity.
 func (_u *VoiceDeviceSettingUpdate) SetAgent(v *Agent) *VoiceDeviceSettingUpdate {
 	return _u.SetAgentID(v.ID)
@@ -116,6 +136,11 @@ func (_u *VoiceDeviceSettingUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *VoiceDeviceSettingUpdate) check() error {
+	if v, ok := _u.mutation.WakeSensitivity(); ok {
+		if err := voicedevicesetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceDeviceSetting.tenant"`)
 	}
@@ -139,6 +164,12 @@ func (_u *VoiceDeviceSettingUpdate) sqlSave(ctx context.Context) (_node int, err
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voicedevicesetting.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum, value)
+	}
+	if _u.mutation.WakeSensitivityCleared() {
+		_spec.ClearField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum)
 	}
 	if _u.mutation.AgentCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -215,6 +246,26 @@ func (_u *VoiceDeviceSettingUpdateOne) ClearAgentID() *VoiceDeviceSettingUpdateO
 	return _u
 }
 
+// SetWakeSensitivity sets the "wake_sensitivity" field.
+func (_u *VoiceDeviceSettingUpdateOne) SetWakeSensitivity(v voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingUpdateOne {
+	_u.mutation.SetWakeSensitivity(v)
+	return _u
+}
+
+// SetNillableWakeSensitivity sets the "wake_sensitivity" field if the given value is not nil.
+func (_u *VoiceDeviceSettingUpdateOne) SetNillableWakeSensitivity(v *voicedevicesetting.WakeSensitivity) *VoiceDeviceSettingUpdateOne {
+	if v != nil {
+		_u.SetWakeSensitivity(*v)
+	}
+	return _u
+}
+
+// ClearWakeSensitivity clears the value of the "wake_sensitivity" field.
+func (_u *VoiceDeviceSettingUpdateOne) ClearWakeSensitivity() *VoiceDeviceSettingUpdateOne {
+	_u.mutation.ClearWakeSensitivity()
+	return _u
+}
+
 // SetAgent sets the "agent" edge to the Agent entity.
 func (_u *VoiceDeviceSettingUpdateOne) SetAgent(v *Agent) *VoiceDeviceSettingUpdateOne {
 	return _u.SetAgentID(v.ID)
@@ -288,6 +339,11 @@ func (_u *VoiceDeviceSettingUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *VoiceDeviceSettingUpdateOne) check() error {
+	if v, ok := _u.mutation.WakeSensitivity(); ok {
+		if err := voicedevicesetting.WakeSensitivityValidator(v); err != nil {
+			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceDeviceSetting.tenant"`)
 	}
@@ -328,6 +384,12 @@ func (_u *VoiceDeviceSettingUpdateOne) sqlSave(ctx context.Context) (_node *Voic
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voicedevicesetting.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.WakeSensitivity(); ok {
+		_spec.SetField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum, value)
+	}
+	if _u.mutation.WakeSensitivityCleared() {
+		_spec.ClearField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum)
 	}
 	if _u.mutation.AgentCleared() {
 		edge := &sqlgraph.EdgeSpec{

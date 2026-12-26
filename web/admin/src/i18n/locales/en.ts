@@ -393,6 +393,25 @@ const en: Messages = {
       not_found: 'No such credential',
       name_taken: 'A credential of this kind has the name',
     },
+    wake_word: {
+      not_found: 'There is no such wake word',
+      exists: 'The product already has this wake word',
+      unsupported: 'This device has no wake word',
+    },
+    wake_model: {
+      not_found: 'There is no such wake word model',
+      exists: 'This version already exists for the chip',
+      wrong_state: 'The state of the model does not allow this',
+      no_file: 'No model file has been uploaded',
+      in_use: 'A product uses this model',
+      not_deliverable: 'This model cannot be sent to the device',
+    },
+    wake_recording: {
+      not_found: 'There is no such recording',
+    },
+    upload: {
+      too_large: 'The file is too large',
+    },
     field: {
       required: 'Required',
       too_short: 'Too short',

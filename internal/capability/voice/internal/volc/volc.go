@@ -26,6 +26,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 )
 
 // Provider is the provider name in errors and registries.
@@ -114,11 +115,25 @@ func duration(ms int, def time.Duration) time.Duration {
 
 // Redact removes the secret from a text that came from outside.
 func (c *Config) Redact(s string) string {
-	if c.Secret == "" {
-		return s
-	}
-	return strings.ReplaceAll(s, string(c.Secret), "[redacted]")
+	return service.Clean(s, string(c.Secret))
 }
+
+// Cleaned returns err with its text cleaned: a connection that the vendor
+// closes carries the vendor's words.
+func (c *Config) Cleaned(err error) error {
+	if websocket.CloseStatus(err) == -1 {
+		return err
+	}
+	return cleaned{err, c.Redact(err.Error())}
+}
+
+type cleaned struct {
+	cause error
+	text  string
+}
+
+func (e cleaned) Error() string { return e.text }
+func (e cleaned) Unwrap() error { return e.cause }
 
 // Dial opens the WebSocket. The documents name the old-console application id
 // header differently: X-Api-App-Key for recognition and X-Api-App-Id for

@@ -92,10 +92,10 @@ func init() {
 				Choices: []service.Option{
 					option(SecurityTLS, "TLS（通常是 465 端口）", "TLS (usually port 465)"),
 					option(SecurityStartTLS, "STARTTLS（通常是 587 端口）", "STARTTLS (usually port 587)"),
-					option(SecurityNone, "不加密（仅限本机）", "None (this machine only)"),
+					{Value: SecurityNone, Name: service.T("不加密（仅限本机）", "None (this machine only)"), PlatformOnly: true},
 				}},
-			{ID: "username", Type: service.String, Name: service.T("用户名", "User name")},
-			{ID: service.SecretID, Type: service.String, Secret: true,
+			{ID: "username", Type: service.String, Name: service.T("用户名", "User name"), RequiredOfTenants: true},
+			{ID: service.SecretID, Type: service.String, Secret: true, RequiredOfTenants: true,
 				Name: service.T("密码或授权码", "Password or app password")},
 			{ID: "from", Type: service.String, Required: true, Name: service.T("发件地址", "Sender address")},
 			{ID: "from_name", Type: service.String, Name: service.T("发件人名称", "Sender name")},
@@ -182,7 +182,7 @@ func (m *Mailer) Send(ctx context.Context, msg notify.Mail) error {
 	}
 	if m.cfg.Username != "" {
 		if err := c.Auth(m.auth(c)); err != nil {
-			return classify(ctx, "sign in", err)
+			return signIn(ctx, err)
 		}
 	}
 	if err := c.Mail(m.from.Address); err != nil {
@@ -204,6 +204,20 @@ func (m *Mailer) Send(ctx context.Context, msg notify.Mail) error {
 	// The message is accepted; a failing farewell changes nothing.
 	_ = c.Quit()
 	return nil
+}
+
+// signIn keeps nothing a server said while being signed in to, only its code:
+// it may quote the command, and with it the user name and password.
+func signIn(ctx context.Context, err error) error {
+	var f *service.Failure
+	errors.As(classify(ctx, "sign in", err), &f)
+	var reply *textproto.Error
+	if errors.As(err, &reply) {
+		f.Message = strconv.Itoa(reply.Code)
+	} else {
+		f.Message, f.Err = "", errors.New("smtp: sign in failed")
+	}
+	return f
 }
 
 // bounded ends a connection that sends more than a mail server has reason to.

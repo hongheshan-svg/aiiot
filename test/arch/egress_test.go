@@ -58,7 +58,7 @@ var voiceSymbols = map[string]*symbols{
 	"net/http": {names: []string{"Header", "NewRequestWithContext"}, prefixes: []string{"Method", "Status"}, types: []string{"Client"}},
 	"net":      {names: []string{"Error", "ParseIP"}},
 	"github.com/coder/websocket": {
-		names: []string{"Conn", "Dial", "DialOptions", "ErrMessageTooBig"}, prefixes: []string{"Message", "Status"},
+		names: []string{"CloseStatus", "Conn", "Dial", "DialOptions", "ErrMessageTooBig"}, prefixes: []string{"Message", "Status"},
 	},
 	"github.com/anthropics/anthropic-sdk-go/v2": {
 		names:    []string{"NewClient", "NewBetaTextBlock", "NewBetaToolUseBlock", "NewBetaUserMessage", "Bool", "String", "Error"},

@@ -29,6 +29,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/internal/wire"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 )
 
 // Name is the registry name of this provider.
@@ -580,7 +581,8 @@ func (p *Provider) failure(t *turn, status int, raw []byte) (*llm.Response, erro
 			Usage:         t.usage,
 		}, nil
 	}
-	e := &provider.Error{Provider: Name, Status: status, Code: code, Message: wire.Redact(msg, p.cfg.APIKey)}
+	e := &provider.Error{Provider: Name, Status: status, Code: service.Clean(code, p.cfg.APIKey),
+		Message: service.Clean(msg, p.cfg.APIKey)}
 	switch {
 	case containsAny(lower, "arrearage", "overdue", "quota", "insufficient_balance", "setlimitexceeded"):
 		e.Kind = provider.KindRateLimited

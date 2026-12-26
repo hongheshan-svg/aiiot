@@ -288,6 +288,9 @@ func (_u *PendingCommandUpdate) sqlSave(ctx context.Context) (_node int, err err
 	if _u.mutation.FinishedAtCleared() {
 		_spec.ClearField(pendingcommand.FieldFinishedAt, field.TypeTime)
 	}
+	if _u.mutation.SubjectIDCleared() {
+		_spec.ClearField(pendingcommand.FieldSubjectID, field.TypeUUID)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{pendingcommand.Label}
@@ -595,6 +598,9 @@ func (_u *PendingCommandUpdateOne) sqlSave(ctx context.Context) (_node *PendingC
 	}
 	if _u.mutation.FinishedAtCleared() {
 		_spec.ClearField(pendingcommand.FieldFinishedAt, field.TypeTime)
+	}
+	if _u.mutation.SubjectIDCleared() {
+		_spec.ClearField(pendingcommand.FieldSubjectID, field.TypeUUID)
 	}
 	_node = &PendingCommand{config: _u.config}
 	_spec.Assign = _node.assignValues

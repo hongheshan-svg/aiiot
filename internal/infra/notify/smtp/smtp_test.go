@@ -68,7 +68,8 @@ func (s *server) serve(c net.Conn) {
 			if string(raw) == "\x00bot\x00"+password {
 				say("235 ok")
 			} else {
-				say("535 5.7.8 wrong: " + string(raw))
+				// As some servers do, the command is quoted back.
+				say("535 5.7.8 wrong: " + string(raw) + " in " + line)
 			}
 		case line == "DATA":
 			data = true
@@ -130,6 +131,31 @@ func TestFailures(t *testing.T) {
 		Egress: egress.New(egress.Options{})})
 	require.NoError(t, err)
 	require.Equal(t, service.WrongAddress, reason(m.Send(ctx, message)))
+}
+
+// A server that quotes the command back would otherwise hand the user name and
+// password, in base64, to whoever runs the test.
+func TestAFailedSignInKeepsNothingTheServerSaid(t *testing.T) {
+	s := standIn(t)
+	var f *service.Failure
+	require.ErrorAs(t, open(t, s.port, "planted-wrong-password").Send(context.Background(), message), &f)
+	require.Equal(t, service.WrongKey, f.Reason)
+	require.Equal(t, "535", f.Message)
+	sent := base64.StdEncoding.EncodeToString([]byte("\x00bot\x00planted-wrong-password"))
+	require.NotContains(t, f.Error(), sent[:12])
+}
+
+func TestATenantMustSignInEncrypted(t *testing.T) {
+	d, ok := service.Lookup(service.Email, Name)
+	require.True(t, ok)
+	asked := map[string]bool{}
+	for _, f := range d.Fields {
+		asked[f.ID] = f.RequiredOfTenants
+		for _, c := range f.Choices {
+			require.Equal(t, c.Value == SecurityNone, c.PlatformOnly, c.Value)
+		}
+	}
+	require.True(t, asked["username"] && asked[service.SecretID])
 }
 
 func TestNewRefuses(t *testing.T) {

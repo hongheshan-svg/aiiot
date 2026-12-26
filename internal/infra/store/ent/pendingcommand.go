@@ -52,6 +52,8 @@ type PendingCommand struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// Who asked, as free text.
 	CreatedBy string `json:"created_by,omitempty"`
+	// What the command delivers, so that it can be taken back while it waits.
+	SubjectID *uuid.UUID `json:"subject_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the PendingCommandQuery when eager-loading is set.
 	Edges        PendingCommandEdges `json:"edges"`
@@ -96,6 +98,8 @@ func (*PendingCommand) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case pendingcommand.FieldSubjectID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case pendingcommand.FieldArguments, pendingcommand.FieldResult:
 			values[i] = new([]byte)
 		case pendingcommand.FieldKind, pendingcommand.FieldService, pendingcommand.FieldStatus, pendingcommand.FieldError, pendingcommand.FieldErrorCode, pendingcommand.FieldCreatedBy:
@@ -221,6 +225,13 @@ func (_m *PendingCommand) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.CreatedBy = value.String
 			}
+		case pendingcommand.FieldSubjectID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field subject_id", values[i])
+			} else if value.Valid {
+				_m.SubjectID = new(uuid.UUID)
+				*_m.SubjectID = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -315,6 +326,11 @@ func (_m *PendingCommand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("created_by=")
 	builder.WriteString(_m.CreatedBy)
+	builder.WriteString(", ")
+	if v := _m.SubjectID; v != nil {
+		builder.WriteString("subject_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

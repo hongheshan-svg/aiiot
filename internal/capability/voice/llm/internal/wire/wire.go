@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
@@ -119,15 +118,6 @@ func (w *Watch) Transport(err error) error {
 		kind = provider.KindBadResponse
 	}
 	return &provider.Error{Kind: kind, Provider: w.provider, Err: err}
-}
-
-// Redact removes the secret from text that came from outside, for the case
-// where a server or proxy echoes it.
-func Redact(s, secret string) string {
-	if secret == "" {
-		return s
-	}
-	return strings.ReplaceAll(s, secret, "[redacted]")
 }
 
 // Schema returns a tool's input schema as a JSON object with a "type".
