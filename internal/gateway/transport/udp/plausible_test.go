@@ -18,12 +18,12 @@ func voice(n int) []byte { return append([]byte{0x58}, fmt.Sprintf("-%d", n)...)
 
 func voiced(t *testing.T, probe bool) (*Server, *Channel, chan got) {
 	t.Helper()
-	s, err := Listen("127.0.0.1:0", 2)
+	s, err := Listen("127.0.0.1:0", 0)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	in := make(chan got, 1024)
 	c, err := s.Open(ChannelOptions{Probe: probe, FrameDuration: 60 * time.Millisecond,
-		Deliver: func(p []byte, ts uint32) { in <- got{p, ts} }})
+		Deliver: func(p []byte, ts uint32, lost int) { in <- got{p, ts} }})
 	require.NoError(t, err)
 	return s, c, in
 }

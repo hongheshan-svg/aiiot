@@ -135,6 +135,38 @@ func TestMQTTBadNetwork(t *testing.T) {
 	require.Greater(t, len(s.stub.uplink), 3*17*7/10)
 }
 
+// What the network loses is reported where it was, and what it reorders is put
+// right, so that the audio keeps its length.
+func TestMQTTUplinkKeepsItsLength(t *testing.T) {
+	s := newMQTTServer(t, options{})
+	s.stub.set(func(s *stub) { s.frames = 20 })
+	d, _ := s.toy(simOptions{udp: sim.Impairment{Loss: 0.05, Reorder: 0.1, Seed: 3}})
+	require.NoError(t, d.ConnectBroker(ctxFor(t)))
+	c, err := d.Connect(ctxFor(t))
+	require.NoError(t, err)
+	defer c.Close()
+	sent := 0
+	for range 4 {
+		result, err := c.Turn(ctxFor(t), make([]int16, 16000))
+		require.NoError(t, err)
+		sent += result.SentFrames
+	}
+	length := func() (frames, lost int) {
+		s.stub.mu.Lock()
+		defer s.stub.mu.Unlock()
+		for _, f := range s.stub.uplink {
+			lost += f.Lost
+		}
+		return len(s.stub.uplink), lost
+	}
+	// Only what was lost at the very end is not known to be missing.
+	require.Eventually(t, func() bool { n, lost := length(); return n+lost >= sent-2 }, wait, 10*time.Millisecond)
+	n, lost := length()
+	require.LessOrEqual(t, n+lost, sent)
+	require.Positive(t, lost)
+	require.Positive(t, d.UDPStats().Reordered)
+}
+
 func TestMQTTIdleToy(t *testing.T) {
 	s := newMQTTServer(t, options{})
 	d, _ := s.toy(simOptions{})

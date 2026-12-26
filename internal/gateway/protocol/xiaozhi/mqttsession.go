@@ -104,7 +104,7 @@ func (s *mqttSession) Recv() (core.Message, error) {
 			if len(f.Data) == 0 || !s.InConversation() {
 				continue
 			}
-			return core.MediaFrame{Payload: f.Data, Timestamp: f.Timestamp}, nil
+			return core.MediaFrame{Payload: f.Data, Timestamp: f.Timestamp, Lost: f.Lost}, nil
 		}
 		if len(f.Data) == 0 { // the link's note that the audio has been closed
 			if s.report() {

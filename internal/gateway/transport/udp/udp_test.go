@@ -78,11 +78,11 @@ type got struct {
 
 func setup(t testing.TB, probe bool) (*Server, *Channel, chan got) {
 	t.Helper()
-	s, err := Listen("127.0.0.1:0", 2)
+	s, err := Listen("127.0.0.1:0", 0)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	in := make(chan got, 1024)
-	c, err := s.Open(ChannelOptions{Probe: probe, Deliver: func(p []byte, ts uint32) { in <- got{p, ts} }})
+	c, err := s.Open(ChannelOptions{Probe: probe, Deliver: func(p []byte, ts uint32, lost int) { in <- got{p, ts} }})
 	require.NoError(t, err)
 	return s, c, in
 }
@@ -162,16 +162,18 @@ func TestBothDirections(t *testing.T) {
 func TestReplayForgeryAndGarbage(t *testing.T) {
 	s, c, in := setup(t, false)
 	d := newDevice(t, s, c)
-	first := d.packet(5, 0, []byte("five"))
+	first := d.packet(1, 0, []byte("one"))
 	d.send(t, first)
-	expect(t, in, "five")
+	expect(t, in, "one")
 	d.send(t, first) // replayed
 	silent(t, in)
-	d.send(t, d.packet(3, 0, []byte("three"))) // reordered within the window
+	d.send(t, d.packet(3, 0, []byte("three"))) // ahead of its turn
+	d.send(t, d.packet(2, 0, []byte("two")))
+	expect(t, in, "two")
 	expect(t, in, "three")
 	d.send(t, d.packet(3, 0, []byte("three")))
 	silent(t, in)
-	d.send(t, d.packet(5+maxStep+1, 0, []byte("far ahead")))
+	d.send(t, d.packet(3+maxStep+1, 0, []byte("far ahead")))
 	silent(t, in)
 	d.send(t, d.packet(100, 0, []byte("on")))
 	expect(t, in, "on")
@@ -266,7 +268,7 @@ func TestKeysAreNeverReused(t *testing.T) {
 	s, c, _ := setup(t, false)
 	seen := map[string]bool{string(c.Key()): true}
 	for range 100 {
-		n, err := s.Open(ChannelOptions{Deliver: func([]byte, uint32) {}})
+		n, err := s.Open(ChannelOptions{Deliver: func([]byte, uint32, int) {}})
 		require.NoError(t, err)
 		require.False(t, seen[string(n.Key())])
 		seen[string(n.Key())] = true
@@ -294,7 +296,7 @@ func FuzzHeader(f *testing.F) {
 	s, err := Listen("127.0.0.1:0", 1)
 	require.NoError(f, err)
 	f.Cleanup(func() { _ = s.Close() })
-	c, err := s.Open(ChannelOptions{Probe: true, Deliver: func([]byte, uint32) {}})
+	c, err := s.Open(ChannelOptions{Probe: true, Deliver: func([]byte, uint32, int) {}})
 	require.NoError(f, err)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		var work scratch
@@ -309,7 +311,7 @@ func FuzzHeader(f *testing.F) {
 // socket.
 func BenchmarkReceive(b *testing.B) {
 	s, c, _ := setup(b, false)
-	c.taker = func([]byte, uint32) {}
+	c.taker = func([]byte, uint32, int) {}
 	d := newDevice(b, s, c)
 	packet := d.packet(1, 0, make([]byte, 120))
 	from := netip.MustParseAddrPort("127.0.0.1:9")
@@ -340,7 +342,7 @@ func BenchmarkSend(b *testing.B) {
 func BenchmarkSocket(b *testing.B) {
 	s, c, _ := setup(b, false)
 	var got atomic.Int64
-	c.taker = func([]byte, uint32) { got.Add(1) }
+	c.taker = func([]byte, uint32, int) { got.Add(1) }
 	d := newDevice(b, s, c)
 	packet := d.packet(1, 0, make([]byte, 120))
 	seq, sent := uint32(0), int64(0)

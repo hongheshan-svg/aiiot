@@ -56,9 +56,11 @@ type ChannelOptions struct {
 	// FrameDuration, if set, is that of the Opus packets the device sends.
 	// A packet that does not decrypt to such a one moves nothing.
 	FrameDuration time.Duration
-	// Deliver takes the audio of an accepted packet, which it owns. It is
-	// called from the goroutines that read the socket and must not block.
-	Deliver func(payload []byte, timestamp uint32)
+	// Deliver takes the audio of an accepted packet, which it owns, in the
+	// order of the sequence; lost packets are missing directly before it. It is
+	// never called twice at once, and must not block: the goroutines that read
+	// the socket call it.
+	Deliver func(payload []byte, timestamp uint32, lost int)
 }
 
 // Channel is the media lane of one conversation: its key, its SSRC, the address
@@ -78,7 +80,7 @@ type Channel struct {
 	block  cipher.Block
 	probe  bool
 	frame  time.Duration
-	taker  func([]byte, uint32)
+	taker  func([]byte, uint32, int)
 	opened time.Time
 
 	mu       sync.Mutex
@@ -95,6 +97,10 @@ type Channel struct {
 	held     []packet       // those packets, by sequence, to be delivered if they come to count
 	followed time.Time      // when audio last moved heard
 	aimed    time.Time      // when a probe last moved addr
+	next     uint32         // the sequence to hand over next
+	gap      *gap           // nil while nothing is missing
+	due      []delivery     // what somebody is to hand over
+	handing  bool           // somebody is handing over
 	mac      hash.Hash
 	sum      []byte
 
@@ -106,7 +112,7 @@ type Channel struct {
 }
 
 func newChannel(s *Server, ssrc uint32, o ChannelOptions) (*Channel, error) {
-	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now()}
+	c := &Channel{server: s, ssrc: ssrc, probe: o.Probe, frame: o.FrameDuration, taker: o.Deliver, opened: time.Now(), next: 1} // the device counts from 1
 	c.own = newBudget(packetRate, packetBurst, c.opened)
 	c.strange = newBudget(strangeRate, strangeBurst, c.opened)
 	c.probes = newBudget(probeRate, probeBurst, c.opened)
@@ -145,6 +151,11 @@ func (c *Channel) Addr() netip.AddrPort {
 func (c *Channel) Close() {
 	c.mu.Lock()
 	c.closed = true
+	if c.gap != nil {
+		c.gap.timer.Stop()
+		c.gap = nil
+	}
+	c.due = nil
 	c.mu.Unlock()
 	c.server.remove(c)
 }
