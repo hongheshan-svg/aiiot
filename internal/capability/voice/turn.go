@@ -431,7 +431,7 @@ func (t *turn) settle(interrupted bool) {
 	}
 	who := t.heardBy.now()
 	member := uuid.Nil
-	if who.Status == speaker.Identified && !who.guess {
+	if who.Status == speaker.Identified {
 		member = who.Member.ID
 	}
 	var entries []Entry
@@ -463,7 +463,6 @@ type identification struct {
 	done   chan struct{}
 	result speaker.Result // valid when done is closed
 	speech time.Duration
-	before speaker.Result // who spoke last, until the result is there
 }
 
 // identify starts the search.
@@ -473,13 +472,6 @@ func (c *conversation) identify(u *utterance) *identification {
 		return nil
 	}
 	id := &identification{done: make(chan struct{}), speech: u.voice.Voiced()}
-	id.before, _ = c.speakers.Last()
-	// What was made of the start of this utterance is the better guess.
-	if early := u.who; early != nil {
-		if p := early.now(); !p.guess && p.Status == speaker.Identified {
-			id.before = p.Result
-		}
-	}
 	pcm := u.audio
 	c.run(func() {
 		defer close(id.done)
@@ -496,33 +488,31 @@ func (c *conversation) identify(u *utterance) *identification {
 	return id
 }
 
-// person is who seems to be speaking.
-type person struct {
-	speaker.Result
-	// guess: the voice is still being compared, and this is who spoke before.
-	// That is good enough for a name, but not for the rights of an adult.
-	guess bool
-}
+// person is who is speaking, as far as it is known.
+type person struct{ speaker.Result }
 
 var nobody = person{Result: speaker.Result{Status: speaker.Unavailable}}
 
-// Adult hides the method of the Result, which knows nothing of guesses.
-func (p person) Adult() bool { return !p.guess && p.Result.Adult() }
-
-// now returns what is known without waiting.
-func (id *identification) now() person {
+// ready reports whether the voice has been compared.
+func (id *identification) ready() bool {
 	if id == nil {
-		return nobody
+		return false
 	}
 	select {
 	case <-id.done:
-		return person{Result: id.result}
+		return true
 	default:
-		if id.before.Status != speaker.Identified {
-			return nobody
-		}
-		return person{Result: id.before, guess: true}
+		return false
 	}
+}
+
+// now returns what is known without waiting. While the voice is being compared
+// that is nobody: who spoke before may not be who speaks now.
+func (id *identification) now() person {
+	if !id.ready() {
+		return nobody
+	}
+	return person{Result: id.result}
 }
 
 // identified waits for the result until the deadline of the turn. Afterwards

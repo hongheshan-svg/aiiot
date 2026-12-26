@@ -75,16 +75,15 @@ func TestFinalTextIsModerated(t *testing.T) {
 }
 
 func TestStale(t *testing.T) {
-	is := func(m speaker.Member, guess bool) person {
-		return person{Result: speaker.Result{Status: speaker.Identified, Member: m}, guess: guess}
+	is := func(m speaker.Member) person {
+		return person{Result: speaker.Result{Status: speaker.Identified, Member: m}}
 	}
 	unknown := person{Result: speaker.Result{Status: speaker.Unknown}}
-	require.False(t, stale(is(mia, false), is(mia, false)))
-	require.True(t, stale(is(mia, false), is(mia, true)), "not confirmed")
-	require.True(t, stale(is(mia, false), unknown))
-	require.True(t, stale(is(mia, false), nobody))
-	require.True(t, stale(is(mia, false), is(mom, false)))
-	require.False(t, stale(nobody, is(mia, false)), "nothing personal was used")
+	require.False(t, stale(is(mia), is(mia)))
+	require.True(t, stale(is(mia), unknown))
+	require.True(t, stale(is(mia), nobody))
+	require.True(t, stale(is(mia), is(mom)))
+	require.False(t, stale(nobody, is(mia)), "nothing personal was used")
 	require.False(t, stale(unknown, nobody))
 }
 
@@ -279,5 +278,33 @@ func TestOthersDoNotCancelTheAnswer(t *testing.T) {
 			require.Contains(t, b.script(), "assistant: Nice.")
 			require.NotContains(t, b.script(), "weather")
 		})
+	})
+}
+
+// Also an answer that was not made ahead holds nothing about the previous
+// speaker while the voice is still being compared: no name, no memory.
+func TestPendingSpeakerIsNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t, asrfake.New(asrfake.Say("Hello"), asrfake.Say("Hello again")),
+			llmfake.New(llmfake.Text("😊 Hi."), llmfake.Text("😊 Hi.")), nil)
+		b.d.Embedder = speakerfake.New(isMia, speakerfake.Answer{Vector: stranger.Vector, Delay: 8 * time.Second})
+		b.d.Members = family{mom, mia}
+		b.d.Locks = lock(speaker.LockOff)
+		b.connect()
+		for i := range 2 {
+			b.open(core.ListenAuto)
+			b.speak(1200 * ms)
+			b.quiet(1200 * ms)
+			b.stopped(i + 1)
+			time.Sleep(10 * time.Second)
+		}
+		b.close()
+		r := b.llm.Requests()
+		require.Len(t, r, 2)
+		require.Contains(t, r[0].System, "Mia, a child of the family, is speaking")
+		require.NotContains(t, r[1].System, "Mia")
+		require.NotContains(t, r[1].System, "What you remember about")
+		require.Contains(t, r[1].System, "most likely talking to a young child")
+		require.Equal(t, "Hello again", lastSaid(r[1]))
 	})
 }

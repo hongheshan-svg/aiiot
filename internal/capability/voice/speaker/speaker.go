@@ -131,8 +131,9 @@ type Result struct {
 }
 
 // Adult reports whether an adult is known to be speaking. When in doubt it is a
-// child.
-func (r Result) Adult() bool { return r.Status == Identified && r.Member.Role == Adult }
+// child, also after an utterance too short to compare: a child may call out a
+// word right after a parent has spoken.
+func (r Result) Adult() bool { return r.Status == Identified && !r.Reused && r.Member.Role == Adult }
 
 // Observation is an identified utterance.
 type Observation struct {

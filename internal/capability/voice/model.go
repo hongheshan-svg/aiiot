@@ -106,7 +106,7 @@ func (t *turn) answer() error {
 		names[m.ID] = m.Name
 	}
 	heard := t.heard
-	if n := names[member]; n != "" && !who.guess {
+	if n := names[member]; n != "" {
 		heard = "[" + n + "] " + heard
 	}
 	req := llm.Request{
@@ -425,9 +425,7 @@ func systemPrompt(p *profile, who person, guest bool, summary, about string, now
 	if who.Adult() {
 		fmt.Fprintf(&b, "%s, an adult of the family, is speaking. Children may be listening.\n", who.Member.Name)
 	} else {
-		if who.guess {
-			fmt.Fprintf(&b, "%s spoke last, but someone else may be speaking now.\n", who.Member.Name)
-		} else if who.Status == speaker.Identified {
+		if who.Status == speaker.Identified {
 			fmt.Fprintf(&b, "%s, a child of the family, is speaking.\n", who.Member.Name)
 		} else {
 			b.WriteString("You are most likely talking to a young child.\n")

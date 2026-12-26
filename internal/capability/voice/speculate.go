@@ -129,10 +129,7 @@ func (c *conversation) speculate(u *utterance) {
 	who := u.speaker()
 	assumed := who.now()
 	// Waiting for the voice to be compared would cost the second that answering
-	// ahead is for. Without the result the answer uses nothing personal.
-	if assumed.guess {
-		assumed = nobody
-	}
+	// ahead is for: until then assumed is nobody, and nothing personal is used.
 	c.prepare()
 	t := c.newTurn(turnAnswer, c.question(u, u.text), time.Time{}, who)
 	t.hold(assumed)
@@ -158,8 +155,8 @@ func (c *conversation) question(u *utterance, said string) string {
 	if k == nil || k.u != u {
 		return said
 	}
-	if was, is := k.who.now(), u.who.now(); was.Status == speaker.Identified && !was.guess &&
-		!is.guess && (is.Status == speaker.Unknown || is.Status == speaker.Identified && is.Member.ID != was.Member.ID) {
+	if was, is := k.who.now(), u.who.now(); was.Status == speaker.Identified &&
+		(is.Status == speaker.Unknown || is.Status == speaker.Identified && is.Member.ID != was.Member.ID) {
 		return said // somebody else has the toy
 	}
 	return text.Join(k.said, said)
@@ -183,15 +180,15 @@ func (c *conversation) barges(u *utterance, said string) bool {
 		return false
 	}
 	asked := t.who.now()
-	if asked.Status != speaker.Identified || asked.guess {
+	if asked.Status != speaker.Identified {
 		return true
 	}
-	is := u.who.now()
-	if u.who == nil || is.guess {
+	if !u.who.ready() {
 		// Not compared yet: go on listening. Only of what has ended and is too
 		// short to compare nothing more will be known.
 		return !u.ended.IsZero() && u.voice.Voiced() < earlyVoice
 	}
+	is := u.who.now()
 	return is.Status == speaker.Identified && is.Member.ID == asked.Member.ID
 }
 
@@ -217,7 +214,7 @@ func stale(assumed, now person) bool {
 	if assumed.Status != speaker.Identified {
 		return false // nothing personal was used
 	}
-	return now.guess || now.Status != speaker.Identified || now.Member.ID != assumed.Member.ID ||
+	return now.Status != speaker.Identified || now.Member.ID != assumed.Member.ID ||
 		assumed.Adult() && !now.Adult()
 }
 
