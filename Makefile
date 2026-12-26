@@ -13,7 +13,10 @@ LDFLAGS := -X $(MODULE)/internal/version.Version=$(VERSION) \
 # Only our own Go trees: docs/reference and web may hold third-party sources.
 GOFMT_DIRS := $(wildcard cmd internal test)
 
-.PHONY: check fmt-check vet staticcheck test e2e build build-demo run \
+# The web console as the server embeds it; not committed.
+CONSOLE := internal/api/console/build/site
+
+.PHONY: check fmt-check vet staticcheck test e2e build build-demo run console \
         generate migration migration-baseline static-linux build-macos-static sim \
         real-trial
 
@@ -34,12 +37,21 @@ staticcheck:
 test:
 	go test ./...
 
-build:
+# Build the console for the real admin API, with compressed copies beside the
+# text files. Needs Node and pnpm. `go build` alone works without and makes a
+# server that has no console.
+console:
+	cd web/admin && pnpm install --frozen-lockfile && \
+		VITE_BACKEND=http pnpm exec vite build --outDir ../../$(CONSOLE) --emptyOutDir
+	find $(CONSOLE) -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.json' \) -size +1k \
+		-exec gzip -9 -n -k -f {} +
+
+build: console
 	CGO_ENABLED=1 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/aiiotd ./cmd/aiiotd
 
 # A server with fake vendors: conversations work without any vendor account.
 # Never deploy it.
-build-demo:
+build-demo: console
 	CGO_ENABLED=1 go build -tags demo -trimpath -ldflags '$(LDFLAGS)' -o bin/aiiotd-demo ./cmd/aiiotd
 
 # End-to-end test: builds the demo server, sets it up with its operator commands
@@ -78,5 +90,5 @@ static-linux:
 	deploy/build/build-static.sh
 
 # macOS binary with libopus linked statically.
-build-macos-static:
+build-macos-static: console
 	GO_LDFLAGS='$(LDFLAGS)' deploy/build/build-macos-static.sh ./cmd/aiiotd bin/aiiotd

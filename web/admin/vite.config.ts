@@ -15,6 +15,18 @@ function baseHref(path: string): Plugin {
   }
 }
 
+/**
+ * Marks a build that talks to the server. The server serves no other: a build
+ * with the fake backend would show made-up data as if it were real.
+ */
+function backendMark(backend: string | undefined): Plugin {
+  return {
+    name: 'aiiot-backend-mark',
+    transformIndexHtml: () =>
+      backend === 'http' ? [{ tag: 'meta', attrs: { name: 'aiiot-backend', content: 'http' }, injectTo: 'head-prepend' as const }] : [],
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), ['AIIOT_', 'VITE_'])
   const raw = env.AIIOT_BASE_PATH || '/admin/'
@@ -23,7 +35,7 @@ export default defineConfig(({ command, mode }) => {
   const proxy = { '/api': { target: env.AIIOT_API_PROXY || 'http://127.0.0.1:8080' } }
   return {
     base: command === 'build' ? './' : basePath,
-    plugins: [vue(), baseHref(basePath)],
+    plugins: [vue(), baseHref(basePath), backendMark(env.VITE_BACKEND)],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     build: { chunkSizeWarningLimit: 1200 },
     server: { port: 5180, strictPort: true, proxy },

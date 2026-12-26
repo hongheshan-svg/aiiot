@@ -38,6 +38,12 @@ pnpm preview    # 本地预览产物
 
 部署子路径默认 `/admin/`，构建时用环境变量改：`AIIOT_BASE_PATH=/console/ pnpm build`。资源都是相对引用，只有 `index.html` 里的 `<base href>` 带子路径，Go 服务端挂到别处时改这一个标签即可。服务端要对子路径下的未知地址返回 `index.html`。
 
+## 随服务端发布
+
+`make build`（仓库根目录）用 `VITE_BACKEND=http` 编译控制台到 `internal/api/console/build/site`（不入库），给文本资源生成 `.gz`，再编进 `aiiotd`，由 `api` 角色在 `console.path`（默认 `/admin/`）提供。服务端只认带 `aiiot-backend` 标记的构建，假后端的产物不会被提供；`pnpm build` 的 `dist/` 与它无关。
+
+响应带内容安全策略：脚本只能来自服务自身，不能内联、不能 `eval`；图片和声音另允许 `data:`、`blob:`、`https:` 和对象存储的地址；不允许被嵌入框架；浏览器权限只开麦克风。页面要引入新的外部来源时，改 `internal/api/console`。
+
 ## 切换后端
 
 `VITE_BACKEND=fake`（默认）或 `http`。所有数据访问都经过 `src/api/services.ts` 里的接口：

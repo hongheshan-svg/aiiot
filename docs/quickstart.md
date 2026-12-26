@@ -4,12 +4,14 @@
 
 ## 1. 构建
 
-前提：Go 1.27、C 工具链、libopus（macOS：`brew install opus pkg-config`）。
+前提：Go 1.27、C 工具链、libopus（macOS：`brew install opus pkg-config`）；`make build` 还要 Node 22.12 以上和 pnpm，用来编译网页控制台。
 
 ```sh
-make build    # bin/aiiotd
+make build    # bin/aiiotd，带网页控制台
 make sim      # bin/aiiot-sim，设备模拟器
 ```
+
+控制台编译在二进制里，服务启动后在 `http://<地址>:8080/admin/`（访问 `/` 也会跳过去）；用第 9 节建的后台账号登录。路径和开关是配置项 `console.path`、`console.enabled`。没有 Node 时可以直接用 `go build ./cmd/aiiotd`，得到的服务不带控制台，`/admin/` 会说明这一点。放在反向代理后面时，代理要把这个路径和 `/api/` 原样转给服务（不支持给它们另加路径前缀）。
 
 ## 2. 约定
 
