@@ -5,7 +5,6 @@ const zh = {
   placeholder: {
     collection: '这里将跨设备管理图鉴内容：分类、内容复核、按保留期限清理。单台设备的图鉴已经可以在设备页里看。',
     'app-users': '这里将查看家长账号、他们绑定的拍学机和学习报告。',
-    firmware: '这里将管理应用和系统镜像的升级。',
   },
   figures: { minutes: '今日学习（分钟）', recognised: '今日识别照片' },
   list: {
@@ -30,7 +29,6 @@ const en: typeof zh = {
   placeholder: {
     collection: 'Collection content across devices will be managed here: categories, review and retention. A single device’s collection is already on its page.',
     'app-users': 'Parent accounts, their cameras and learning reports will be listed here.',
-    firmware: 'App and system image updates will be managed here.',
   },
   figures: { minutes: 'Minutes learned today', recognised: 'Photos recognised today' },
   list: {

@@ -45,6 +45,7 @@ export const router = createRouter({
         { path: 'w/:line', redirect: (to) => linePath(String(to.params.line)) },
         { path: 'w/:line/devices/:id', component: () => import('@/views/workspace/DeviceDetail.vue'), meta: { page: 'devices' } },
         { path: 'w/:line/products/:id', component: () => import('@/views/workspace/ProductDetail.vue'), meta: { page: 'products' } },
+        { path: 'w/:line/firmware/:id', component: () => import('@/views/firmware/CampaignDetail.vue'), meta: { page: 'firmware' } },
         { path: 'w/:line/:page', component: () => import('@/views/workspace/LinePage.vue') },
         { path: ':rest(.*)*', component: () => import('@/views/NotFound.vue') },
       ],

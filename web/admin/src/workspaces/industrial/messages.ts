@@ -2,7 +2,6 @@ const zh = {
   name: '工业采集', device: '设备', devices: '站点与设备', tagline: '网关和它身后的仪表：站点、告警和点表',
   category: { industrial_gateway: '网关', field_meter: '仪表', modbus_meter: '仪表' },
   menu: { screens: '组态画面', dashboard: '看板', devices: '站点与设备', alarms: '告警与规则', products: '产品与点表', firmware: '固件与升级' },
-  placeholder: { firmware: '这里将管理网关固件库和分批升级任务。' },
   figures: { gateways: '网关在线', instruments: '仪表应答', alarms: '未结束告警' },
   list: {
     name: '站点 / 网关 / 仪表', link: '链路', signal: '信号', answering: '仪表应答', alarms: '告警', readings: '关键读数',
@@ -35,7 +34,6 @@ const en: typeof zh = {
   name: 'Industrial data', device: 'Device', devices: 'Sites and devices', tagline: 'Gateways and the instruments behind them: sites, alarms and point tables',
   category: { industrial_gateway: 'Gateway', field_meter: 'Instrument', modbus_meter: 'Instrument' },
   menu: { screens: 'Screens', dashboard: 'Dashboard', devices: 'Sites and devices', alarms: 'Alarms and rules', products: 'Products and points', firmware: 'Firmware' },
-  placeholder: { firmware: 'The gateway firmware library and staged rollouts will be managed here.' },
   figures: { gateways: 'Gateways online', instruments: 'Instruments answering', alarms: 'Active alarms' },
   list: {
     name: 'Site / gateway / instrument', link: 'Link', signal: 'Signal', answering: 'Answering', alarms: 'Alarms', readings: 'Key readings',

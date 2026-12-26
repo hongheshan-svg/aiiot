@@ -1,3 +1,4 @@
+import type { Firmware } from '../firmware'
 // Deterministic demo data. Every person, number and address here is made up.
 import type {
   AdminUser,
@@ -6,7 +7,6 @@ import type {
   CategoryInfo,
   Device,
   DeviceGroup,
-  Firmware,
   Id,
   LearningItem,
   LlmProfile,
@@ -458,7 +458,7 @@ function mainTenant(): TenantData {
   }
   data.devices.push(
     toy(1, { name: tx('朵朵的小熊', "Duoduo's bear"), online: true, last_seen_at: ago(1), agent_id: 'ag-bear' }),
-    toy(2, { name: tx('客厅故事机', 'Living room buddy'), last_seen_at: ago(60 * 26) }),
+    toy(2, { link_encrypted: false, name: tx('客厅故事机', 'Living room buddy'), last_seen_at: ago(60 * 26) }),
     device({ id: 'learn-1', product_id: 'learn', name: tx('乐乐的拍学机', "Lele's learning camera"), device_key: 'p1-000001', serial_number: 'P100000001', online: true, firmware_version: '0.9.3', board_type: 'android-p1', ip: '203.0.113.61', agent_id: 'ag-teacher', language: 'zh-CN', owner_label: '+86 100****0002' }),
     toy(3, { product_id: 'toy-pro', name: tx('这是一个名字非常非常长的设备，用来检查列表、详情页标题和面包屑在超长内容下是否还能看', 'A device with a very, very long name, seeded to check that lists, page titles and breadcrumbs still hold together'), online: true, board_type: 'esp32s3-cam' }),
     toy(4, { name: tx('未激活的故事机', 'Not yet activated buddy'), status: 'inactive', activated_at: null, last_seen_at: ago(8), owner_label: '', agent_id: null }),
@@ -506,11 +506,18 @@ function mainTenant(): TenantData {
     agent({ id: 'ag-en', name: 'English Buddy', description: tx('只说英语的口语伙伴', 'A speaking partner that only uses English'), persona_prompt: 'You are a cheerful English speaking partner for children aged 5 to 9. Use simple words.', greeting: "Hello! Let's chat.", language: 'en-US', voice_id: 'v-4', memory_enabled: false }),
   ]
 
-  const fw = (id: string, product_id: string, version: string, size: number, days: number, notes: string): Firmware => ({ id, product_id, version, size, release_notes: notes, released_at: ago(60 * 24 * days) })
+  const fw = (id: string, product_id: string, version: string, size: number, days: number, zh: string, en: string, spec: Partial<Firmware> = {}): Firmware => ({
+    id, product_id, version, component: '', board_type: '', kind: 'esp', chip: 'esp32s3', project_name: 'xiaozhi', min_version: '', size,
+    sha256: Array.from(id, (c) => c.charCodeAt(0).toString(16)).join('').padEnd(64, '7').slice(-64), release_notes: { 'zh-CN': zh, 'en-US': en }, status: 'released', released_at: ago(60 * 24 * days), created_at: ago(60 * 24 * (days + 1)), ...spec,
+  })
   data.firmware = [
-    fw('fw-toy', 'toy', '2.7.0', 3_420_160, 4, tx('唤醒更灵敏；修复偶发的播报卡顿。', 'Better wake word; fixes occasional stutter during playback.')),
-    fw('fw-gw', 'gw', '1.4.0', 12_582_912, 20, tx('断网缓存扩大到 7 天。', 'Offline buffer extended to 7 days.')),
-    fw('fw-learn', 'learn', '1.0.0', 58_720_256, 2, tx('图鉴支持离线翻看。', 'The collection can be browsed offline.')),
+    fw('fw-toy-draft', 'toy', '2.8.0', 3_500_032, 1, '新增睡前模式。', 'Adds a bedtime mode.', { status: 'draft', released_at: null }),
+    fw('fw-toy-beta', 'toy', '2.7.1', 3_431_424, 2, '试验版：新的音频链路。', 'Trial: a new audio path.', { board_type: 'esp32s3-cam' }),
+    fw('fw-toy', 'toy', '2.7.0', 3_420_160, 4, '唤醒更灵敏；修复偶发的播报卡顿。', 'Better wake word; fixes occasional stutter during playback.'),
+    fw('fw-toy-old', 'toy', '2.6.1', 3_402_240, 55, '稳定性修复。', 'Stability fixes.'),
+    fw('fw-toy-gone', 'toy', '2.6.0', 3_399_680, 70, '已撤回：部分设备无法联网。', 'Withdrawn: some devices lost the network.', { status: 'withdrawn' }),
+    fw('fw-gw', 'gw', '1.4.0', 12_582_912, 20, '断网缓存扩大到 7 天。', 'Offline buffer extended to 7 days.', { kind: 'binary', chip: '', project_name: '' }),
+    fw('fw-learn', 'learn', '1.0.0', 58_720_256, 2, '图鉴支持离线翻看。', 'The collection can be browsed offline.', { kind: 'binary', chip: '', project_name: '' }),
   ]
 
   data.commands = [

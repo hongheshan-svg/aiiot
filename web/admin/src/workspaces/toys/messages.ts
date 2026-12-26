@@ -5,7 +5,6 @@ const zh = {
   placeholder: {
     conversations: '这里将按玩具、角色和时间查找对话记录。单个玩具的对话已经可以在它的页面里看。',
     'app-users': '这里将查看家长账号和他们绑定的玩具，处理导出与删除数据的请求。',
-    firmware: '这里将管理玩具固件库和灰度升级任务。',
   },
   figures: { conversations: '今日对话', active: '24 小时内活跃' },
   list: {
@@ -35,7 +34,6 @@ const en: typeof zh = {
   placeholder: {
     conversations: 'Conversations will be searchable by toy, character and time. A single toy’s conversations are already on its page.',
     'app-users': 'Parent accounts and their toys will be listed here, with data export and deletion requests.',
-    firmware: 'The toy firmware library and staged rollouts will be managed here.',
   },
   figures: { conversations: 'Conversations today', active: 'Active in 24 hours' },
   list: {

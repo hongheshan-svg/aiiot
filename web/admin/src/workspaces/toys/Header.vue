@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useSession } from '@/stores/session'
+import { useRouter } from 'vue-router'
 // A toy's page starts with who it is speaking as, and what a parent would do.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,6 +27,8 @@ watch(() => props.summary?.values.volume?.value, (v) => !dragging.value && (volu
 const disabled = computed(() => props.preview || props.device.status !== 'active')
 const has = (capability: 'ota' | 'mcp') => props.product.capabilities.includes(capability)
 
+const router = useRouter()
+const session = useSession()
 const picking = ref(false)
 const agents = ref<Agent[]>([])
 
@@ -50,10 +54,8 @@ async function restart() {
   emit('changed')
 }
 
-async function upgrade() {
-  if (!(await confirmDanger(t('devices.confirm.upgrade', { n: 1 }, 1), t('ws.toys.header.upgrade')))) return
-  if (await act(() => api.devices.upgrade([props.device.id]), t('upgrade.requested'))) emit('changed')
-}
+/** The upgrade tab says what there is, and why not. */
+const upgrade = () => router.replace({ query: { tab: 'upgrade' } })
 </script>
 
 <template>
@@ -86,7 +88,7 @@ async function upgrade() {
       <div class="row">
         <el-button type="primary" :disabled="disabled" @click="openPicker">{{ t('ws.toys.header.change') }}</el-button>
         <el-button v-if="has('mcp')" :disabled="disabled" @click="restart">{{ t('ws.toys.header.restart') }}</el-button>
-        <el-button v-if="has('ota')" :disabled="disabled" @click="upgrade">{{ t('ws.toys.header.upgrade') }}</el-button>
+        <el-button v-if="has('ota') && session.can('firmware.read')" @click="upgrade">{{ t('ws.toys.header.upgrade') }}</el-button>
       </div>
     </div>
 

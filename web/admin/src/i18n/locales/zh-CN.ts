@@ -135,9 +135,9 @@ const zh = {
     bulk: { move: '移动分组', enable: '启用', disable: '停用', upgrade: '升级固件' },
     confirm: {
       disable: '停用选中的 {n} 台设备？停用后它们无法连接平台。',
-      upgrade: '向选中的 {n} 台设备下发升级？离线设备上线后执行，已是最新版本的会跳过。',
     },
-    done: { move: '已移动', enable: '已启用', disable: '已停用', upgrade: '升级任务已下发' },
+    done: { move: '已移动', enable: '已启用', disable: '已停用' },
+    oneProduct: '一次只能为同一个产品的设备建升级任务',
   },
   add: {
     note: '只有“预先登记”的产品需要在这里添加。激活码绑定的设备联网后会自己出现。', productRequired: '请选择产品',
@@ -216,13 +216,6 @@ const zh = {
   collection: {
     all: '全部', category: '类别', privacy: '照片属于孩子的个人信息，家长也可以在 App 里删除。', none: '图鉴里还没有内容。',
     word: '外语单词', takenAt: '拍摄时间', confirm: '删除“{name}”？照片和知识卡片无法恢复。', deleted: '已删除',
-  },
-  upgrade: {
-    title: '固件', current: '当前版本', available: '可升级版本', upToDate: '已是最新版本', notes: '更新内容', start: '升级',
-    confirm: '确定把“{device}”升级到 {version}？升级期间设备会重启。', requested: '升级任务已下发',
-    pending: '已下发，等待设备执行。离线设备下次启动时安装。', history: '升级记录', noHistory: '还没有升级过。',
-    from: '原版本', to: '目标版本', result: '结果',
-    state: { none: '无', pending: '等待中', downloading: '下载中', succeeded: '成功', failed: '失败' },
   },
   debug: {
     stream: '实时消息', type: '消息类型', allTypes: '全部类型', live: '实时', none: '还没有收到消息。', call: '下发调用', tool: '要调用的服务',

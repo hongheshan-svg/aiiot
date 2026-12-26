@@ -12,7 +12,7 @@ import type {
 import { HttpClient, type ClientOptions } from './client'
 import type { Schemas } from './contract'
 import {
-  alarmFrom, commandFrom, deviceFrom, groupFrom, presentationTo, productFrom, provisioningFrom, provisioningTo, ruleFrom,
+  alarmFrom, capabilitiesOf, commandFrom, deviceFrom, groupFrom, presentationTo, productFrom, provisioningFrom, provisioningTo, ruleFrom,
   samplesFrom, samplesFromBuckets, thingModelFrom, thingModelTo, valueFrom,
 } from './map'
 
@@ -121,7 +121,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
 
   return {
     features: {
-      lineFigures: false, agents: false, collection: false, firmware: false, events: false,
+      lineFigures: false, agents: false, collection: false, events: false,
       ownership: false, newKind: false, extendedFilters: false,
       deviceSorts: ['name', 'last_seen'], sampleScreens: true,
     },
@@ -159,7 +159,7 @@ export function createHttpServices(options: ClientOptions = {}): Services {
             capabilities: [],
             provisioning: [],
           }
-          info.capabilities = [...new Set([...info.capabilities, ...(p.capabilities as Capability[])])]
+          info.capabilities = [...new Set([...info.capabilities, ...capabilitiesOf(p)])]
           info.provisioning = [...new Set<ProvisioningMode>([...info.provisioning, provisioningFrom(p.provisioning)])]
           kinds.set(p.category, info)
         }
@@ -357,8 +357,6 @@ export function createHttpServices(options: ClientOptions = {}): Services {
         await client.request('DELETE /devices/{device_id}/commands/{command_id}', { path: { device_id: deviceId, command_id: commandId } })
       },
       events: async () => [],
-      upgradeStatus: unavailable,
-      upgrade: unavailable,
       learningItems: unavailable,
       removeLearningItem: unavailable,
     },
@@ -408,5 +406,6 @@ export function createHttpServices(options: ClientOptions = {}): Services {
     },
     scada: lazyService(() => import('../fake/scadaSample').then((m) => m.createSampleScada())),
     admin: lazyService(() => import('./admin').then((m) => m.createHttpAdmin(client))),
+    firmware: lazyService(() => import('./firmware').then((m) => m.createHttpFirmware(client))),
   }
 }

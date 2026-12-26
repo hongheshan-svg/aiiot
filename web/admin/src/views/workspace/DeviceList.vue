@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One list for every line. What its columns, filters and order are, and whether
 // it is a tree, is the line module's list definition.
-import type { TableInstance } from 'element-plus'
+import { ElMessage, type TableInstance } from 'element-plus'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,9 +12,10 @@ import AsyncState from '@/components/AsyncState.vue'
 import GenericNotice from '@/components/GenericNotice.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { act, confirmDanger } from '@/lib/actions'
+import { chooseForCampaign } from '@/lib/firmware'
 import { useFormat } from '@/lib/format'
 import { useLineWords } from '@/lib/lines'
-import { devicePath } from '@/lib/paths'
+import { devicePath, linePath } from '@/lib/paths'
 import { toTree } from '@/lib/tree'
 import { useAsync } from '@/lib/useAsync'
 import type { Line, ListContext, ListRow } from '@/workspaces/types'
@@ -196,7 +197,7 @@ function claim() {
   const devices = claimable.value.map((r) => ({ id: r.device!.id, name: r.device!.name, device_key: r.device!.device_key }))
   claiming.value = { devices, skipped: selected.value.filter((r) => r.device).length - devices.length }
 }
-const canUpgrade = computed(() => selected.value.some((r) => r.product?.capabilities.includes('ota')))
+const canUpgrade = computed(() => session.can('firmware.manage') && selected.value.some((r) => r.product?.capabilities.includes('ota')))
 const canAdd = computed(() => manage.value && (side.data.value?.products.some((p) => p.provisioning === 'pre_registered') ?? false))
 
 async function done() {
@@ -205,13 +206,23 @@ async function done() {
   await Promise.all([page.reload(), side.reload()])
 }
 
-async function bulk(action: 'enable' | 'disable' | 'upgrade') {
+/** Upgrading several devices is a campaign for exactly these. */
+function upgradeSelected() {
+  const devices = selected.value.flatMap((r) => (r.device && r.product?.capabilities.includes('ota') ? [r.device] : []))
+  if (new Set(devices.map((d) => d.product_id)).size !== 1) {
+    ElMessage.warning(t('devices.oneProduct'))
+    return
+  }
+  chooseForCampaign({ productId: devices[0]!.product_id, deviceIds: devices.map((d) => d.id) })
+  void router.push({ path: linePath(props.line.id, 'firmware'), query: { tab: 'campaigns', new: '1' } })
+}
+
+async function bulk(action: 'enable' | 'disable') {
   const n = ids.value.length
   if (action !== 'enable' && !(await confirmDanger(t(`devices.confirm.${action}`, { n }, n), t(`devices.bulk.${action}`)))) return
   const run = {
     enable: () => api.devices.setStatus(ids.value, 'active'),
     disable: () => api.devices.setStatus(ids.value, 'disabled'),
-    upgrade: () => api.devices.upgrade(ids.value),
   }[action]
   if (await act(run, t(`devices.done.${action}`))) await done()
 }
@@ -308,7 +319,7 @@ function retry() {
       <el-button v-if="groups.length" size="small" @click="moving = true">{{ t('devices.bulk.move') }}</el-button>
       <el-button size="small" @click="bulk('enable')">{{ t('devices.bulk.enable') }}</el-button>
       <el-button size="small" @click="bulk('disable')">{{ t('devices.bulk.disable') }}</el-button>
-      <el-button v-if="canUpgrade && api.features.firmware" size="small" @click="bulk('upgrade')">{{ t('devices.bulk.upgrade') }}</el-button>
+      <el-button v-if="canUpgrade" size="small" @click="upgradeSelected">{{ t('devices.bulk.upgrade') }}</el-button>
       <el-button v-if="claimable.length" size="small" :disabled="claimable.length > 100" @click="claim">{{ t('adm.claim.title') }}</el-button>
     </div>
 

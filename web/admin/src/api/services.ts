@@ -38,10 +38,10 @@ import type {
   Tenant,
   TenantContext,
   ThingModel,
-  UpgradeStatus,
   Voice,
 } from './types'
 import type { AdminService } from './admin'
+import type { FirmwareService } from './firmware'
 import type { ScadaService } from '@/scada/model/service'
 
 export interface AuthService {
@@ -64,7 +64,6 @@ export interface Features {
   lineFigures: boolean
   agents: boolean
   collection: boolean
-  firmware: boolean
   /** The message stream of a device. */
   events: boolean
   /** Which app user owns a device. */
@@ -140,8 +139,6 @@ export interface DeviceService {
   invoke(id: Id, serviceId: string, args: Record<string, unknown>): Promise<PendingCommand>
   cancelCommand(deviceId: Id, commandId: Id): Promise<void>
   events(id: Id): Promise<DeviceEvent[]>
-  upgradeStatus(id: Id): Promise<UpgradeStatus>
-  upgrade(ids: Id[]): Promise<void>
   learningItems(id: Id): Promise<LearningItem[]>
   removeLearningItem(itemId: Id): Promise<void>
 }
@@ -203,6 +200,7 @@ export interface Services {
   agents: AgentService
   scada: ScadaService
   admin: AdminService
+  firmware: FirmwareService
 }
 
 /** A failed request: `code` is stable, the console maps it to its own copy. */

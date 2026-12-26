@@ -17,7 +17,13 @@ export const alarmsEntry: MenuEntry = {
   page: () => import('@/views/alarms/LineAlarms.vue'),
   visible: (l) => l.capabilities.includes('telemetry'),
 }
-export const firmwareEntry: MenuEntry = { id: 'firmware', icon: 'power', visible: (l) => l.capabilities.includes('ota') }
+export const firmwareEntry: MenuEntry = {
+  id: 'firmware',
+  icon: 'power',
+  permission: 'firmware.read',
+  page: () => import('@/views/firmware/FirmwarePage.vue'),
+  visible: (l) => l.capabilities.includes('ota'),
+}
 export const appUsersEntry: MenuEntry = {
   id: 'app-users',
   icon: 'user',

@@ -486,24 +486,6 @@ export interface LearningItem {
   created_at: string
 }
 
-export interface Firmware {
-  id: Id
-  product_id: Id
-  version: string
-  size: number
-  release_notes: string
-  released_at: string
-}
-
-export type UpgradeState = 'none' | 'pending' | 'downloading' | 'succeeded' | 'failed'
-
-export interface UpgradeStatus {
-  current_version: string
-  available: Firmware | null
-  state: UpgradeState
-  history: { id: Id; from_version: string; to_version: string; state: UpgradeState; time: string }[]
-}
-
 export interface DeviceEvent {
   id: Id
   time: string

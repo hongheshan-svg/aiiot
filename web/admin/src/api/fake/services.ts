@@ -15,7 +15,6 @@ import type {
   Product,
   AlarmRule,
   AlarmRuleInput,
-  UpgradeStatus,
 } from '../types'
 import { accountOf } from './access'
 import { catalog } from './catalog'
@@ -204,13 +203,16 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
 
   return {
     features: {
-      lineFigures: true, agents: true, collection: true, firmware: true, events: true,
+      lineFigures: true, agents: true, collection: true, events: true,
       ownership: true, newKind: true, extendedFilters: true,
       deviceSorts: ['name', 'last_seen', 'last_conversation', 'learning_time'], sampleScreens: false,
     },
     // Loaded when a screen page first asks, to keep the rest of the console small.
     scada: lazyService(async () => (await import('./scada')).createFakeScada(tenants)),
     admin: lazyService(async () => (await import('./admin')).createFakeAdmin({ tenants, accounts, me, read, write })),
+    firmware: lazyService(async () =>
+      (await import('./firmware')).createFakeFirmware({ data, can: (code) => me().permissions.includes(code), read, write, newId, delay }),
+    ),
     auth: {
       async login(username, password) {
         await new Promise((resolve) => setTimeout(resolve, delay))
@@ -484,35 +486,6 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
           t.commands = t.commands.filter((c) => c.id !== commandId)
         }),
       events: (id) => read('devices.events', () => events(findDevice(id))),
-      upgradeStatus: (id) =>
-        read('devices.upgradeStatus', (): UpgradeStatus => {
-          const d = findDevice(id)
-          const t = data()
-          const latest = t.firmware.find((f) => f.product_id === d.product_id)
-          const available = latest && latest.version !== d.firmware_version ? latest : null
-          const pending = t.commands.some((c) => c.device_id === id && c.service === 'upgrade' && c.outcome === 'queued')
-          return {
-            current_version: d.firmware_version,
-            available,
-            state: pending ? 'pending' : 'none',
-            history: d.firmware_version
-              ? [
-                  { id: 'h1', from_version: '1.0.0', to_version: d.firmware_version, state: 'succeeded', time: ago(60 * 24 * 40) },
-                  { id: 'h2', from_version: '1.0.0', to_version: d.firmware_version, state: 'failed', time: ago(60 * 24 * 41) },
-                ]
-              : [],
-          }
-        }),
-      upgrade: (ids) =>
-        write('devices.upgrade', () => {
-          for (const id of ids) {
-            const d = findDevice(id)
-            const latest = data().firmware.find((f) => f.product_id === d.product_id)
-            if (!latest || latest.version === d.firmware_version) continue
-            const entry = command(d, 'invoke_service', [{ name: 'version', value: latest.version }], 'upgrade')
-            entry.outcome = 'queued'
-          }
-        }),
       learningItems: (id) => read('devices.learningItems', () => listOf(data().learning.get(id) ?? [])),
       removeLearningItem: (itemId) =>
         write('devices.removeLearningItem', () => {

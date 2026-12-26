@@ -21,11 +21,39 @@ export interface TokenStore {
   removeItem(key: string): void
 }
 
+export interface Posted {
+  url: string
+  headers: Record<string, string>
+  form: FormData
+  onProgress?: (share: number) => void
+  signal?: AbortSignal
+}
+
+/** Sends a form and tells how far it is; `fetch` cannot tell that. */
+export function postForm({ url, headers, form, onProgress, signal }: Posted): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const cancelled = () => new ApiError(0, 'console.cancelled')
+    if (signal?.aborted) return reject(cancelled())
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    xhr.open('POST', url)
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+    xhr.onerror = () => reject(new ApiError(0, 'console.network'))
+    xhr.onabort = () => reject(cancelled())
+    xhr.onloadend = () => signal?.removeEventListener('abort', abort)
+    signal?.addEventListener('abort', abort)
+    xhr.send(form)
+  })
+}
+
 export interface ClientOptions {
   base?: string
   fetch?: typeof fetch
   storage?: TokenStore
   now?: () => number
+  postForm?: typeof postForm
 }
 
 type Operation = keyof Operations
@@ -58,6 +86,7 @@ export function idempotencyKey(): string {
 export class HttpClient {
   private readonly base: string
   private readonly send: typeof fetch
+  private readonly sendForm: typeof postForm
   private readonly storage: TokenStore
   private readonly now: () => number
   private access = ''
@@ -70,6 +99,7 @@ export class HttpClient {
   constructor(options: ClientOptions = {}) {
     this.base = options.base ?? '/api/admin/v1'
     this.send = options.fetch ?? ((input, init) => fetch(input, init))
+    this.sendForm = options.postForm ?? postForm
     this.storage = options.storage ?? sessionStorage
     this.now = options.now ?? Date.now
   }
@@ -167,6 +197,29 @@ export class HttpClient {
     }
   }
 
+  /** A file with its fields, as `multipart/form-data`. */
+  async upload<K extends Operation>(
+    operation: K,
+    form: FormData,
+    control: { onProgress?: (share: number) => void; signal?: AbortSignal } = {},
+  ): Promise<Operations[K]['response']> {
+    const url = operation.split(' ')[1]!
+    const post = async () => {
+      const { headers, url: full } = this.authorised(this.build('POST', url, {}), url)
+      const { status, text } = await this.sendForm({ url: full, headers, form, ...control })
+      return answer(status, text) as Operations[K]['response']
+    }
+    if (!this.access || this.now() >= this.expiresAt - EARLY_MS) await this.refresh()
+    const used = this.access
+    try {
+      return await post()
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e
+      if (this.access === used) await this.refresh()
+      return post()
+    }
+  }
+
   /** Every item of a list, page by page, up to `max`. */
   async all<K extends Operation>(
     operation: K,
@@ -211,15 +264,20 @@ export class HttpClient {
     } catch {
       throw new ApiError(0, 'console.network')
     }
-    let parsed: unknown
-    try {
-      parsed = text ? JSON.parse(text) : undefined
-    } catch {
-      throw new ApiError(response.status, 'server.unavailable')
-    }
-    if (response.ok) return parsed
-    throw problem(response.status, parsed)
+    return answer(response.status, text)
   }
+}
+
+/** What a response says: its value, or its problem as an error. */
+function answer(status: number, text: string): unknown {
+  let parsed: unknown
+  try {
+    parsed = text ? JSON.parse(text) : undefined
+  } catch {
+    throw new ApiError(status, 'server.unavailable')
+  }
+  if (status >= 200 && status < 300) return parsed
+  throw problem(status, parsed)
 }
 
 export function problem(status: number, body: unknown): ApiError {

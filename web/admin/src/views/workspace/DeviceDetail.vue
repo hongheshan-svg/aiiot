@@ -64,7 +64,6 @@ const header = computed(() => (data.value && line.value ? lazy(line.value.module
 /** Tabs the server has nothing for yet; the tab stays, and says so. */
 const needs: Record<string, boolean> = {
   collection: api.features.collection,
-  upgrade: api.features.firmware,
   debug: api.features.events,
 }
 // Which tabs there are is decided by the panel registry alone.

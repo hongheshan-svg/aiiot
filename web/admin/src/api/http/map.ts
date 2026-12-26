@@ -46,6 +46,17 @@ export function presentationTo(p: Presentation, model?: ThingModel): Record<stri
   )
 }
 
+/**
+ * The protocols whose devices take firmware. A gap of the contract: the catalog
+ * does not say it, and no capability of the server stands for it, so the
+ * console adds `ota`, which its menus and device tabs go by.
+ */
+const UPGRADABLE = ['xiaozhi', 'dtu']
+export const capabilitiesOf = (p: Pick<Schemas['Product'], 'protocol' | 'capabilities'>): Product['capabilities'] => [
+  ...(p.capabilities as Product['capabilities']),
+  ...(UPGRADABLE.includes(p.protocol) && !p.capabilities.includes('ota') ? (['ota'] as const) : []),
+]
+
 export function productFrom(p: Schemas['Product']): Product {
   return {
     id: p.id,
@@ -53,7 +64,7 @@ export function productFrom(p: Schemas['Product']): Product {
     name: p.name,
     category: p.category,
     protocol: p.protocol,
-    capabilities: p.capabilities as Product['capabilities'],
+    capabilities: capabilitiesOf(p),
     provisioning: provisioningFrom(p.provisioning),
     require_proof: p.require_proof,
     allow_plaintext_control: p.allow_plaintext_control,

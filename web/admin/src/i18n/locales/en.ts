@@ -140,9 +140,9 @@ const en: Messages = {
     bulk: { move: 'Move to group', enable: 'Enable', disable: 'Disable', upgrade: 'Upgrade' },
     confirm: {
       disable: 'Disable {n} device? It will not be able to connect. | Disable {n} devices? They will not be able to connect.',
-      upgrade: 'Send an upgrade to {n} device? Offline ones install it when they return; up-to-date ones are skipped. | Send an upgrade to {n} devices? Offline ones install it when they return; up-to-date ones are skipped.',
     },
-    done: { move: 'Moved', enable: 'Enabled', disable: 'Disabled', upgrade: 'Upgrade requested' },
+    done: { move: 'Moved', enable: 'Enabled', disable: 'Disabled' },
+    oneProduct: 'A campaign upgrades devices of one product at a time',
   },
   add: {
     note: 'Only pre-registered products are added here. Devices claimed by activation code appear on their own.', productRequired: 'Choose a product',
@@ -221,13 +221,6 @@ const en: Messages = {
   collection: {
     all: 'All', category: 'Category', privacy: 'Photos are the child’s personal data. Parents can delete them in the app too.', none: 'The collection is empty.',
     word: 'Word to learn', takenAt: 'Taken', confirm: 'Delete “{name}”? The photo and its card cannot be recovered.', deleted: 'Deleted',
-  },
-  upgrade: {
-    title: 'Firmware', current: 'Installed', available: 'Available', upToDate: 'Up to date', notes: 'What changes', start: 'Upgrade',
-    confirm: 'Upgrade “{device}” to {version}? The device restarts while it installs.', requested: 'Upgrade requested',
-    pending: 'Requested and waiting. An offline device installs it at its next start.', history: 'History', noHistory: 'Never upgraded.',
-    from: 'From', to: 'To', result: 'Result',
-    state: { none: 'None', pending: 'Waiting', downloading: 'Downloading', succeeded: 'Succeeded', failed: 'Failed' },
   },
   debug: {
     stream: 'Messages', type: 'Message type', allTypes: 'All types', live: 'Live', none: 'No messages yet.', call: 'Make a call', tool: 'Service',
