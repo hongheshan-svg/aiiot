@@ -25,6 +25,11 @@ const staleBatch = 500
 // stand still, by its own monotonic clock. The zero value is ready; it is not
 // for concurrent use, but several nodes may sweep at once, each with its own.
 type PresenceSweeper struct {
+	// Held, if set, returns the ids of the connections open on this process. The
+	// devices on them, those behind a gateway included, are left alone: if their
+	// renewals do not arrive, it is the database that cannot be reached.
+	Held func() map[string]struct{}
+
 	silent map[uuid.UUID]silence
 }
 
@@ -50,10 +55,14 @@ func (p *PresenceSweeper) sweep(ctx context.Context, s *store.Store, now time.Ti
 	var gone []uuid.UUID
 	var latest time.Time // of those that are gone
 	after := uuid.Nil
+	var held map[string]struct{}
+	if p.Held != nil {
+		held = p.Held()
+	}
 	for {
 		rows, err := s.Client(ctx).Device.Query().Where(suspect, entdevice.IDGT(after)).
 			Order(entdevice.ByID()).Limit(staleBatch).
-			Select(entdevice.FieldID, entdevice.FieldLastSeenAt).All(ctx)
+			Select(entdevice.FieldID, entdevice.FieldConnectionID, entdevice.FieldLastSeenAt).All(ctx)
 		if err != nil {
 			return 0, err
 		}
@@ -62,7 +71,11 @@ func (p *PresenceSweeper) sweep(ctx context.Context, s *store.Store, now time.Ti
 			if !ok || !seen.lastSeen.Equal(*row.LastSeenAt) {
 				seen = silence{lastSeen: *row.LastSeenAt, since: now}
 			}
-			if now.Sub(seen.since) < patience {
+			here := false
+			if row.ConnectionID != nil {
+				_, here = held[*row.ConnectionID]
+			}
+			if here || now.Sub(seen.since) < patience {
 				silent[row.ID] = seen
 				continue
 			}

@@ -29,10 +29,10 @@ import (
 )
 
 type options struct {
-	server, dtu, user, out, ops, nats, prefix, transport string
-	toys, dtus, meters                                   int
-	talk, ramp, commands                                 float64
-	pause, poll, duration, settle, retry                 time.Duration
+	server, dtu, user, out, ops, nats, prefix, transport, listen string
+	toys, dtus, meters                                           int
+	talk, ramp, commands                                         float64
+	pause, poll, duration, settle, retry                         time.Duration
 }
 
 func parse(args []string, stderr io.Writer) (*options, error) {
@@ -45,6 +45,7 @@ func parse(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.prefix, "prefix", "load", "what the products and devices of this tool are called")
 	fs.IntVar(&o.toys, "toys", 0, "xiaozhi devices that stay connected")
 	fs.StringVar(&o.transport, "transport", sim.TransportMQTT, "of the toys: mqtt (with UDP audio) or ws")
+	fs.StringVar(&o.listen, "listen", string(sim.ModeManual), "how a talking toy ends a turn: manual (it says so) or auto (the platform finds the end in the silence)")
 	fs.DurationVar(&o.retry, "mqtt-retry", time.Minute, "how long an MQTT toy waits to reconnect; the firmware: 60s, always")
 	fs.Float64Var(&o.talk, "talk", 0, "share of the toys that keep talking, 0 to 1")
 	fs.DurationVar(&o.pause, "pause", 10*time.Second, "between the turns of a talking toy")
@@ -70,6 +71,8 @@ func parse(args []string, stderr io.Writer) (*options, error) {
 		return nil, errors.New("nothing to run: give -toys or -dtus")
 	case o.transport != sim.TransportMQTT && o.transport != "ws":
 		return nil, errors.New("-transport is mqtt or ws")
+	case o.listen != string(sim.ModeManual) && o.listen != string(sim.ModeAuto):
+		return nil, errors.New("-listen is manual or auto")
 	case o.retry <= 0:
 		return nil, errors.New("-mqtt-retry must be positive")
 	case o.talk < 0 || o.talk > 1:
@@ -207,7 +210,7 @@ func run(ctx context.Context, o *options, getenv func(string) string, progress i
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 256
-	f := &fleet{rec: newRecorder(), server: o.server, speech: tone(),
+	f := &fleet{rec: newRecorder(), server: o.server, speech: tone(), listen: sim.ListenMode(o.listen),
 		http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

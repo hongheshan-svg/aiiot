@@ -64,13 +64,25 @@ docker compose -f deploy/cluster/compose.yaml exec aiiotd-1 aiiotd account creat
 
 | 项 | 默认 | 说明 |
 |---|---|---|
-| `gateway.max_connections` | 20000 | 超过就拒绝新连接 |
+| `gateway.max_connections` | 20000 | 超过就拒绝新连接；按内存设，见下 |
 | `gateway.presence_interval` | 3m | 在线状态写库的间隔，决定空闲设备的数据库写入量 |
 | `store.dsn` 的 `pool_max_conns` | 示例里 20 | 所有节点之和要小于 PostgreSQL 的 `max_connections` |
 | `dtu.connections_per_source` / `mqtt.connections_per_source` | 256 | 见下文“均衡器后面的来源地址”；示例里 DTU 设为 2000 |
 | `mqtt.max_opening` | 1024 | 同时在登录的连接数；单一来源最多占八分之一 |
 | 文件描述符 | — | 每个设备连接一个，容器里设到 100 万以上 |
 | `GOGC` 环境变量 | 100 | 空闲连接很多时调低可省内存：实测 25 时每个空闲 MQTT 玩具从约 120 KiB 降到约 94 KiB，代价是更多 CPU；对话多的节点不要调低 |
+
+**`gateway.max_connections` 是保护节点的那道闸。** 节点不看自己还剩多少内存：连接数没到上限就一直接受，超过内存时整个进程被系统杀掉，所有设备一起掉线。实测每个空闲 MQTT 玩具约 135 KiB，另要给对话、重连高峰和数据库变慢时的积压留余量，按下式设：
+
+`max_connections ≤ 节点可用内存 × 0.65 ÷ 135 KiB`
+
+| 节点内存 | 建议上限 |
+|---|---|
+| 4 GiB | 20000（默认值） |
+| 8 GiB | 40000 |
+| 16 GiB | 80000 |
+
+内存小于 4 GiB 的节点要调低默认值。单节点实测到过 50000（7 GiB，只保持了 90 秒，见[容量推算](capacity.md)），更大的是按比例推算；WebSocket 和网关类设备的单连接内存没有单独量过。
 
 `ops.listen` 不做认证，只能放在内网。`ops.pprof` 默认关闭，只在排查问题时打开：内存和协程转储里可能有密钥。
 
@@ -102,6 +114,7 @@ docker compose -f deploy/cluster/compose.yaml exec aiiotd-1 aiiotd account creat
 所有节点必须用 NTP 同步。实测一个节点快 5 分钟时：
 
 - 不会把健康的设备误判为离线（判定依据是“这段时间内 `last_seen_at` 没动过”，不比较各节点的时钟）。
+- 节点连不上数据库时，它自己的清扫任务不会把仍连在本节点上的设备（含网关下挂设备）判为离线。`gateway` 与 `worker` 分开部署时没有这层保护；别的节点仍会判它们离线，连回来后恢复。
 - **排队指令会提前过期**：有效期比偏差短的指令被快的节点当场判为过期（50 条里 11 条）。
 - DTU 握手要求时钟差在 `dtu.clock_window`（5 分钟）内，偏差大的节点会拒绝 DTU。
 
@@ -220,4 +233,4 @@ sh deploy/cluster/test/heavy.sh idle-5k    # 只跑指定步骤
 
 `smoke`（200 个玩具、20 个 DTU、约 1 分钟，不在默认步骤里）只用来确认脚本、看门狗、剖面和清理能用。运行中往 `OUT/min_free_gb` 写一个很大的数即可让它停下。
 
-步骤：空闲 MQTT 玩具 5 千 / 2 万 / 5 万，对话 100 / 500 / 1000，DTU 上报每秒 1 千 / 2 千 / 5 千条，以及两个节点上 2 万玩具时杀掉一个。每步限时 9.5 分钟；每步的报告和 pprof 剖面写到仓库外的临时目录（`OUT` 可改；剖面可能含密钥，不要外传）。可用内存低于 6 GB（`MIN_FREE_GB`）或系统负载连续超过 14（`MAX_LOAD`）时自动停掉全部容器并退出。它只操作项目名 `aiiot-cluster-test` 的容器；`KEEP=1` 保留已注册的设备。
+步骤：空闲 MQTT 玩具 5 千 / 2 万 / 3.5 万 / 5 万，手动和自动断句的对话 100 / 500 / 1000（另有 `auto-750`），DTU 500 / 1000 / 2500 个，以及两个节点上 2 万玩具时杀掉一个。在线状态按出厂的 3 分钟写入。每步限时 9.5 分钟；每步的报告和 pprof 剖面写到仓库外的临时目录（`OUT` 可改；剖面可能含密钥，不要外传）。可用内存低于 6 GB（`MIN_FREE_GB`）或系统负载连续超过 14（`MAX_LOAD`）时自动停掉全部容器并退出。`WAIT_QUIET=秒数` 让每步先等别人的容器空闲。它只操作项目名 `aiiot-cluster-test` 的容器；`KEEP=1` 保留已注册的设备。结果见 [容量](capacity.md)。

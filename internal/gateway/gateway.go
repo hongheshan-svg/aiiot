@@ -107,6 +107,7 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
+	h.Holdings.Add(r.runtime.Held)
 	h.Router.Handle(firmware.DownloadPath, upgrades)
 	for _, a := range protos {
 		if u, ok := a.(protocol.Upgrader); ok {

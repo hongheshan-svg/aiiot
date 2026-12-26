@@ -82,3 +82,13 @@ func TestRegistered(t *testing.T) {
 	require.Len(t, events, 2)
 	require.Len(t, events[1].PCM, 480)
 }
+
+// A configured provider lives as long as the server: it keeps no sessions.
+func TestConfiguredKeepsNoSessions(t *testing.T) {
+	p, err := tts.Open(t.Context(), "fake", provider.Config{}, provider.Env{})
+	require.NoError(t, err)
+	s, err := p.Open(t.Context(), tts.Options{SampleRate: 16000})
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+	require.Empty(t, p.(*Provider).Sessions())
+}

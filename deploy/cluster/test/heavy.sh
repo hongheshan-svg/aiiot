@@ -8,6 +8,7 @@
 # outside the repository by default: a profile can show secrets. Everything
 # stops, and the containers with it, when the machine has less than MIN_FREE_GB
 # available, when its load stays above MAX_LOAD, or when a step takes too long.
+# NO_BUILD=1 runs the image that is there, to compare settings on one binary.
 # KEEP=1 leaves the cluster, and the devices registered in it, in place.
 # Writing a number to OUT/min_free_gb changes that limit while it runs; a very
 # high one stops it.
@@ -19,10 +20,13 @@ OUT="${OUT:-${TMPDIR:-/tmp}/aiiot-heavy-$(date +%Y%m%d-%H%M%S)}"
 MIN_FREE_GB="${MIN_FREE_GB:-6}"
 MAX_LOAD="${MAX_LOAD:-14}"
 STEP_SECONDS="${STEP_SECONDS:-570}"
-STEPS="${*:-idle-5k idle-20k idle-50k talk-100 talk-500 talk-1000 dtu-1k dtu-2k dtu-5k storm-20k}"
+STEPS="${*:-idle-5k idle-20k idle-35k idle-50k talk-100 talk-500 talk-1000 auto-100 auto-500 auto-1000 dtu-1k dtu-2k dtu-5k storm-20k}"
 
 export CPUSET="${CPUSET:-0-6}" AIIOTD_IMAGE=aiiotd:cluster-test BUILD_TAGS=demo
 export NODE_MEM="${NODE_MEM:-7g}" LOAD_MEM="${LOAD_MEM:-4g}" PG_MEM="${PG_MEM:-2g}"
+# The drills write presence every 10 s to see failures soon; measure with what
+# is shipped, or the database is loaded eighteen times as much.
+export PRESENCE_INTERVAL="${PRESENCE_INTERVAL:-3m}"
 export MQTT_PUBLIC_ADDRESS=lb:1883 UDP_ADDRESS_1=aiiotd-1:8884 UDP_ADDRESS_2=aiiotd-2:8884
 
 compose() { docker compose -p "$PROJECT" --env-file .env -f compose.yaml -f test/compose.test.yaml "$@"; }
@@ -95,10 +99,28 @@ profiles() {
 	docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep "^$PROJECT" >"$OUT/$1.stats.txt" || true
 }
 
+# The CPU that containers of others use now, in percent of one CPU.
+others() {
+	docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' |
+		awk -v p="^$PROJECT" '$1 !~ p { sum += $2 } END { printf "%d", sum }'
+}
+
+# With WAIT_QUIET=<seconds>, a step starts only when the containers of others
+# are idle, or after that long. What they used is reported with each step.
+quiet() {
+	waited=0
+	while [ "$waited" -lt "${WAIT_QUIET:-0}" ] && { [ "$(others)" -gt 20 ] || [ "$(load_average)" -gt 6 ]; }; do
+		sleep 10
+		waited=$((waited + 12))
+	done
+	say "$1: waited ${waited}s; others use $(others)% CPU, load $(load_average)"
+}
+
 # run <step> <flags of aiiot-load...>
 run() {
 	step=$1
 	shift
+	quiet "$step"
 	say "$step: aiiot-load $*"
 	docker rm -f "$PROJECT-load" >/dev/null 2>&1 || true
 	compose run --rm -T --no-deps --name "$PROJECT-load" load \
@@ -115,6 +137,7 @@ run() {
 			compose kill aiiotd-2 >/dev/null 2>&1
 			say "$step: killed aiiotd-2"
 		fi
+		say "$step: during the load others use $(others)% CPU, load $(load_average)"
 		profiles "$step"
 	) &
 	profiler=$!
@@ -140,7 +163,7 @@ trap 'exit 130' INT TERM
 sh gen-env.sh >/dev/null 2>&1
 
 say "building and starting the cluster"
-(compose build aiiotd-1 && compose up -d --wait && sh test/setup.sh) >"$OUT/up.log" 2>&1 &
+({ [ "${NO_BUILD:-0}" = 1 ] || compose build aiiotd-1; } && compose up -d --wait && sh test/setup.sh) >"$OUT/up.log" 2>&1 &
 watch 600 $! || { say "the cluster did not come up; see up.log"; exit 1; }
 compose stop aiiotd-2 aiiotd-3 >>"$OUT/up.log" 2>&1
 
@@ -149,10 +172,16 @@ for s in $STEPS; do
 	smoke) PROFILE_AFTER=5 run "$s" -toys 200 -talk 0.05 -pause 5s -dtus 20 -poll 1s -ramp 50 -settle 5s -duration 60s ;;
 	idle-5k) run "$s" -toys 5000 -ramp 250 -duration 90s ;;
 	idle-20k) run "$s" -toys 20000 -ramp 400 -duration 90s ;;
+	idle-35k) run "$s" -toys 35000 -ramp 500 -duration 90s ;;
 	idle-50k) run "$s" -toys 50000 -ramp 500 -duration 90s ;;
 	talk-100) run "$s" -toys 100 -talk 1 -pause 5s -ramp 20 -duration 3m ;;
 	talk-500) run "$s" -toys 500 -talk 1 -pause 5s -ramp 50 -duration 3m ;;
 	talk-1000) run "$s" -toys 1000 -talk 1 -pause 5s -ramp 50 -duration 3m ;;
+	# The toy does not say when it has stopped talking: the platform finds out.
+	auto-100) run "$s" -listen auto -toys 100 -talk 1 -pause 5s -ramp 20 -duration 3m ;;
+	auto-500) run "$s" -listen auto -toys 500 -talk 1 -pause 5s -ramp 50 -duration 3m ;;
+	auto-750) run "$s" -listen auto -toys 750 -talk 1 -pause 5s -ramp 50 -duration 3m ;;
+	auto-1000) run "$s" -listen auto -toys 1000 -talk 1 -pause 5s -ramp 50 -duration 3m ;;
 	dtu-1k) run "$s" -dtus 500 -poll 1s -commands 5 -ramp 100 -duration 3m ;;
 	dtu-2k) run "$s" -dtus 1000 -poll 1s -commands 5 -ramp 100 -duration 3m ;;
 	dtu-5k) run "$s" -dtus 2500 -poll 1s -commands 5 -ramp 100 -duration 3m ;;

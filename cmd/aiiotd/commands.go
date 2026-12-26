@@ -115,6 +115,7 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 		Metrics: metrics,
 
 		Downlink:      downlink.NewClient(inf.Bus, downlink.WithStore(inf.Store)),
+		Holdings:      &app.Holdings{},
 		DevicePlugins: product.NewPlugins(product.Checker{Config: inf.Config, Store: inf.Store, Log: inf.Log}),
 	})
 	if err != nil {

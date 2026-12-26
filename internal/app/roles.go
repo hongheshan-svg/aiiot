@@ -30,6 +30,8 @@ type Host struct {
 	// DevicePlugins goes into device.Options wherever a role registers devices
 	// or moves them behind a gateway.
 	DevicePlugins device.Plugins
+	// Holdings is filled by the roles that hold device connections.
+	Holdings *Holdings
 }
 
 // RoleConstructor builds the component that runs a role.

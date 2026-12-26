@@ -43,6 +43,7 @@ type Script struct {
 
 // Provider records its sessions.
 type Provider struct {
+	forget   bool // a configured provider keeps no sessions
 	mu       sync.Mutex
 	script   Script
 	sessions []*Session
@@ -67,11 +68,13 @@ func init() {
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, err
 		}
-		return New(Script{
+		p := New(Script{
 			PerChar: time.Duration(cfg.PerCharMS) * time.Millisecond,
 			Delay:   time.Duration(cfg.DelayMS) * time.Millisecond,
 			Jitter:  time.Duration(cfg.JitterMS) * time.Millisecond,
-		}), nil
+		})
+		p.forget = true
+		return p, nil
 	})
 }
 
@@ -96,7 +99,9 @@ func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, err
 	}
 	s := &Session{Options: opts, stream: speech.NewStream[tts.Event](ctx, "fake", nil), changed: make(chan struct{}, 1)}
 	p.mu.Lock()
-	p.sessions = append(p.sessions, s)
+	if !p.forget {
+		p.sessions = append(p.sessions, s)
+	}
 	p.mu.Unlock()
 	go s.run(p.script)
 	return s, nil

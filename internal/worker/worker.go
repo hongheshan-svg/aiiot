@@ -57,6 +57,7 @@ func New(h app.Host) (app.Component, error) {
 		removed: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "aiiot", Subsystem: "telemetry",
 			Name: "samples_expired_total", Help: "Samples removed because they were older than the retention."}),
 	}
+	r.silent.Held = h.Holdings.Held
 	if h.Infra.Config != nil {
 		r.retention = h.Infra.Config.TSDB.Retention
 		r.presence = h.Infra.Config.Gateway.PresenceInterval

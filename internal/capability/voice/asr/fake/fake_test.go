@@ -85,3 +85,14 @@ func TestRegistered(t *testing.T) {
 	require.NoError(t, s.Finish())
 	require.Equal(t, []asr.Event{{Type: asr.Final}}, events(t, s))
 }
+
+// A configured provider lives as long as the server: it must not keep what it
+// has heard, or a load run measures the fake's memory.
+func TestConfiguredKeepsNoSessions(t *testing.T) {
+	p, err := asr.Open(t.Context(), "fake", provider.Config{}, provider.Env{})
+	require.NoError(t, err)
+	s, err := p.Open(t.Context(), asr.Options{})
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+	require.Empty(t, p.(*Provider).Sessions())
+}

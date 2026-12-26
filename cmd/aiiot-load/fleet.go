@@ -39,6 +39,7 @@ type fleet struct {
 	dtus   atomic.Int64
 	server string
 	http   *http.Client
+	listen sim.ListenMode // of talking toys
 	speech []int16
 
 	mu     sync.Mutex
@@ -89,7 +90,7 @@ func (f *fleet) toy(ctx context.Context, productKey string, id sim.Identity, tal
 		}
 		d, err := sim.NewDevice(sim.Config{
 			Identity: id, OTAURL: f.server + "/d/" + productKey + "/xiaozhi/ota/", HTTPClient: f.http,
-			Scenario: sim.Scenario{Mode: sim.ModeManual, Expect: []string{sim.ExpectSTT, sim.ExpectTTS, sim.ExpectAudio}},
+			Scenario: sim.Scenario{Mode: f.listen, Expect: []string{sim.ExpectSTT, sim.ExpectTTS, sim.ExpectAudio}},
 			Timeouts: sim.Timeouts{Hello: 15 * time.Second, Reply: 20 * time.Second},
 		})
 		if err != nil {
@@ -163,7 +164,7 @@ func (f *fleet) mqttToy(ctx context.Context, productKey string, id sim.Identity,
 	d, err := sim.NewDevice(sim.Config{
 		Identity: id, OTAURL: f.server + "/d/" + productKey + "/xiaozhi/ota/", HTTPClient: f.http,
 		Transport: sim.TransportMQTT,
-		Scenario:  sim.Scenario{Mode: sim.ModeManual, Expect: []string{sim.ExpectSTT, sim.ExpectTTS, sim.ExpectAudio}},
+		Scenario:  sim.Scenario{Mode: f.listen, Expect: []string{sim.ExpectSTT, sim.ExpectTTS, sim.ExpectAudio}},
 		Timeouts:  sim.Timeouts{Hello: 15 * time.Second, Reply: 20 * time.Second},
 	})
 	if err != nil {

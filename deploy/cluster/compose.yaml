@@ -68,6 +68,9 @@ x-env: &env
   # the PROXY protocol. Without TLS control is refused unless the product allows
   # it: give a real deployment a certificate and use mqtt.tls instead.
   AIIOT_MQTT__LISTEN: ":1883"
+  # A soft limit for the Go heap, such as 6GiB under a mem_limit of 7g: the
+  # collector works harder before the kernel would kill the node.
+  GOMEMLIMIT: "${GOMEMLIMIT:-}"
   AIIOT_MQTT__PUBLIC_ADDRESS: "${MQTT_PUBLIC_ADDRESS:-127.0.0.1:18883}"
   AIIOT_MQTT__TRUSTED_PROXIES: "${CLUSTER_SUBNET:-10.231.77.0/24}"
 

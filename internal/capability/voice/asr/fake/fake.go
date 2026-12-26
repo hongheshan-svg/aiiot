@@ -80,6 +80,9 @@ const (
 
 // Provider hands out the scripts in order, repeating the last one.
 type Provider struct {
+	// forget is set for a configured provider, which lives as long as the
+	// server and has no test to show its sessions to.
+	forget   bool
 	mu       sync.Mutex
 	scripts  []Script
 	opened   int
@@ -115,14 +118,19 @@ func init() {
 		}
 		if len(cfg.Parts) > 0 {
 			ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
-			return New(Script{Live: &Live{Parts: cfg.Parts, Lag: ms(cfg.LagMS), EndWindow: ms(cfg.EndWindowMS),
-				FinalDelay: ms(cfg.FinalDelayMS), Jitter: ms(cfg.JitterMS)}}), nil
+			return forgetful(New(Script{Live: &Live{Parts: cfg.Parts, Lag: ms(cfg.LagMS), EndWindow: ms(cfg.EndWindowMS),
+				FinalDelay: ms(cfg.FinalDelayMS), Jitter: ms(cfg.JitterMS)}})), nil
 		}
 		if cfg.InSound {
-			return New(Hear(cfg.Text)), nil
+			return forgetful(New(Hear(cfg.Text))), nil
 		}
-		return New(Say(cfg.Text)), nil
+		return forgetful(New(Say(cfg.Text))), nil
 	})
+}
+
+func forgetful(p *Provider) *Provider {
+	p.forget = true
+	return p
 }
 
 // Sessions returns the sessions opened so far.
@@ -146,7 +154,9 @@ func (p *Provider) Open(ctx context.Context, opts asr.Options) (asr.Session, err
 		return nil, script.OpenErr
 	}
 	s := &Session{Options: opts, stream: speech.NewStream[asr.Event](ctx, "fake", nil), changed: make(chan struct{}, 1)}
-	p.sessions = append(p.sessions, s)
+	if !p.forget {
+		p.sessions = append(p.sessions, s)
+	}
 	script.Steps = slices.Clone(script.Steps)
 	if script.Live != nil {
 		go s.runLive(*script.Live)

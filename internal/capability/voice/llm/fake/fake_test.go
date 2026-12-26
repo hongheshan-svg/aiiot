@@ -80,3 +80,12 @@ func TestRegisteredScript(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, DefaultReply, r.Message.Text)
 }
+
+// A configured provider lives as long as the server: it keeps no requests.
+func TestConfiguredKeepsNoRequests(t *testing.T) {
+	p, err := llm.Open(t.Context(), Name, provider.Config{}, provider.Env{})
+	require.NoError(t, err)
+	_, err = p.Stream(t.Context(), llm.Request{}, nil)
+	require.NoError(t, err)
+	require.Empty(t, p.(*Provider).Requests())
+}

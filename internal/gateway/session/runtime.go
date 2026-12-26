@@ -138,6 +138,18 @@ func New(d Deps) (*Runtime, error) {
 // Acceptor returns the entry point for the connections of one adapter.
 func (r *Runtime) Acceptor(a protocol.Adapter) transport.Acceptor { return acceptor{r, a} }
 
+// Held returns the ids of the connections that are open on this node, as the
+// database records them.
+func (r *Runtime) Held() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ids := make([]string, 0, len(r.sessions))
+	for s := range r.sessions {
+		ids = append(ids, s.presence.connection)
+	}
+	return ids
+}
+
 func (r *Runtime) reserve() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

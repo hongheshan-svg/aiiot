@@ -195,3 +195,42 @@ func TestAClockAheadMarksNoHealthyDeviceOffline(t *testing.T) {
 		require.False(t, c.GetX(ctx, dead).Online)
 	})
 }
+
+// A node whose renewals do not get through must not take the devices that are
+// connected to it for gone, nor what is behind them.
+func TestSweepLeavesWhatIsConnectedHere(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		tenant, here := seed(t, s)
+		ctx := tenancy.WithTenant(t.Context(), tenant)
+		c := s.Client(ctx).Device
+		start := time.Now()
+		c.UpdateOneID(here).SetOnline(true).SetConnectionID("mine").SetLastSeenAt(start).ExecX(ctx)
+		product := c.GetX(ctx, here).ProductID
+		child := c.Create().SetProductID(product).SetParentID(here).SetDeviceKey("child").SetAddress("1").
+			SetOnline(true).SetConnectionID("mine").SetLastSeenAt(start).SaveX(ctx).ID
+		// Left behind by an earlier connection of the same gateway.
+		stale := c.Create().SetProductID(product).SetParentID(here).SetDeviceKey("stale").SetAddress("2").
+			SetOnline(true).SetConnectionID("earlier").SetLastSeenAt(start).SaveX(ctx).ID
+		gone := c.Create().SetProductID(product).SetDeviceKey("gone").SetOnline(true).SetConnectionID("other").
+			SetLastSeenAt(start).SaveX(ctx).ID
+
+		connected := []string{"mine"}
+		held := &app.Holdings{}
+		held.Add(func() []string { return connected })
+		sweeper := device.PresenceSweeper{Held: held.Held}
+		sweep := func(at time.Duration) int {
+			n, err := sweeper.Sweep(ctx, s, start.Add(time.Hour+at), 3*time.Minute)
+			require.NoError(t, err)
+			return n
+		}
+		require.Zero(t, sweep(0))
+		require.Equal(t, 2, sweep(10*time.Minute))
+		require.False(t, c.GetX(ctx, stale).Online)
+		require.False(t, c.GetX(ctx, gone).Online)
+		require.True(t, c.GetX(ctx, here).Online)
+		require.True(t, c.GetX(ctx, child).Online)
+
+		connected = nil // the connection has ended and its release failed
+		require.Equal(t, 2, sweep(20*time.Minute))
+	})
+}

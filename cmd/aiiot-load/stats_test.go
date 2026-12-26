@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -45,4 +46,12 @@ func TestPercentilesAndRates(t *testing.T) {
 func TestGeneralize(t *testing.T) {
 	require.Equal(t, generalize(errors.New("dial tcp 10.0.0.1:5000: refused").Error()),
 		generalize(errors.New("dial tcp 10.0.0.2:6000: refused").Error()))
+}
+
+func TestListenFlag(t *testing.T) {
+	o, err := parse([]string{"-toys", "1", "-listen", "auto"}, io.Discard)
+	require.NoError(t, err)
+	require.Equal(t, "auto", o.listen)
+	_, err = parse([]string{"-toys", "1", "-listen", "realtime"}, io.Discard)
+	require.Error(t, err)
 }

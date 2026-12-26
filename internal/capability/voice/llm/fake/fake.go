@@ -64,6 +64,7 @@ type Provider struct {
 	// Repeat starts the script over instead of failing when it runs out.
 	Repeat bool
 
+	forget   bool // a configured provider keeps no requests
 	mu       sync.Mutex
 	turns    []Turn
 	next     int
@@ -85,7 +86,9 @@ func (p *Provider) Stream(ctx context.Context, req llm.Request, onText func(stri
 	req.Messages = slices.Clone(req.Messages)
 	req.Tools = slices.Clone(req.Tools)
 	p.mu.Lock()
-	p.requests = append(p.requests, req)
+	if !p.forget {
+		p.requests = append(p.requests, req)
+	}
 	if p.Repeat && p.next >= len(p.turns) {
 		p.next = 0
 	}
@@ -173,7 +176,7 @@ func open(_ context.Context, cfg provider.Config, _ provider.Env) (llm.Provider,
 		return nil, err
 	}
 	p := New()
-	p.Repeat = true
+	p.Repeat, p.forget = true, true
 	for _, t := range s.Turns {
 		if t.Error != "" {
 			kind, ok := kinds[t.Error]
