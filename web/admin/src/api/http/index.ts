@@ -407,5 +407,6 @@ export function createHttpServices(options: ClientOptions = {}): Services {
     scada: lazyService(() => import('../fake/scadaSample').then((m) => m.createSampleScada())),
     admin: lazyService(() => import('./admin').then((m) => m.createHttpAdmin(client))),
     firmware: lazyService(() => import('./firmware').then((m) => m.createHttpFirmware(client))),
+    wake: lazyService(() => import('./wake').then((m) => m.createHttpWake(client))),
   }
 }

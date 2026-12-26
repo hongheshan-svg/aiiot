@@ -7,6 +7,8 @@ import adminEn from '../src/i18n/locales/admin.en'
 import adminZh from '../src/i18n/locales/admin.zh-CN'
 import fwEn from '../src/i18n/locales/firmware.en'
 import fwZh from '../src/i18n/locales/firmware.zh-CN'
+import wkEn from '../src/i18n/locales/wake.en'
+import wkZh from '../src/i18n/locales/wake.zh-CN'
 import { navigation } from '../src/lib/nav'
 
 function flatten(value: object, prefix = ''): Record<string, string> {
@@ -17,8 +19,8 @@ function flatten(value: object, prefix = ''): Record<string, string> {
 }
 
 // The administration pages load their words with themselves, under `adm`.
-const zh = flatten({ ...messages['zh-CN'], adm: adminZh, fw: fwZh })
-const en = flatten({ ...messages.en, adm: adminEn, fw: fwEn })
+const zh = flatten({ ...messages['zh-CN'], adm: adminZh, fw: fwZh, wk: wkZh })
+const en = flatten({ ...messages.en, adm: adminEn, fw: fwEn, wk: wkEn })
 const placeholders = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 
 function sources(dir: string): string[] {

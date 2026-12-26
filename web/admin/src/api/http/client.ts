@@ -22,6 +22,8 @@ export interface TokenStore {
 }
 
 export interface Posted {
+  /** `POST` when absent. */
+  method?: string
   url: string
   headers: Record<string, string>
   form: FormData
@@ -30,13 +32,13 @@ export interface Posted {
 }
 
 /** Sends a form and tells how far it is; `fetch` cannot tell that. */
-export function postForm({ url, headers, form, onProgress, signal }: Posted): Promise<{ status: number; text: string }> {
+export function postForm({ method = 'POST', url, headers, form, onProgress, signal }: Posted): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const cancelled = () => new ApiError(0, 'console.cancelled')
     if (signal?.aborted) return reject(cancelled())
     const xhr = new XMLHttpRequest()
     const abort = () => xhr.abort()
-    xhr.open('POST', url)
+    xhr.open(method, url)
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
     xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
@@ -201,12 +203,13 @@ export class HttpClient {
   async upload<K extends Operation>(
     operation: K,
     form: FormData,
-    control: { onProgress?: (share: number) => void; signal?: AbortSignal } = {},
+    { path = {}, ...control }: { onProgress?: (share: number) => void; signal?: AbortSignal; path?: Record<string, string> } = {},
   ): Promise<Operations[K]['response']> {
-    const url = operation.split(' ')[1]!
+    const [method, template] = operation.split(' ') as [string, string]
+    const url = template.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name] ?? ''))
     const post = async () => {
-      const { headers, url: full } = this.authorised(this.build('POST', url, {}), url)
-      const { status, text } = await this.sendForm({ url: full, headers, form, ...control })
+      const { headers, url: full } = this.authorised(this.build(method, url, {}), url)
+      const { status, text } = await this.sendForm({ method, url: full, headers, form, ...control })
       return answer(status, text) as Operations[K]['response']
     }
     if (!this.access || this.now() >= this.expiresAt - EARLY_MS) await this.refresh()

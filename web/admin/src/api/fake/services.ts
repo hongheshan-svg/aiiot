@@ -213,6 +213,9 @@ export function createFakeServices(options: { delay?: number } = {}): Services {
     firmware: lazyService(async () =>
       (await import('./firmware')).createFakeFirmware({ data, can: (code) => me().permissions.includes(code), read, write, newId, delay }),
     ),
+    wake: lazyService(async () =>
+      (await import('./wake')).createFakeWake({ data, can: (code) => me().permissions.includes(code), read, write, newId, delay }),
+    ),
     auth: {
       async login(username, password) {
         await new Promise((resolve) => setTimeout(resolve, delay))
