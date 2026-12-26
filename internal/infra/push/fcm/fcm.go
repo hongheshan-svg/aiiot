@@ -250,10 +250,9 @@ func classify(status int, header http.Header, body []byte) push.Result {
 		}
 	}
 	switch {
-	case out.Detail == "UNREGISTERED",
-		// The same code stands for any bad request; only one about the token
-		// condemns it.
-		out.Detail == "INVALID_ARGUMENT" && strings.Contains(reply.Error.Message, "registration token"):
+	// Only this says that the installation is gone; the other codes can come
+	// from a wrong set-up.
+	case out.Detail == "UNREGISTERED":
 		out.Status = push.InvalidToken
 	case status == http.StatusTooManyRequests:
 		out.Status, out.Reason = push.Retry, service.Quota

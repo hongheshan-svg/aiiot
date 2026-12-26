@@ -117,9 +117,9 @@ func classify(status int, header http.Header, body []byte) push.Result {
 	}
 	switch {
 	case reply.Error.Code == 1011:
-		// Nobody matches: the registration ID is not of this app, or the phone
-		// has been away too long.
-		out.Status = push.InvalidToken
+		// Nobody matches. JPush's error table also gives a registration ID of
+		// another AppKey as a cause, so the phone is kept.
+		out.Detail += " (no device of this AppKey has the registration ID: check the AppKey)"
 	case status == http.StatusTooManyRequests || reply.Error.Code == 2002:
 		out.Status, out.Reason = push.Retry, service.Quota
 		if n, err := strconv.Atoi(header.Get("X-Rate-Limit-Reset")); err == nil && n > 0 {

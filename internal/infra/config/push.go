@@ -19,7 +19,8 @@ type Push struct {
 	HourlyCap int `yaml:"hourly_cap"`
 	// MaxPhones is how many phones an account keeps.
 	MaxPhones int `yaml:"max_phones"`
-	// MaxAttempts is how often a push is tried.
+	// MaxAttempts is how often a push is tried; that of a critical alarm is
+	// tried until it is over or older than MaxAge.
 	MaxAttempts int `yaml:"max_attempts"`
 	// MaxAge: an older alarm is not pushed any more.
 	MaxAge time.Duration `yaml:"max_age"`

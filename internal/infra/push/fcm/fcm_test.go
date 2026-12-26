@@ -107,7 +107,7 @@ func TestResults(t *testing.T) {
 		why    service.Reason
 	}{
 		{404, reply("UNREGISTERED", "gone"), push.InvalidToken, service.Invalid},
-		{400, reply("INVALID_ARGUMENT", "The registration token is not a valid FCM registration token"), push.InvalidToken, service.Invalid},
+		{400, reply("INVALID_ARGUMENT", "The registration token is not a valid FCM registration token"), push.Permanent, service.Invalid},
 		{400, reply("INVALID_ARGUMENT", "bad ttl"), push.Permanent, service.Invalid},
 		{403, reply("SENDER_ID_MISMATCH", "x"), push.Permanent, service.NoPermission},
 		{429, reply("QUOTA_EXCEEDED", "x"), push.Retry, service.Quota},

@@ -44,7 +44,7 @@ func TestSend(t *testing.T) {
 		why    service.Reason
 		after  time.Duration
 	}{
-		{400, `{"error":{"code":1011}}`, push.InvalidToken, service.Invalid, 0},
+		{400, `{"error":{"code":1011}}`, push.Permanent, service.Invalid, 0},
 		{400, `{"error":{"code":1003}}`, push.Permanent, service.Invalid, 0},
 		{401, `{"error":{"code":1004}}`, push.Permanent, service.WrongKey, 0},
 		{403, `{"error":{"code":2003}}`, push.Permanent, service.NoPermission, 0},

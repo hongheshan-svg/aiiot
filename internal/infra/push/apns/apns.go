@@ -237,7 +237,7 @@ func (s *Sender) send(ctx context.Context, m push.Message, payload []byte, renew
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		s.cfg.BaseURL+"/3/device/"+url.PathEscape(m.Token), bytes.NewReader(payload))
 	if err != nil {
-		return push.Result{Status: push.InvalidToken, Reason: service.Invalid}, false
+		return push.Result{Status: push.Permanent, Reason: service.Invalid}, false
 	}
 	req.Header.Set("authorization", "bearer "+token)
 	req.Header.Set("apns-topic", s.cfg.Topic)
@@ -283,15 +283,20 @@ func classify(status int, header http.Header, reason string) push.Result {
 		out.Detail = reason
 	}
 	switch {
-	case status == http.StatusGone || reason == "BadDeviceToken" || reason == "DeviceTokenNotForTopic":
+	// Only this says that the installation is gone.
+	case status == http.StatusGone:
 		out.Status = push.InvalidToken
+	// As likely a wrong set-up as a wrong token, and then true of every phone.
+	case reason == "BadDeviceToken" || reason == "DeviceTokenNotForTopic":
+		out.Detail = reason + " (check the environment, production or sandbox, and the Bundle ID)"
 	case status == http.StatusTooManyRequests:
 		out.Status, out.Reason = push.Retry, service.Quota
 		if reason == "TooManyProviderTokenUpdates" {
 			out.RetryAfter = max(out.RetryAfter, renewAtMost)
 		}
 	case status >= 500:
-		// Apple asks to wait fifteen minutes.
+		// Apple: "after 15 minutes, you can retry". Critical alarms are tried
+		// sooner by the caller.
 		out.Status, out.Reason = push.Retry, service.Unavailable
 		out.RetryAfter = max(out.RetryAfter, 15*time.Minute)
 	case reason == "ExpiredProviderToken" || reason == "IdleTimeout":

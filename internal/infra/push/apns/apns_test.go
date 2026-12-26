@@ -135,8 +135,8 @@ func TestResults(t *testing.T) {
 		why    service.Reason
 	}{
 		{410, "Unregistered", push.InvalidToken, service.Invalid},
-		{400, "BadDeviceToken", push.InvalidToken, service.Invalid},
-		{400, "DeviceTokenNotForTopic", push.InvalidToken, service.Invalid},
+		{400, "BadDeviceToken", push.Permanent, service.Invalid},
+		{400, "DeviceTokenNotForTopic", push.Permanent, service.Invalid},
 		{400, "BadTopic", push.Permanent, service.Invalid},
 		{403, "InvalidProviderToken", push.Permanent, service.WrongKey},
 		{429, "TooManyRequests", push.Retry, service.Quota},

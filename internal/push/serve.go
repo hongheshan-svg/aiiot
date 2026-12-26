@@ -7,17 +7,20 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	channel "github.com/hongheshan-svg/aiiot/internal/infra/push"
+	"github.com/hongheshan-svg/aiiot/internal/infra/service"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/enduser"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushdelivery"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushmute"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pushphone"
@@ -63,12 +66,12 @@ func (s *Service) serve(ctx context.Context, queue, userID uuid.UUID) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	// On failure the lease runs out and another pass begins again.
 	if err := v.run(ctx); err != nil {
 		if errors.Is(err, errLost) {
 			return nil
 		}
-		return err
+		// Given up at once if it can be, else when the lease runs out.
+		return errors.Join(err, v.release(ctx))
 	}
 	return v.release(ctx)
 }
@@ -120,51 +123,117 @@ func (v *serving) postpone(ctx context.Context, row *ent.PushDelivery, until tim
 	return v.s.store.Client(ctx).PushDelivery.UpdateOneID(row.ID).SetDueAt(until).SetHeld(held).Exec(ctx)
 }
 
+// run sends what is due, the critical alarms first. What it has no time for
+// stays due.
 func (v *serving) run(ctx context.Context) error {
-	c, now := v.s.store.Client(ctx), v.s.clock()
-	// Those that would be due within the merge window are taken along, so that
-	// what comes at once goes in one push; a retry waits for its time.
-	rows, err := c.PushDelivery.Query().Where(pushdelivery.UserID(v.user),
-		pushdelivery.StatusEQ(pushdelivery.StatusPending), pushdelivery.Or(pushdelivery.DueAtLTE(now),
-			pushdelivery.And(pushdelivery.Attempts(0), pushdelivery.HeldEQ(pushdelivery.HeldNone),
-				pushdelivery.DueAtLTE(now.Add(v.s.cfg.MergeWindow))))).
-		Order(pushdelivery.ByID()).Limit(batchLimit).All(ctx)
+	rows, err := v.pending(ctx)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
+	groups, err := v.prepare(ctx, rows)
+	if err != nil {
+		return err
+	}
+	begun := time.Now()
+	for _, group := range groups {
+		if time.Since(begun) > v.s.userLimit {
+			return nil
+		}
+		// What held when the turn began may not hold any more.
+		rows := make([]*ent.PushDelivery, len(group))
+		for i, it := range group {
+			rows[i] = it.row
+		}
+		still, err := v.prepare(ctx, rows)
+		if err != nil {
+			return err
+		}
+		for _, g := range still {
+			if err := v.send(ctx, g); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// pending reads what is due, the critical ones before any other.
+func (v *serving) pending(ctx context.Context) ([]*ent.PushDelivery, error) {
+	now := v.s.clock()
+	// Those that would be due within the merge window are taken along, so that
+	// what comes at once goes in one push; a retry waits for its time.
+	due := []predicate.PushDelivery{pushdelivery.UserID(v.user), pushdelivery.StatusEQ(pushdelivery.StatusPending),
+		pushdelivery.Or(pushdelivery.DueAtLTE(now), pushdelivery.And(pushdelivery.Attempts(0),
+			pushdelivery.HeldEQ(pushdelivery.HeldNone), pushdelivery.DueAtLTE(now.Add(v.s.cfg.MergeWindow))))}
+	critical := pushdelivery.HasAlarmWith(alarm.SeverityEQ(alarm.SeverityCritical))
+	var out []*ent.PushDelivery
+	for _, which := range []predicate.PushDelivery{critical, pushdelivery.Not(critical)} {
+		if len(out) >= batchLimit {
+			break
+		}
+		rows, err := v.s.store.Client(ctx).PushDelivery.Query().Where(append(due, which)...).
+			Order(pushdelivery.ByID()).Limit(batchLimit - len(out)).All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// prepare reads how things stand, drops or postpones what is not to be sent
+// now, and groups the rest.
+func (v *serving) prepare(ctx context.Context, rows []*ent.PushDelivery) ([][]item, error) {
 	all := make([]uuid.UUID, len(rows))
 	for i, r := range rows {
 		all[i] = r.ID
 	}
-	active, err := c.EndUser.Query().Where(enduser.ID(v.user), enduser.StatusEQ(enduser.StatusActive)).Exist(ctx)
+	active, err := v.s.store.Client(ctx).EndUser.Query().
+		Where(enduser.ID(v.user), enduser.StatusEQ(enduser.StatusActive)).Exist(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !active {
-		return v.skip(ctx, all, "account")
+		return nil, v.skip(ctx, all, "account")
 	}
 	if v.pref, err = v.s.Preferences(ctx, v.user); err != nil {
-		return err
+		return nil, err
 	}
 	if !v.pref.Enabled {
-		return v.skip(ctx, all, "disabled")
+		return nil, v.skip(ctx, all, "disabled")
 	}
 	if err := v.loadPhones(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	if len(v.phones) == 0 {
-		return v.skip(ctx, all, "no_phone")
+		return nil, v.skip(ctx, all, "no_phone")
 	}
 	items, err := v.wanted(ctx, rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, group := range grouped(items) {
-		if err := v.send(ctx, group); err != nil {
-			return err
-		}
+	return grouped(items), nil
+}
+
+// holds says whether a phone is still this user's, with this token and signed
+// in.
+func (v *serving) holds(ctx context.Context, p *ent.PushPhone) (bool, error) {
+	ok, err := v.s.store.Client(ctx).PushPhone.Query().Where(pushphone.ID(p.ID), pushphone.UserID(v.user),
+		pushphone.TokenHash(p.TokenHash)).Exist(ctx)
+	if err != nil || !ok {
+		return false, err
 	}
-	return nil
+	live, err := v.s.liveSessions(ctx, []uuid.UUID{p.SessionID})
+	return live[p.SessionID], err
+}
+
+// repeated says that the second push of an alarm has gone or is about to, so
+// that the first is of no use any more.
+func (v *serving) repeated(ctx context.Context, r *ent.PushDelivery) (bool, error) {
+	return v.s.store.Client(ctx).PushDelivery.Query().Where(pushdelivery.AlarmID(r.AlarmID),
+		pushdelivery.UserID(v.user), pushdelivery.StageEQ(pushdelivery.StageRepeat),
+		pushdelivery.Or(pushdelivery.SentAtNotNil(), pushdelivery.And(pushdelivery.StatusEQ(pushdelivery.StatusPending),
+			pushdelivery.DueAtLTE(v.s.clock().Add(v.s.cfg.MergeWindow))))).Exist(ctx)
 }
 
 // loadPhones reads the phones that are still signed in, and the time zone of
@@ -271,6 +340,15 @@ func (v *serving) wanted(ctx context.Context, rows []*ent.PushDelivery) ([]item,
 		if at, ok := muted[a.DeviceID]; ok && reason == "" && !at.Before(h.since) {
 			reason = "muted"
 		}
+		if reason == "" && r.Stage == pushdelivery.StageFirst && r.SentAt == nil {
+			again, err := v.repeated(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			if again {
+				reason = "repeated"
+			}
+		}
 		// Sent to some of the phones already: only the others are left.
 		if r.SentAt != nil && reason == "" {
 			out = append(out, item{r, a, h.group})
@@ -282,6 +360,9 @@ func (v *serving) wanted(ctx context.Context, rows []*ent.PushDelivery) ([]item,
 					return nil, err
 				}
 				continue
+			}
+			if reason == "expired" && severity == "critical" {
+				v.s.drop(reason, a.ID)
 			}
 			drop[reason] = append(drop[reason], r.ID)
 			continue
@@ -437,32 +518,47 @@ func (v *serving) send(ctx context.Context, group []item) error {
 		batch = *top.row.Batch
 	}
 
+	if err := v.renew(ctx); err != nil {
+		return err
+	}
 	done := map[string]bool{}
 	for _, it := range group {
 		for _, p := range it.row.DonePhones {
 			done[p] = true
 		}
 	}
-	var delivered []string
-	var retryAfter time.Duration
-	retry, reason := false, ""
+	// The phones side by side: one that does not answer holds up no other.
+	var wg sync.WaitGroup
+	var tried []*ent.PushPhone
+	results := make([]channel.Result, len(v.phones))
 	for _, p := range v.phones {
 		if done[p.ID.String()] {
 			continue
 		}
-		if err := v.renew(ctx); err != nil {
+		ok, err := v.holds(ctx, p)
+		if err != nil {
+			wg.Wait()
 			return err
 		}
-		title, body := wording(p.Locale, kind, string(top.alarm.Severity), held, repeat, name, len(group))
-		result := channel.Result{Status: channel.NotConfigured}
-		sender, err := v.s.senders(ctx, string(p.Channel))
-		switch {
-		case err != nil:
-			v.s.log.Warn("cannot open the push channel", "channel", p.Channel, "error", err)
-		case sender != nil:
-			result = sender.Send(ctx, channel.Message{Token: p.Token, Title: title, Body: body, Data: data,
-				CollapseID: batch.String(), TTL: timeToLive})
+		if !ok {
+			continue
 		}
+		title, body := wording(p.Locale, kind, string(top.alarm.Severity), held, repeat, name, len(group))
+		m := channel.Message{Token: p.Token, Title: title, Body: body, Data: data, CollapseID: batch.String(), TTL: timeToLive}
+		result := &results[len(tried)]
+		tried = append(tried, p)
+		wg.Go(func() { *result = v.deliver(ctx, string(p.Channel), m) })
+	}
+	wg.Wait()
+
+	var delivered []string
+	var retryAfter time.Duration
+	retry, reason := false, ""
+	if len(tried) == 0 && len(done) == 0 {
+		reason = "no_phone"
+	}
+	for i, p := range tried {
+		result := results[i]
 		v.s.messages.WithLabelValues(string(p.Channel), result.Status.String()).Inc()
 		switch result.Status {
 		case channel.Sent:
@@ -486,12 +582,34 @@ func (v *serving) send(ctx context.Context, group []item) error {
 	return v.record(ctx, group, batch, delivered, retry, retryAfter, reason)
 }
 
+// deliver sends one message, giving the channel a limited time.
+func (v *serving) deliver(ctx context.Context, name string, m channel.Message) channel.Result {
+	ctx, cancel := context.WithTimeout(ctx, v.s.sendLimit)
+	defer cancel()
+	sender, err := v.s.senders(ctx, name)
+	switch {
+	case err != nil:
+		// The database or the secret store may be back in a moment.
+		v.s.log.Warn("cannot open the push channel", "channel", name, "error", err)
+		return channel.Result{Status: channel.Retry, Reason: service.Unavailable}
+	case sender == nil:
+		return channel.Result{Status: channel.NotConfigured}
+	}
+	return sender.Send(ctx, m)
+}
+
 func (v *serving) record(ctx context.Context, group []item, batch uuid.UUID, delivered []string,
 	retry bool, retryAfter time.Duration, reason string) error {
 	now := v.s.clock()
-	return v.s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-		for _, it := range group {
+	// In one order, for those who lock several of these rows.
+	rows := slices.Clone(group)
+	slices.SortFunc(rows, func(a, b item) int { return bytes.Compare(a.row.ID[:], b.row.ID[:]) })
+	var lost []uuid.UUID
+	err := v.s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		lost = nil
+		for _, it := range rows {
 			r := it.row
+			critical := it.alarm.Severity == alarm.SeverityCritical
 			attempts := r.Attempts + 1
 			done := append(slices.Clone(r.DonePhones), delivered...)
 			u := c.PushDelivery.UpdateOneID(r.ID).SetAttempts(attempts).SetBatch(batch).SetDonePhones(done)
@@ -499,12 +617,21 @@ func (v *serving) record(ctx context.Context, group []item, batch uuid.UUID, del
 				u.SetSentAt(now)
 			}
 			switch {
-			case retry && attempts < v.s.cfg.MaxAttempts:
-				u.SetDueAt(now.Add(max(backoff(attempts), retryAfter))).SetReason(reason)
+			// A critical alarm is tried as long as it is worth sending, which
+			// wanted decides.
+			case retry && (critical || attempts < v.s.cfg.MaxAttempts):
+				pause := max(backoff(attempts), retryAfter)
+				if critical {
+					pause = min(pause, criticalPause)
+				}
+				u.SetDueAt(now.Add(pause)).SetReason(reason)
 			case len(done) > 0:
 				u.SetStatus(pushdelivery.StatusSent).SetReason("")
 			default:
 				u.SetStatus(pushdelivery.StatusFailed).SetReason(reason)
+				if critical {
+					lost = append(lost, it.alarm.ID)
+				}
 			}
 			if err := u.Exec(ctx); err != nil && !ent.IsNotFound(err) {
 				return err
@@ -512,4 +639,10 @@ func (v *serving) record(ctx context.Context, group []item, batch uuid.UUID, del
 		}
 		return nil
 	})
+	if err == nil {
+		for _, id := range lost {
+			v.s.drop(reason, id)
+		}
+	}
+	return err
 }

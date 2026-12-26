@@ -1,12 +1,15 @@
 package push
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/alarm"
@@ -20,6 +23,11 @@ const (
 	lease = 2 * time.Minute
 	// batchLimit is how much one pass takes up.
 	batchLimit = 500
+	// criticalPause is the longest wait before a critical alarm is tried
+	// again, and before an event that failed is.
+	criticalPause = 5 * time.Minute
+	// criticalMerge is how long a critical alarm waits for others to go with.
+	criticalMerge = 2 * time.Second
 )
 
 // backoff is the pause before the next of the tries.
@@ -51,11 +59,10 @@ func (s *Service) resolve(ctx context.Context, id uuid.UUID) error {
 	if err == nil {
 		return nil
 	}
+	// An event is never given up for an error: nothing it says can cause one,
+	// and it ends when it is expanded or its alarm is over or too old.
 	u := c.PushEvent.Update().Where(pushevent.ID(id), pushevent.Claim(claim)).
-		ClearClaim().ClearClaimedUntil().SetDueAt(now.Add(backoff(ev.Attempts)))
-	if ev.Attempts >= s.cfg.MaxAttempts {
-		u.SetPending(false)
-	}
+		ClearClaim().ClearClaimedUntil().SetDueAt(now.Add(min(backoff(ev.Attempts), criticalPause)))
 	return errors.Join(err, u.Exec(ctx))
 }
 
@@ -72,11 +79,24 @@ func (s *Service) expand(ctx context.Context, ev *ent.PushEvent, claim uuid.UUID
 		return err
 	}
 	if a == nil || !a.Active || a.AcknowledgedAt != nil || now.Sub(a.RaisedAt) > s.cfg.MaxAge {
+		if a != nil && a.Active && a.AcknowledgedAt == nil && a.Severity == alarm.SeverityCritical {
+			s.drop("event_expired", a.ID)
+		}
 		return done(ctx, s.store.Client(ctx))
 	}
 	watchers, err := s.devices.Watchers(ctx, a.DeviceID)
 	if err != nil {
 		return err
+	}
+	// One order for everybody, so that two events with the same watchers cannot
+	// wait for each other.
+	slices.SortFunc(watchers, func(a, b device.Access) int {
+		x, y := a.User(), b.User()
+		return bytes.Compare(x[:], y[:])
+	})
+	merge := s.cfg.MergeWindow
+	if a.Severity == alarm.SeverityCritical {
+		merge = min(merge, criticalMerge)
 	}
 	rule := ""
 	if a.RuleID != nil {
@@ -101,7 +121,7 @@ func (s *Service) expand(ctx context.Context, ev *ent.PushEvent, claim uuid.UUID
 				}
 				continue
 			}
-			due := now.Add(s.cfg.MergeWindow)
+			due := now.Add(merge)
 			if err := c.PushDelivery.Create().SetAlarmID(a.ID).SetUserID(w.User()).SetStage(stage).
 				SetRepeatKey(rule + "|" + a.DeviceID.String() + "|" + a.Property).SetDueAt(due).Exec(ctx); err != nil {
 				return err

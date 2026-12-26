@@ -120,6 +120,8 @@ func (r *role) Start(context.Context) error {
 		r.jobs.Go(func() { repeat(ctx, r.upgrades.SweepInterval(r.interval), r.overdue) })
 	}
 	if r.pushes != nil && r.pushEvery > 0 {
+		// Critical alarms in a loop of their own, so that they wait for nothing.
+		r.jobs.Go(func() { repeat(ctx, min(r.pushEvery, time.Second), r.pushCritical) })
 		r.jobs.Go(func() { repeat(ctx, r.pushEvery, r.push) })
 		r.jobs.Go(func() { repeat(ctx, r.every, r.cleanPushes) })
 	}
@@ -155,13 +157,12 @@ func (r *role) overdue(ctx context.Context) {
 	}
 }
 
-// push sends the alarms that are due. Every worker node does it: each takes
-// what it sends under a lease.
-func (r *role) push(ctx context.Context) {
-	if err := r.pushes.Dispatch(ctx); err != nil && ctx.Err() == nil {
-		r.log.Warn("could not push alarms", "error", err)
-	}
-}
+// pushCritical and push begin to send the alarms that are due. Every worker
+// node does it: each takes what it sends under a lease. Neither waits for the
+// users to be served.
+func (r *role) pushCritical(ctx context.Context) { r.pushes.Urgent(ctx) }
+
+func (r *role) push(ctx context.Context) { r.pushes.Rest(ctx) }
 
 // cleanPushes removes the old records of pushes.
 func (r *role) cleanPushes(ctx context.Context) {
@@ -240,6 +241,9 @@ func (r *role) Stop(ctx context.Context) error {
 	go func() {
 		defer close(done)
 		r.jobs.Wait()
+		if r.pushes != nil {
+			r.pushes.Wait()
+		}
 	}()
 	select {
 	case <-done:

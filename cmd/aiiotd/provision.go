@@ -321,7 +321,9 @@ func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	if err := checkCredential(ctx, driver.Env{}, p.kind, p.provider, settings, secret); err != nil {
+	// Opening only validates and writes nothing; the development senders still
+	// want a directory named.
+	if err := checkCredential(ctx, driver.Env{DataDir: os.TempDir()}, p.kind, p.provider, settings, secret); err != nil {
 		return uuid.Nil, err
 	}
 	sealed, err := credential.Seal(sealer, tenantID, id, secret)
