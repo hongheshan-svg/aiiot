@@ -10,7 +10,7 @@ const target = fileURLToPath(new URL('../src/api/http/contract.ts', import.meta.
 const spec = parse(readFileSync(source, 'utf8'))
 
 const known = new Set(['$ref', 'type', 'enum', 'anyOf', 'properties', 'required', 'additionalProperties', 'items',
-  'description', 'format', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems', 'minProperties', 'maxProperties', 'uniqueItems', 'writeOnly', 'default', 'example'])
+  'description', 'format', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems', 'minProperties', 'maxProperties', 'uniqueItems', 'writeOnly', 'default', 'example', 'contentEncoding'])
 
 const quote = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 const key = (name) => (/^[A-Za-z_]\w*$/.test(name) ? name : quote(name))

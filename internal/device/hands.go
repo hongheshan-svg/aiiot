@@ -5,6 +5,7 @@ package device
 // changeHands, so that nothing of one holder reaches the next.
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"strings"
@@ -25,6 +26,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakesample"
 )
 
 // handing is how changeHands is to go about it.
@@ -42,7 +46,7 @@ type handed struct {
 	// not any more.
 	taken bool
 	// discarded are the object keys of the recordings of the deleted
-	// conversations.
+	// conversations and wake words.
 	discarded []string
 }
 
@@ -280,6 +284,15 @@ func (r *Registry) endHolding(ctx context.Context, c *ent.Client, devices []uuid
 		if _, err := c.VoiceDeviceSetting.Delete().Where(voicedevicesetting.DeviceIDIn(ids...)).Exec(ctx); err != nil {
 			return nil, err
 		}
+		// The holder's consents end, and what was recorded was theirs.
+		samples, err := endWakeConsents(ctx, c, ids, at)
+		if err != nil {
+			return nil, err
+		}
+		if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, samples...); err != nil {
+			return nil, err
+		}
+		discarded = append(discarded, samples...)
 		// The next holder's device says again what it offers.
 		if _, err := c.DeviceManifest.Delete().Where(devicemanifest.DeviceIDIn(ids...)).Exec(ctx); err != nil {
 			return nil, err
@@ -297,6 +310,64 @@ func (r *Registry) endHolding(ctx context.Context, c *ent.Client, devices []uuid
 		}
 	}
 	return discarded, r.beginHolding(ctx, c, devices, at)
+}
+
+// endWakeConsents ends the owners' consents about the wake words of devices,
+// to the second check and to recordings, deletes what was recorded and returns
+// the object keys of it, not yet discarded. The consents stay as the record
+// that they were given.
+func endWakeConsents(ctx context.Context, c *ent.Client, ids []uuid.UUID, at time.Time) ([]string, error) {
+	if err := c.WakeCheckConsent.Update().Where(wakecheckconsent.DeviceIDIn(ids...), wakecheckconsent.RevokedAtIsNil()).
+		SetRevokedAt(at).Exec(ctx); err != nil {
+		return nil, err
+	}
+	// The consent first: whoever records writes it, and waits.
+	if err := c.WakeConsent.Update().Where(wakeconsent.DeviceIDIn(ids...), wakeconsent.RevokedAtIsNil()).
+		SetRevokedAt(at).Exec(ctx); err != nil {
+		return nil, err
+	}
+	keys, err := c.WakeSample.Query().Where(wakesample.DeviceIDIn(ids...)).Select(wakesample.FieldBlobKey).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = c.WakeSample.Delete().Where(wakesample.DeviceIDIn(ids...)).Exec(ctx)
+	return keys, err
+}
+
+// EndWakeConsentsOf does the same for every device on which a consent of a user
+// is in force, as when their account is disabled. Call it in the transaction
+// that writes the user's row first; it returns the object keys of the deleted
+// recordings, recorded as trash.
+func (r *Registry) EndWakeConsentsOf(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	c := r.store.Client(ctx)
+	var recording, checking []struct {
+		DeviceID uuid.UUID `json:"device_id"`
+	}
+	if err := c.WakeConsent.Query().Where(wakeconsent.UserID(userID), wakeconsent.RevokedAtIsNil()).
+		Select(wakeconsent.FieldDeviceID).Scan(ctx, &recording); err != nil {
+		return nil, err
+	}
+	if err := c.WakeCheckConsent.Query().Where(wakecheckconsent.UserID(userID), wakecheckconsent.RevokedAtIsNil()).
+		Select(wakecheckconsent.FieldDeviceID).Scan(ctx, &checking); err != nil {
+		return nil, err
+	}
+	var devices []uuid.UUID
+	for _, row := range append(recording, checking...) {
+		devices = append(devices, row.DeviceID)
+	}
+	slices.SortFunc(devices, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	var discarded []string
+	for ids := range slices.Chunk(slices.Compact(devices), chunk) {
+		keys, err := endWakeConsents(ctx, c, ids, r.now())
+		if err != nil {
+			return nil, err
+		}
+		if err := (blobtrash.Bin{Store: r.store}).Discard(ctx, keys...); err != nil {
+			return nil, err
+		}
+		discarded = append(discarded, keys...)
+	}
+	return discarded, nil
 }
 
 // beginHolding marks on devices that a new holding, or none, starts at at: the

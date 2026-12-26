@@ -36,6 +36,8 @@ func (PendingCommand) Fields() []ent.Field {
 		field.Time("delivered_at").Optional().Nillable(),
 		field.Time("finished_at").Optional().Nillable(),
 		field.String("created_by").Default("").Immutable().Comment("Who asked, as free text."),
+		field.UUID("subject_id", uuid.UUID{}).Optional().Nillable().Immutable().
+			Comment("What the command delivers, so that it can be taken back while it waits."),
 	}
 }
 

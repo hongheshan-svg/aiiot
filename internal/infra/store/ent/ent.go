@@ -48,6 +48,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakesample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakestat"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeword"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -144,6 +150,12 @@ func checkColumn(t, c string) error {
 			voice.Table:               voice.ValidColumn,
 			voicedevicesetting.Table:  voicedevicesetting.ValidColumn,
 			voiceproductsetting.Table: voiceproductsetting.ValidColumn,
+			wakecheckconsent.Table:    wakecheckconsent.ValidColumn,
+			wakeconsent.Table:         wakeconsent.ValidColumn,
+			wakemodel.Table:           wakemodel.ValidColumn,
+			wakesample.Table:          wakesample.ValidColumn,
+			wakestat.Table:            wakestat.ValidColumn,
+			wakeword.Table:            wakeword.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

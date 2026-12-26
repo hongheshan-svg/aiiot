@@ -1407,6 +1407,7 @@ var (
 		{Name: "delivered_at", Type: field.TypeTime, Nullable: true},
 		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 		{Name: "created_by", Type: field.TypeString, Default: ""},
+		{Name: "subject_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 	}
@@ -1418,13 +1419,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "pending_commands_tenants_tenant",
-				Columns:    []*schema.Column{PendingCommandsColumns[14]},
+				Columns:    []*schema.Column{PendingCommandsColumns[15]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "pending_commands_devices_device",
-				Columns:    []*schema.Column{PendingCommandsColumns[15]},
+				Columns:    []*schema.Column{PendingCommandsColumns[16]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1433,12 +1434,12 @@ var (
 			{
 				Name:    "pendingcommand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{PendingCommandsColumns[14], PendingCommandsColumns[0]},
+				Columns: []*schema.Column{PendingCommandsColumns[15], PendingCommandsColumns[0]},
 			},
 			{
 				Name:    "pendingcommand_device_id_status",
 				Unique:  false,
-				Columns: []*schema.Column{PendingCommandsColumns[15], PendingCommandsColumns[6]},
+				Columns: []*schema.Column{PendingCommandsColumns[16], PendingCommandsColumns[6]},
 			},
 		},
 	}
@@ -1836,6 +1837,7 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "wake_sensitivity", Type: field.TypeEnum, Nullable: true, Enums: []string{"low", "medium", "high"}},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 		{Name: "agent_id", Type: field.TypeUUID, Nullable: true},
@@ -1848,19 +1850,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voice_device_settings_tenants_tenant",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[3]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "voice_device_settings_devices_device",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[4]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[5]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "voice_device_settings_agents_agent",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[5]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[6]},
 				RefColumns: []*schema.Column{AgentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1869,17 +1871,17 @@ var (
 			{
 				Name:    "voicedevicesetting_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[3], VoiceDeviceSettingsColumns[0]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[4], VoiceDeviceSettingsColumns[0]},
 			},
 			{
 				Name:    "voicedevicesetting_device_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[4]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[5]},
 			},
 			{
 				Name:    "voicedevicesetting_agent_id",
 				Unique:  false,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[5]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[6]},
 			},
 		},
 	}
@@ -1888,9 +1890,12 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "wake_sensitivity", Type: field.TypeEnum, Enums: []string{"low", "medium", "high"}, Default: "medium"},
+		{Name: "wake_second_check", Type: field.TypeBool, Default: false},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "product_id", Type: field.TypeUUID},
 		{Name: "default_agent_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "wake_model_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// VoiceProductSettingsTable holds the schema information for the "voice_product_settings" table.
 	VoiceProductSettingsTable = &schema.Table{
@@ -1900,20 +1905,26 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voice_product_settings_tenants_tenant",
-				Columns:    []*schema.Column{VoiceProductSettingsColumns[3]},
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "voice_product_settings_products_product",
-				Columns:    []*schema.Column{VoiceProductSettingsColumns[4]},
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[6]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "voice_product_settings_agents_default_agent",
-				Columns:    []*schema.Column{VoiceProductSettingsColumns[5]},
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[7]},
 				RefColumns: []*schema.Column{AgentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "voice_product_settings_wake_models_wake_model",
+				Columns:    []*schema.Column{VoiceProductSettingsColumns[8]},
+				RefColumns: []*schema.Column{WakeModelsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 		},
@@ -1921,17 +1932,366 @@ var (
 			{
 				Name:    "voiceproductsetting_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceProductSettingsColumns[3], VoiceProductSettingsColumns[0]},
+				Columns: []*schema.Column{VoiceProductSettingsColumns[5], VoiceProductSettingsColumns[0]},
 			},
 			{
 				Name:    "voiceproductsetting_product_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceProductSettingsColumns[4]},
+				Columns: []*schema.Column{VoiceProductSettingsColumns[6]},
 			},
 			{
 				Name:    "voiceproductsetting_default_agent_id",
 				Unique:  false,
-				Columns: []*schema.Column{VoiceProductSettingsColumns[5]},
+				Columns: []*schema.Column{VoiceProductSettingsColumns[7]},
+			},
+			{
+				Name:    "voiceproductsetting_wake_model_id",
+				Unique:  false,
+				Columns: []*schema.Column{VoiceProductSettingsColumns[8]},
+			},
+		},
+	}
+	// WakeCheckConsentsColumns holds the columns for the "wake_check_consents" table.
+	WakeCheckConsentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "provider", Type: field.TypeString},
+		{Name: "version", Type: field.TypeString},
+		{Name: "granted_at", Type: field.TypeTime},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// WakeCheckConsentsTable holds the schema information for the "wake_check_consents" table.
+	WakeCheckConsentsTable = &schema.Table{
+		Name:       "wake_check_consents",
+		Columns:    WakeCheckConsentsColumns,
+		PrimaryKey: []*schema.Column{WakeCheckConsentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_check_consents_tenants_tenant",
+				Columns:    []*schema.Column{WakeCheckConsentsColumns[7]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_check_consents_devices_device",
+				Columns:    []*schema.Column{WakeCheckConsentsColumns[8]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "wake_check_consents_end_users_user",
+				Columns:    []*schema.Column{WakeCheckConsentsColumns[9]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakecheckconsent_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeCheckConsentsColumns[7], WakeCheckConsentsColumns[0]},
+			},
+			{
+				Name:    "wake_check_consent_active",
+				Unique:  true,
+				Columns: []*schema.Column{WakeCheckConsentsColumns[8]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "revoked_at IS NULL",
+				},
+			},
+			{
+				Name:    "wakecheckconsent_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeCheckConsentsColumns[8]},
+			},
+			{
+				Name:    "wakecheckconsent_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeCheckConsentsColumns[9]},
+			},
+		},
+	}
+	// WakeConsentsColumns holds the columns for the "wake_consents" table.
+	WakeConsentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "version", Type: field.TypeString},
+		{Name: "granted_at", Type: field.TypeTime},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// WakeConsentsTable holds the schema information for the "wake_consents" table.
+	WakeConsentsTable = &schema.Table{
+		Name:       "wake_consents",
+		Columns:    WakeConsentsColumns,
+		PrimaryKey: []*schema.Column{WakeConsentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_consents_tenants_tenant",
+				Columns:    []*schema.Column{WakeConsentsColumns[6]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_consents_devices_device",
+				Columns:    []*schema.Column{WakeConsentsColumns[7]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "wake_consents_end_users_user",
+				Columns:    []*schema.Column{WakeConsentsColumns[8]},
+				RefColumns: []*schema.Column{EndUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakeconsent_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeConsentsColumns[6], WakeConsentsColumns[0]},
+			},
+			{
+				Name:    "wake_consent_active",
+				Unique:  true,
+				Columns: []*schema.Column{WakeConsentsColumns[7]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "revoked_at IS NULL",
+				},
+			},
+			{
+				Name:    "wakeconsent_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeConsentsColumns[7]},
+			},
+			{
+				Name:    "wakeconsent_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeConsentsColumns[8]},
+			},
+		},
+	}
+	// WakeModelsColumns holds the columns for the "wake_models" table.
+	WakeModelsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "version", Type: field.TypeString},
+		{Name: "engine", Type: field.TypeString},
+		{Name: "chip", Type: field.TypeString},
+		{Name: "notes", Type: field.TypeString, Default: ""},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"draft", "released", "withdrawn"}, Default: "draft"},
+		{Name: "blob_key", Type: field.TypeString, Default: ""},
+		{Name: "size", Type: field.TypeInt64, Default: 0},
+		{Name: "sha256", Type: field.TypeString, Default: ""},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "wake_word_id", Type: field.TypeUUID},
+	}
+	// WakeModelsTable holds the schema information for the "wake_models" table.
+	WakeModelsTable = &schema.Table{
+		Name:       "wake_models",
+		Columns:    WakeModelsColumns,
+		PrimaryKey: []*schema.Column{WakeModelsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_models_tenants_tenant",
+				Columns:    []*schema.Column{WakeModelsColumns[11]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_models_wake_words_wake_word",
+				Columns:    []*schema.Column{WakeModelsColumns[12]},
+				RefColumns: []*schema.Column{WakeWordsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakemodel_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeModelsColumns[11], WakeModelsColumns[0]},
+			},
+			{
+				Name:    "wakemodel_wake_word_id_version_chip",
+				Unique:  true,
+				Columns: []*schema.Column{WakeModelsColumns[12], WakeModelsColumns[3], WakeModelsColumns[5]},
+			},
+		},
+	}
+	// WakeSamplesColumns holds the columns for the "wake_samples" table.
+	WakeSamplesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "blob_key", Type: field.TypeString},
+		{Name: "size", Type: field.TypeInt64},
+		{Name: "duration_ms", Type: field.TypeInt64},
+		{Name: "language", Type: field.TypeString, Default: ""},
+		{Name: "model_version", Type: field.TypeString, Default: ""},
+		{Name: "sensitivity", Type: field.TypeString, Default: ""},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "device_id", Type: field.TypeUUID},
+		{Name: "consent_id", Type: field.TypeUUID},
+		{Name: "covered_by_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// WakeSamplesTable holds the schema information for the "wake_samples" table.
+	WakeSamplesTable = &schema.Table{
+		Name:       "wake_samples",
+		Columns:    WakeSamplesColumns,
+		PrimaryKey: []*schema.Column{WakeSamplesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_samples_tenants_tenant",
+				Columns:    []*schema.Column{WakeSamplesColumns[10]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_samples_devices_device",
+				Columns:    []*schema.Column{WakeSamplesColumns[11]},
+				RefColumns: []*schema.Column{DevicesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "wake_samples_wake_consents_consent",
+				Columns:    []*schema.Column{WakeSamplesColumns[12]},
+				RefColumns: []*schema.Column{WakeConsentsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "wake_samples_wake_consents_covered_by",
+				Columns:    []*schema.Column{WakeSamplesColumns[13]},
+				RefColumns: []*schema.Column{WakeConsentsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakesample_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeSamplesColumns[10], WakeSamplesColumns[0]},
+			},
+			{
+				Name:    "wakesample_device_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeSamplesColumns[11]},
+			},
+			{
+				Name:    "wakesample_consent_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeSamplesColumns[12]},
+			},
+			{
+				Name:    "wakesample_covered_by_id",
+				Unique:  false,
+				Columns: []*schema.Column{WakeSamplesColumns[13]},
+			},
+			{
+				Name:    "wakesample_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{WakeSamplesColumns[9]},
+			},
+		},
+	}
+	// WakeStatsColumns holds the columns for the "wake_stats" table.
+	WakeStatsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "day", Type: field.TypeString},
+		{Name: "model_version", Type: field.TypeString, Default: ""},
+		{Name: "firmware_version", Type: field.TypeString, Default: ""},
+		{Name: "sensitivity", Type: field.TypeString, Default: ""},
+		{Name: "wakes", Type: field.TypeInt64, Default: 0},
+		{Name: "followed_speech", Type: field.TypeInt64, Default: 0},
+		{Name: "followed_silence", Type: field.TypeInt64, Default: 0},
+		{Name: "check_accepted", Type: field.TypeInt64, Default: 0},
+		{Name: "check_rejected", Type: field.TypeInt64, Default: 0},
+		{Name: "check_failed", Type: field.TypeInt64, Default: 0},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "product_id", Type: field.TypeUUID},
+	}
+	// WakeStatsTable holds the schema information for the "wake_stats" table.
+	WakeStatsTable = &schema.Table{
+		Name:       "wake_stats",
+		Columns:    WakeStatsColumns,
+		PrimaryKey: []*schema.Column{WakeStatsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_stats_tenants_tenant",
+				Columns:    []*schema.Column{WakeStatsColumns[13]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_stats_products_product",
+				Columns:    []*schema.Column{WakeStatsColumns[14]},
+				RefColumns: []*schema.Column{ProductsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakestat_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeStatsColumns[13], WakeStatsColumns[0]},
+			},
+			{
+				Name:    "wakestat_product_id_day_model_version_firmware_version_sensitivity",
+				Unique:  true,
+				Columns: []*schema.Column{WakeStatsColumns[14], WakeStatsColumns[3], WakeStatsColumns[4], WakeStatsColumns[5], WakeStatsColumns[6]},
+			},
+		},
+	}
+	// WakeWordsColumns holds the columns for the "wake_words" table.
+	WakeWordsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "text", Type: field.TypeString},
+		{Name: "language", Type: field.TypeString},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "retired"}, Default: "active"},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "product_id", Type: field.TypeUUID},
+	}
+	// WakeWordsTable holds the schema information for the "wake_words" table.
+	WakeWordsTable = &schema.Table{
+		Name:       "wake_words",
+		Columns:    WakeWordsColumns,
+		PrimaryKey: []*schema.Column{WakeWordsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "wake_words_tenants_tenant",
+				Columns:    []*schema.Column{WakeWordsColumns[6]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "wake_words_products_product",
+				Columns:    []*schema.Column{WakeWordsColumns[7]},
+				RefColumns: []*schema.Column{ProductsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wakeword_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{WakeWordsColumns[6], WakeWordsColumns[0]},
+			},
+			{
+				Name:    "wakeword_product_id_text_language",
+				Unique:  true,
+				Columns: []*schema.Column{WakeWordsColumns[7], WakeWordsColumns[3], WakeWordsColumns[4]},
 			},
 		},
 	}
@@ -1973,6 +2333,12 @@ var (
 		VoicesTable,
 		VoiceDeviceSettingsTable,
 		VoiceProductSettingsTable,
+		WakeCheckConsentsTable,
+		WakeConsentsTable,
+		WakeModelsTable,
+		WakeSamplesTable,
+		WakeStatsTable,
+		WakeWordsTable,
 	}
 )
 
@@ -2081,4 +2447,21 @@ func init() {
 	VoiceProductSettingsTable.ForeignKeys[0].RefTable = TenantsTable
 	VoiceProductSettingsTable.ForeignKeys[1].RefTable = ProductsTable
 	VoiceProductSettingsTable.ForeignKeys[2].RefTable = AgentsTable
+	VoiceProductSettingsTable.ForeignKeys[3].RefTable = WakeModelsTable
+	WakeCheckConsentsTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeCheckConsentsTable.ForeignKeys[1].RefTable = DevicesTable
+	WakeCheckConsentsTable.ForeignKeys[2].RefTable = EndUsersTable
+	WakeConsentsTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeConsentsTable.ForeignKeys[1].RefTable = DevicesTable
+	WakeConsentsTable.ForeignKeys[2].RefTable = EndUsersTable
+	WakeModelsTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeModelsTable.ForeignKeys[1].RefTable = WakeWordsTable
+	WakeSamplesTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeSamplesTable.ForeignKeys[1].RefTable = DevicesTable
+	WakeSamplesTable.ForeignKeys[2].RefTable = WakeConsentsTable
+	WakeSamplesTable.ForeignKeys[3].RefTable = WakeConsentsTable
+	WakeStatsTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeStatsTable.ForeignKeys[1].RefTable = ProductsTable
+	WakeWordsTable.ForeignKeys[0].RefTable = TenantsTable
+	WakeWordsTable.ForeignKeys[1].RefTable = ProductsTable
 }

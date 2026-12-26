@@ -120,7 +120,9 @@ func (p *parent) call(want int, method, path string, in any) map[string]any {
 	require.NoError(p.t, err)
 	require.Equal(p.t, want, res.StatusCode, "%s %s: %s", method, path, raw)
 	out := map[string]any{}
-	require.NoError(p.t, json.Unmarshal(raw, &out))
+	if want != http.StatusNoContent {
+		require.NoError(p.t, json.Unmarshal(raw, &out))
+	}
 	return out
 }
 

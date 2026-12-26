@@ -410,6 +410,22 @@ type Voice struct {
 	MemoryTurns int `yaml:"memory_turns"`
 	// WordsDir holds lists of blocked words, added to the built-in ones.
 	WordsDir string `yaml:"words_dir"`
+	// WakeFollowWindow is how long after a wake word was answered somebody may
+	// start to speak before the statistics count the wake-up as followed by
+	// nothing.
+	WakeFollowWindow time.Duration `yaml:"wake_follow_window"`
+	// WakeConsentVersion names the text with which an owner agrees that the
+	// wake words of a device are recorded for training. Empty: the server
+	// offers no consent and records nothing.
+	WakeConsentVersion string `yaml:"wake_consent_version"`
+	// WakeCheckConsentVersion names the text with which an owner agrees that
+	// the audio of a wake word goes to a speech provider for the second check.
+	// While it is empty none does.
+	WakeCheckConsentVersion string `yaml:"wake_check_consent_version"`
+	// WakeRecordingRetention is how long such a recording is kept, and
+	// WakeRecordingsPerDevice how many of one device.
+	WakeRecordingRetention  time.Duration `yaml:"wake_recording_retention"`
+	WakeRecordingsPerDevice int           `yaml:"wake_recordings_per_device"`
 }
 
 func (v Voice) validate(fail func(format string, a ...any)) {
@@ -428,6 +444,8 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 		{"playout_lead", v.PlayoutLead, 20 * time.Millisecond},
 		{"greeting_delay", v.GreetingDelay, 500 * time.Millisecond},
 		{"settings_max_age", v.SettingsMaxAge, time.Second},
+		{"wake_follow_window", v.WakeFollowWindow, time.Second},
+		{"wake_recording_retention", v.WakeRecordingRetention, time.Hour},
 	} {
 		if d.v < d.min { // a bare number would be nanoseconds
 			fail("voice.%s: %s is too short; use at least %s, with a unit", d.key, d.v, d.min)
@@ -446,6 +464,15 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 	}
 	if v.IdleHangup != 0 && v.IdleHangup < 10*time.Second {
 		fail("voice.idle_hangup: %s is too short; use at least 10s, or 0 to disable it", v.IdleHangup)
+	}
+	if v.WakeRecordingsPerDevice < 1 {
+		fail("voice.wake_recordings_per_device: %d is less than 1", v.WakeRecordingsPerDevice)
+	}
+	if len(v.WakeCheckConsentVersion) > 64 {
+		fail("voice.wake_check_consent_version: use at most 64 bytes")
+	}
+	if len(v.WakeConsentVersion) > 64 {
+		fail("voice.wake_consent_version: use at most 64 bytes")
 	}
 	if v.MemoryTurns < 2 {
 		fail("voice.memory_turns: %d is less than 2", v.MemoryTurns)

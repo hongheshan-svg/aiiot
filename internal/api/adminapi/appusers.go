@@ -195,6 +195,8 @@ type userDevice struct {
 func init() {
 	register(func(rt *Routes, d *Deps) {
 		deleter, control := accountDeletion(d)
+		devices := device.New(d.Infra.Store, d.Infra.KV, device.Options{Now: d.Now})
+		trash := blobtrash.Bin{Store: d.Infra.Store, Blob: d.Infra.Blob, Log: d.Infra.Log}
 
 		rt.Tenant(http.MethodGet, "/app-users", iam.AppUserRead, func(c *Call) (rest.Response, error) {
 			var filter iam.AppUserFilter
@@ -265,13 +267,21 @@ func init() {
 			if err := c.Decode(&in); err != nil {
 				return rest.Response{}, err
 			}
-			u, err := d.IAM.SetAppUserStatus(c.Context(), c.Actor(), id, *in.Status == string(enduser.StatusActive))
+			// Disabling deletes the wake word recordings of the account and ends its
+			// consents, in the same transaction.
+			var recordings []string
+			u, err := d.IAM.SetAppUserStatus(c.Context(), c.Actor(), id, *in.Status == string(enduser.StatusActive),
+				func(ctx context.Context) (err error) {
+					recordings, err = devices.EndWakeConsentsOf(ctx, id)
+					return err
+				})
 			if errors.Is(err, iam.ErrUserNotFound) {
 				err = rest.E(http.StatusNotFound, appUserNotFound)
 			}
 			if err != nil {
 				return rest.Response{}, err
 			}
+			trash.Empty(c.Context(), recordings...)
 			return oneAppUser(c, d, u)
 		})
 

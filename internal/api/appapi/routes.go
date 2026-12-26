@@ -10,6 +10,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/character"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
@@ -46,6 +48,9 @@ type Deps struct {
 	Downlink *downlink.Client
 
 	svc services
+	// SpeechProvider names the recogniser that serves a device; nil or empty
+	// results: there is none to name.
+	SpeechProvider func(ctx context.Context, deviceID uuid.UUID) (id, name string, err error)
 }
 
 // Call is one request with a known app.
@@ -131,4 +136,11 @@ func (rt *Routes) user(ctx context.Context, b *ent.Brand, token string) (*ent.En
 		return nil, iam.ErrTenantMismatch
 	}
 	return rt.iam.User(ctx, claims)
+}
+
+func (d *Deps) speechProvider(ctx context.Context, deviceID uuid.UUID) (id, name string, err error) {
+	if d.SpeechProvider == nil {
+		return "", "", nil
+	}
+	return d.SpeechProvider(ctx, deviceID)
 }

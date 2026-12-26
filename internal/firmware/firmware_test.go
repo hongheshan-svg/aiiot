@@ -131,7 +131,7 @@ func (e *env) campaign(f *ent.Firmware, change ...func(*CampaignSpec)) *ent.OTAC
 func (e *env) checkIn(d *ent.Device, version string) *Offer {
 	e.t.Helper()
 	require.NoError(e.t, e.store.Client(e.ctx).Device.UpdateOneID(d.ID).SetFirmwareVersion(version).Exec(e.ctx))
-	o, err := e.s.CheckIn(e.ctx, d.ID, Seen{Version: version, Board: "b1"})
+	o, err := e.s.CheckIn(e.ctx, d.ID, Seen{Version: version, Board: "b1", Encrypted: true})
 	require.NoError(e.t, err)
 	return o
 }
@@ -339,7 +339,7 @@ func TestRestartOncePerAttempt(t *testing.T) {
 		d := e.device("d1", "1.0.0")
 		f := e.release("1.1.0")
 		restart := func() bool {
-			ok, err := e.s.Restart(e.ctx, d.ID)
+			ok, err := e.s.Restart(e.ctx, d.ID, true)
 			require.NoError(t, err)
 			return ok
 		}
@@ -360,7 +360,7 @@ func TestRestartOncePerAttempt(t *testing.T) {
 		d2 := e.device("d2", "1.0.0")
 		_, err = e.s.Start(e.ctx, d2.ID, Request{Owner: true})
 		require.NoError(t, err)
-		ok, err := e.s.Restart(e.ctx, d2.ID)
+		ok, err := e.s.Restart(e.ctx, d2.ID, true)
 		require.NoError(t, err)
 		require.True(t, ok)
 		e.clock.add(2 * time.Hour)
@@ -375,14 +375,14 @@ func TestRestartOncePerAttempt(t *testing.T) {
 		e2.campaign(g, func(c *CampaignSpec) {
 			c.Restart, c.WindowStart, c.WindowEnd, c.Timezone = true, "13:00", "14:00", "UTC"
 		})
-		ok, err = e2.s.Restart(e2.ctx, d4.ID)
+		ok, err = e2.s.Restart(e2.ctx, d4.ID, true)
 		require.NoError(t, err)
 		require.False(t, ok)
 		e2.clock.add(time.Hour)
-		ok, err = e2.s.Restart(e2.ctx, d4.ID)
+		ok, err = e2.s.Restart(e2.ctx, d4.ID, true)
 		require.NoError(t, err)
 		require.True(t, ok)
-		ok, err = e2.s.Restart(e2.ctx, d4.ID)
+		ok, err = e2.s.Restart(e2.ctx, d4.ID, true)
 		require.NoError(t, err)
 		require.False(t, ok)
 		require.NotNil(t, e2.checkIn(d4, "1.0.0"))
@@ -516,15 +516,6 @@ func TestReports(t *testing.T) {
 		require.Len(t, offers(false), 1)
 		require.NoError(t, e.s.Connected(e.ctx, d.ID, Seen{Version: "1.1.0"}))
 		require.Equal(t, otarecord.StatusSucceeded, e.record(d, f).Status)
-
-		// A link that allows no control is told nothing.
-		d2 := e.device("d2", "1.0.0")
-		_, err = e.s.Start(e.ctx, d2.ID, Request{})
-		require.NoError(t, err)
-		none, err := e.s.Offers(e.ctx, d2.ID, true, false)
-		require.NoError(t, err)
-		require.Empty(t, none)
-		require.Equal(t, codeInsecure, e.record(d2, f).Error)
 	})
 }
 
@@ -619,7 +610,7 @@ func TestRaces(t *testing.T) {
 			var wg sync.WaitGroup
 			check := func(s *Service) {
 				wg.Go(func() {
-					_, err := s.CheckIn(e.ctx, d.ID, Seen{Version: "1.0.0", Board: "b1"})
+					_, err := s.CheckIn(e.ctx, d.ID, Seen{Version: "1.0.0", Board: "b1", Encrypted: true})
 					require.NoError(t, err)
 				})
 			}
@@ -646,7 +637,7 @@ func TestRaces(t *testing.T) {
 			d2 := e.device("d2", "1.0.0")
 			check(other)
 			wg.Go(func() {
-				_, err := e.s.CheckIn(e.ctx, d2.ID, Seen{Version: "1.0.0", Board: "b1"})
+				_, err := e.s.CheckIn(e.ctx, d2.ID, Seen{Version: "1.0.0", Board: "b1", Encrypted: true})
 				require.NoError(t, err)
 			})
 			wg.Go(func() {
@@ -656,5 +647,58 @@ func TestRaces(t *testing.T) {
 			wg.Wait()
 			require.Nil(t, e.checkIn(e.device("d3", "1.0.0"), "1.0.0"))
 		}
+	})
+}
+
+// Installing is control: over an unencrypted link nothing is offered unless the
+// product allows it, and that is no failure.
+func TestInsecureLink(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, st *store.Store) {
+		e := newEnv(t, st)
+		f := e.release("1.1.0")
+		k := e.campaign(f)
+		d, other := e.device("d1", "1.0.0"), e.device("d2", "1.0.0")
+		plain := Seen{Version: "1.0.0", Board: "b1"}
+		for range 5 {
+			o, err := e.s.CheckIn(e.ctx, d.ID, plain)
+			require.NoError(t, err)
+			require.Nil(t, o)
+		}
+		r := e.record(d, f)
+		require.Equal(t, otarecord.StatusPending, r.Status)
+		require.Equal(t, Insecure, r.Error)
+		require.Zero(t, r.Attempts)
+		p, err := e.s.Progress(e.ctx, k.ID)
+		require.NoError(t, err)
+		require.Equal(t, 1, p.Insecure)
+		require.Zero(t, p.Failed)
+		require.Zero(t, p.Tried)
+
+		// A restart and a pushed message are withheld alike.
+		ok, err := e.s.Restart(e.ctx, other.ID, false)
+		require.NoError(t, err)
+		require.False(t, ok)
+		require.Equal(t, Insecure, e.record(other, f).Error)
+		none, err := e.s.Offers(e.ctx, other.ID, true, false)
+		require.NoError(t, err)
+		require.Empty(t, none)
+
+		// What somebody started waits too, and says why.
+		third := e.device("d3", "1.0.0")
+		_, err = e.s.Start(e.ctx, third.ID, Request{Owner: true})
+		require.NoError(t, err)
+		o, err := e.s.CheckIn(e.ctx, third.ID, plain)
+		require.NoError(t, err)
+		require.Nil(t, o)
+		require.Equal(t, Insecure, e.record(third, f).Error)
+
+		// An encrypted link, or the product's consent, lets it through.
+		require.NotNil(t, e.checkIn(d, "1.0.0"))
+		require.Empty(t, e.record(d, f).Error)
+		require.Equal(t, 1, e.record(d, f).Attempts)
+		require.NoError(t, st.Client(e.ctx).Product.UpdateOneID(e.product.ID).SetAllowPlaintextControl(true).Exec(e.ctx))
+		o, err = e.s.CheckIn(e.ctx, third.ID, plain)
+		require.NoError(t, err)
+		require.NotNil(t, o)
 	})
 }

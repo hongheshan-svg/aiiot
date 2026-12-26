@@ -283,6 +283,9 @@ type Progress struct {
 	// Tried counts the devices of which a result is known, Failed those of them
 	// that are not upgraded.
 	Tried, Failed int
+	// Insecure counts the devices that are offered nothing because their link
+	// is not encrypted. They are neither tried nor failed.
+	Insecure int
 }
 
 // Progress counts the records of a campaign.
@@ -305,7 +308,7 @@ func (s *Service) Progress(ctx context.Context, id uuid.UUID) (Progress, error) 
 		Count int    `json:"count"`
 	}
 	if err := c.OTARecord.Query().Where(otarecord.CampaignID(id), otarecord.FailuresGT(0),
-		otarecord.StatusNEQ(otarecord.StatusSucceeded)).GroupBy(otarecord.FieldError).
+		otarecord.StatusNEQ(otarecord.StatusSucceeded), otarecord.ErrorNEQ(codeInsecure)).GroupBy(otarecord.FieldError).
 		Aggregate(ent.Count()).Scan(ctx, &codes); err != nil {
 		return out, fmt.Errorf("firmware: progress: %w", err)
 	}
@@ -314,6 +317,11 @@ func (s *Service) Progress(ctx context.Context, id uuid.UUID) (Progress, error) 
 		out.Failed += r.Count
 	}
 	out.Tried = out.Failed + out.ByStatus[string(otarecord.StatusSucceeded)]
+	n, err := c.OTARecord.Query().Where(otarecord.CampaignID(id), otarecord.Error(codeInsecure)).Count(ctx)
+	if err != nil {
+		return out, fmt.Errorf("firmware: progress: %w", err)
+	}
+	out.Insecure = n
 	return out, nil
 }
 

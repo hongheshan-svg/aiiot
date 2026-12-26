@@ -111,6 +111,11 @@ func CreatedBy(v string) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldEQ(FieldCreatedBy, v))
 }
 
+// SubjectID applies equality check predicate on the "subject_id" field. It's identical to SubjectIDEQ.
+func SubjectID(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEQ(FieldSubjectID, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldEQ(FieldCreatedAt, v))
@@ -679,6 +684,56 @@ func CreatedByEqualFold(v string) predicate.PendingCommand {
 // CreatedByContainsFold applies the ContainsFold predicate on the "created_by" field.
 func CreatedByContainsFold(v string) predicate.PendingCommand {
 	return predicate.PendingCommand(sql.FieldContainsFold(FieldCreatedBy, v))
+}
+
+// SubjectIDEQ applies the EQ predicate on the "subject_id" field.
+func SubjectIDEQ(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldEQ(FieldSubjectID, v))
+}
+
+// SubjectIDNEQ applies the NEQ predicate on the "subject_id" field.
+func SubjectIDNEQ(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNEQ(FieldSubjectID, v))
+}
+
+// SubjectIDIn applies the In predicate on the "subject_id" field.
+func SubjectIDIn(vs ...uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldIn(FieldSubjectID, vs...))
+}
+
+// SubjectIDNotIn applies the NotIn predicate on the "subject_id" field.
+func SubjectIDNotIn(vs ...uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNotIn(FieldSubjectID, vs...))
+}
+
+// SubjectIDGT applies the GT predicate on the "subject_id" field.
+func SubjectIDGT(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldGT(FieldSubjectID, v))
+}
+
+// SubjectIDGTE applies the GTE predicate on the "subject_id" field.
+func SubjectIDGTE(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldGTE(FieldSubjectID, v))
+}
+
+// SubjectIDLT applies the LT predicate on the "subject_id" field.
+func SubjectIDLT(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldLT(FieldSubjectID, v))
+}
+
+// SubjectIDLTE applies the LTE predicate on the "subject_id" field.
+func SubjectIDLTE(v uuid.UUID) predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldLTE(FieldSubjectID, v))
+}
+
+// SubjectIDIsNil applies the IsNil predicate on the "subject_id" field.
+func SubjectIDIsNil() predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldIsNull(FieldSubjectID))
+}
+
+// SubjectIDNotNil applies the NotNil predicate on the "subject_id" field.
+func SubjectIDNotNil() predicate.PendingCommand {
+	return predicate.PendingCommand(sql.FieldNotNull(FieldSubjectID))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

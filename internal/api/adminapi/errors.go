@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/product"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
+	"github.com/hongheshan-svg/aiiot/internal/wakeword"
 )
 
 // The codes of what does not exist.
@@ -73,6 +74,16 @@ var domainRefusals = []struct {
 	{firmware.ErrInProgress, http.StatusConflict, "firmware.upgrade_in_progress"},
 	{firmware.ErrNotNewer, http.StatusConflict, "firmware.not_newer"},
 	{firmware.ErrMismatch, http.StatusConflict, "firmware.wrong_device"},
+	{wakeword.ErrNoProduct, http.StatusNotFound, productNotFound},
+	{wakeword.ErrNoVoice, http.StatusConflict, "wake_word.unsupported"},
+	{wakeword.ErrNoWord, http.StatusNotFound, "wake_word.not_found"},
+	{wakeword.ErrWordExists, http.StatusConflict, "wake_word.exists"},
+	{wakeword.ErrNoModel, http.StatusNotFound, "wake_model.not_found"},
+	{wakeword.ErrModelExists, http.StatusConflict, "wake_model.exists"},
+	{wakeword.ErrState, http.StatusConflict, "wake_model.wrong_state"},
+	{wakeword.ErrNoFile, http.StatusConflict, "wake_model.no_file"},
+	{wakeword.ErrInUse, http.StatusConflict, "wake_model.in_use"},
+	{wakeword.ErrNoSample, http.StatusNotFound, "wake_recording.not_found"},
 }
 
 // refuse turns a refusal of a domain package into what the client is told.
@@ -98,6 +109,8 @@ func refuse(err error) error {
 		return rest.Field("group_id", iam.NotAllowed)
 	case errors.Is(err, device.ErrNoParent):
 		return rest.Field("parent_id", iam.NotAllowed)
+	case errors.Is(err, wakeword.ErrNotSelectable):
+		return rest.Field("model_id", iam.NotAllowed)
 	// What the adapter of the product refuses.
 	case errors.Is(err, device.ErrDeviceKey):
 		return refusedMember("device_key", iam.InvalidFormat, err)

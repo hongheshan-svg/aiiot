@@ -48,6 +48,8 @@ const (
 	FieldFinishedAt = "finished_at"
 	// FieldCreatedBy holds the string denoting the created_by field in the database.
 	FieldCreatedBy = "created_by"
+	// FieldSubjectID holds the string denoting the subject_id field in the database.
+	FieldSubjectID = "subject_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevice holds the string denoting the device edge name in mutations.
@@ -88,6 +90,7 @@ var Columns = []string{
 	FieldDeliveredAt,
 	FieldFinishedAt,
 	FieldCreatedBy,
+	FieldSubjectID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -257,6 +260,11 @@ func ByFinishedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByCreatedBy orders the results by the created_by field.
 func ByCreatedBy(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCreatedBy, opts...).ToFunc()
+}
+
+// BySubjectID orders the results by the subject_id field.
+func BySubjectID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubjectID, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

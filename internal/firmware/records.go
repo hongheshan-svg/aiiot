@@ -41,8 +41,9 @@ const (
 	codeExpired = "expired"
 	// The device said that it failed.
 	codeDeviceFailed = "device_failed"
-	// The link of the device does not allow control.
-	codeInsecure = "link_not_encrypted"
+	// The link of the device is not encrypted and its product does not allow
+	// control over such a link. Not a failure: the record waits.
+	codeInsecure = "insecure_link"
 
 	codeCancelled  = "cancelled" // by an operator
 	codeSuperseded = "superseded"
@@ -55,7 +56,7 @@ const (
 // revivable: a campaign may take up a record cancelled for this reason. A
 // failed or succeeded record is only started anew by somebody.
 func revivable(code string) bool {
-	return code == codeSuperseded || code == codeChanged || code == codeEnded
+	return code == codeSuperseded || code == codeChanged || code == codeEnded || code == codeInsecure
 }
 
 // Offer is what a device is to install.
@@ -82,6 +83,41 @@ type Seen struct {
 	Version, Board string
 	// Components are the versions of the other parts, by component.
 	Components map[string]string
+	// Encrypted: the report came over an encrypted link.
+	Encrypted bool
+}
+
+// Insecure is the reason of an upgrade that is withheld from an unencrypted link.
+const Insecure = codeInsecure
+
+// allows reports whether a device may be given firmware over a link: installing
+// is control, so an unencrypted one needs the product's consent.
+func allows(d *ent.Device, encrypted bool) bool {
+	return encrypted || d.Edges.Product.AllowPlaintextControl
+}
+
+// withhold records, on what a device would be offered now, that its link does
+// not allow it. A campaign gets a record to count the device by.
+func (s *Service) withhold(ctx context.Context, c *ent.Client, d *ent.Device, component, board, version string) error {
+	if d.Status != entdevice.StatusActive || d.ParentID != nil {
+		return nil
+	}
+	r, err := openRecord(ctx, c, d.ID, component)
+	if err != nil || r != nil && r.Status != otarecord.StatusPending {
+		return err
+	}
+	ch, err := s.pick(ctx, c, d, r, component, board, version, false)
+	if err != nil || ch == nil {
+		return err
+	}
+	if ch.record != nil && ch.record.Status == otarecord.StatusPending && ch.record.Error == codeInsecure {
+		return nil
+	}
+	if ok, err := s.hold(ctx, c, ch); err != nil || !ok {
+		return err
+	}
+	_, err = s.write(ctx, c, d, ch, version, func(m *ent.OTARecordMutation) { m.SetError(codeInsecure) })
+	return err
 }
 
 // version of a component, "" if unknown.
@@ -359,6 +395,9 @@ func (s *Service) write(ctx context.Context, c *ent.Client, d *ent.Device, ch *c
 		return r.ID, nil
 	}
 	u := c.OTARecord.UpdateOneID(ch.record.ID).SetOpen(true).SetFromVersion(version)
+	if ch.record.Error == codeInsecure {
+		u.SetError("")
+	}
 	if ch.record.Status == otarecord.StatusCancelled {
 		u.SetStatus(otarecord.StatusPending).SetAttempts(0).SetFailures(0).SetError("").
 			SetSource(otarecord.SourceCampaign).SetCampaignID(ch.campaign.ID).SetForce(ch.force).
@@ -466,6 +505,9 @@ func (s *Service) CheckIn(ctx context.Context, deviceID uuid.UUID, seen Seen) (*
 		if failedIn, err = s.settle(ctx, c, deviceID, "", seen.Version, true); err != nil {
 			return err
 		}
+		if !allows(d, seen.Encrypted) {
+			return s.withhold(ctx, c, d, "", seen.Board, seen.Version)
+		}
 		out, err = s.offer(ctx, c, d, "", seen.Board, seen.Version, false)
 		return err
 	})
@@ -479,8 +521,8 @@ func (s *Service) CheckIn(ctx context.Context, deviceID uuid.UUID, seen Seen) (*
 // Restart decides that an idle connected device, of a protocol whose devices
 // ask when they start, is told to restart now to fetch what waits for it. It
 // records that before it says yes, so a device is told at most once for an
-// attempt. The caller asks only for a link that allows control.
-func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID) (bool, error) {
+// attempt. encrypted says what the link of the device is.
+func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID, encrypted bool) (bool, error) {
 	if !s.serves() {
 		return false, nil
 	}
@@ -496,6 +538,9 @@ func (s *Service) Restart(ctx context.Context, deviceID uuid.UUID) (bool, error)
 		}
 		if d.Status != entdevice.StatusActive || d.ParentID != nil {
 			return nil
+		}
+		if !allows(d, encrypted) {
+			return s.withhold(ctx, c, d, "", d.BoardType, d.FirmwareVersion)
 		}
 		r, err := openRecord(ctx, c, deviceID, "")
 		if err != nil || r != nil && (r.Status != otarecord.StatusPending || r.RestartedAt != nil && !dormant(r)) {
@@ -577,9 +622,8 @@ func (s *Service) Connected(ctx context.Context, deviceID uuid.UUID, seen Seen) 
 
 // Offers returns what a connected device is to be told to install, one for each
 // of its components at most. resend is true for the first call of a
-// connection. secure says that the link of the device allows control; on one
-// that does not, what was started for the device fails at once.
-func (s *Service) Offers(ctx context.Context, deviceID uuid.UUID, resend, secure bool) ([]Offer, error) {
+// connection. encrypted says what the link of the device is; see allows.
+func (s *Service) Offers(ctx context.Context, deviceID uuid.UUID, resend, encrypted bool) ([]Offer, error) {
 	if !s.serves() {
 		return nil, nil
 	}
@@ -593,17 +637,17 @@ func (s *Service) Offers(ctx context.Context, deviceID uuid.UUID, resend, secure
 		if err != nil {
 			return err
 		}
-		if !secure {
-			// What somebody started fails and says why; campaigns pass it by.
-			return c.OTARecord.Update().Where(otarecord.DeviceID(deviceID), otarecord.Open(true),
-				otarecord.SourceNEQ(otarecord.SourceCampaign)).SetStatus(otarecord.StatusFailed).SetOpen(false).
-				SetError(codeInsecure).SetFinishedAt(s.now()).Exec(ctx)
-		}
 		components := []string{""}
 		for k := range d.ComponentVersions {
 			components = append(components, k)
 		}
 		for _, component := range components {
+			if !allows(d, encrypted) {
+				if err := s.withhold(ctx, c, d, component, d.BoardType, running(d, component)); err != nil {
+					return err
+				}
+				continue
+			}
 			o, err := s.offer(ctx, c, d, component, d.BoardType, running(d, component), resend)
 			if err != nil {
 				return err

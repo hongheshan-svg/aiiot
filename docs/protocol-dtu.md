@@ -144,7 +144,7 @@ DTU 发完这一行后**必须等平台的应答**，应答之前不要发任何
 
 ## 固件升级
 
-只对开场声明了 `upgrade` 的 DTU。规则见 [firmware.md](firmware.md)。升级是控制：明文连接且产品未打开 `allow_plaintext_control` 时不发（人发起的升级直接记 `link_not_encrypted`）。挂在网关下的设备不升级。
+只对开场声明了 `upgrade` 的 DTU。规则见 [firmware.md](firmware.md)。升级是控制：明文连接且产品未打开 `allow_plaintext_control` 时不发，记录保持 `pending`，原因 `insecure_link`。挂在网关下的设备不升级。
 
 **平台 → DTU**：一行 `0xFF 'U' 'G' 空格 JSON '\n'`，在两个 Modbus 请求之间发出。DTU 按请求长度切分下行字节流，位于请求开头位置的 `0xFF` 表示这是平台消息：读到换行为止，不得发到总线。
 

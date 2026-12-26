@@ -81,6 +81,16 @@ func DefaultAgentID(v uuid.UUID) predicate.VoiceProductSetting {
 	return predicate.VoiceProductSetting(sql.FieldEQ(FieldDefaultAgentID, v))
 }
 
+// WakeModelID applies equality check predicate on the "wake_model_id" field. It's identical to WakeModelIDEQ.
+func WakeModelID(v uuid.UUID) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldEQ(FieldWakeModelID, v))
+}
+
+// WakeSecondCheck applies equality check predicate on the "wake_second_check" field. It's identical to WakeSecondCheckEQ.
+func WakeSecondCheck(v bool) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldEQ(FieldWakeSecondCheck, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.VoiceProductSetting {
 	return predicate.VoiceProductSetting(sql.FieldEQ(FieldCreatedAt, v))
@@ -231,6 +241,66 @@ func DefaultAgentIDNotNil() predicate.VoiceProductSetting {
 	return predicate.VoiceProductSetting(sql.FieldNotNull(FieldDefaultAgentID))
 }
 
+// WakeModelIDEQ applies the EQ predicate on the "wake_model_id" field.
+func WakeModelIDEQ(v uuid.UUID) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldEQ(FieldWakeModelID, v))
+}
+
+// WakeModelIDNEQ applies the NEQ predicate on the "wake_model_id" field.
+func WakeModelIDNEQ(v uuid.UUID) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNEQ(FieldWakeModelID, v))
+}
+
+// WakeModelIDIn applies the In predicate on the "wake_model_id" field.
+func WakeModelIDIn(vs ...uuid.UUID) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldIn(FieldWakeModelID, vs...))
+}
+
+// WakeModelIDNotIn applies the NotIn predicate on the "wake_model_id" field.
+func WakeModelIDNotIn(vs ...uuid.UUID) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNotIn(FieldWakeModelID, vs...))
+}
+
+// WakeModelIDIsNil applies the IsNil predicate on the "wake_model_id" field.
+func WakeModelIDIsNil() predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldIsNull(FieldWakeModelID))
+}
+
+// WakeModelIDNotNil applies the NotNil predicate on the "wake_model_id" field.
+func WakeModelIDNotNil() predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNotNull(FieldWakeModelID))
+}
+
+// WakeSensitivityEQ applies the EQ predicate on the "wake_sensitivity" field.
+func WakeSensitivityEQ(v WakeSensitivity) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldEQ(FieldWakeSensitivity, v))
+}
+
+// WakeSensitivityNEQ applies the NEQ predicate on the "wake_sensitivity" field.
+func WakeSensitivityNEQ(v WakeSensitivity) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNEQ(FieldWakeSensitivity, v))
+}
+
+// WakeSensitivityIn applies the In predicate on the "wake_sensitivity" field.
+func WakeSensitivityIn(vs ...WakeSensitivity) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldIn(FieldWakeSensitivity, vs...))
+}
+
+// WakeSensitivityNotIn applies the NotIn predicate on the "wake_sensitivity" field.
+func WakeSensitivityNotIn(vs ...WakeSensitivity) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNotIn(FieldWakeSensitivity, vs...))
+}
+
+// WakeSecondCheckEQ applies the EQ predicate on the "wake_second_check" field.
+func WakeSecondCheckEQ(v bool) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldEQ(FieldWakeSecondCheck, v))
+}
+
+// WakeSecondCheckNEQ applies the NEQ predicate on the "wake_second_check" field.
+func WakeSecondCheckNEQ(v bool) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(sql.FieldNEQ(FieldWakeSecondCheck, v))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.VoiceProductSetting {
 	return predicate.VoiceProductSetting(func(s *sql.Selector) {
@@ -292,6 +362,29 @@ func HasDefaultAgent() predicate.VoiceProductSetting {
 func HasDefaultAgentWith(preds ...predicate.Agent) predicate.VoiceProductSetting {
 	return predicate.VoiceProductSetting(func(s *sql.Selector) {
 		step := newDefaultAgentStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasWakeModel applies the HasEdge predicate on the "wake_model" edge.
+func HasWakeModel() predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, WakeModelTable, WakeModelColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasWakeModelWith applies the HasEdge predicate on the "wake_model" edge with a given conditions (other predicates).
+func HasWakeModelWith(preds ...predicate.WakeModel) predicate.VoiceProductSetting {
+	return predicate.VoiceProductSetting(func(s *sql.Selector) {
+		step := newWakeModelStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

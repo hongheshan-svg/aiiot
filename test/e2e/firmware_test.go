@@ -255,6 +255,18 @@ func toyUpgrades(t *testing.T, db config.Store) {
 	require.ErrorIs(t, gone.Wait(t.Context(), 20*time.Second), sim.ErrRebootRequested, "%s", &s.logs)
 
 	c.ends(s, id, "failed", "no_return", 1)
+	// Without TLS and without the product's consent nothing is offered.
+	productID := c.call(200, "GET", "/products", nil)["items"].([]any)[0].(map[string]any)["id"].(string)
+	c.call(200, "PATCH", "/products/"+productID, map[string]any{"allow_plaintext_control": false})
+	plainWho, plain := enrolled(30)
+	start(plain)
+	r, err = newToy(plainWho, sim.UpgradeInstall).CheckIn(t.Context())
+	require.NoError(t, err)
+	require.False(t, offered(r), "offered over an unencrypted link")
+	_, waiting := c.latestUpgrade(plain)
+	require.Equal(t, "pending", waiting["status"])
+	require.Equal(t, "insecure_link", waiting["error"])
+
 	c.ends(s, lost, "failed", "no_return_after_restart", 0)
 	for _, identity := range []sim.Identity{who, lostWho} {
 		r, err = newToy(identity, sim.UpgradeSkip).CheckIn(t.Context())

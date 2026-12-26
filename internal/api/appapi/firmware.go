@@ -34,6 +34,8 @@ type deviceFirmware struct {
 	CurrentVersion *string          `json:"current_version"`
 	Available      *firmwareRelease `json:"available"`
 	UpgradeStatus  *string          `json:"upgrade_status"`
+	// UpgradeReason is why the upgrade waits; null when nothing is in its way.
+	UpgradeReason *string `json:"upgrade_reason"`
 }
 
 // releaseNotes picks the notes in the first language the reader prefers, then
@@ -66,6 +68,10 @@ func (d *Deps) firmwareOf(c *UserCall, deviceID uuid.UUID) (deviceFirmware, erro
 	}
 	if r := state.Record; r != nil {
 		out.UpgradeStatus = upgradeStatus(r)
+		if r.Error == firmware.Insecure && r.Status == otarecord.StatusPending {
+			reason := firmware.Insecure
+			out.UpgradeReason = &reason
+		}
 	}
 	return out, nil
 }

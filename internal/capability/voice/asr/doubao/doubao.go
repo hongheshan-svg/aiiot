@@ -72,7 +72,7 @@ type Config struct {
 }
 
 func init() {
-	asr.Register(volc.Provider, func(_ context.Context, c provider.Config, env provider.Env) (asr.Provider, error) {
+	asr.Register(volc.Provider, "Doubao (Volcano Engine)", func(_ context.Context, c provider.Config, env provider.Env) (asr.Provider, error) {
 		var cfg Config
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, fmt.Errorf("doubao: %w", err)

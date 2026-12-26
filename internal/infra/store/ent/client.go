@@ -52,6 +52,12 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakesample"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakestat"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeword"
 )
 
 // Client is the client that holds all ent builders.
@@ -131,6 +137,18 @@ type Client struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
+	WakeCheckConsent *WakeCheckConsentClient
+	// WakeConsent is the client for interacting with the WakeConsent builders.
+	WakeConsent *WakeConsentClient
+	// WakeModel is the client for interacting with the WakeModel builders.
+	WakeModel *WakeModelClient
+	// WakeSample is the client for interacting with the WakeSample builders.
+	WakeSample *WakeSampleClient
+	// WakeStat is the client for interacting with the WakeStat builders.
+	WakeStat *WakeStatClient
+	// WakeWord is the client for interacting with the WakeWord builders.
+	WakeWord *WakeWordClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -178,6 +196,12 @@ func (c *Client) init() {
 	c.Voice = NewVoiceClient(c.config)
 	c.VoiceDeviceSetting = NewVoiceDeviceSettingClient(c.config)
 	c.VoiceProductSetting = NewVoiceProductSettingClient(c.config)
+	c.WakeCheckConsent = NewWakeCheckConsentClient(c.config)
+	c.WakeConsent = NewWakeConsentClient(c.config)
+	c.WakeModel = NewWakeModelClient(c.config)
+	c.WakeSample = NewWakeSampleClient(c.config)
+	c.WakeStat = NewWakeStatClient(c.config)
+	c.WakeWord = NewWakeWordClient(c.config)
 }
 
 type (
@@ -306,6 +330,12 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
+		WakeConsent:         NewWakeConsentClient(cfg),
+		WakeModel:           NewWakeModelClient(cfg),
+		WakeSample:          NewWakeSampleClient(cfg),
+		WakeStat:            NewWakeStatClient(cfg),
+		WakeWord:            NewWakeWordClient(cfg),
 	}, nil
 }
 
@@ -361,6 +391,12 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
+		WakeConsent:         NewWakeConsentClient(cfg),
+		WakeModel:           NewWakeModelClient(cfg),
+		WakeSample:          NewWakeSampleClient(cfg),
+		WakeStat:            NewWakeStatClient(cfg),
+		WakeWord:            NewWakeWordClient(cfg),
 	}, nil
 }
 
@@ -397,7 +433,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
 		c.ProviderCredential, c.RefreshToken, c.TelemetrySample, c.TelemetrySeries,
 		c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting,
-		c.VoiceProductSetting,
+		c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent, c.WakeModel,
+		c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Use(hooks...)
 	}
@@ -414,7 +451,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
 		c.ProviderCredential, c.RefreshToken, c.TelemetrySample, c.TelemetrySeries,
 		c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice, c.VoiceDeviceSetting,
-		c.VoiceProductSetting,
+		c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent, c.WakeModel,
+		c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -495,6 +533,18 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.VoiceDeviceSetting.mutate(ctx, m)
 	case *VoiceProductSettingMutation:
 		return c.VoiceProductSetting.mutate(ctx, m)
+	case *WakeCheckConsentMutation:
+		return c.WakeCheckConsent.mutate(ctx, m)
+	case *WakeConsentMutation:
+		return c.WakeConsent.mutate(ctx, m)
+	case *WakeModelMutation:
+		return c.WakeModel.mutate(ctx, m)
+	case *WakeSampleMutation:
+		return c.WakeSample.mutate(ctx, m)
+	case *WakeStatMutation:
+		return c.WakeStat.mutate(ctx, m)
+	case *WakeWordMutation:
+		return c.WakeWord.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -6677,6 +6727,22 @@ func (c *VoiceProductSettingClient) QueryDefaultAgent(_m *VoiceProductSetting) *
 	return query
 }
 
+// QueryWakeModel queries the wake_model edge of a VoiceProductSetting.
+func (c *VoiceProductSettingClient) QueryWakeModel(_m *VoiceProductSetting) *WakeModelQuery {
+	query := (&WakeModelClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, id),
+			sqlgraph.To(wakemodel.Table, wakemodel.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.WakeModelTable, voiceproductsetting.WakeModelColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *VoiceProductSettingClient) Hooks() []Hook {
 	hooks := c.hooks.VoiceProductSetting
@@ -6704,6 +6770,1072 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 	}
 }
 
+// WakeCheckConsentClient is a client for the WakeCheckConsent schema.
+type WakeCheckConsentClient struct {
+	config
+}
+
+// NewWakeCheckConsentClient returns a client for the WakeCheckConsent from the given config.
+func NewWakeCheckConsentClient(c config) *WakeCheckConsentClient {
+	return &WakeCheckConsentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakecheckconsent.Hooks(f(g(h())))`.
+func (c *WakeCheckConsentClient) Use(hooks ...Hook) {
+	c.hooks.WakeCheckConsent = append(c.hooks.WakeCheckConsent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakecheckconsent.Intercept(f(g(h())))`.
+func (c *WakeCheckConsentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeCheckConsent = append(c.inters.WakeCheckConsent, interceptors...)
+}
+
+// Create returns a builder for creating a WakeCheckConsent entity.
+func (c *WakeCheckConsentClient) Create() *WakeCheckConsentCreate {
+	mutation := newWakeCheckConsentMutation(c.config, OpCreate)
+	return &WakeCheckConsentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeCheckConsent entities.
+func (c *WakeCheckConsentClient) CreateBulk(builders ...*WakeCheckConsentCreate) *WakeCheckConsentCreateBulk {
+	return &WakeCheckConsentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeCheckConsentClient) MapCreateBulk(slice any, setFunc func(*WakeCheckConsentCreate, int)) *WakeCheckConsentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeCheckConsentCreateBulk{err: fmt.Errorf("calling to WakeCheckConsentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeCheckConsentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeCheckConsentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeCheckConsent.
+func (c *WakeCheckConsentClient) Update() *WakeCheckConsentUpdate {
+	mutation := newWakeCheckConsentMutation(c.config, OpUpdate)
+	return &WakeCheckConsentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeCheckConsentClient) UpdateOne(_m *WakeCheckConsent) *WakeCheckConsentUpdateOne {
+	mutation := newWakeCheckConsentMutation(c.config, OpUpdateOne, withWakeCheckConsent(_m))
+	return &WakeCheckConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeCheckConsentClient) UpdateOneID(id uuid.UUID) *WakeCheckConsentUpdateOne {
+	mutation := newWakeCheckConsentMutation(c.config, OpUpdateOne, withWakeCheckConsentID(id))
+	return &WakeCheckConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeCheckConsent.
+func (c *WakeCheckConsentClient) Delete() *WakeCheckConsentDelete {
+	mutation := newWakeCheckConsentMutation(c.config, OpDelete)
+	return &WakeCheckConsentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeCheckConsentClient) DeleteOne(_m *WakeCheckConsent) *WakeCheckConsentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeCheckConsentClient) DeleteOneID(id uuid.UUID) *WakeCheckConsentDeleteOne {
+	builder := c.Delete().Where(wakecheckconsent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeCheckConsentDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeCheckConsent.
+func (c *WakeCheckConsentClient) Query() *WakeCheckConsentQuery {
+	return &WakeCheckConsentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeCheckConsent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeCheckConsent entity by its id.
+func (c *WakeCheckConsentClient) Get(ctx context.Context, id uuid.UUID) (*WakeCheckConsent, error) {
+	return c.Query().Where(wakecheckconsent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeCheckConsentClient) GetX(ctx context.Context, id uuid.UUID) *WakeCheckConsent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeCheckConsent.
+func (c *WakeCheckConsentClient) QueryTenant(_m *WakeCheckConsent) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakecheckconsent.Table, wakecheckconsent.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakecheckconsent.TenantTable, wakecheckconsent.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a WakeCheckConsent.
+func (c *WakeCheckConsentClient) QueryDevice(_m *WakeCheckConsent) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakecheckconsent.Table, wakecheckconsent.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakecheckconsent.DeviceTable, wakecheckconsent.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a WakeCheckConsent.
+func (c *WakeCheckConsentClient) QueryUser(_m *WakeCheckConsent) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakecheckconsent.Table, wakecheckconsent.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakecheckconsent.UserTable, wakecheckconsent.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeCheckConsentClient) Hooks() []Hook {
+	hooks := c.hooks.WakeCheckConsent
+	return append(hooks[:len(hooks):len(hooks)], wakecheckconsent.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeCheckConsentClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeCheckConsent
+	return append(inters[:len(inters):len(inters)], wakecheckconsent.Interceptors[:]...)
+}
+
+func (c *WakeCheckConsentClient) mutate(ctx context.Context, m *WakeCheckConsentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeCheckConsentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeCheckConsentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeCheckConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeCheckConsentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeCheckConsent mutation op: %q", m.Op())
+	}
+}
+
+// WakeConsentClient is a client for the WakeConsent schema.
+type WakeConsentClient struct {
+	config
+}
+
+// NewWakeConsentClient returns a client for the WakeConsent from the given config.
+func NewWakeConsentClient(c config) *WakeConsentClient {
+	return &WakeConsentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakeconsent.Hooks(f(g(h())))`.
+func (c *WakeConsentClient) Use(hooks ...Hook) {
+	c.hooks.WakeConsent = append(c.hooks.WakeConsent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakeconsent.Intercept(f(g(h())))`.
+func (c *WakeConsentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeConsent = append(c.inters.WakeConsent, interceptors...)
+}
+
+// Create returns a builder for creating a WakeConsent entity.
+func (c *WakeConsentClient) Create() *WakeConsentCreate {
+	mutation := newWakeConsentMutation(c.config, OpCreate)
+	return &WakeConsentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeConsent entities.
+func (c *WakeConsentClient) CreateBulk(builders ...*WakeConsentCreate) *WakeConsentCreateBulk {
+	return &WakeConsentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeConsentClient) MapCreateBulk(slice any, setFunc func(*WakeConsentCreate, int)) *WakeConsentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeConsentCreateBulk{err: fmt.Errorf("calling to WakeConsentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeConsentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeConsentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeConsent.
+func (c *WakeConsentClient) Update() *WakeConsentUpdate {
+	mutation := newWakeConsentMutation(c.config, OpUpdate)
+	return &WakeConsentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeConsentClient) UpdateOne(_m *WakeConsent) *WakeConsentUpdateOne {
+	mutation := newWakeConsentMutation(c.config, OpUpdateOne, withWakeConsent(_m))
+	return &WakeConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeConsentClient) UpdateOneID(id uuid.UUID) *WakeConsentUpdateOne {
+	mutation := newWakeConsentMutation(c.config, OpUpdateOne, withWakeConsentID(id))
+	return &WakeConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeConsent.
+func (c *WakeConsentClient) Delete() *WakeConsentDelete {
+	mutation := newWakeConsentMutation(c.config, OpDelete)
+	return &WakeConsentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeConsentClient) DeleteOne(_m *WakeConsent) *WakeConsentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeConsentClient) DeleteOneID(id uuid.UUID) *WakeConsentDeleteOne {
+	builder := c.Delete().Where(wakeconsent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeConsentDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeConsent.
+func (c *WakeConsentClient) Query() *WakeConsentQuery {
+	return &WakeConsentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeConsent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeConsent entity by its id.
+func (c *WakeConsentClient) Get(ctx context.Context, id uuid.UUID) (*WakeConsent, error) {
+	return c.Query().Where(wakeconsent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeConsentClient) GetX(ctx context.Context, id uuid.UUID) *WakeConsent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeConsent.
+func (c *WakeConsentClient) QueryTenant(_m *WakeConsent) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakeconsent.Table, wakeconsent.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakeconsent.TenantTable, wakeconsent.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a WakeConsent.
+func (c *WakeConsentClient) QueryDevice(_m *WakeConsent) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakeconsent.Table, wakeconsent.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakeconsent.DeviceTable, wakeconsent.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a WakeConsent.
+func (c *WakeConsentClient) QueryUser(_m *WakeConsent) *EndUserQuery {
+	query := (&EndUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakeconsent.Table, wakeconsent.FieldID, id),
+			sqlgraph.To(enduser.Table, enduser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakeconsent.UserTable, wakeconsent.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeConsentClient) Hooks() []Hook {
+	hooks := c.hooks.WakeConsent
+	return append(hooks[:len(hooks):len(hooks)], wakeconsent.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeConsentClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeConsent
+	return append(inters[:len(inters):len(inters)], wakeconsent.Interceptors[:]...)
+}
+
+func (c *WakeConsentClient) mutate(ctx context.Context, m *WakeConsentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeConsentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeConsentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeConsentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeConsentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeConsent mutation op: %q", m.Op())
+	}
+}
+
+// WakeModelClient is a client for the WakeModel schema.
+type WakeModelClient struct {
+	config
+}
+
+// NewWakeModelClient returns a client for the WakeModel from the given config.
+func NewWakeModelClient(c config) *WakeModelClient {
+	return &WakeModelClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakemodel.Hooks(f(g(h())))`.
+func (c *WakeModelClient) Use(hooks ...Hook) {
+	c.hooks.WakeModel = append(c.hooks.WakeModel, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakemodel.Intercept(f(g(h())))`.
+func (c *WakeModelClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeModel = append(c.inters.WakeModel, interceptors...)
+}
+
+// Create returns a builder for creating a WakeModel entity.
+func (c *WakeModelClient) Create() *WakeModelCreate {
+	mutation := newWakeModelMutation(c.config, OpCreate)
+	return &WakeModelCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeModel entities.
+func (c *WakeModelClient) CreateBulk(builders ...*WakeModelCreate) *WakeModelCreateBulk {
+	return &WakeModelCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeModelClient) MapCreateBulk(slice any, setFunc func(*WakeModelCreate, int)) *WakeModelCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeModelCreateBulk{err: fmt.Errorf("calling to WakeModelClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeModelCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeModelCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeModel.
+func (c *WakeModelClient) Update() *WakeModelUpdate {
+	mutation := newWakeModelMutation(c.config, OpUpdate)
+	return &WakeModelUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeModelClient) UpdateOne(_m *WakeModel) *WakeModelUpdateOne {
+	mutation := newWakeModelMutation(c.config, OpUpdateOne, withWakeModel(_m))
+	return &WakeModelUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeModelClient) UpdateOneID(id uuid.UUID) *WakeModelUpdateOne {
+	mutation := newWakeModelMutation(c.config, OpUpdateOne, withWakeModelID(id))
+	return &WakeModelUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeModel.
+func (c *WakeModelClient) Delete() *WakeModelDelete {
+	mutation := newWakeModelMutation(c.config, OpDelete)
+	return &WakeModelDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeModelClient) DeleteOne(_m *WakeModel) *WakeModelDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeModelClient) DeleteOneID(id uuid.UUID) *WakeModelDeleteOne {
+	builder := c.Delete().Where(wakemodel.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeModelDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeModel.
+func (c *WakeModelClient) Query() *WakeModelQuery {
+	return &WakeModelQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeModel},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeModel entity by its id.
+func (c *WakeModelClient) Get(ctx context.Context, id uuid.UUID) (*WakeModel, error) {
+	return c.Query().Where(wakemodel.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeModelClient) GetX(ctx context.Context, id uuid.UUID) *WakeModel {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeModel.
+func (c *WakeModelClient) QueryTenant(_m *WakeModel) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakemodel.Table, wakemodel.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakemodel.TenantTable, wakemodel.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryWakeWord queries the wake_word edge of a WakeModel.
+func (c *WakeModelClient) QueryWakeWord(_m *WakeModel) *WakeWordQuery {
+	query := (&WakeWordClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakemodel.Table, wakemodel.FieldID, id),
+			sqlgraph.To(wakeword.Table, wakeword.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakemodel.WakeWordTable, wakemodel.WakeWordColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeModelClient) Hooks() []Hook {
+	hooks := c.hooks.WakeModel
+	return append(hooks[:len(hooks):len(hooks)], wakemodel.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeModelClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeModel
+	return append(inters[:len(inters):len(inters)], wakemodel.Interceptors[:]...)
+}
+
+func (c *WakeModelClient) mutate(ctx context.Context, m *WakeModelMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeModelCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeModelUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeModelUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeModelDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeModel mutation op: %q", m.Op())
+	}
+}
+
+// WakeSampleClient is a client for the WakeSample schema.
+type WakeSampleClient struct {
+	config
+}
+
+// NewWakeSampleClient returns a client for the WakeSample from the given config.
+func NewWakeSampleClient(c config) *WakeSampleClient {
+	return &WakeSampleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakesample.Hooks(f(g(h())))`.
+func (c *WakeSampleClient) Use(hooks ...Hook) {
+	c.hooks.WakeSample = append(c.hooks.WakeSample, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakesample.Intercept(f(g(h())))`.
+func (c *WakeSampleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeSample = append(c.inters.WakeSample, interceptors...)
+}
+
+// Create returns a builder for creating a WakeSample entity.
+func (c *WakeSampleClient) Create() *WakeSampleCreate {
+	mutation := newWakeSampleMutation(c.config, OpCreate)
+	return &WakeSampleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeSample entities.
+func (c *WakeSampleClient) CreateBulk(builders ...*WakeSampleCreate) *WakeSampleCreateBulk {
+	return &WakeSampleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeSampleClient) MapCreateBulk(slice any, setFunc func(*WakeSampleCreate, int)) *WakeSampleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeSampleCreateBulk{err: fmt.Errorf("calling to WakeSampleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeSampleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeSampleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeSample.
+func (c *WakeSampleClient) Update() *WakeSampleUpdate {
+	mutation := newWakeSampleMutation(c.config, OpUpdate)
+	return &WakeSampleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeSampleClient) UpdateOne(_m *WakeSample) *WakeSampleUpdateOne {
+	mutation := newWakeSampleMutation(c.config, OpUpdateOne, withWakeSample(_m))
+	return &WakeSampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeSampleClient) UpdateOneID(id uuid.UUID) *WakeSampleUpdateOne {
+	mutation := newWakeSampleMutation(c.config, OpUpdateOne, withWakeSampleID(id))
+	return &WakeSampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeSample.
+func (c *WakeSampleClient) Delete() *WakeSampleDelete {
+	mutation := newWakeSampleMutation(c.config, OpDelete)
+	return &WakeSampleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeSampleClient) DeleteOne(_m *WakeSample) *WakeSampleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeSampleClient) DeleteOneID(id uuid.UUID) *WakeSampleDeleteOne {
+	builder := c.Delete().Where(wakesample.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeSampleDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeSample.
+func (c *WakeSampleClient) Query() *WakeSampleQuery {
+	return &WakeSampleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeSample},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeSample entity by its id.
+func (c *WakeSampleClient) Get(ctx context.Context, id uuid.UUID) (*WakeSample, error) {
+	return c.Query().Where(wakesample.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeSampleClient) GetX(ctx context.Context, id uuid.UUID) *WakeSample {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeSample.
+func (c *WakeSampleClient) QueryTenant(_m *WakeSample) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakesample.Table, wakesample.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakesample.TenantTable, wakesample.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDevice queries the device edge of a WakeSample.
+func (c *WakeSampleClient) QueryDevice(_m *WakeSample) *DeviceQuery {
+	query := (&DeviceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakesample.Table, wakesample.FieldID, id),
+			sqlgraph.To(device.Table, device.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakesample.DeviceTable, wakesample.DeviceColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryConsent queries the consent edge of a WakeSample.
+func (c *WakeSampleClient) QueryConsent(_m *WakeSample) *WakeConsentQuery {
+	query := (&WakeConsentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakesample.Table, wakesample.FieldID, id),
+			sqlgraph.To(wakeconsent.Table, wakeconsent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakesample.ConsentTable, wakesample.ConsentColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryCoveredBy queries the covered_by edge of a WakeSample.
+func (c *WakeSampleClient) QueryCoveredBy(_m *WakeSample) *WakeConsentQuery {
+	query := (&WakeConsentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakesample.Table, wakesample.FieldID, id),
+			sqlgraph.To(wakeconsent.Table, wakeconsent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakesample.CoveredByTable, wakesample.CoveredByColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeSampleClient) Hooks() []Hook {
+	hooks := c.hooks.WakeSample
+	return append(hooks[:len(hooks):len(hooks)], wakesample.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeSampleClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeSample
+	return append(inters[:len(inters):len(inters)], wakesample.Interceptors[:]...)
+}
+
+func (c *WakeSampleClient) mutate(ctx context.Context, m *WakeSampleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeSampleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeSampleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeSampleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeSampleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeSample mutation op: %q", m.Op())
+	}
+}
+
+// WakeStatClient is a client for the WakeStat schema.
+type WakeStatClient struct {
+	config
+}
+
+// NewWakeStatClient returns a client for the WakeStat from the given config.
+func NewWakeStatClient(c config) *WakeStatClient {
+	return &WakeStatClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakestat.Hooks(f(g(h())))`.
+func (c *WakeStatClient) Use(hooks ...Hook) {
+	c.hooks.WakeStat = append(c.hooks.WakeStat, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakestat.Intercept(f(g(h())))`.
+func (c *WakeStatClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeStat = append(c.inters.WakeStat, interceptors...)
+}
+
+// Create returns a builder for creating a WakeStat entity.
+func (c *WakeStatClient) Create() *WakeStatCreate {
+	mutation := newWakeStatMutation(c.config, OpCreate)
+	return &WakeStatCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeStat entities.
+func (c *WakeStatClient) CreateBulk(builders ...*WakeStatCreate) *WakeStatCreateBulk {
+	return &WakeStatCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeStatClient) MapCreateBulk(slice any, setFunc func(*WakeStatCreate, int)) *WakeStatCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeStatCreateBulk{err: fmt.Errorf("calling to WakeStatClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeStatCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeStatCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeStat.
+func (c *WakeStatClient) Update() *WakeStatUpdate {
+	mutation := newWakeStatMutation(c.config, OpUpdate)
+	return &WakeStatUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeStatClient) UpdateOne(_m *WakeStat) *WakeStatUpdateOne {
+	mutation := newWakeStatMutation(c.config, OpUpdateOne, withWakeStat(_m))
+	return &WakeStatUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeStatClient) UpdateOneID(id uuid.UUID) *WakeStatUpdateOne {
+	mutation := newWakeStatMutation(c.config, OpUpdateOne, withWakeStatID(id))
+	return &WakeStatUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeStat.
+func (c *WakeStatClient) Delete() *WakeStatDelete {
+	mutation := newWakeStatMutation(c.config, OpDelete)
+	return &WakeStatDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeStatClient) DeleteOne(_m *WakeStat) *WakeStatDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeStatClient) DeleteOneID(id uuid.UUID) *WakeStatDeleteOne {
+	builder := c.Delete().Where(wakestat.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeStatDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeStat.
+func (c *WakeStatClient) Query() *WakeStatQuery {
+	return &WakeStatQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeStat},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeStat entity by its id.
+func (c *WakeStatClient) Get(ctx context.Context, id uuid.UUID) (*WakeStat, error) {
+	return c.Query().Where(wakestat.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeStatClient) GetX(ctx context.Context, id uuid.UUID) *WakeStat {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeStat.
+func (c *WakeStatClient) QueryTenant(_m *WakeStat) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakestat.Table, wakestat.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakestat.TenantTable, wakestat.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProduct queries the product edge of a WakeStat.
+func (c *WakeStatClient) QueryProduct(_m *WakeStat) *ProductQuery {
+	query := (&ProductClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakestat.Table, wakestat.FieldID, id),
+			sqlgraph.To(product.Table, product.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakestat.ProductTable, wakestat.ProductColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeStatClient) Hooks() []Hook {
+	hooks := c.hooks.WakeStat
+	return append(hooks[:len(hooks):len(hooks)], wakestat.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeStatClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeStat
+	return append(inters[:len(inters):len(inters)], wakestat.Interceptors[:]...)
+}
+
+func (c *WakeStatClient) mutate(ctx context.Context, m *WakeStatMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeStatCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeStatUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeStatUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeStatDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeStat mutation op: %q", m.Op())
+	}
+}
+
+// WakeWordClient is a client for the WakeWord schema.
+type WakeWordClient struct {
+	config
+}
+
+// NewWakeWordClient returns a client for the WakeWord from the given config.
+func NewWakeWordClient(c config) *WakeWordClient {
+	return &WakeWordClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `wakeword.Hooks(f(g(h())))`.
+func (c *WakeWordClient) Use(hooks ...Hook) {
+	c.hooks.WakeWord = append(c.hooks.WakeWord, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `wakeword.Intercept(f(g(h())))`.
+func (c *WakeWordClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WakeWord = append(c.inters.WakeWord, interceptors...)
+}
+
+// Create returns a builder for creating a WakeWord entity.
+func (c *WakeWordClient) Create() *WakeWordCreate {
+	mutation := newWakeWordMutation(c.config, OpCreate)
+	return &WakeWordCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WakeWord entities.
+func (c *WakeWordClient) CreateBulk(builders ...*WakeWordCreate) *WakeWordCreateBulk {
+	return &WakeWordCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WakeWordClient) MapCreateBulk(slice any, setFunc func(*WakeWordCreate, int)) *WakeWordCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WakeWordCreateBulk{err: fmt.Errorf("calling to WakeWordClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WakeWordCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WakeWordCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WakeWord.
+func (c *WakeWordClient) Update() *WakeWordUpdate {
+	mutation := newWakeWordMutation(c.config, OpUpdate)
+	return &WakeWordUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WakeWordClient) UpdateOne(_m *WakeWord) *WakeWordUpdateOne {
+	mutation := newWakeWordMutation(c.config, OpUpdateOne, withWakeWord(_m))
+	return &WakeWordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WakeWordClient) UpdateOneID(id uuid.UUID) *WakeWordUpdateOne {
+	mutation := newWakeWordMutation(c.config, OpUpdateOne, withWakeWordID(id))
+	return &WakeWordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WakeWord.
+func (c *WakeWordClient) Delete() *WakeWordDelete {
+	mutation := newWakeWordMutation(c.config, OpDelete)
+	return &WakeWordDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WakeWordClient) DeleteOne(_m *WakeWord) *WakeWordDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WakeWordClient) DeleteOneID(id uuid.UUID) *WakeWordDeleteOne {
+	builder := c.Delete().Where(wakeword.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WakeWordDeleteOne{builder}
+}
+
+// Query returns a query builder for WakeWord.
+func (c *WakeWordClient) Query() *WakeWordQuery {
+	return &WakeWordQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWakeWord},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WakeWord entity by its id.
+func (c *WakeWordClient) Get(ctx context.Context, id uuid.UUID) (*WakeWord, error) {
+	return c.Query().Where(wakeword.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WakeWordClient) GetX(ctx context.Context, id uuid.UUID) *WakeWord {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WakeWord.
+func (c *WakeWordClient) QueryTenant(_m *WakeWord) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakeword.Table, wakeword.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakeword.TenantTable, wakeword.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProduct queries the product edge of a WakeWord.
+func (c *WakeWordClient) QueryProduct(_m *WakeWord) *ProductQuery {
+	query := (&ProductClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(wakeword.Table, wakeword.FieldID, id),
+			sqlgraph.To(product.Table, product.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, wakeword.ProductTable, wakeword.ProductColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WakeWordClient) Hooks() []Hook {
+	hooks := c.hooks.WakeWord
+	return append(hooks[:len(hooks):len(hooks)], wakeword.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WakeWordClient) Interceptors() []Interceptor {
+	inters := c.inters.WakeWord
+	return append(inters[:len(inters):len(inters)], wakeword.Interceptors[:]...)
+}
+
+func (c *WakeWordClient) mutate(ctx context.Context, m *WakeWordMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WakeWordCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WakeWordUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WakeWordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WakeWordDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WakeWord mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
@@ -6713,7 +7845,8 @@ type (
 		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
 		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting []ent.Hook
+		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
+		WakeStat, WakeWord []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
@@ -6722,6 +7855,7 @@ type (
 		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
 		Product, ProviderCredential, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting []ent.Interceptor
+		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
+		WakeStat, WakeWord []ent.Interceptor
 	}
 )

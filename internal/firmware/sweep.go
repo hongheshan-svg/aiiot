@@ -47,11 +47,16 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 		case r.Status == otarecord.StatusPending:
 			code = codeExpired
 		}
+		status, failures := otarecord.StatusFailed, 1
+		if r.Status == otarecord.StatusPending && r.Error == codeInsecure {
+			// Never offered for want of an encrypted link: not a failure.
+			status, failures, code = otarecord.StatusCancelled, 0, codeInsecure
+		}
 		of := tenancy.WithTenant(ctx, r.TenantID)
 		// Only if it is still as it was read.
 		n, err := s.store.Client(of).OTARecord.Update().
 			Where(otarecord.ID(r.ID), otarecord.Open(true), otarecord.StatusEQ(r.Status), stale).
-			SetStatus(otarecord.StatusFailed).SetOpen(false).SetError(code).AddFailures(1).SetFinishedAt(now).
+			SetStatus(status).SetOpen(false).SetError(code).AddFailures(failures).SetFinishedAt(now).
 			SetAwaitingRestart(false).Save(of)
 		if err != nil {
 			return total, fmt.Errorf("firmware: sweep: %w", err)

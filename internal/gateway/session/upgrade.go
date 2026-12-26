@@ -11,7 +11,6 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
-	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 )
 
 func (s *session) upgrades() (firmware.Support, bool) {
@@ -20,16 +19,6 @@ func (s *session) upgrades() (firmware.Support, bool) {
 		return firmware.Support{}, false
 	}
 	return u.Upgrades(), true
-}
-
-// controllable reports whether the link allows control, as permit does, but
-// without counting a refusal: nothing has been tried yet.
-func (s *session) controllable(ctx context.Context) (bool, error) {
-	if s.conn.Encrypted() {
-		return true, nil
-	}
-	return s.r.store.Client(ctx).Product.Query().
-		Where(product.ID(s.peer.Product.ID), product.AllowPlaintextControl(true)).Exist(ctx)
 }
 
 // upgrade tells the device about its upgrade if now is the moment. A device
@@ -46,23 +35,16 @@ func (s *session) upgrade(resend, ending bool) {
 	}
 	device := s.peer.Device.DeviceID
 	err := s.stored(func(ctx context.Context) error {
-		secure, err := s.controllable(ctx)
-		if err != nil {
-			return err
-		}
+		encrypted := s.conn.Encrypted()
 		if !sup.Push {
-			if !secure {
-				s.log.Debug("not told to restart for an upgrade: the link is not encrypted")
-				return nil
-			}
-			restart, err := s.r.upgrades.Restart(ctx, device)
+			restart, err := s.r.upgrades.Restart(ctx, device, encrypted)
 			if err != nil || !restart {
 				return err
 			}
 			s.log.Info("telling the device to restart for a firmware upgrade")
 			return s.Send(core.FirmwareCheck{})
 		}
-		offers, err := s.r.upgrades.Offers(ctx, device, resend, secure)
+		offers, err := s.r.upgrades.Offers(ctx, device, resend, encrypted)
 		if err != nil {
 			return err
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/product"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
 )
 
 // VoiceProductSettingQuery is the builder for querying VoiceProductSetting entities.
@@ -30,6 +31,7 @@ type VoiceProductSettingQuery struct {
 	withTenant       *TenantQuery
 	withProduct      *ProductQuery
 	withDefaultAgent *AgentQuery
+	withWakeModel    *WakeModelQuery
 	modifiers        []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -126,6 +128,28 @@ func (_q *VoiceProductSettingQuery) QueryDefaultAgent() *AgentQuery {
 			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, selector),
 			sqlgraph.To(agent.Table, agent.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.DefaultAgentTable, voiceproductsetting.DefaultAgentColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryWakeModel chains the current query on the "wake_model" edge.
+func (_q *VoiceProductSettingQuery) QueryWakeModel() *WakeModelQuery {
+	query := (&WakeModelClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceproductsetting.Table, voiceproductsetting.FieldID, selector),
+			sqlgraph.To(wakemodel.Table, wakemodel.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceproductsetting.WakeModelTable, voiceproductsetting.WakeModelColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -328,6 +352,7 @@ func (_q *VoiceProductSettingQuery) Clone() *VoiceProductSettingQuery {
 		withTenant:       _q.withTenant.Clone(),
 		withProduct:      _q.withProduct.Clone(),
 		withDefaultAgent: _q.withDefaultAgent.Clone(),
+		withWakeModel:    _q.withWakeModel.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -364,6 +389,17 @@ func (_q *VoiceProductSettingQuery) WithDefaultAgent(opts ...func(*AgentQuery)) 
 		opt(query)
 	}
 	_q.withDefaultAgent = query
+	return _q
+}
+
+// WithWakeModel tells the query-builder to eager-load the nodes that are connected to
+// the "wake_model" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *VoiceProductSettingQuery) WithWakeModel(opts ...func(*WakeModelQuery)) *VoiceProductSettingQuery {
+	query := (&WakeModelClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withWakeModel = query
 	return _q
 }
 
@@ -445,10 +481,11 @@ func (_q *VoiceProductSettingQuery) sqlAll(ctx context.Context, hooks ...queryHo
 	var (
 		nodes       = []*VoiceProductSetting{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [4]bool{
 			_q.withTenant != nil,
 			_q.withProduct != nil,
 			_q.withDefaultAgent != nil,
+			_q.withWakeModel != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -487,6 +524,12 @@ func (_q *VoiceProductSettingQuery) sqlAll(ctx context.Context, hooks ...queryHo
 	if query := _q.withDefaultAgent; query != nil {
 		if err := _q.loadDefaultAgent(ctx, query, nodes, nil,
 			func(n *VoiceProductSetting, e *Agent) { n.Edges.DefaultAgent = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withWakeModel; query != nil {
+		if err := _q.loadWakeModel(ctx, query, nodes, nil,
+			func(n *VoiceProductSetting, e *WakeModel) { n.Edges.WakeModel = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -583,6 +626,38 @@ func (_q *VoiceProductSettingQuery) loadDefaultAgent(ctx context.Context, query 
 	}
 	return nil
 }
+func (_q *VoiceProductSettingQuery) loadWakeModel(ctx context.Context, query *WakeModelQuery, nodes []*VoiceProductSetting, init func(*VoiceProductSetting), assign func(*VoiceProductSetting, *WakeModel)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*VoiceProductSetting)
+	for i := range nodes {
+		if nodes[i].WakeModelID == nil {
+			continue
+		}
+		fk := *nodes[i].WakeModelID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(wakemodel.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "wake_model_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *VoiceProductSettingQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -620,6 +695,9 @@ func (_q *VoiceProductSettingQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withDefaultAgent != nil {
 			_spec.Node.AddColumnOnce(voiceproductsetting.FieldDefaultAgentID)
+		}
+		if _q.withWakeModel != nil {
+			_spec.Node.AddColumnOnce(voiceproductsetting.FieldWakeModelID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

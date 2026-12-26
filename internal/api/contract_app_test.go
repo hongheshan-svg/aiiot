@@ -31,6 +31,9 @@ var resourceOperations = []string{
 	"POST /devices/{device_id}/services/{service_id}/invoke", "POST /members", "POST /uploads/images",
 	"PUT /devices/{device_id}/properties", "GET /alarms", "GET /devices/{device_id}/alarms",
 	"GET /devices/{device_id}/children", "GET /devices/{device_id}/history", "POST /alarms/{alarm_id}/acknowledge",
+	"GET /devices/{device_id}/wake-word", "PUT /devices/{device_id}/wake-word/sensitivity",
+	"PUT /devices/{device_id}/wake-word/recording-consent", "DELETE /devices/{device_id}/wake-word/recording-consent",
+	"PUT /devices/{device_id}/wake-word/second-check-consent", "DELETE /devices/{device_id}/wake-word/second-check-consent",
 }
 
 // The ones that can be repeated with an Idempotency-Key, which is the only way
