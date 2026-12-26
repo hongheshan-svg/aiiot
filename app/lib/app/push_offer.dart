@@ -35,6 +35,7 @@ class _PushOfferState extends ConsumerState<PushOffer> {
 
   Future<void> _offer() async {
     if (_offering || !_onHome) return;
+    if (!ref.read(pushGatewayProvider).available) return;
     _offering = true;
     try {
       final store = ref.read(plainStoreProvider);

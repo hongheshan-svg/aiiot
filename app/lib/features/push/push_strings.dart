@@ -16,6 +16,8 @@ abstract class PushStrings {
   String get title;
   String get enabled;
   String get enabledNote;
+  String get unavailable;
+  String get unavailableMessage;
   String get allowTitle;
   String get allowMessage;
   String get allow;
@@ -58,6 +60,10 @@ class _PushStringsZh extends PushStrings {
   String get enabled => '告警推送';
   @override
   String get enabledNote => '设备发生告警时推送到手机';
+  @override
+  String get unavailable => '此版本的应用还不能接收通知';
+  @override
+  String get unavailableMessage => '下面的设置属于你的账号，仍可修改。';
   @override
   String get allowTitle => '开启告警通知？';
   @override
@@ -140,6 +146,12 @@ class _PushStringsEn extends PushStrings {
   String get enabled => 'Alarm notifications';
   @override
   String get enabledNote => 'Tell this phone when a device raises an alarm';
+  @override
+  String get unavailable =>
+      'This version of the app cannot receive notifications yet';
+  @override
+  String get unavailableMessage =>
+      'The settings below belong to your account and can still be changed.';
   @override
   String get allowTitle => 'Turn on alarm notifications?';
   @override

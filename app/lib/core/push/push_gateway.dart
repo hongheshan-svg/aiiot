@@ -16,6 +16,10 @@ enum PushPermission { notAsked, granted, denied }
 typedef PushData = Map<String, Object?>;
 
 abstract interface class PushGateway {
+  /// False when this build has no push service: nothing is asked, registered
+  /// or received, and the other members answer emptily.
+  bool get available;
+
   /// `ios` or `android`.
   String get platform;
 
@@ -46,8 +50,46 @@ abstract interface class PushGateway {
   Future<void> openSystemSettings();
 }
 
-/// Stands in until there are accounts with the push services. Nothing is
-/// delivered; tests deliver with [deliver] and [tap].
+/// A build that talks to a real server and has no push service built in.
+class UnavailablePushGateway implements PushGateway {
+  const UnavailablePushGateway();
+
+  @override
+  bool get available => false;
+
+  @override
+  String get platform => '';
+
+  @override
+  String get channel => '';
+
+  @override
+  Future<PushPermission> permission() async => PushPermission.notAsked;
+
+  @override
+  Future<PushPermission> requestPermission() async => PushPermission.notAsked;
+
+  @override
+  String? get token => null;
+
+  @override
+  Stream<String> get tokenChanges => const Stream.empty();
+
+  @override
+  Future<PushData?> takeLaunchPush() async => null;
+
+  @override
+  Stream<PushData> get opened => const Stream.empty();
+
+  @override
+  Stream<PushData> get received => const Stream.empty();
+
+  @override
+  Future<void> openSystemSettings() async {}
+}
+
+/// For the fake backend, tests and the automatic flows. Nothing is delivered
+/// by a push service; tests deliver with [deliver] and [tap].
 class FakePushGateway implements PushGateway {
   FakePushGateway({
     PushPermission permission = PushPermission.notAsked,
@@ -77,6 +119,9 @@ class FakePushGateway implements PushGateway {
   final _tokens = StreamController<String>.broadcast();
   final _opened = StreamController<PushData>.broadcast();
   final _received = StreamController<PushData>.broadcast();
+
+  @override
+  bool get available => true;
 
   @override
   String get platform =>

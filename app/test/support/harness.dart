@@ -78,7 +78,7 @@ class Harness {
     HttpClientAdapter? http,
     List<Override> overrides = const [],
     ModuleRegistry? modules,
-    FakePushGateway? push,
+    PushGateway? push,
   }) : push = push ?? FakePushGateway(permission: PushPermission.denied),
        secureStore = secureStore ?? MemoryKeyValueStore(),
        plainStore = plainStore ?? MemoryKeyValueStore() {
@@ -123,7 +123,7 @@ class Harness {
 
   /// Refuses notifications unless a test says otherwise, so that nothing is
   /// offered or registered.
-  final FakePushGateway push;
+  final PushGateway push;
   final MemoryKeyValueStore secureStore;
   final MemoryKeyValueStore plainStore;
   late final FakeServer server;

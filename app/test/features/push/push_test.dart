@@ -357,6 +357,33 @@ void main() {
     });
   });
 
+  testWidgets('a build without a push service says so', (tester) async {
+    final app = Harness(push: const UnavailablePushGateway());
+    await app.signIn(phone: FakeBackend.plantPhone);
+    await app.pumpApp(tester);
+    expect(find.byType(Dialog), findsNothing);
+    expect(app.backend.phones, isEmpty);
+    await app.goTo(tester, AppPaths.notifications);
+    expect(find.text('此版本的应用还不能接收通知'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('segment.critical')));
+    await tap(tester, find.byKey(const Key('push.quiet')));
+    await tap(tester, find.byKey(const Key('push.enabled')));
+    await tap(tester, find.byKey(const Key('push.enabled')));
+    expect(find.byType(Dialog), findsNothing);
+    final saved = app.backend.accounts.values
+        .singleWhere((a) => a.user.phone == FakeBackend.plantPhone)
+        .push;
+    expect(
+      (saved.minSeverity, saved.quietEnabled, saved.enabled),
+      ('critical', false, true),
+    );
+    await app.goTo(tester, DevicesPaths.info(_meter(app)));
+    await tap(tester, find.byKey(const Key('info.mute')));
+    await app.container.read(authServiceProvider).signOut();
+    await tester.pumpAndSettle();
+    expect(app.session.current, isNull);
+  });
+
   testWidgets('a push in front shows a banner that leads there', (
     tester,
   ) async {

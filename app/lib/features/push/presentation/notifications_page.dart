@@ -85,7 +85,10 @@ class NotificationsPage extends ConsumerWidget {
 
   Widget _content(BuildContext context, WidgetRef ref, PushPreferences value) {
     final strings = PushStrings.of(context);
-    final permission = ref.watch(pushPermissionProvider).value;
+    final available = ref.watch(pushGatewayProvider).available;
+    final permission = available
+        ? ref.watch(pushPermissionProvider).value
+        : null;
     final controller = ref.read(pushPreferencesProvider.notifier);
     void change(PushPreferencesPatch patch) =>
         unawaited(_try(context, controller.change(patch)));
@@ -101,6 +104,7 @@ class NotificationsPage extends ConsumerWidget {
 
     Future<void> enable(bool on) async {
       await _try(context, controller.change(PushPreferencesPatch(enabled: on)));
+      // Never true where the app cannot receive: there is no permission.
       if (on && permission == PushPermission.notAsked && context.mounted) {
         await askForPushes(context, ref);
       }
@@ -109,7 +113,14 @@ class NotificationsPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
       children: [
-        if (value.enabled && permission == PushPermission.notAsked) ...[
+        if (!available) ...[
+          NoticeCard(
+            key: const Key('push.unavailable'),
+            title: strings.unavailable,
+            message: strings.unavailableMessage,
+          ),
+          const SizedBox(height: AppSpacing.m),
+        ] else if (value.enabled && permission == PushPermission.notAsked) ...[
           NoticeCard(
             key: const Key('push.notAllowed'),
             title: strings.notAllowed,

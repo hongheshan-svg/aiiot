@@ -96,6 +96,7 @@ class PushRegistrar {
     final user = _ref.read(sessionStoreProvider).current?.user.id;
     _leaving = user;
     _sent = null;
+    if (!_ref.read(pushGatewayProvider).available) return;
     try {
       await _queue
           .then((_) async {

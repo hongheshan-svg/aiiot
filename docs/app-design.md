@@ -745,7 +745,7 @@ SVG 文件随素材包单独提供（不在本仓库）。没有素材时用外�
 - **点开推送**：打开该设备的告警并框出那一条，没有设备时打开告警列表；冷启动同样。未登录时登录后处理一次，换了账号则丢弃。告警或设备已不在时给出提示。附带数据不可信：只认四种 `kind`，id 只接受字母、数字、`-`、`_`，不做其他跳转。
 - **前台消息**：顶部横幅（文字由 App 按 `kind` 给出），点开到同一处，列表刷新。开着读屏时不自动消失。
 
-**接入真实通道。** 现在所有构建都用 `FakePushGateway`：不会收到任何推送，发布包也会把假令牌登记到服务端，正式发布前必须换掉。接入点只有一处：`app/lib/app/push.dart` 的 `buildPushGateway()`，返回一个实现 `core/push/push_gateway.dart` 中 `PushGateway` 的类。需要：
+**接入真实通道。** 现在没有真实通道：连真后端的构建用 `UnavailablePushGateway`，不登记、不询问权限，“通知”页说明此版本还不能接收通知（偏好仍可改）。`FakePushGateway` 只用于假后端、测试和带 `--dart-define=AIIOT_FAKE_PUSH=true` 的非发布构建（自动流程）。接入点只有一处：`app/lib/app/push.dart` 的 `buildPushGateway()`，返回一个实现 `core/push/push_gateway.dart` 中 `PushGateway` 的类。需要：
 
 | 通道 | 账号与配置 | 工程改动 |
 |---|---|---|
