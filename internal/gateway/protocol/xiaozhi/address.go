@@ -135,6 +135,19 @@ func (a *adapter) socketURL(o origin) (string, bool) {
 	return scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/") + SocketPath, true
 }
 
+// downloadBase is what download links are below for a device, chosen as for
+// socketURL.
+func (a *adapter) downloadBase(o origin) (string, bool) {
+	u, err := url.Parse(a.publicURL)
+	if err != nil || u.Host == "" || isLocal(u.Hostname()) {
+		if o.host == "" {
+			return "", false
+		}
+		return o.scheme + "://" + o.host, true
+	}
+	return strings.TrimRight(a.publicURL, "/"), true
+}
+
 func isLocal(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true

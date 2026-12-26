@@ -52,6 +52,8 @@ type Device struct {
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 	// FirmwareVersion holds the value of the "firmware_version" field.
 	FirmwareVersion string `json:"firmware_version,omitempty"`
+	// Versions of the other parts of the firmware, by component, as last reported.
+	ComponentVersions map[string]string `json:"component_versions,omitempty"`
 	// BoardType holds the value of the "board_type" field.
 	BoardType string `json:"board_type,omitempty"`
 	// IP holds the value of the "ip" field.
@@ -185,7 +187,7 @@ func (*Device) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case device.FieldGroupID, device.FieldParentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case device.FieldCarried, device.FieldProtocolConfig, device.FieldMetadata:
+		case device.FieldComponentVersions, device.FieldCarried, device.FieldProtocolConfig, device.FieldMetadata:
 			values[i] = new([]byte)
 		case device.FieldOnline, device.FieldLinkEncrypted:
 			values[i] = new(sql.NullBool)
@@ -303,6 +305,14 @@ func (_m *Device) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field firmware_version", values[i])
 			} else if value.Valid {
 				_m.FirmwareVersion = value.String
+			}
+		case device.FieldComponentVersions:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field component_versions", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ComponentVersions); err != nil {
+					return fmt.Errorf("unmarshal field component_versions: %w", err)
+				}
 			}
 		case device.FieldBoardType:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -509,6 +519,9 @@ func (_m *Device) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("firmware_version=")
 	builder.WriteString(_m.FirmwareVersion)
+	builder.WriteString(", ")
+	builder.WriteString("component_versions=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ComponentVersions))
 	builder.WriteString(", ")
 	builder.WriteString("board_type=")
 	builder.WriteString(_m.BoardType)

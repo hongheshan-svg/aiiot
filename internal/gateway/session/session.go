@@ -83,6 +83,7 @@ type session struct {
 	language string // set before capabilities are attached
 
 	refusalLogged atomic.Bool // control over the unencrypted link has been refused
+	conversing    atomic.Bool // media has been opened on this connection
 
 	ready chan struct{} // closed once own is complete
 	// own are the handlers of the capabilities of the connected device's
@@ -174,10 +175,18 @@ func (s *session) Send(m core.Message) error {
 	if err := s.permit(s.ctx, m); err != nil {
 		return err
 	}
+	if _, ok := m.(core.MediaOpen); ok {
+		s.conversing.Store(true)
+	}
 	return s.protocol().Send(m)
 }
 
 func (s *session) Close(reason core.CloseReason) {
+	// The hub hangs up: the conversation is over, and the device can be told
+	// to fetch what waited for that.
+	if (reason == core.ReasonFinished || reason == core.ReasonIdle) && s.conversing.Load() {
+		s.upgrade(false, true)
+	}
 	if p := s.protocol(); p != nil {
 		p.Close(reason) // may add a farewell
 	}
@@ -377,6 +386,9 @@ func (s *session) run() {
 	go s.read()
 	go s.pump()
 	s.flush()
+	if sup, ok := s.upgrades(); ok && sup.Push {
+		s.upgrade(true, false)
+	}
 	s.serve()
 }
 
@@ -602,6 +614,7 @@ func (s *session) pump() {
 
 // deliver shows a message to the handlers. It is false when they are gone.
 func (s *session) deliver(m core.Message) bool {
+	s.observe(m)
 	s.dispatch.Lock()
 	defer s.dispatch.Unlock()
 	if s.detached {
@@ -664,6 +677,7 @@ func (s *session) serve() {
 			idle.Reset(left)
 		case <-renew.C:
 			s.renew()
+			s.upgrade(false, false)
 			renew.Reset(interval())
 		}
 	}
@@ -745,6 +759,11 @@ func (s *session) request(m *bus.Msg) {
 	msg, err := core.Unmarshal(req.Message)
 	if err != nil {
 		s.respond(m, downlink.Response{Code: s.code(err)})
+		return
+	}
+	if _, check := msg.(core.FirmwareCheck); check && req.Op == downlink.OpSend && req.Device == uuid.Nil {
+		s.respond(m, downlink.Response{}) // whether and when is the session's affair
+		s.upgrade(false, false)
 		return
 	}
 	switch req.Op {

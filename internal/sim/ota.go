@@ -415,6 +415,7 @@ const attemptsPerCheck = 10
 func (d *Device) Boot(ctx context.Context) (*OTAResponse, error) {
 	var deadline context.Context
 	var lastCode string
+	installs := 0
 	for {
 		use := ctx
 		if deadline != nil {
@@ -425,8 +426,22 @@ func (d *Device) Boot(ctx context.Context) (*OTAResponse, error) {
 			return nil, activationError(ctx, deadline, err)
 		}
 		if r.Firmware != nil && r.Firmware.Upgrade {
-			d.warnf("server offers a firmware upgrade; the firmware would install it and reboot, the simulator skips it",
-				map[string]any{"version": r.Firmware.Version})
+			if d.cfg.Upgrade == UpgradeSkip {
+				d.warnf("server offers a firmware upgrade; the firmware would install it and reboot, the simulator skips it",
+					map[string]any{"version": r.Firmware.Version})
+			} else {
+				if installs == maxInstalls {
+					return nil, fmt.Errorf("sim: offered an upgrade %d times in one boot", installs+1)
+				}
+				installs++
+				restarted, err := d.install(use, r.Firmware)
+				if err != nil {
+					return nil, err
+				}
+				if restarted {
+					continue
+				}
+			}
 		}
 		if !r.ActivationPending() {
 			return r, nil

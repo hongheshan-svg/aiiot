@@ -18,6 +18,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -38,6 +39,7 @@ type adapter struct {
 	store       *store.Store
 	kv          kv.Store
 	devices     *device.Registry
+	upgrades    *firmware.Service // nil: nothing is upgraded
 	log         *slog.Logger
 	metrics     *metrics
 	now         func() time.Time
@@ -77,8 +79,9 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 	return &adapter{
 		cfg: c.DTU, idleTimeout: c.Gateway.IdleTimeout, publicURL: c.HTTP.PublicURL, masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, log: env.Log, metrics: m, now: time.Now,
-		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{}),
-		opening: map[net.Conn]struct{}{}, sources: map[string]int{},
+		devices:  device.New(env.Infra.Store, env.Infra.KV, device.Options{}),
+		upgrades: env.Firmware,
+		opening:  map[net.Conn]struct{}{}, sources: map[string]int{},
 	}, nil
 }
 

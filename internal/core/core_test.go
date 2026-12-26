@@ -31,6 +31,8 @@ func TestMessagesRoundTrip(t *testing.T) {
 		Native{Name: "system", Payload: json.RawMessage(`{"command":"reboot"}`)},
 		Presence{Online: true, ConnectionID: "c", At: at},
 		OTAStatus{Version: "1.2", State: OTADownloading, Percent: 40},
+		FirmwareUpgrade{Version: "1.3", URL: "https://example.test/f", Size: 9, SHA256: "ab"},
+		FirmwareCheck{},
 		Attachment{ID: "a1", Kind: AttachmentImage, MIMEType: "image/jpeg", BlobKey: "t/d/a1", Size: 5 << 32,
 			Meta: json.RawMessage(`{"question":"what is this"}`)},
 		PropertyReport{Sub: "3", Values: map[string]json.RawMessage{"kwh": json.RawMessage(`1.5`)}, At: at, Backfill: true,

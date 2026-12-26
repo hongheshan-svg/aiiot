@@ -766,6 +766,7 @@ var (
 		{Name: "link_encrypted", Type: field.TypeBool, Default: false},
 		{Name: "last_seen_at", Type: field.TypeTime, Nullable: true},
 		{Name: "firmware_version", Type: field.TypeString, Default: ""},
+		{Name: "component_versions", Type: field.TypeJSON, Nullable: true},
 		{Name: "board_type", Type: field.TypeString, Default: ""},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
@@ -790,25 +791,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "devices_tenants_tenant",
-				Columns:    []*schema.Column{DevicesColumns[24]},
+				Columns:    []*schema.Column{DevicesColumns[25]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_device_groups_group",
-				Columns:    []*schema.Column{DevicesColumns[25]},
+				Columns:    []*schema.Column{DevicesColumns[26]},
 				RefColumns: []*schema.Column{DeviceGroupsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_devices_children",
-				Columns:    []*schema.Column{DevicesColumns[26]},
+				Columns:    []*schema.Column{DevicesColumns[27]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "devices_products_devices",
-				Columns:    []*schema.Column{DevicesColumns[27]},
+				Columns:    []*schema.Column{DevicesColumns[28]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -817,27 +818,27 @@ var (
 			{
 				Name:    "device_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_product_id_device_key",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[27], DevicesColumns[3]},
+				Columns: []*schema.Column{DevicesColumns[28], DevicesColumns[3]},
 			},
 			{
 				Name:    "device_tenant_id_product_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[27], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[28], DevicesColumns[0]},
 			},
 			{
 				Name:    "device_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[25]},
+				Columns: []*schema.Column{DevicesColumns[26]},
 			},
 			{
 				Name:    "device_parent_address",
 				Unique:  true,
-				Columns: []*schema.Column{DevicesColumns[26], DevicesColumns[16]},
+				Columns: []*schema.Column{DevicesColumns[27], DevicesColumns[17]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "parent_id IS NOT NULL",
 				},
@@ -845,7 +846,7 @@ var (
 			{
 				Name:    "device_online_tenant",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -853,7 +854,7 @@ var (
 			{
 				Name:    "device_online_product",
 				Unique:  false,
-				Columns: []*schema.Column{DevicesColumns[24], DevicesColumns[27], DevicesColumns[0]},
+				Columns: []*schema.Column{DevicesColumns[25], DevicesColumns[28], DevicesColumns[0]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "online",
 				},
@@ -1151,12 +1152,16 @@ var (
 		{Name: "version", Type: field.TypeString},
 		{Name: "board_type", Type: field.TypeString, Default: ""},
 		{Name: "component", Type: field.TypeString, Default: ""},
+		{Name: "kind", Type: field.TypeString, Default: "esp"},
+		{Name: "chip", Type: field.TypeString, Default: ""},
+		{Name: "project_name", Type: field.TypeString, Default: ""},
+		{Name: "min_version", Type: field.TypeString, Default: ""},
 		{Name: "blob_key", Type: field.TypeString},
 		{Name: "size", Type: field.TypeInt64},
 		{Name: "sha256", Type: field.TypeString},
-		{Name: "release_notes", Type: field.TypeString, Size: 2147483647, Default: ""},
-		{Name: "force", Type: field.TypeBool, Default: false},
+		{Name: "release_notes", Type: field.TypeJSON},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"draft", "released", "withdrawn"}, Default: "draft"},
+		{Name: "released_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "product_id", Type: field.TypeUUID},
 	}
@@ -1168,13 +1173,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "firmwares_tenants_tenant",
-				Columns:    []*schema.Column{FirmwaresColumns[12]},
+				Columns:    []*schema.Column{FirmwaresColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "firmwares_products_firmwares",
-				Columns:    []*schema.Column{FirmwaresColumns[13]},
+				Columns:    []*schema.Column{FirmwaresColumns[17]},
 				RefColumns: []*schema.Column{ProductsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1183,12 +1188,12 @@ var (
 			{
 				Name:    "firmware_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{FirmwaresColumns[12], FirmwaresColumns[0]},
+				Columns: []*schema.Column{FirmwaresColumns[16], FirmwaresColumns[0]},
 			},
 			{
 				Name:    "firmware_product_id_component_board_type_version",
 				Unique:  true,
-				Columns: []*schema.Column{FirmwaresColumns[13], FirmwaresColumns[5], FirmwaresColumns[4], FirmwaresColumns[3]},
+				Columns: []*schema.Column{FirmwaresColumns[17], FirmwaresColumns[5], FirmwaresColumns[4], FirmwaresColumns[3]},
 			},
 		},
 	}
@@ -1238,10 +1243,21 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString, Default: ""},
 		{Name: "target", Type: field.TypeEnum, Enums: []string{"all", "percent", "devices"}},
 		{Name: "percent", Type: field.TypeInt, Default: 100},
 		{Name: "device_ids", Type: field.TypeJSON},
+		{Name: "reinstall", Type: field.TypeBool, Default: false},
+		{Name: "restart", Type: field.TypeBool, Default: false},
+		{Name: "window_start", Type: field.TypeString, Default: ""},
+		{Name: "window_end", Type: field.TypeString, Default: ""},
+		{Name: "timezone", Type: field.TypeString, Default: ""},
+		{Name: "failure_percent", Type: field.TypeInt, Default: 20},
+		{Name: "failure_minimum", Type: field.TypeInt, Default: 10},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"draft", "running", "paused", "done"}, Default: "draft"},
+		{Name: "pause_reason", Type: field.TypeString, Default: ""},
+		{Name: "started_at", Type: field.TypeTime, Nullable: true},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "firmware_id", Type: field.TypeUUID},
 	}
@@ -1253,13 +1269,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "ota_campaigns_tenants_tenant",
-				Columns:    []*schema.Column{OtaCampaignsColumns[7]},
+				Columns:    []*schema.Column{OtaCampaignsColumns[18]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "ota_campaigns_firmwares_firmware",
-				Columns:    []*schema.Column{OtaCampaignsColumns[8]},
+				Columns:    []*schema.Column{OtaCampaignsColumns[19]},
 				RefColumns: []*schema.Column{FirmwaresColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1268,17 +1284,17 @@ var (
 			{
 				Name:    "otacampaign_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{OtaCampaignsColumns[7], OtaCampaignsColumns[0]},
+				Columns: []*schema.Column{OtaCampaignsColumns[18], OtaCampaignsColumns[0]},
 			},
 			{
 				Name:    "otacampaign_firmware_id",
 				Unique:  false,
-				Columns: []*schema.Column{OtaCampaignsColumns[8]},
+				Columns: []*schema.Column{OtaCampaignsColumns[19]},
 			},
 			{
 				Name:    "otacampaign_tenant_id_status_id",
 				Unique:  false,
-				Columns: []*schema.Column{OtaCampaignsColumns[7], OtaCampaignsColumns[6], OtaCampaignsColumns[0]},
+				Columns: []*schema.Column{OtaCampaignsColumns[18], OtaCampaignsColumns[14], OtaCampaignsColumns[0]},
 			},
 		},
 	}
@@ -1287,12 +1303,25 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "component", Type: field.TypeString, Default: ""},
+		{Name: "source", Type: field.TypeEnum, Enums: []string{"campaign", "owner", "operator"}},
 		{Name: "from_version", Type: field.TypeString, Default: ""},
 		{Name: "to_version", Type: field.TypeString},
-		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "downloading", "succeeded", "failed"}, Default: "pending"},
-		{Name: "error", Type: field.TypeString, Size: 2147483647, Default: ""},
-		{Name: "campaign_id", Type: field.TypeUUID},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "offered", "downloading", "succeeded", "failed", "cancelled"}, Default: "pending"},
+		{Name: "open", Type: field.TypeBool, Default: true},
+		{Name: "force", Type: field.TypeBool, Default: false},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "failures", Type: field.TypeInt, Default: 0},
+		{Name: "error", Type: field.TypeString, Default: ""},
+		{Name: "requested_at", Type: field.TypeTime},
+		{Name: "offered_at", Type: field.TypeTime, Nullable: true},
+		{Name: "fetched_at", Type: field.TypeTime, Nullable: true},
+		{Name: "restarted_at", Type: field.TypeTime, Nullable: true},
+		{Name: "awaiting_restart", Type: field.TypeBool, Default: false},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
+		{Name: "campaign_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "firmware_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 	}
 	// OtaRecordsTable holds the schema information for the "ota_records" table.
@@ -1303,19 +1332,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "ota_records_ota_campaigns_records",
-				Columns:    []*schema.Column{OtaRecordsColumns[7]},
+				Columns:    []*schema.Column{OtaRecordsColumns[19]},
 				RefColumns: []*schema.Column{OtaCampaignsColumns[0]},
-				OnDelete:   schema.Cascade,
+				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "ota_records_tenants_tenant",
-				Columns:    []*schema.Column{OtaRecordsColumns[8]},
+				Columns:    []*schema.Column{OtaRecordsColumns[20]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
+				Symbol:     "ota_records_firmwares_firmware",
+				Columns:    []*schema.Column{OtaRecordsColumns[21]},
+				RefColumns: []*schema.Column{FirmwaresColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
 				Symbol:     "ota_records_devices_device",
-				Columns:    []*schema.Column{OtaRecordsColumns[9]},
+				Columns:    []*schema.Column{OtaRecordsColumns[22]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1324,22 +1359,35 @@ var (
 			{
 				Name:    "otarecord_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{OtaRecordsColumns[8], OtaRecordsColumns[0]},
+				Columns: []*schema.Column{OtaRecordsColumns[20], OtaRecordsColumns[0]},
 			},
 			{
-				Name:    "otarecord_campaign_id_device_id",
+				Name:    "otarecord_device_id_firmware_id",
 				Unique:  true,
-				Columns: []*schema.Column{OtaRecordsColumns[7], OtaRecordsColumns[9]},
+				Columns: []*schema.Column{OtaRecordsColumns[22], OtaRecordsColumns[21]},
+			},
+			{
+				Name:    "ota_record_one_open",
+				Unique:  true,
+				Columns: []*schema.Column{OtaRecordsColumns[22], OtaRecordsColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "open",
+				},
 			},
 			{
 				Name:    "otarecord_campaign_id_status",
 				Unique:  false,
-				Columns: []*schema.Column{OtaRecordsColumns[7], OtaRecordsColumns[5]},
+				Columns: []*schema.Column{OtaRecordsColumns[19], OtaRecordsColumns[7]},
+			},
+			{
+				Name:    "otarecord_open_status",
+				Unique:  false,
+				Columns: []*schema.Column{OtaRecordsColumns[8], OtaRecordsColumns[7]},
 			},
 			{
 				Name:    "otarecord_tenant_id_device_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{OtaRecordsColumns[8], OtaRecordsColumns[9], OtaRecordsColumns[0]},
+				Columns: []*schema.Column{OtaRecordsColumns[20], OtaRecordsColumns[22], OtaRecordsColumns[0]},
 			},
 		},
 	}
@@ -2003,7 +2051,8 @@ func init() {
 	OtaCampaignsTable.ForeignKeys[1].RefTable = FirmwaresTable
 	OtaRecordsTable.ForeignKeys[0].RefTable = OtaCampaignsTable
 	OtaRecordsTable.ForeignKeys[1].RefTable = TenantsTable
-	OtaRecordsTable.ForeignKeys[2].RefTable = DevicesTable
+	OtaRecordsTable.ForeignKeys[2].RefTable = FirmwaresTable
+	OtaRecordsTable.ForeignKeys[3].RefTable = DevicesTable
 	PendingCommandsTable.ForeignKeys[0].RefTable = TenantsTable
 	PendingCommandsTable.ForeignKeys[1].RefTable = DevicesTable
 	PendingCommandsTable.Annotation = &entsql.Annotation{}

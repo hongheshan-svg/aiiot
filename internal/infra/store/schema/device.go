@@ -113,6 +113,8 @@ func (Device) Fields() []ent.Field {
 			Comment("Whether the connection that set online is encrypted; meaningful only while online."),
 		field.Time("last_seen_at").Optional().Nillable(),
 		field.String("firmware_version").Default(""),
+		field.JSON("component_versions", map[string]string{}).Optional().
+			Comment("Versions of the other parts of the firmware, by component, as last reported."),
 		field.String("board_type").Default(""),
 		field.String("ip").Default(""),
 		field.Time("activated_at").Optional().Nillable(),
@@ -315,7 +317,8 @@ func version(s string) error {
 
 var versionRE = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
-// Firmware is an uploaded image.
+// Firmware is an uploaded image. Its file and what identifies it never change;
+// package firmware decides who is offered it.
 type Firmware struct{ ent.Schema }
 
 func (Firmware) Mixin() []ent.Mixin { return scoped() }
@@ -327,12 +330,18 @@ func (Firmware) Fields() []ent.Field {
 		field.String("board_type").Default("").Immutable().Comment(`"" fits every board.`),
 		field.String("component").Default("").Immutable().
 			Comment(`The part the image is for, such as an application; "" is the main firmware.`),
+		field.String("kind").Default("esp").Immutable().NotEmpty().Comment(`How the image was checked, such as "esp".`),
+		field.String("chip").Default("").Immutable(),
+		field.String("project_name").Default("").Immutable(),
+		field.String("min_version").Default("").Immutable().Validate(optional(version)).
+			Comment("Only devices that run at least this version are offered the image."),
 		field.String("blob_key").NotEmpty().Immutable(),
 		field.Int64("size").Positive().Immutable(),
 		field.String("sha256").Immutable().Match(regexp.MustCompile(`^[0-9a-f]{64}$`)),
-		field.Text("release_notes").Default(""),
-		field.Bool("force").Default(false),
+		field.JSON("release_notes", map[string]string{}).Default(map[string]string{}).
+			Comment("By BCP 47 tag."),
 		field.Enum("status").Values("draft", "released", "withdrawn").Default("draft"),
+		field.Time("released_at").Optional().Nillable(),
 	}
 }
 
@@ -344,7 +353,7 @@ func (Firmware) Indexes() []ent.Index {
 	return []ent.Index{index.Fields("product_id", "component", "board_type", "version").Unique()}
 }
 
-// OTACampaign rolls a firmware out.
+// OTACampaign rolls a firmware out without asking the owners.
 type OTACampaign struct{ ent.Schema }
 
 func (OTACampaign) Mixin() []ent.Mixin { return scoped() }
@@ -352,18 +361,32 @@ func (OTACampaign) Mixin() []ent.Mixin { return scoped() }
 func (OTACampaign) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("firmware_id", uuid.UUID{}).Immutable(),
+		field.String("name").Default("").Validate(maxBytes(200)),
 		field.Enum("target").Values("all", "percent", "devices"),
 		field.Int("percent").Default(100).Range(0, 100),
 		field.JSON("device_ids", []uuid.UUID{}).Default([]uuid.UUID{}).
 			Comment("Only a request: ownership is checked when an OTARecord is created per device."),
+		field.Bool("reinstall").Default(false).
+			Comment("Also offers the version to devices that run it or a newer one."),
+		field.Bool("restart").Default(false).
+			Comment("Idle devices are told to restart and fetch it, within the window."),
+		field.String("window_start").Default("").Comment(`"HH:MM"; "" with window_end: any time.`),
+		field.String("window_end").Default(""),
+		field.String("timezone").Default("").Comment(`Of the window; "" is the tenant's.`),
+		field.Int("failure_percent").Default(20).Range(0, 100).
+			Comment("The campaign pauses when more than this share of the devices it tried has failed."),
+		field.Int("failure_minimum").Default(10).Positive().Comment("Devices tried before the share counts."),
 		field.Enum("status").Values("draft", "running", "paused", "done").Default("draft"),
+		field.String("pause_reason").Default(""),
+		field.Time("started_at").Optional().Nillable(),
+		field.Time("finished_at").Optional().Nillable(),
 	}
 }
 
 func (OTACampaign) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("firmware", Firmware.Type).Field("firmware_id").Unique().Required().Immutable().Annotations(restrict),
-		edge.To("records", OTARecord.Type).Immutable().Annotations(cascade),
+		edge.To("records", OTARecord.Type).Annotations(restrict),
 	}
 }
 
@@ -374,33 +397,52 @@ func (OTACampaign) Indexes() []ent.Index {
 	}
 }
 
-// OTARecord is the progress of one device in a campaign.
+// OTARecord is what one device has to do with one firmware.
 type OTARecord struct{ ent.Schema }
 
 func (OTARecord) Mixin() []ent.Mixin { return scoped() }
 
 func (OTARecord) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("campaign_id", uuid.UUID{}).Immutable(),
 		field.UUID("device_id", uuid.UUID{}).Immutable(),
+		field.UUID("firmware_id", uuid.UUID{}).Immutable(),
+		field.String("component").Default("").Immutable(),
+		field.UUID("campaign_id", uuid.UUID{}).Optional().Nillable(),
+		field.Enum("source").Values("campaign", "owner", "operator").Comment("Who asked for the upgrade."),
 		field.String("from_version").Default(""),
 		field.String("to_version").NotEmpty().Immutable(),
-		field.Enum("status").Values("pending", "downloading", "succeeded", "failed").Default("pending"),
-		field.Text("error").Default(""),
+		field.Enum("status").Values("pending", "offered", "downloading", "succeeded", "failed", "cancelled").
+			Default("pending"),
+		field.Bool("open").Default(true).Comment("Set exactly while status is pending, offered or downloading."),
+		field.Bool("force").Default(false).Comment("An explicit reinstallation or downgrade."),
+		field.Int("attempts").Default(0).NonNegative().Comment("Offers made."),
+		field.Int("failures").Default(0).NonNegative().Comment("Offers that came to nothing."),
+		field.String("error").Default("").Comment("Code of the last failure or of the cancellation."),
+		field.Time("requested_at").Default(now).Comment("When it was started, or started anew."),
+		field.Time("offered_at").Optional().Nillable(),
+		field.Time("fetched_at").Optional().Nillable(),
+		// When the device was told to restart and fetch it, at most once for an
+		// attempt, and whether it has not asked again since.
+		field.Time("restarted_at").Optional().Nillable(),
+		field.Bool("awaiting_restart").Default(false),
+		field.Time("finished_at").Optional().Nillable(),
 	}
 }
 
 func (OTARecord) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.From("campaign", OTACampaign.Type).Ref("records").Field("campaign_id").Unique().Required().Immutable(),
+		edge.From("campaign", OTACampaign.Type).Ref("records").Field("campaign_id").Unique(),
+		edge.To("firmware", Firmware.Type).Field("firmware_id").Unique().Required().Immutable().Annotations(restrict),
 		edge.To("device", Device.Type).Field("device_id").Unique().Required().Immutable().Annotations(cascade),
 	}
 }
 
 func (OTARecord) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("campaign_id", "device_id").Unique(),
+		index.Fields("device_id", "firmware_id").Unique(),
+		uniqueWhere("ota_record_one_open", "open", "device_id", "component"),
 		index.Fields("campaign_id", "status"),
+		index.Fields("open", "status"),
 		index.Fields(tenantColumn, "device_id", "id"),
 	}
 }

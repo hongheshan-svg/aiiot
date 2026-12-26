@@ -17,6 +17,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -50,6 +51,11 @@ type Option func(*appapi.Deps, *adminapi.Deps)
 // with which the console registers devices and moves them behind a gateway.
 func WithDevicePlugins(p device.Plugins) Option {
 	return func(_ *appapi.Deps, d *adminapi.Deps) { d.DevicePlugins = p }
+}
+
+// WithUpgrades says what the devices of each protocol can do about firmware.
+func WithUpgrades(lookup firmware.Lookup) Option {
+	return func(d *appapi.Deps, a *adminapi.Deps) { d.Upgrades, a.Upgrades = lookup, lookup }
 }
 
 // WithModerator sets the content moderation of texts that a child will meet.
@@ -172,6 +178,11 @@ func build(inf *infra.Infra, sms notify.SMS, now func() time.Time, opts []Option
 	for _, o := range opts {
 		o(app, admin)
 	}
+	upgrades, err := firmware.FromInfra(inf, admin.Upgrades)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	}
+	app.Firmware, admin.Firmware, app.Downlink = upgrades, upgrades, admin.Downlink
 	return appapi.New(a, app), adminServer{adminapi.New(b, admin), series}, accounts, nil
 }
 

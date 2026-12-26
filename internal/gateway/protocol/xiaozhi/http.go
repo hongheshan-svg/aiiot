@@ -16,6 +16,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	upgrade "github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -43,6 +44,8 @@ type serverTime struct {
 type firmware struct {
 	Version string `json:"version"`
 	URL     string `json:"url"` // empty: no upgrade
+	// Force is 1 to install although the version is not newer.
+	Force int `json:"force,omitempty"`
 }
 
 // socketSettings is persisted by the device. Token is always sent, because an
@@ -212,6 +215,7 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	}
 	switch st.State {
 	case device.StateActive:
+		res.Firmware = a.upgrade(c, st.Device.ID, version, board)
 		res.WebSocket.Token, err = a.tokens.Issue(Name, core.DeviceRef{
 			TenantID: c.target.product.TenantID, ProductID: c.target.product.ID, DeviceID: st.Device.ID,
 			DeviceKey: st.Device.DeviceKey, ClientID: c.clientID, Language: st.Device.Language,
@@ -260,6 +264,29 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 	case device.StateDisabled:
 	}
 	reply(w, http.StatusOK, res)
+}
+
+// upgrade is the firmware member for an active device: what it runs, or what it
+// is to install. A failure is logged and keeps nobody from checking in.
+func (a *adapter) upgrade(c caller, deviceID uuid.UUID, version, board string) firmware {
+	out := firmware{Version: version}
+	o, err := a.upgrades.CheckIn(c.ctx, deviceID, upgrade.Seen{Version: version, Board: board})
+	if err != nil {
+		a.log.Error("could not look for an upgrade", "device", deviceID.String(), "error", err)
+		return out
+	}
+	if o == nil {
+		return out
+	}
+	base, ok := a.downloadBase(c.origin)
+	if !ok {
+		return out
+	}
+	out.Version, out.URL = o.Version, o.URL(base)
+	if o.Force {
+		out.Force = 1
+	}
+	return out
 }
 
 // foreignBurst is how long one report of a foreign client stands for those that

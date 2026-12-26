@@ -4673,6 +4673,22 @@ func (c *OTARecordClient) QueryCampaign(_m *OTARecord) *OTACampaignQuery {
 	return query
 }
 
+// QueryFirmware queries the firmware edge of a OTARecord.
+func (c *OTARecordClient) QueryFirmware(_m *OTARecord) *FirmwareQuery {
+	query := (&FirmwareClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(otarecord.Table, otarecord.FieldID, id),
+			sqlgraph.To(firmware.Table, firmware.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, otarecord.FirmwareTable, otarecord.FirmwareColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryDevice queries the device edge of a OTARecord.
 func (c *OTARecordClient) QueryDevice(_m *OTARecord) *DeviceQuery {
 	query := (&DeviceClient{config: c.config}).Query()

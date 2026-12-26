@@ -18,6 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core/plugin"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/session"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
@@ -61,8 +62,18 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
+	// The adapters say what their devices can do once they are built.
+	support := map[string]firmware.Support{}
+	upgrades, err := firmware.FromInfra(h.Infra, func(name string) (firmware.Support, bool) {
+		s, ok := support[name]
+		return s, ok
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gateway: %w", err)
+	}
 	protos, err := adapters.Build(func(name string) protocol.Env {
-		return protocol.Env{Infra: h.Infra, Tokens: tokens, Log: r.log.With("adapter", name), Metrics: h.Metrics}
+		return protocol.Env{Infra: h.Infra, Tokens: tokens, Log: r.log.With("adapter", name), Metrics: h.Metrics,
+			Firmware: upgrades}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
@@ -70,7 +81,7 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 
 	c := h.Infra.Config.Gateway
 	r.runtime, err = session.New(session.Deps{
-		Store: h.Infra.Store, Bus: h.Infra.Bus, Metrics: h.Metrics, Log: r.log, Capabilities: caps,
+		Store: h.Infra.Store, Bus: h.Infra.Bus, Metrics: h.Metrics, Log: r.log, Capabilities: caps, Firmware: upgrades,
 		Limits: session.Limits{
 			MaxConnections: c.MaxConnections, HandshakeTimeout: c.HandshakeTimeout, IdleTimeout: c.IdleTimeout,
 			PresenceInterval: c.PresenceInterval, MaxFrameBytes: c.MaxMessageBytes, WriteTimeout: c.WriteTimeout,
@@ -80,7 +91,11 @@ func build(h app.Host, adapters *plugin.Registry[protocol.Env, protocol.Adapter]
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
+	h.Router.Handle(firmware.DownloadPath, upgrades)
 	for _, a := range protos {
+		if u, ok := a.(protocol.Upgrader); ok {
+			support[a.Name()] = u.Upgrades()
+		}
 		acceptor := r.runtime.Acceptor(a)
 		a.Mount(h.Router, protocol.Endpoints{
 			Acceptor: acceptor,

@@ -35,30 +35,8 @@ func (_u *FirmwareUpdate) SetUpdatedAt(v time.Time) *FirmwareUpdate {
 }
 
 // SetReleaseNotes sets the "release_notes" field.
-func (_u *FirmwareUpdate) SetReleaseNotes(v string) *FirmwareUpdate {
+func (_u *FirmwareUpdate) SetReleaseNotes(v map[string]string) *FirmwareUpdate {
 	_u.mutation.SetReleaseNotes(v)
-	return _u
-}
-
-// SetNillableReleaseNotes sets the "release_notes" field if the given value is not nil.
-func (_u *FirmwareUpdate) SetNillableReleaseNotes(v *string) *FirmwareUpdate {
-	if v != nil {
-		_u.SetReleaseNotes(*v)
-	}
-	return _u
-}
-
-// SetForce sets the "force" field.
-func (_u *FirmwareUpdate) SetForce(v bool) *FirmwareUpdate {
-	_u.mutation.SetForce(v)
-	return _u
-}
-
-// SetNillableForce sets the "force" field if the given value is not nil.
-func (_u *FirmwareUpdate) SetNillableForce(v *bool) *FirmwareUpdate {
-	if v != nil {
-		_u.SetForce(*v)
-	}
 	return _u
 }
 
@@ -73,6 +51,26 @@ func (_u *FirmwareUpdate) SetNillableStatus(v *firmware.Status) *FirmwareUpdate 
 	if v != nil {
 		_u.SetStatus(*v)
 	}
+	return _u
+}
+
+// SetReleasedAt sets the "released_at" field.
+func (_u *FirmwareUpdate) SetReleasedAt(v time.Time) *FirmwareUpdate {
+	_u.mutation.SetReleasedAt(v)
+	return _u
+}
+
+// SetNillableReleasedAt sets the "released_at" field if the given value is not nil.
+func (_u *FirmwareUpdate) SetNillableReleasedAt(v *time.Time) *FirmwareUpdate {
+	if v != nil {
+		_u.SetReleasedAt(*v)
+	}
+	return _u
+}
+
+// ClearReleasedAt clears the value of the "released_at" field.
+func (_u *FirmwareUpdate) ClearReleasedAt() *FirmwareUpdate {
+	_u.mutation.ClearReleasedAt()
 	return _u
 }
 
@@ -155,13 +153,16 @@ func (_u *FirmwareUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		_spec.SetField(firmware.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.ReleaseNotes(); ok {
-		_spec.SetField(firmware.FieldReleaseNotes, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.Force(); ok {
-		_spec.SetField(firmware.FieldForce, field.TypeBool, value)
+		_spec.SetField(firmware.FieldReleaseNotes, field.TypeJSON, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(firmware.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.ReleasedAt(); ok {
+		_spec.SetField(firmware.FieldReleasedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReleasedAtCleared() {
+		_spec.ClearField(firmware.FieldReleasedAt, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -190,30 +191,8 @@ func (_u *FirmwareUpdateOne) SetUpdatedAt(v time.Time) *FirmwareUpdateOne {
 }
 
 // SetReleaseNotes sets the "release_notes" field.
-func (_u *FirmwareUpdateOne) SetReleaseNotes(v string) *FirmwareUpdateOne {
+func (_u *FirmwareUpdateOne) SetReleaseNotes(v map[string]string) *FirmwareUpdateOne {
 	_u.mutation.SetReleaseNotes(v)
-	return _u
-}
-
-// SetNillableReleaseNotes sets the "release_notes" field if the given value is not nil.
-func (_u *FirmwareUpdateOne) SetNillableReleaseNotes(v *string) *FirmwareUpdateOne {
-	if v != nil {
-		_u.SetReleaseNotes(*v)
-	}
-	return _u
-}
-
-// SetForce sets the "force" field.
-func (_u *FirmwareUpdateOne) SetForce(v bool) *FirmwareUpdateOne {
-	_u.mutation.SetForce(v)
-	return _u
-}
-
-// SetNillableForce sets the "force" field if the given value is not nil.
-func (_u *FirmwareUpdateOne) SetNillableForce(v *bool) *FirmwareUpdateOne {
-	if v != nil {
-		_u.SetForce(*v)
-	}
 	return _u
 }
 
@@ -228,6 +207,26 @@ func (_u *FirmwareUpdateOne) SetNillableStatus(v *firmware.Status) *FirmwareUpda
 	if v != nil {
 		_u.SetStatus(*v)
 	}
+	return _u
+}
+
+// SetReleasedAt sets the "released_at" field.
+func (_u *FirmwareUpdateOne) SetReleasedAt(v time.Time) *FirmwareUpdateOne {
+	_u.mutation.SetReleasedAt(v)
+	return _u
+}
+
+// SetNillableReleasedAt sets the "released_at" field if the given value is not nil.
+func (_u *FirmwareUpdateOne) SetNillableReleasedAt(v *time.Time) *FirmwareUpdateOne {
+	if v != nil {
+		_u.SetReleasedAt(*v)
+	}
+	return _u
+}
+
+// ClearReleasedAt clears the value of the "released_at" field.
+func (_u *FirmwareUpdateOne) ClearReleasedAt() *FirmwareUpdateOne {
+	_u.mutation.ClearReleasedAt()
 	return _u
 }
 
@@ -340,13 +339,16 @@ func (_u *FirmwareUpdateOne) sqlSave(ctx context.Context) (_node *Firmware, err 
 		_spec.SetField(firmware.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.ReleaseNotes(); ok {
-		_spec.SetField(firmware.FieldReleaseNotes, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.Force(); ok {
-		_spec.SetField(firmware.FieldForce, field.TypeBool, value)
+		_spec.SetField(firmware.FieldReleaseNotes, field.TypeJSON, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(firmware.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.ReleasedAt(); ok {
+		_spec.SetField(firmware.FieldReleasedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReleasedAtCleared() {
+		_spec.ClearField(firmware.FieldReleasedAt, field.TypeTime)
 	}
 	_node = &Firmware{config: _u.config}
 	_spec.Assign = _node.assignValues

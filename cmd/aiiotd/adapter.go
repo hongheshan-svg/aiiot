@@ -6,8 +6,10 @@ package main
 import (
 	"encoding/json"
 	"log/slog"
+	"sync"
 
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -46,4 +48,30 @@ func (o *operator) checkDeviceConfig(p *ent.Product, config json.RawMessage) err
 // go together, as they are going to be stored.
 func (o *operator) checkModel(p *ent.Product, config, model json.RawMessage) error {
 	return o.checker().CheckModel(p, config, model)
+}
+
+// upgradeSupport says what the devices of each protocol can do about firmware,
+// asking an adapter built for that only, once.
+func upgradeSupport(inf *infra.Infra) firmware.Lookup {
+	var mu sync.Mutex
+	known := map[string]*firmware.Support{}
+	return func(name string) (firmware.Support, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		sup, seen := known[name]
+		if !seen {
+			a, err := protocol.Registered().BuildOne(name, protocol.Env{Infra: inf, Log: inf.Log})
+			if err != nil {
+				inf.Log.Debug("protocol adapter not built", "adapter", name, "error", err)
+			} else if u, ok := a.(protocol.Upgrader); ok {
+				s := u.Upgrades()
+				sup = &s
+			}
+			known[name] = sup
+		}
+		if sup == nil {
+			return firmware.Support{}, false
+		}
+		return *sup, true
+	}
 }

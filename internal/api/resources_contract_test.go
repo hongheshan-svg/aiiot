@@ -33,6 +33,16 @@ var consoleResources = func() []operation {
 		// An empty object is a request these accept.
 		{"GET", "/products/" + id + "/display", ""}, {"PUT", "/products/" + id + "/display", ""},
 		{"POST", device + "/claim-code", ""}, {"DELETE", device + "/claim-code", ""}, {"POST", "/claim-codes", `{}`},
+		// An upload is not JSON, and an empty object asks for the newest release.
+		{"GET", "/firmware", ""}, {"POST", "/firmware", ""}, {"GET", "/firmware/" + id, ""},
+		{"PATCH", "/firmware/" + id, `{}`}, {"DELETE", "/firmware/" + id, ""}, {"POST", "/firmware/" + id + "/release", ""},
+		{"POST", "/firmware/" + id + "/withdraw", ""}, {"GET", "/firmware-campaigns", ""},
+		{"POST", "/firmware-campaigns", `{}`}, {"GET", "/firmware-campaigns/" + id, ""},
+		{"PATCH", "/firmware-campaigns/" + id, `{}`}, {"POST", "/firmware-campaigns/" + id + "/start", ""},
+		{"POST", "/firmware-campaigns/" + id + "/pause", ""}, {"POST", "/firmware-campaigns/" + id + "/resume", ""},
+		{"POST", "/firmware-campaigns/" + id + "/end", ""}, {"GET", "/firmware-campaigns/" + id + "/devices", ""},
+		{"GET", device + "/firmware", ""}, {"POST", device + "/firmware/upgrade", ""},
+		{"POST", device + "/firmware/cancel", ""},
 	}
 }()
 
@@ -59,12 +69,14 @@ func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
 	// so that what they provoked is there to be counted.
 	t.Run("scenarios", func(t *testing.T) {
 		for name, scenario := range map[string]func(*testing.T){
-			"products": func(t *testing.T) { productScenario(t, storetest.New(t)) },
-			"devices":  func(t *testing.T) { deviceScenario(t, storetest.New(t)) },
-			"alarms":   func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
-			"commands": func(t *testing.T) { commandScenario(t, storetest.New(t)) },
-			"repeated": func(t *testing.T) { repeatedScenario(t) },
-			"defaults": func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
+			"products":     func(t *testing.T) { productScenario(t, storetest.New(t)) },
+			"devices":      func(t *testing.T) { deviceScenario(t, storetest.New(t)) },
+			"alarms":       func(t *testing.T) { alarmScenario(t, storetest.New(t)) },
+			"commands":     func(t *testing.T) { commandScenario(t, storetest.New(t)) },
+			"repeated":     func(t *testing.T) { repeatedScenario(t) },
+			"defaults":     func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
+			"firmware":     func(t *testing.T) { firmwareScenario(t, storetest.New(t)) },
+			"app firmware": func(t *testing.T) { appFirmwareScenario(t, storetest.New(t)) },
 		} {
 			t.Run(name, func(t *testing.T) {
 				parallel(t)

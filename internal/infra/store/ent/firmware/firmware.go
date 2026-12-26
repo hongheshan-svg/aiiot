@@ -31,6 +31,14 @@ const (
 	FieldBoardType = "board_type"
 	// FieldComponent holds the string denoting the component field in the database.
 	FieldComponent = "component"
+	// FieldKind holds the string denoting the kind field in the database.
+	FieldKind = "kind"
+	// FieldChip holds the string denoting the chip field in the database.
+	FieldChip = "chip"
+	// FieldProjectName holds the string denoting the project_name field in the database.
+	FieldProjectName = "project_name"
+	// FieldMinVersion holds the string denoting the min_version field in the database.
+	FieldMinVersion = "min_version"
 	// FieldBlobKey holds the string denoting the blob_key field in the database.
 	FieldBlobKey = "blob_key"
 	// FieldSize holds the string denoting the size field in the database.
@@ -39,10 +47,10 @@ const (
 	FieldSha256 = "sha256"
 	// FieldReleaseNotes holds the string denoting the release_notes field in the database.
 	FieldReleaseNotes = "release_notes"
-	// FieldForce holds the string denoting the force field in the database.
-	FieldForce = "force"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldReleasedAt holds the string denoting the released_at field in the database.
+	FieldReleasedAt = "released_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeProduct holds the string denoting the product edge name in mutations.
@@ -75,12 +83,16 @@ var Columns = []string{
 	FieldVersion,
 	FieldBoardType,
 	FieldComponent,
+	FieldKind,
+	FieldChip,
+	FieldProjectName,
+	FieldMinVersion,
 	FieldBlobKey,
 	FieldSize,
 	FieldSha256,
 	FieldReleaseNotes,
-	FieldForce,
 	FieldStatus,
+	FieldReleasedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -113,6 +125,18 @@ var (
 	DefaultBoardType string
 	// DefaultComponent holds the default value on creation for the "component" field.
 	DefaultComponent string
+	// DefaultKind holds the default value on creation for the "kind" field.
+	DefaultKind string
+	// KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	KindValidator func(string) error
+	// DefaultChip holds the default value on creation for the "chip" field.
+	DefaultChip string
+	// DefaultProjectName holds the default value on creation for the "project_name" field.
+	DefaultProjectName string
+	// DefaultMinVersion holds the default value on creation for the "min_version" field.
+	DefaultMinVersion string
+	// MinVersionValidator is a validator for the "min_version" field. It is called by the builders before save.
+	MinVersionValidator func(string) error
 	// BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
 	BlobKeyValidator func(string) error
 	// SizeValidator is a validator for the "size" field. It is called by the builders before save.
@@ -120,9 +144,7 @@ var (
 	// Sha256Validator is a validator for the "sha256" field. It is called by the builders before save.
 	Sha256Validator func(string) error
 	// DefaultReleaseNotes holds the default value on creation for the "release_notes" field.
-	DefaultReleaseNotes string
-	// DefaultForce holds the default value on creation for the "force" field.
-	DefaultForce bool
+	DefaultReleaseNotes map[string]string
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -197,6 +219,26 @@ func ByComponent(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldComponent, opts...).ToFunc()
 }
 
+// ByKind orders the results by the kind field.
+func ByKind(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKind, opts...).ToFunc()
+}
+
+// ByChip orders the results by the chip field.
+func ByChip(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldChip, opts...).ToFunc()
+}
+
+// ByProjectName orders the results by the project_name field.
+func ByProjectName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProjectName, opts...).ToFunc()
+}
+
+// ByMinVersion orders the results by the min_version field.
+func ByMinVersion(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMinVersion, opts...).ToFunc()
+}
+
 // ByBlobKey orders the results by the blob_key field.
 func ByBlobKey(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBlobKey, opts...).ToFunc()
@@ -212,19 +254,14 @@ func BySha256(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSha256, opts...).ToFunc()
 }
 
-// ByReleaseNotes orders the results by the release_notes field.
-func ByReleaseNotes(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldReleaseNotes, opts...).ToFunc()
-}
-
-// ByForce orders the results by the force field.
-func ByForce(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldForce, opts...).ToFunc()
-}
-
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByReleasedAt orders the results by the released_at field.
+func ByReleasedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReleasedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
@@ -27,18 +28,44 @@ type OTARecord struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
-	// CampaignID holds the value of the "campaign_id" field.
-	CampaignID uuid.UUID `json:"campaign_id,omitempty"`
 	// DeviceID holds the value of the "device_id" field.
 	DeviceID uuid.UUID `json:"device_id,omitempty"`
+	// FirmwareID holds the value of the "firmware_id" field.
+	FirmwareID uuid.UUID `json:"firmware_id,omitempty"`
+	// Component holds the value of the "component" field.
+	Component string `json:"component,omitempty"`
+	// CampaignID holds the value of the "campaign_id" field.
+	CampaignID *uuid.UUID `json:"campaign_id,omitempty"`
+	// Who asked for the upgrade.
+	Source otarecord.Source `json:"source,omitempty"`
 	// FromVersion holds the value of the "from_version" field.
 	FromVersion string `json:"from_version,omitempty"`
 	// ToVersion holds the value of the "to_version" field.
 	ToVersion string `json:"to_version,omitempty"`
 	// Status holds the value of the "status" field.
 	Status otarecord.Status `json:"status,omitempty"`
-	// Error holds the value of the "error" field.
+	// Set exactly while status is pending, offered or downloading.
+	Open bool `json:"open,omitempty"`
+	// An explicit reinstallation or downgrade.
+	Force bool `json:"force,omitempty"`
+	// Offers made.
+	Attempts int `json:"attempts,omitempty"`
+	// Offers that came to nothing.
+	Failures int `json:"failures,omitempty"`
+	// Code of the last failure or of the cancellation.
 	Error string `json:"error,omitempty"`
+	// When it was started, or started anew.
+	RequestedAt time.Time `json:"requested_at,omitempty"`
+	// OfferedAt holds the value of the "offered_at" field.
+	OfferedAt *time.Time `json:"offered_at,omitempty"`
+	// FetchedAt holds the value of the "fetched_at" field.
+	FetchedAt *time.Time `json:"fetched_at,omitempty"`
+	// RestartedAt holds the value of the "restarted_at" field.
+	RestartedAt *time.Time `json:"restarted_at,omitempty"`
+	// AwaitingRestart holds the value of the "awaiting_restart" field.
+	AwaitingRestart bool `json:"awaiting_restart,omitempty"`
+	// FinishedAt holds the value of the "finished_at" field.
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the OTARecordQuery when eager-loading is set.
 	Edges        OTARecordEdges `json:"edges"`
@@ -51,11 +78,13 @@ type OTARecordEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// Campaign holds the value of the campaign edge.
 	Campaign *OTACampaign `json:"campaign,omitempty"`
+	// Firmware holds the value of the firmware edge.
+	Firmware *Firmware `json:"firmware,omitempty"`
 	// Device holds the value of the device edge.
 	Device *Device `json:"device,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -80,12 +109,23 @@ func (e OTARecordEdges) CampaignOrErr() (*OTACampaign, error) {
 	return nil, &NotLoadedError{edge: "campaign"}
 }
 
+// FirmwareOrErr returns the Firmware value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e OTARecordEdges) FirmwareOrErr() (*Firmware, error) {
+	if e.Firmware != nil {
+		return e.Firmware, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: firmware.Label}
+	}
+	return nil, &NotLoadedError{edge: "firmware"}
+}
+
 // DeviceOrErr returns the Device value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e OTARecordEdges) DeviceOrErr() (*Device, error) {
 	if e.Device != nil {
 		return e.Device, nil
-	} else if e.loadedTypes[2] {
+	} else if e.loadedTypes[3] {
 		return nil, &NotFoundError{label: device.Label}
 	}
 	return nil, &NotLoadedError{edge: "device"}
@@ -96,11 +136,17 @@ func (*OTARecord) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case otarecord.FieldFromVersion, otarecord.FieldToVersion, otarecord.FieldStatus, otarecord.FieldError:
+		case otarecord.FieldCampaignID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case otarecord.FieldOpen, otarecord.FieldForce, otarecord.FieldAwaitingRestart:
+			values[i] = new(sql.NullBool)
+		case otarecord.FieldAttempts, otarecord.FieldFailures:
+			values[i] = new(sql.NullInt64)
+		case otarecord.FieldComponent, otarecord.FieldSource, otarecord.FieldFromVersion, otarecord.FieldToVersion, otarecord.FieldStatus, otarecord.FieldError:
 			values[i] = new(sql.NullString)
-		case otarecord.FieldCreatedAt, otarecord.FieldUpdatedAt:
+		case otarecord.FieldCreatedAt, otarecord.FieldUpdatedAt, otarecord.FieldRequestedAt, otarecord.FieldOfferedAt, otarecord.FieldFetchedAt, otarecord.FieldRestartedAt, otarecord.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
-		case otarecord.FieldID, otarecord.FieldTenantID, otarecord.FieldCampaignID, otarecord.FieldDeviceID:
+		case otarecord.FieldID, otarecord.FieldTenantID, otarecord.FieldDeviceID, otarecord.FieldFirmwareID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -141,17 +187,36 @@ func (_m *OTARecord) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.TenantID = *value
 			}
-		case otarecord.FieldCampaignID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field campaign_id", values[i])
-			} else if value != nil {
-				_m.CampaignID = *value
-			}
 		case otarecord.FieldDeviceID:
 			if value, ok := values[i].(*uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field device_id", values[i])
 			} else if value != nil {
 				_m.DeviceID = *value
+			}
+		case otarecord.FieldFirmwareID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field firmware_id", values[i])
+			} else if value != nil {
+				_m.FirmwareID = *value
+			}
+		case otarecord.FieldComponent:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field component", values[i])
+			} else if value.Valid {
+				_m.Component = value.String
+			}
+		case otarecord.FieldCampaignID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field campaign_id", values[i])
+			} else if value.Valid {
+				_m.CampaignID = new(uuid.UUID)
+				*_m.CampaignID = *value.S.(*uuid.UUID)
+			}
+		case otarecord.FieldSource:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field source", values[i])
+			} else if value.Valid {
+				_m.Source = otarecord.Source(value.String)
 			}
 		case otarecord.FieldFromVersion:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -171,11 +236,75 @@ func (_m *OTARecord) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = otarecord.Status(value.String)
 			}
+		case otarecord.FieldOpen:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field open", values[i])
+			} else if value.Valid {
+				_m.Open = value.Bool
+			}
+		case otarecord.FieldForce:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field force", values[i])
+			} else if value.Valid {
+				_m.Force = value.Bool
+			}
+		case otarecord.FieldAttempts:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field attempts", values[i])
+			} else if value.Valid {
+				_m.Attempts = int(value.Int64)
+			}
+		case otarecord.FieldFailures:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field failures", values[i])
+			} else if value.Valid {
+				_m.Failures = int(value.Int64)
+			}
 		case otarecord.FieldError:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field error", values[i])
 			} else if value.Valid {
 				_m.Error = value.String
+			}
+		case otarecord.FieldRequestedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field requested_at", values[i])
+			} else if value.Valid {
+				_m.RequestedAt = value.Time
+			}
+		case otarecord.FieldOfferedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field offered_at", values[i])
+			} else if value.Valid {
+				_m.OfferedAt = new(time.Time)
+				*_m.OfferedAt = value.Time
+			}
+		case otarecord.FieldFetchedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field fetched_at", values[i])
+			} else if value.Valid {
+				_m.FetchedAt = new(time.Time)
+				*_m.FetchedAt = value.Time
+			}
+		case otarecord.FieldRestartedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field restarted_at", values[i])
+			} else if value.Valid {
+				_m.RestartedAt = new(time.Time)
+				*_m.RestartedAt = value.Time
+			}
+		case otarecord.FieldAwaitingRestart:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field awaiting_restart", values[i])
+			} else if value.Valid {
+				_m.AwaitingRestart = value.Bool
+			}
+		case otarecord.FieldFinishedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field finished_at", values[i])
+			} else if value.Valid {
+				_m.FinishedAt = new(time.Time)
+				*_m.FinishedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -198,6 +327,11 @@ func (_m *OTARecord) QueryTenant() *TenantQuery {
 // QueryCampaign queries the "campaign" edge of the OTARecord entity.
 func (_m *OTARecord) QueryCampaign() *OTACampaignQuery {
 	return NewOTARecordClient(_m.config).QueryCampaign(_m)
+}
+
+// QueryFirmware queries the "firmware" edge of the OTARecord entity.
+func (_m *OTARecord) QueryFirmware() *FirmwareQuery {
+	return NewOTARecordClient(_m.config).QueryFirmware(_m)
 }
 
 // QueryDevice queries the "device" edge of the OTARecord entity.
@@ -237,11 +371,22 @@ func (_m *OTARecord) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
-	builder.WriteString("campaign_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.CampaignID))
-	builder.WriteString(", ")
 	builder.WriteString("device_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DeviceID))
+	builder.WriteString(", ")
+	builder.WriteString("firmware_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FirmwareID))
+	builder.WriteString(", ")
+	builder.WriteString("component=")
+	builder.WriteString(_m.Component)
+	builder.WriteString(", ")
+	if v := _m.CampaignID; v != nil {
+		builder.WriteString("campaign_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("source=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Source))
 	builder.WriteString(", ")
 	builder.WriteString("from_version=")
 	builder.WriteString(_m.FromVersion)
@@ -252,8 +397,46 @@ func (_m *OTARecord) String() string {
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
 	builder.WriteString(", ")
+	builder.WriteString("open=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Open))
+	builder.WriteString(", ")
+	builder.WriteString("force=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Force))
+	builder.WriteString(", ")
+	builder.WriteString("attempts=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Attempts))
+	builder.WriteString(", ")
+	builder.WriteString("failures=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Failures))
+	builder.WriteString(", ")
 	builder.WriteString("error=")
 	builder.WriteString(_m.Error)
+	builder.WriteString(", ")
+	builder.WriteString("requested_at=")
+	builder.WriteString(_m.RequestedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	if v := _m.OfferedAt; v != nil {
+		builder.WriteString("offered_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.FetchedAt; v != nil {
+		builder.WriteString("fetched_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.RestartedAt; v != nil {
+		builder.WriteString("restarted_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("awaiting_restart=")
+	builder.WriteString(fmt.Sprintf("%v", _m.AwaitingRestart))
+	builder.WriteString(", ")
+	if v := _m.FinishedAt; v != nil {
+		builder.WriteString("finished_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

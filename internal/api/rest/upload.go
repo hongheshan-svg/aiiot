@@ -7,6 +7,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"slices"
 
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 )
@@ -60,4 +61,82 @@ func (r *Request) File(name string, limit int64, tooLarge string) ([]byte, error
 	}
 	r.body, r.read = file, true
 	return file, nil
+}
+
+// maxFormValue bounds a member of a form beside the file.
+const maxFormValue = 64 << 10
+
+// Upload reads a multipart/form-data body of the members named in fields and of
+// one file in the part named name. The file, of at most limit bytes, is handed
+// to take as it arrives, so it is not held in memory; more is refused with 413
+// and the code tooLarge. take reads all of it. A request like this cannot be
+// made idempotent.
+func (r *Request) Upload(name string, limit int64, tooLarge string, take func(io.Reader) error,
+	fields ...string) (map[string]string, error) {
+	media, params, err := mime.ParseMediaType(r.Header("Content-Type"))
+	if err != nil || media != "multipart/form-data" || params["boundary"] == "" {
+		return nil, Malformed()
+	}
+	body := http.MaxBytesReader(r.w, r.r.Body, limit+maxFormValue+multipartOverhead)
+	fail := func(err error) error {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return E(http.StatusRequestEntityTooLarge, tooLarge)
+		}
+		return Malformed()
+	}
+	parts := multipart.NewReader(body, params["boundary"])
+	values, got := map[string]string{}, false
+	for {
+		part, err := parts.NextRawPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fail(err)
+		}
+		field := part.FormName()
+		if _, twice := values[field]; twice || field == name && got {
+			return nil, Malformed()
+		}
+		switch {
+		case field == name:
+			got = true
+			read := &counted{r: part}
+			if err := take(read); err != nil {
+				if read.err != nil {
+					return nil, fail(read.err)
+				}
+				return nil, err
+			}
+		case slices.Contains(fields, field):
+			b, err := io.ReadAll(io.LimitReader(part, maxFormValue+1))
+			if err != nil {
+				return nil, fail(err)
+			}
+			if len(b) > maxFormValue {
+				return nil, Field(field, iam.InvalidFormat)
+			}
+			values[field] = string(b)
+		default:
+			return nil, Field(clipName(field), "unknown")
+		}
+	}
+	if !got {
+		return nil, Field(name, iam.Required)
+	}
+	return values, nil
+}
+
+// counted remembers why reading failed.
+type counted struct {
+	r   io.Reader
+	err error
+}
+
+func (c *counted) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		c.err = err
+	}
+	return n, err
 }

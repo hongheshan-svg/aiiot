@@ -300,6 +300,9 @@ func (s *session) Send(m core.Message) error {
 		out.Type, out.Emotion, out.Text = "llm", m.Name, m.Text
 	case core.MCP:
 		return s.sendMCP(m)
+	case core.FirmwareCheck:
+		// The firmware restarts, and checks in as it starts.
+		return s.native(core.Native{Name: "system", Payload: json.RawMessage(`{"command":"reboot"}`)})
 	case core.Native:
 		return s.native(m)
 	default:

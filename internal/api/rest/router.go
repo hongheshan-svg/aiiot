@@ -94,6 +94,11 @@ type Response struct {
 // OK is a 200 with a body.
 func OK(body any) (Response, error) { return Response{Status: http.StatusOK, Body: body}, nil }
 
+// Accepted answers 202: what was asked happens later.
+func Accepted(body any) (Response, error) {
+	return Response{Status: http.StatusAccepted, Body: body}, nil
+}
+
 // Created is a 201 with a body.
 func Created(body any) (Response, error) {
 	return Response{Status: http.StatusCreated, Body: body}, nil

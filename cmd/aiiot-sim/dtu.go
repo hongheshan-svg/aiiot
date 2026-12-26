@@ -18,7 +18,7 @@ import (
 // runDTU plays a DTU with simulated power meters until it is interrupted.
 func runDTU(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) int {
 	var c sim.DTUConfig
-	var key, meters, caFile string
+	var key, meters, caFile, upgrade string
 	var seed uint64
 	var holds holdFlags
 	fs := flag.NewFlagSet("aiiot-sim dtu", flag.ContinueOnError)
@@ -31,6 +31,10 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 	fs.StringVar(&meters, "meters", "1,2", "Modbus addresses of the simulated meters")
 	fs.Uint64Var(&seed, "seed", 1, "seed of the values")
 	fs.Var(&holds, "hold", "unit:address=value, a holding register that keeps this raw value; repeat for more")
+	fs.StringVar(&c.Firmware, "firmware-version", "", "take firmware upgrades, running this version; empty for a transparent DTU")
+	fs.StringVar(&c.Board, "board", "", "board type, with -firmware-version")
+	fs.StringVar(&upgrade, "upgrade", string(sim.UpgradeInstall), "what to do with an offered firmware: install, "+
+		"broken-download, no-boot, old-version or vanish")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
@@ -45,6 +49,9 @@ func runDTU(ctx context.Context, args []string, getenv func(string) string, stde
 		key = getenv(hmacKeyEnv)
 	}
 	var err error
+	if c.Upgrade, err = sim.ParseUpgradeBehavior(upgrade); err != nil {
+		return usage(err)
+	}
 	if caFile != "" {
 		if c.TLS, err = sim.TLSConfig(caFile); err != nil {
 			return usage(err)

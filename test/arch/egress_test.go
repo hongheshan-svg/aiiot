@@ -110,6 +110,7 @@ var servers = map[string]string{
 	"internal/audio/opus":   "cgo binding to libopus",
 	"internal/capability/voice/llm/internal/wire": "classifies network errors",
 	"internal/capability/voice/provider":          "status codes",
+	"internal/firmware":                           "serves firmware downloads",
 	"internal/gateway/protocol":                   "serves",
 	"internal/gateway/protocol/dtu":               "listens for devices",
 	"internal/gateway/protocol/xiaozhi":           "serves devices",

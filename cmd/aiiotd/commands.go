@@ -33,7 +33,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.AddCommand(newServeCmd(), newVersionCmd(), newConfigCmd(), newSetupCmd(), newTenantCmd(), newProductCmd(),
 		newAgentCmd(), newVoiceCmd(), newCredentialCmd(), newGroupCmd(), newDeviceCmd(),
-		newAlarmRuleCmd(), newAlarmCmd(), newAccountCmd())
+		newAlarmRuleCmd(), newAlarmCmd(), newAccountCmd(), newFirmwareCmd())
 	return root
 }
 
@@ -101,7 +101,7 @@ func runNode(ctx context.Context, inf *infra.Infra) error {
 	}
 	// As serve has told the egress guard: the demo build allows private ones.
 	apiOptions = append(apiOptions, api.WithPublicVendorAddressesOnly(
-		!inf.Config.Voice.AllowPrivateVendorAddresses && demo == nil))
+		!inf.Config.Voice.AllowPrivateVendorAddresses && demo == nil), api.WithUpgrades(upgradeSupport(inf)))
 	roles := app.RoleRegistry{
 		config.RoleGateway: gateway.New,
 		config.RoleAPI:     api.NewWith(apiOptions...),

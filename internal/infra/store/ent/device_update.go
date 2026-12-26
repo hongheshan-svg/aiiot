@@ -205,6 +205,18 @@ func (_u *DeviceUpdate) SetNillableFirmwareVersion(v *string) *DeviceUpdate {
 	return _u
 }
 
+// SetComponentVersions sets the "component_versions" field.
+func (_u *DeviceUpdate) SetComponentVersions(v map[string]string) *DeviceUpdate {
+	_u.mutation.SetComponentVersions(v)
+	return _u
+}
+
+// ClearComponentVersions clears the value of the "component_versions" field.
+func (_u *DeviceUpdate) ClearComponentVersions() *DeviceUpdate {
+	_u.mutation.ClearComponentVersions()
+	return _u
+}
+
 // SetBoardType sets the "board_type" field.
 func (_u *DeviceUpdate) SetBoardType(v string) *DeviceUpdate {
 	_u.mutation.SetBoardType(v)
@@ -579,6 +591,12 @@ func (_u *DeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.FirmwareVersion(); ok {
 		_spec.SetField(device.FieldFirmwareVersion, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.ComponentVersions(); ok {
+		_spec.SetField(device.FieldComponentVersions, field.TypeJSON, value)
+	}
+	if _u.mutation.ComponentVersionsCleared() {
+		_spec.ClearField(device.FieldComponentVersions, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.BoardType(); ok {
 		_spec.SetField(device.FieldBoardType, field.TypeString, value)
 	}
@@ -908,6 +926,18 @@ func (_u *DeviceUpdateOne) SetNillableFirmwareVersion(v *string) *DeviceUpdateOn
 	if v != nil {
 		_u.SetFirmwareVersion(*v)
 	}
+	return _u
+}
+
+// SetComponentVersions sets the "component_versions" field.
+func (_u *DeviceUpdateOne) SetComponentVersions(v map[string]string) *DeviceUpdateOne {
+	_u.mutation.SetComponentVersions(v)
+	return _u
+}
+
+// ClearComponentVersions clears the value of the "component_versions" field.
+func (_u *DeviceUpdateOne) ClearComponentVersions() *DeviceUpdateOne {
+	_u.mutation.ClearComponentVersions()
 	return _u
 }
 
@@ -1314,6 +1344,12 @@ func (_u *DeviceUpdateOne) sqlSave(ctx context.Context) (_node *Device, err erro
 	}
 	if value, ok := _u.mutation.FirmwareVersion(); ok {
 		_spec.SetField(device.FieldFirmwareVersion, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ComponentVersions(); ok {
+		_spec.SetField(device.FieldComponentVersions, field.TypeJSON, value)
+	}
+	if _u.mutation.ComponentVersionsCleared() {
+		_spec.ClearField(device.FieldComponentVersions, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.BoardType(); ok {
 		_spec.SetField(device.FieldBoardType, field.TypeString, value)

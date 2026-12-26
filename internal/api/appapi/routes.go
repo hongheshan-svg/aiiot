@@ -12,6 +12,8 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/character"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
+	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -35,6 +37,13 @@ type Deps struct {
 	Provided []string
 	// CallTimeout bounds a service call of a device; zero for the default.
 	CallTimeout time.Duration
+
+	// Upgrades says what the devices of a protocol can do about firmware.
+	// Without it none can be upgraded.
+	Upgrades firmware.Lookup
+	// Firmware and Downlink are set by the server that builds the API.
+	Firmware *firmware.Service
+	Downlink *downlink.Client
 
 	svc services
 }

@@ -166,3 +166,12 @@ email:                  # nothing sends mail yet
 log:
   level: info
   format: json
+
+firmware:               # firmware upgrades, see docs/firmware.md
+  max_size: 33554432    # largest image, bytes
+  max_downloads: 32     # at once on one node
+  attempts: 3           # offers of one version before a device counts as failed
+  attempt_timeout: 1h   # no new version and no word by then: failed
+  pending_timeout: 168h # the device never came for it
+  link_ttl: 1h
+  download_timeout: 30m

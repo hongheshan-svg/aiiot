@@ -144,11 +144,12 @@
 `id`、`session_id`、`role`（`user` / `assistant` / `tool`）、`text`、`audio_key`（对象存储键，可空）、`emotion`、`tool_name`、`latency_ms`（JSON：各环节耗时）、`created_at`。
 
 ### Firmware 固件
-`id`、`product_id`、`version`（点分整数，如 `2.6.1`）、`component`（固件所属部件，如应用或系统镜像；空串是设备的主固件；不可改）、`board_type`、`blob_key`、`size`、`sha256`、`release_notes`、`force`、`status`（`draft` / `released` / `withdrawn`）。
+`id`、`product_id`、`version`（点分整数，如 `2.6.1`）、`component`（固件所属部件，如应用或系统镜像；空串是设备的主固件；不可改）、`board_type`（空串为所有板型）、`kind`（`esp` / `binary`）、`chip`、`project_name`、`min_version`、`blob_key`、`size`、`sha256`、`release_notes`（BCP 47 语言到文本）、`status`（`draft` / `released` / `withdrawn`）、`released_at`。发布后文件不改。规则见 [firmware.md](firmware.md)。
 
 ### OTACampaign 升级任务 / OTARecord 升级记录
-任务：`id`、`firmware_id`、`target`（`all` / `percent` / `devices`）、`percent`、`device_ids`、`status`（`draft` / `running` / `paused` / `done`）。
-记录：`id`、`campaign_id`、`device_id`、`from_version`、`to_version`、`status`（`pending` / `downloading` / `succeeded` / `failed`）、`error`。
+任务：`id`、`name`、`firmware_id`、`target`（`all` / `percent` / `devices`）、`percent`、`device_ids`、`reinstall`、`restart`、`window_start`、`window_end`、`timezone`、`failure_percent`、`failure_minimum`、`status`（`draft` / `running` / `paused` / `done`）、`pause_reason`、`started_at`、`finished_at`。
+记录（每台设备每个固件一行，每个部件至多一个未结束的）：`id`、`device_id`、`firmware_id`、`component`、`campaign_id`（可空）、`source`（`campaign` / `owner` / `operator`）、`from_version`、`to_version`、`status`（`pending` / `offered` / `downloading` / `succeeded` / `failed` / `cancelled`）、`force`、`attempts`、`failures`、`error`、`requested_at`、`offered_at`、`fetched_at`、`restarted_at`、`awaiting_restart`、`finished_at`。
+设备另有 `component_versions`（其他部件的版本，JSON）。
 
 ### PendingCommand 待下发指令
 发给可能不在线的设备的指令。`id`、`device_id`（下挂设备用它自己的 id）、`kind`（`service` 服务调用，默认；`property_set` 写属性；不可改）、`service`（服务 id；`property_set` 时为空串，由数据库检查）、`arguments`（JSON，默认 `{}`；`property_set` 时是按属性 id 的值）、`status`（`pending` 默认 / `delivered` / `succeeded` / `failed` / `expired` / `cancelled`）、`result`（JSON，可空）、`error`（给人看的英文说明）、`error_code`（失败原因的代码，默认空串）、`expires_at`、`delivered_at`、`finished_at`（后两项可空）、`created_by`（自由文本，可空串）。按（`device_id`，`status`）建索引。
@@ -445,7 +446,8 @@ App 接口、管理接口和运维命令共用 `internal/device` 里的一套检
 
 **固件升级**
 
-- 在线设备收到重启指令后拉取固件，离线设备下次启动时安装，期间状态为 `pending`。
+- 在线且空闲的设备立即收到重启指令（自研协议是升级消息），在对话中的等对话结束，离线设备下次启动时安装，期间状态为 `pending`。细则见 [firmware.md](firmware.md)。
+- 协议不支持升级或设备挂在网关下返回 `firmware.unavailable`。
 - 没有可升级版本返回 `firmware.nothing_to_upgrade`，已有升级在进行返回 `firmware.upgrade_in_progress`（均 409）。
 
 **角色**

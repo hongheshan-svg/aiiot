@@ -50,6 +50,8 @@ func Open(ctx context.Context, cfg *config.Config) (*Infra, error) {
 	return open(ctx, cfg, openers{store: store.Open, bus: bus.Open, kv: kv.Open, blob: blob.Open, tsdb: tsdb.Open})
 }
 
+const blobSigningLabel = "aiiot/blob-signed-url/v1"
+
 func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err error) {
 	inf := &Infra{Config: cfg}
 	defer func() {
@@ -77,7 +79,7 @@ func open(ctx context.Context, cfg *config.Config, o openers) (_ *Infra, err err
 	if err != nil {
 		return nil, fmt.Errorf("infra: %w", err)
 	}
-	signingKey, err := crypto.DeriveKey(jwt, "aiiot/blob-signed-url/v1")
+	signingKey, err := crypto.DeriveKey(jwt, blobSigningLabel)
 	if err != nil {
 		return nil, fmt.Errorf("infra: derive signing key: %w", err)
 	}
@@ -197,4 +199,19 @@ func (i *Infra) Ready(ctx context.Context) error {
 		return &ReadyError{Failures: failures}
 	}
 	return nil
+}
+
+// OpenBlob opens only the object store, as Open does, for an operator command
+// that stores files beside a running server.
+func OpenBlob(ctx context.Context, cfg *config.Config, log *slog.Logger) (blob.Store, error) {
+	jwt, err := cfg.Security.JWTSecretBytes()
+	if err != nil {
+		return nil, fmt.Errorf("infra: %w", err)
+	}
+	signingKey, err := crypto.DeriveKey(jwt, blobSigningLabel)
+	if err != nil {
+		return nil, fmt.Errorf("infra: derive signing key: %w", err)
+	}
+	return blob.Open(ctx, cfg.Blob, driver.Env{NodeID: cfg.Node.ID, DataDir: cfg.DataDir, Logger: log,
+		PublicURL: cfg.HTTP.PublicURL, SigningKey: signingKey})
 }

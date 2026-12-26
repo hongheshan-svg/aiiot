@@ -1356,7 +1356,8 @@ paths:
         `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
         this operation to follow it.
 
-        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+        Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+        a gateway.
       responses:
         '200':
           description: Firmware versions.
@@ -1405,7 +1406,7 @@ paths:
       description: |
         Owner only. Starts an upgrade to the release that `getDeviceFirmware` reports as
         `available`; no other version can be chosen. An online device is told to restart and
-        fetch the firmware. An offline device takes it at its next start, and `upgrade_status`
+        fetch the firmware, at once or when its conversation ends. An offline device takes it at its next start, and `upgrade_status`
         stays `pending` until then. An upgrade that was started and never completes becomes
         `failed` after a time the server chooses, and can be started again.
 
@@ -1413,7 +1414,8 @@ paths:
         device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
         `downloading`.
 
-        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+        Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+        a gateway.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
