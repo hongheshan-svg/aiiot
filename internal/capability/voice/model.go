@@ -56,9 +56,16 @@ func (t *turn) answer() error {
 	if t.assumed != nil {
 		who = *t.assumed
 	}
+	who = t.limit(who)
 	guest := false
 	if p.lock != speaker.LockOff {
 		who = t.identified(ctx)
+		// A word too short to compare passes a strict lock only within a running
+		// conversation.
+		if p.lock == speaker.LockStrict && who.Reused && !t.who.running {
+			who = person{Result: speaker.Result{Status: speaker.Unknown}}
+		}
+		who = t.limit(who)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -92,10 +99,7 @@ func (t *turn) answer() error {
 	if !guest {
 		tools = t.listTools(ctx, p)
 	}
-	member := uuid.Nil
-	if who.Status == speaker.Identified {
-		member = who.Member.ID
-	}
+	member := who.recalls()
 	var summary, about string
 	var turns []Exchange
 	if !guest {
@@ -106,7 +110,7 @@ func (t *turn) answer() error {
 		names[m.ID] = m.Name
 	}
 	heard := t.heard
-	if n := names[member]; n != "" {
+	if n := names[who.Member.ID]; who.Status == speaker.Identified && n != "" {
 		heard = "[" + n + "] " + heard
 	}
 	req := llm.Request{
@@ -425,7 +429,9 @@ func systemPrompt(p *profile, who person, guest bool, summary, about string, now
 	if who.Adult() {
 		fmt.Fprintf(&b, "%s, an adult of the family, is speaking. Children may be listening.\n", who.Member.Name)
 	} else {
-		if who.Status == speaker.Identified {
+		if who.Status == speaker.Identified && who.part && who.Member.Role == speaker.Adult {
+			fmt.Fprintf(&b, "%s began to speak, but someone else may have finished.\n", who.Member.Name)
+		} else if who.Status == speaker.Identified {
 			fmt.Fprintf(&b, "%s, a child of the family, is speaking.\n", who.Member.Name)
 		} else {
 			b.WriteString("You are most likely talking to a young child.\n")

@@ -132,6 +132,8 @@ func (c *conversation) speculate(u *utterance) {
 	// ahead is for: until then assumed is nobody, and nothing personal is used.
 	c.prepare()
 	t := c.newTurn(turnAnswer, c.question(u, u.text), time.Time{}, who)
+	t.part = partly(u, who)
+	assumed.part = t.part
 	t.hold(assumed)
 	c.spec = &speculation{t: t, u: u, said: u.text, voiced: u.voice.Voiced()}
 	c.run(t.run)
@@ -205,6 +207,17 @@ func (c *conversation) bargeIn(u *utterance) {
 		t.end(outcomeInterrupted, true) // the model sees it as part of the next
 	}
 	c.interrupt()
+}
+
+// partly reports whether id heard only the start of u.
+func partly(u *utterance, id *identification) bool {
+	return id != nil && id.speech < u.voice.Voiced()
+}
+
+// limit takes from who what a partly compared utterance does not allow.
+func (t *turn) limit(who person) person {
+	who.part = t.part
+	return who
 }
 
 // stale reports whether an answer made for assumed must not be given to now.

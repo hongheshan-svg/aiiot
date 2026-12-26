@@ -228,13 +228,14 @@ func TestCompletenessOfWhatChildrenSay(t *testing.T) {
 func TestSameMeaning(t *testing.T) {
 	for _, p := range [][2]string{
 		{"what is a dog", "What is a dog?"}, {"hello there", "Hello, there."},
-		{"你 好", "你好！"}, {"it's 3.5", "It's 3.5."}, {"minus -5", "minus -5"},
+		{"你 好", "你好！"}, {"it's 3.5", "It's 3.5."}, {"minus -5", "minus -5"}, {"不要", "不要。"}, {"no", "No."}, {"yes go", "yes, go"},
 	} {
 		require.True(t, SameMeaning(p[0], p[1]), "%q %q", p[0], p[1])
 	}
 	for _, p := range [][2]string{
 		{"kill my self", "kill myself"}, {"35", "3.5"}, {"5", "-5"}, {"3-5", "35"}, {"1,000", "1.000"},
-		{"5", "5%"}, {"2+2", "2 2"}, {"can", "can't"}, {"我要", "我不要"}, {"nowhere", "now here"}, {"", "a"},
+		{"5", "5%"}, {"不要停", "不，要停"}, {"别走", "别，走"}, {"没有了", "没有，了"}, {"no stop", "no, stop"},
+		{"don't go", "don't, go"}, {"2+2", "2 2"}, {"can", "can't"}, {"我要", "我不要"}, {"nowhere", "now here"}, {"", "a"},
 	} {
 		require.False(t, SameMeaning(p[0], p[1]), "%q %q", p[0], p[1])
 	}

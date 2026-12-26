@@ -63,7 +63,11 @@ type conversation struct {
 	recorder *recorder
 	leftOut  atomic.Bool         // that the model is not offered all tools has been logged
 	speakers *speaker.Recognizer // nil if the feature is off
-	wg       sync.WaitGroup
+	// Of the loop: the last identification that compared a voice, and how many
+	// have not reported.
+	compared  *identification
+	comparing int
+	wg        sync.WaitGroup
 
 	mu     sync.Mutex
 	queue  []func()
@@ -547,12 +551,15 @@ func (c *conversation) accept(u *utterance, said string) {
 	c.greetAt = time.Time{}
 	c.settleWake(followedSpeech)
 	who := u.speaker()
+	if who != nil {
+		who.end = u.speechEnd()
+	}
 	var t *turn
 	question := c.question(u, said)
 	if s := c.spec; s != nil && s.u == u {
 		switch {
 		// Nothing is let out that the word filter has not seen as it was said.
-		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, who.now()):
+		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, s.t.limit(who.now())):
 			c.discard(discardFinal)
 		case stale(*s.t.assumed, who.now()):
 			c.discard(discardSpeaker)
@@ -565,6 +572,7 @@ func (c *conversation) accept(u *utterance, said string) {
 	if !held {
 		c.prepare()
 		t = c.newTurn(turnAnswer, question, time.Time{}, who)
+		t.part = partly(u, who)
 	}
 	c.carry = nil
 	t.record = said
@@ -607,8 +615,19 @@ func (c *conversation) passes(t *turn, said string, who person) bool {
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, moderationTimeout)
 	defer cancel()
-	v, err := c.moderate(ctx, p, moderation.Heard, said, who)
-	return err == nil && !v.Blocked
+	passed := make(chan bool, 1)
+	// Not one of c.wg: a filter that ignores its context must not keep the
+	// session from closing either.
+	go c.guard(func() {
+		v, err := c.moderate(ctx, p, moderation.Heard, said, who)
+		passed <- err == nil && !v.Blocked
+	})
+	select {
+	case ok := <-passed:
+		return ok
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // trouble apologises for an utterance that could not be recognised, if there

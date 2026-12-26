@@ -18,6 +18,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
@@ -44,12 +45,17 @@ const (
 // Trial tries conversations.
 type Trial struct {
 	s       *settings
+	words   string // configured word lists
 	archive Archive
 }
 
 // NewTrial returns a Trial on the stored agents, voices and services.
 func NewTrial(i *infra.Infra) *Trial {
-	return &Trial{s: NewSettings(i).(*settings), archive: NewArchive(i.Store)}
+	t := &Trial{s: NewSettings(i).(*settings), archive: NewArchive(i.Store)}
+	if i.Config != nil {
+		t.words = i.Config.Voice.WordsDir
+	}
+	return t
 }
 
 // Run tries one sentence for the tenant ctx is bound to.
@@ -122,7 +128,29 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 		}
 	}
 
-	ok := stage(service.LLM, v.LLM.Name, v.LLM.Platform, v.LLM.Err, func(ctx context.Context) (Usage, error) {
+	// The model is shown as a child would get it: through the word filter.
+	filter, err := words(t.words)
+	if err != nil {
+		return out, err
+	}
+	blocked := func(d moderation.Direction, s string) (bool, error) {
+		verdict, err := filter.Check(ctx, moderation.Request{Direction: d, Text: s, Language: v.Language, Child: true})
+		if !verdict.Blocked {
+			return false, err
+		}
+		say := phraseDeflect
+		if verdict.Category == moderation.SelfHarm {
+			say = phraseCare
+		}
+		out.Reply = say.say(v.Language)
+		return true, err
+	}
+	asked, err := blocked(moderation.Heard, out.Heard)
+	if err != nil {
+		return out, err
+	}
+
+	ok := asked || stage(service.LLM, v.LLM.Name, v.LLM.Platform, v.LLM.Err, func(ctx context.Context) (Usage, error) {
 		req := llm.Request{
 			System:   systemPrompt(&profile{SettingsValue: v, lock: speaker.LockOff}, person{}, false, "", "", time.Now()),
 			Messages: []llm.Message{{Role: llm.RoleUser, Text: out.Heard}},
@@ -144,6 +172,11 @@ func (t *Trial) Run(ctx context.Context, in serviceconf.TryInput) (serviceconf.T
 	})
 	if !ok || out.Reply == "" {
 		return out, nil
+	}
+	if !asked {
+		if _, err := blocked(moderation.Reply, out.Reply); err != nil {
+			return out, err
+		}
 	}
 
 	ready := v.TTS.Err

@@ -176,7 +176,9 @@ func wakeAndReset(t *testing.T, db config.Store, transport string) {
 	refused, _, codes := play(erased, plain)
 	require.Error(t, refused.Err)
 	require.Zero(t, codes)
-	require.Contains(t, s.logs.String(), "check-in with another client id")
+	// The log of the server arrives through a pipe, after its reply may have.
+	require.Eventually(t, func() bool { return strings.Contains(s.logs.String(), "check-in with another client id") },
+		5*time.Second, 20*time.Millisecond)
 
 	_, err = s.command("device", "reset", toy.MAC)
 	require.ErrorContains(t, err, "--yes")
