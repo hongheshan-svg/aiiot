@@ -446,6 +446,44 @@ func BusSuite(t *testing.T, open func(t *testing.T) bus.Bus) {
 		require.Equal(t, "1", receive(t, got))
 		require.Equal(t, "2", receive(t, got))
 	})
+	// Unsubscribe leaves no pull behind: what is published after it, or while
+	// it runs, reaches the next consumer without waiting for the ack wait.
+	run("UnsubscribeThenPublish", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
+		require.NoError(t, b.EnsureStream(ctx, bus.StreamConfig{Name: p, Subjects: []string{p + ".>"}, MaxAge: time.Hour}))
+		got := make(chan string, 1000)
+		h := func(_ context.Context, m *bus.Msg) error { got <- string(m.Data); return nil }
+		consume := func() bus.Subscription {
+			sub, err := b.Consume(ctx, p, "d", h, bus.WithConcurrency(4))
+			require.NoError(t, err)
+			return sub
+		}
+		sub := consume()
+		for i := range 200 {
+			time.Sleep(2 * time.Millisecond) // pulls are waiting
+			want := fmt.Sprint(i)
+			published := make(chan error, 1)
+			publish := func() { published <- b.PublishDurable(ctx, p+".x", []byte(want)) }
+			if i%2 == 0 {
+				require.NoError(t, sub.Unsubscribe())
+				publish()
+			} else {
+				go publish()
+				require.NoError(t, sub.Unsubscribe())
+			}
+			require.NoError(t, <-published)
+			sub = consume()
+			// Far below the default ack wait; an earlier message may repeat.
+			for deadline, seen := time.After(5*time.Second), false; !seen; {
+				select {
+				case v := <-got:
+					seen = v == want
+				case <-deadline:
+					t.Fatalf("message %s is stuck with a consumer that is gone", want)
+				}
+			}
+		}
+		require.NoError(t, sub.Unsubscribe())
+	})
 	run("Redelivery", func(t *testing.T, ctx context.Context, b bus.Bus, p string) {
 		require.NoError(t, b.EnsureStream(ctx, bus.StreamConfig{Name: p, Subjects: []string{p}}))
 		var bad atomic.Int32
