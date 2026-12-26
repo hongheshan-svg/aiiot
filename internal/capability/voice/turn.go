@@ -437,9 +437,14 @@ func (t *turn) settle(interrupted bool) {
 	if who.Status == speaker.Identified && !who.Reused {
 		member = who.Member.ID
 	}
+	var name string
+	if member != uuid.Nil {
+		name = who.Member.Name
+	}
 	var entries []Entry
 	if t.record != "" {
-		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.record, Member: member})
+		entries = append(entries, Entry{ID: t.id, At: t.at, Role: chatmessage.RoleUser, Text: t.record,
+			Member: member, MemberName: name})
 	}
 	if all != "" || t.heard != "" {
 		entries = append(entries, t.tools...)
@@ -470,6 +475,8 @@ type identification struct {
 	end time.Time
 	// running: a member was speaking a moment before, see reuseWindow.
 	running bool
+	// whole: all of the utterance was compared.
+	whole bool
 }
 
 // reuseWindow is how long after a member has spoken a word too short to compare
@@ -479,7 +486,15 @@ const reuseWindow = 15 * time.Second
 // identify starts the search.
 func (c *conversation) identify(u *utterance) *identification {
 	p := c.loader.peek()
-	if p == nil || c.speakers == nil || len(p.family) == 0 {
+	if p == nil || c.speakers == nil {
+		return nil
+	}
+	// What was heard of a family that has changed since counts for nothing.
+	if p.revision != c.revision {
+		c.speakers.Forget()
+		c.compared, c.revision = nil, p.revision
+	}
+	if len(p.family) == 0 {
 		return nil
 	}
 	id := &identification{done: make(chan struct{}), speech: u.voice.Voiced(), end: u.voiceEnd}
@@ -512,7 +527,9 @@ func (c *conversation) identify(u *utterance) *identification {
 		compare()
 		c.post(func() {
 			c.comparing--
-			if r := id.result; !r.Reused && r.Status != speaker.Unavailable {
+			// An earlier utterance may finish comparing after a later one.
+			if r := id.result; !r.Reused && r.Status != speaker.Unavailable &&
+				(c.compared == nil || !id.end.Before(c.compared.end)) {
 				c.compared = id
 			}
 		})
@@ -592,6 +609,7 @@ func (c *conversation) observe(id *identification) {
 	if id == nil || c.d.Observer == nil {
 		return
 	}
+	whole := id.whole
 	c.run(func() {
 		<-id.done
 		r := id.result
@@ -602,7 +620,7 @@ func (c *conversation) observe(id *identification) {
 		defer cancel()
 		c.d.Observer.Observe(ctx, speaker.Observation{
 			Device: c.s.Device(), MemberID: r.Member.ID, Model: r.Member.Model,
-			Vector: r.Vector, Score: r.Score, Speech: id.speech,
+			Vector: r.Vector, Score: r.Score, Speech: id.speech, Whole: whole,
 		})
 	})
 }

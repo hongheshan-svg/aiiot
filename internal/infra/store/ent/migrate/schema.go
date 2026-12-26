@@ -540,6 +540,8 @@ var (
 		{Name: "role", Type: field.TypeEnum, Enums: []string{"user", "assistant", "tool"}},
 		{Name: "text", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "audio_key", Type: field.TypeString, Nullable: true},
+		{Name: "speaker_member_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "speaker_name", Type: field.TypeString, Default: ""},
 		{Name: "emotion", Type: field.TypeString, Default: ""},
 		{Name: "tool_name", Type: field.TypeString, Default: ""},
 		{Name: "latency_ms", Type: field.TypeJSON, Nullable: true},
@@ -554,13 +556,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "chat_messages_tenants_tenant",
-				Columns:    []*schema.Column{ChatMessagesColumns[9]},
+				Columns:    []*schema.Column{ChatMessagesColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "chat_messages_chat_sessions_messages",
-				Columns:    []*schema.Column{ChatMessagesColumns[10]},
+				Columns:    []*schema.Column{ChatMessagesColumns[12]},
 				RefColumns: []*schema.Column{ChatSessionsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -569,12 +571,20 @@ var (
 			{
 				Name:    "chatmessage_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{ChatMessagesColumns[9], ChatMessagesColumns[0]},
+				Columns: []*schema.Column{ChatMessagesColumns[11], ChatMessagesColumns[0]},
 			},
 			{
 				Name:    "chatmessage_tenant_id_session_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{ChatMessagesColumns[9], ChatMessagesColumns[10], ChatMessagesColumns[0]},
+				Columns: []*schema.Column{ChatMessagesColumns[11], ChatMessagesColumns[12], ChatMessagesColumns[0]},
+			},
+			{
+				Name:    "chat_messages_speaker",
+				Unique:  false,
+				Columns: []*schema.Column{ChatMessagesColumns[11], ChatMessagesColumns[6]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "speaker_member_id IS NOT NULL",
+				},
 			},
 		},
 	}
@@ -2202,6 +2212,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "wake_sensitivity", Type: field.TypeEnum, Nullable: true, Enums: []string{"low", "medium", "high"}},
+		{Name: "voice_lock", Type: field.TypeEnum, Enums: []string{"off", "soft", "strict"}, Default: "off"},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "device_id", Type: field.TypeUUID},
 		{Name: "agent_id", Type: field.TypeUUID, Nullable: true},
@@ -2214,19 +2225,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voice_device_settings_tenants_tenant",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[4]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "voice_device_settings_devices_device",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[5]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[6]},
 				RefColumns: []*schema.Column{DevicesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "voice_device_settings_agents_agent",
-				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[6]},
+				Columns:    []*schema.Column{VoiceDeviceSettingsColumns[7]},
 				RefColumns: []*schema.Column{AgentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2235,17 +2246,17 @@ var (
 			{
 				Name:    "voicedevicesetting_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[4], VoiceDeviceSettingsColumns[0]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[5], VoiceDeviceSettingsColumns[0]},
 			},
 			{
 				Name:    "voicedevicesetting_device_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[5]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[6]},
 			},
 			{
 				Name:    "voicedevicesetting_agent_id",
 				Unique:  false,
-				Columns: []*schema.Column{VoiceDeviceSettingsColumns[6]},
+				Columns: []*schema.Column{VoiceDeviceSettingsColumns[7]},
 			},
 		},
 	}
@@ -2312,6 +2323,52 @@ var (
 				Name:    "voiceproductsetting_wake_model_id",
 				Unique:  false,
 				Columns: []*schema.Column{VoiceProductSettingsColumns[8]},
+			},
+		},
+	}
+	// VoiceprintsColumns holds the columns for the "voiceprints" table.
+	VoiceprintsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "model", Type: field.TypeString},
+		{Name: "enrolled", Type: field.TypeBytes},
+		{Name: "vector", Type: field.TypeBytes},
+		{Name: "observed", Type: field.TypeBytes, Nullable: true},
+		{Name: "sample_count", Type: field.TypeInt, Default: 0},
+		{Name: "consented_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "member_id", Type: field.TypeUUID},
+	}
+	// VoiceprintsTable holds the schema information for the "voiceprints" table.
+	VoiceprintsTable = &schema.Table{
+		Name:       "voiceprints",
+		Columns:    VoiceprintsColumns,
+		PrimaryKey: []*schema.Column{VoiceprintsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "voiceprints_tenants_tenant",
+				Columns:    []*schema.Column{VoiceprintsColumns[9]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "voiceprints_family_members_member",
+				Columns:    []*schema.Column{VoiceprintsColumns[10]},
+				RefColumns: []*schema.Column{FamilyMembersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "voiceprint_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceprintsColumns[9], VoiceprintsColumns[0]},
+			},
+			{
+				Name:    "voiceprint_member_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceprintsColumns[10]},
 			},
 		},
 	}
@@ -2703,6 +2760,7 @@ var (
 		VoicesTable,
 		VoiceDeviceSettingsTable,
 		VoiceProductSettingsTable,
+		VoiceprintsTable,
 		WakeCheckConsentsTable,
 		WakeConsentsTable,
 		WakeModelsTable,
@@ -2832,6 +2890,8 @@ func init() {
 	VoiceProductSettingsTable.ForeignKeys[1].RefTable = ProductsTable
 	VoiceProductSettingsTable.ForeignKeys[2].RefTable = AgentsTable
 	VoiceProductSettingsTable.ForeignKeys[3].RefTable = WakeModelsTable
+	VoiceprintsTable.ForeignKeys[0].RefTable = TenantsTable
+	VoiceprintsTable.ForeignKeys[1].RefTable = FamilyMembersTable
 	WakeCheckConsentsTable.ForeignKeys[0].RefTable = TenantsTable
 	WakeCheckConsentsTable.ForeignKeys[1].RefTable = DevicesTable
 	WakeCheckConsentsTable.ForeignKeys[2].RefTable = EndUsersTable

@@ -22,9 +22,7 @@ import (
 // The operations of the app contract that the server does not serve yet. A task
 // that adds one removes it here; the list only shrinks.
 var appNotImplemented = []string{
-	"DELETE /members/{member_id}/voiceprint",
 	"POST /voices/clone",
-	"PUT /members/{member_id}/voiceprint",
 }
 
 // Every operation of a contract is served or listed as missing, and nothing is
@@ -56,7 +54,6 @@ func TestOperationsMatchTheContracts(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"PUT", "/members/x/voiceprint", 404, "request.unknown_route"},
 		{"POST", "/voices/clone", 405, "request.method_not_allowed"},
 	} {
 		r := e.Do(apitest.Request{Method: q.method, Path: appBase + q.path, Unchecked: true,

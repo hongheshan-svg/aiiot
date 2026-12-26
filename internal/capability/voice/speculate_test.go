@@ -211,8 +211,9 @@ func TestNoSpeculation(t *testing.T) {
 	for name, change := range map[string]func(b *bench){
 		"agent": func(b *bench) { b.settings.value.NoInstantReply = true },
 		"off":   func(b *bench) { b.d.Config.SpeculateSilence = 0 },
+		// Nothing is made ahead for a voice that the lock would not let pass.
 		"lock": func(b *bench) {
-			b.d.Embedder = speakerfake.New(isMia)
+			b.d.Embedder = speakerfake.New(stranger)
 			b.d.Members = family{mom, mia}
 			b.d.Locks = lock(speaker.LockStrict)
 		},
@@ -227,10 +228,16 @@ func TestNoSpeculation(t *testing.T) {
 				b.quiet(240 * ms)
 				require.Empty(t, b.llm.Requests())
 				b.quiet(900 * ms)
-				b.stopped(1)
+				if name != "lock" {
+					b.stopped(1)
+				}
 				b.close()
-				require.Len(t, b.llm.Requests(), 1)
-				require.Equal(t, 1.0, b.speculations("none"))
+				if name == "lock" {
+					require.Empty(t, b.llm.Requests())
+				} else {
+					require.Len(t, b.llm.Requests(), 1)
+				}
+				require.Zero(t, b.speculations("used"))
 			})
 		})
 	}

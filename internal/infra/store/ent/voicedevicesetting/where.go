@@ -261,6 +261,26 @@ func WakeSensitivityNotNil() predicate.VoiceDeviceSetting {
 	return predicate.VoiceDeviceSetting(sql.FieldNotNull(FieldWakeSensitivity))
 }
 
+// VoiceLockEQ applies the EQ predicate on the "voice_lock" field.
+func VoiceLockEQ(v VoiceLock) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldEQ(FieldVoiceLock, v))
+}
+
+// VoiceLockNEQ applies the NEQ predicate on the "voice_lock" field.
+func VoiceLockNEQ(v VoiceLock) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldNEQ(FieldVoiceLock, v))
+}
+
+// VoiceLockIn applies the In predicate on the "voice_lock" field.
+func VoiceLockIn(vs ...VoiceLock) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldIn(FieldVoiceLock, vs...))
+}
+
+// VoiceLockNotIn applies the NotIn predicate on the "voice_lock" field.
+func VoiceLockNotIn(vs ...VoiceLock) predicate.VoiceDeviceSetting {
+	return predicate.VoiceDeviceSetting(sql.FieldNotIn(FieldVoiceLock, vs...))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.VoiceDeviceSetting {
 	return predicate.VoiceDeviceSetting(func(s *sql.Selector) {

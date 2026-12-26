@@ -47,8 +47,8 @@ const (
 var parts = []string{"I saw a dog", " in the park"}
 
 // speech is tones, without or with a pause of this length in the middle.
-func speech(pause time.Duration) []int16 {
-	stretch := tone()[:12800] // 800 ms
+func speech(length, pause time.Duration) []int16 {
+	stretch := slices.Concat(tone(), tone())[:int(length/time.Millisecond)*16]
 	out := slices.Clone(stretch)
 	if pause > 0 {
 		out = append(out, make([]int16, int(pause/time.Millisecond)*16)...)
@@ -71,7 +71,7 @@ func TestLatency(t *testing.T) {
 		for _, transport := range []string{"", sim.TransportMQTT} {
 			for _, toys := range []int{1, 50} {
 				name := fmt.Sprintf("%s/%s/%d", mode.name, cmpOr(transport, "websocket"), toys)
-				t.Run(name, func(t *testing.T) { latency(t, transport, toys, mode.endWindow, mode.env) })
+				t.Run(name, func(t *testing.T) { latency(t, transport, toys, mode.endWindow, mode.env, nil) })
 			}
 		}
 	}
@@ -84,7 +84,9 @@ func cmpOr(a, b string) string {
 	return b
 }
 
-func latency(t *testing.T, transport string, toys, endWindow int, env []string) {
+// latency measures. With speakers, the toys belong to a user whose voice is
+// recognised.
+func latency(t *testing.T, transport string, toys, endWindow int, env []string, speakers *speakerSetup) {
 	var asked atomic.Int64
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -123,7 +125,7 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 		CheckInURL string `json:"check_in_url"`
 		ProductKey string `json:"product_key"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(s.must(t, "setup", "--json", "--locale", "en-US")), &setup))
+	require.NoError(t, json.Unmarshal([]byte(s.must(t, "setup", "--json", "--locale", "en-US", "--app-key", benchApp)), &setup))
 	s.choose(t, setup.ProductKey)
 
 	db, err := store.Open(t.Context(), config.Store{Driver: config.StoreSQLite,
@@ -141,9 +143,20 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 		create = append(create, db.Client(own).Device.Create().SetProductID(p.ID).SetDeviceKey(identities[i].MAC).
 			SetStatus(entdevice.StatusActive).SetClientID(identities[i].ClientID))
 	}
-	require.NoError(t, db.Client(own).Device.CreateBulk(create...).Exec(own))
-	require.NoError(t, db.Close())
-	s.start(t, addr)
+	created := db.Client(own).Device.CreateBulk(create...).SaveX(own)
+	if speakers != nil {
+		tenantID, _ := tenancy.Tenant(own)
+		every := tenancy.Bypass(own, tenancy.Background)
+		db.Client(every).Tenant.UpdateOneID(tenantID).SetPlatformServices(true).ExecX(every)
+		brand := db.Client(own).Brand.Query().OnlyX(own)
+		db.Client(own).Brand.UpdateOne(brand).SetFeatures(append(brand.Features, "voiceprint")).ExecX(own)
+		s.start(t, addr)
+		speakers.prepare(t, s, "http://"+addr, db, own, created)
+		require.NoError(t, db.Close())
+	} else {
+		require.NoError(t, db.Close())
+		s.start(t, addr)
+	}
 
 	set := func(kind, provider string, settings map[string]any, extra ...string) {
 		raw, err := json.Marshal(settings)
@@ -156,6 +169,11 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 	set("tts", "fake", map[string]any{"delay_ms": ttsFirst, "jitter_ms": ttsJitter, "per_char_ms": 25})
 	set("llm", "openai_compat", map[string]any{"base_url": vendor.URL, "model": "bench"}, "--secret-env", keyEnv)
 
+	// A child's short sentence, or one long enough for the voice to be compared.
+	stretch := 800 * time.Millisecond
+	if speakers != nil {
+		stretch = 1600 * time.Millisecond
+	}
 	// Without a pause, and with one that a child makes in a sentence.
 	pauses := []time.Duration{0, 300 * time.Millisecond, 420 * time.Millisecond}
 	turns := 4
@@ -168,7 +186,7 @@ func latency(t *testing.T, transport string, toys, endWindow int, env []string) 
 	run := func(i int) {
 		pause := pauses[i%len(pauses)]
 		d, err := sim.NewDevice(sim.Config{Identity: identities[i], OTAURL: setup.CheckInURL, Transport: transport,
-			Scenario: sim.Scenario{Speech: speech(pause), Mode: sim.ModeAuto, Turns: turns},
+			Scenario: sim.Scenario{Speech: speech(stretch, pause), Mode: sim.ModeAuto, Turns: turns},
 			Timeouts: sim.Timeouts{Reply: 15 * time.Second, ReplyTotal: 30 * time.Second}})
 		require.NoError(t, err)
 		result := d.Run(t.Context())
@@ -230,7 +248,8 @@ func scrape(t *testing.T, ops string) string {
 	var out []string
 	for lines := bufio.NewScanner(res.Body); lines.Scan(); {
 		line := lines.Text()
-		if !strings.HasPrefix(line, "aiiot_voice_speculation") && !strings.HasPrefix(line, "aiiot_voice_first_sound_missing") {
+		if !strings.HasPrefix(line, "aiiot_voice_speculation") && !strings.HasPrefix(line, "aiiot_voice_first_sound_missing") &&
+			!strings.HasPrefix(line, "aiiot_voice_provider_failures") {
 			continue
 		}
 		name, value, _ := strings.Cut(line, " ")

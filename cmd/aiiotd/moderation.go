@@ -10,6 +10,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/enrolment"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
@@ -47,8 +48,11 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 		return voice.Probe(ctx, kind, name, cfg, env, in)
 	}
 	trial := voice.NewTrial(inf)
+	prints := enrolment.New(inf.Store, inf.Sealer, inf.Bus, enrolment.NewServices(inf), nil,
+		inf.Log.With("component", "voiceprint"))
 	return []api.Option{api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithSecrets(opener),
 		api.WithProbe(probe, trial.Run), api.WithCredentialCheck(credentialCheck(inf.Sealer, env)),
+		api.WithVoiceprints(prints),
 		api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
 			v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
 			return v.Blocked, err

@@ -35,6 +35,10 @@ type ChatMessage struct {
 	Text string `json:"text,omitempty"`
 	// AudioKey holds the value of the "audio_key" field.
 	AudioKey *string `json:"audio_key,omitempty"`
+	// SpeakerMemberID holds the value of the "speaker_member_id" field.
+	SpeakerMemberID *uuid.UUID `json:"speaker_member_id,omitempty"`
+	// SpeakerName holds the value of the "speaker_name" field.
+	SpeakerName string `json:"speaker_name,omitempty"`
 	// Emotion holds the value of the "emotion" field.
 	Emotion string `json:"emotion,omitempty"`
 	// ToolName holds the value of the "tool_name" field.
@@ -85,9 +89,11 @@ func (*ChatMessage) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case chatmessage.FieldSpeakerMemberID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case chatmessage.FieldLatencyMs:
 			values[i] = new([]byte)
-		case chatmessage.FieldRole, chatmessage.FieldText, chatmessage.FieldAudioKey, chatmessage.FieldEmotion, chatmessage.FieldToolName:
+		case chatmessage.FieldRole, chatmessage.FieldText, chatmessage.FieldAudioKey, chatmessage.FieldSpeakerName, chatmessage.FieldEmotion, chatmessage.FieldToolName:
 			values[i] = new(sql.NullString)
 		case chatmessage.FieldCreatedAt, chatmessage.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -156,6 +162,19 @@ func (_m *ChatMessage) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AudioKey = new(string)
 				*_m.AudioKey = value.String
+			}
+		case chatmessage.FieldSpeakerMemberID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field speaker_member_id", values[i])
+			} else if value.Valid {
+				_m.SpeakerMemberID = new(uuid.UUID)
+				*_m.SpeakerMemberID = *value.S.(*uuid.UUID)
+			}
+		case chatmessage.FieldSpeakerName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field speaker_name", values[i])
+			} else if value.Valid {
+				_m.SpeakerName = value.String
 			}
 		case chatmessage.FieldEmotion:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -245,6 +264,14 @@ func (_m *ChatMessage) String() string {
 		builder.WriteString("audio_key=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	if v := _m.SpeakerMemberID; v != nil {
+		builder.WriteString("speaker_member_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("speaker_name=")
+	builder.WriteString(_m.SpeakerName)
 	builder.WriteString(", ")
 	builder.WriteString("emotion=")
 	builder.WriteString(_m.Emotion)

@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"mime/multipart"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -49,6 +50,8 @@ const testThingModel = `{
 var everything = []string{"custom_agents", "voiceprint", "voice_clone"}
 
 type world struct {
+	// heard is what computes voiceprints, unless a test brings its own.
+	heard   *pitchEmbedder
 	t       *testing.T
 	e       *apitest.Env
 	s       *store.Store
@@ -63,8 +66,12 @@ func newWorld(t *testing.T, s *store.Store, o apitest.Options, slug ...string) *
 	if o.Provided == nil {
 		o.Provided = []string{"voiceprint", "voice_clone"}
 	}
+	heard := &pitchEmbedder{}
+	if o.Voiceprints == nil {
+		o.Voiceprints = voiceprints(heard, slices.Contains(o.Provided, "voiceprint"))
+	}
 	e := apitest.New(t, s, o)
-	w := &world{t: t, e: e, s: s, f: newTenant(t, e, append(slug, "acme")[0]), devices: device.New(s, e.KV, device.Options{Now: e.Clock.Now})}
+	w := &world{heard: heard, t: t, e: e, s: s, f: newTenant(t, e, append(slug, "acme")[0]), devices: device.New(s, e.KV, device.Options{Now: e.Clock.Now})}
 	w.anon = app{e: e, key: w.f.appKey}
 	require.NoError(t, w.f.brand(t, e).SetFeatures(everything).Exec(w.f.ctx))
 	w.product = w.db().Product.Create().SetKey("toy").SetName("Talking Bear").SetCategory("ai_toy").

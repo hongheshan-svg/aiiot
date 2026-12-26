@@ -29,6 +29,8 @@ const (
 	FieldAgentID = "agent_id"
 	// FieldWakeSensitivity holds the string denoting the wake_sensitivity field in the database.
 	FieldWakeSensitivity = "wake_sensitivity"
+	// FieldVoiceLock holds the string denoting the voice_lock field in the database.
+	FieldVoiceLock = "voice_lock"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeDevice holds the string denoting the device edge name in mutations.
@@ -69,6 +71,7 @@ var Columns = []string{
 	FieldDeviceID,
 	FieldAgentID,
 	FieldWakeSensitivity,
+	FieldVoiceLock,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -123,6 +126,33 @@ func WakeSensitivityValidator(ws WakeSensitivity) error {
 	}
 }
 
+// VoiceLock defines the type for the "voice_lock" enum field.
+type VoiceLock string
+
+// VoiceLockOff is the default value of the VoiceLock enum.
+const DefaultVoiceLock = VoiceLockOff
+
+// VoiceLock values.
+const (
+	VoiceLockOff    VoiceLock = "off"
+	VoiceLockSoft   VoiceLock = "soft"
+	VoiceLockStrict VoiceLock = "strict"
+)
+
+func (vl VoiceLock) String() string {
+	return string(vl)
+}
+
+// VoiceLockValidator is a validator for the "voice_lock" field enum values. It is called by the builders before save.
+func VoiceLockValidator(vl VoiceLock) error {
+	switch vl {
+	case VoiceLockOff, VoiceLockSoft, VoiceLockStrict:
+		return nil
+	default:
+		return fmt.Errorf("voicedevicesetting: invalid enum value for voice_lock field: %q", vl)
+	}
+}
+
 // OrderOption defines the ordering options for the VoiceDeviceSetting queries.
 type OrderOption func(*sql.Selector)
 
@@ -159,6 +189,11 @@ func ByAgentID(opts ...sql.OrderTermOption) OrderOption {
 // ByWakeSensitivity orders the results by the wake_sensitivity field.
 func ByWakeSensitivity(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWakeSensitivity, opts...).ToFunc()
+}
+
+// ByVoiceLock orders the results by the voice_lock field.
+func ByVoiceLock(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVoiceLock, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

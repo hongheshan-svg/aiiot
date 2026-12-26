@@ -29,6 +29,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/notify"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
+	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
 // Where the two APIs are mounted.
@@ -112,6 +113,11 @@ func WithMaxWatch(d time.Duration) Option {
 // WithProvided names optional features that the server can provide.
 func WithProvided(features ...string) Option {
 	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Provided = append(d.Provided, features...) }
+}
+
+// WithVoiceprints sets what manages the voiceprints of families.
+func WithVoiceprints(v voiceprint.Service) Option {
+	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Voiceprints = v }
 }
 
 // WithCallTimeout bounds service calls of devices.

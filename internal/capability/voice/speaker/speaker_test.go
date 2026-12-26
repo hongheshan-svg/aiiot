@@ -73,5 +73,42 @@ func TestSimilarityAndSecrecy(t *testing.T) {
 func TestRegistry(t *testing.T) {
 	e, err := speaker.Open(t.Context(), "fake", provider.Config{}, provider.Env{})
 	require.NoError(t, err)
-	require.Equal(t, fake.Model, e.Model())
+	m, err := e.Model(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, fake.Model, m.Name)
+}
+
+// The thresholds come with the model, one for each purpose.
+func TestPurposes(t *testing.T) {
+	at := func(a, b float64) speaker.Vector { return speaker.Vector{float32(a), float32(b)} }
+	mum := speaker.Member{ID: uuid.New(), Role: speaker.Adult, Model: "m", Vector: at(1, 0)}
+	sister := speaker.Member{ID: uuid.New(), Role: speaker.Child, Model: "m", Vector: at(0.8, 0.6)}
+	audio := speaker.Audio{PCM: make([]int16, 32000), SampleRate: 16000}
+	limits := speaker.Thresholds{Accept: 0.4, Margin: 0.05, Adult: 0.5, Family: 0.4}
+	identify := func(v speaker.Vector, family ...speaker.Member) speaker.Result {
+		e := fake.New(fake.Answer{Vector: v})
+		e.Use(speaker.Model{Name: "m", Thresholds: limits})
+		res, err := speaker.NewRecognizer(e, speaker.Options{}).Identify(t.Context(), audio, 2*time.Second, family)
+		require.NoError(t, err)
+		return res
+	}
+	// 0.45 with the only member: named, one of the family, not surely an adult.
+	res := identify(at(0.45, 0.893), mum)
+	require.Equal(t, speaker.Identified, res.Status)
+	require.True(t, res.Family)
+	require.False(t, res.Adult())
+	res = identify(at(0.55, 0.835), mum)
+	require.True(t, res.Adult())
+	// Between two members: nobody is named, and it is one of the family.
+	res = identify(at(0.95, 0.312), mum, sister)
+	require.Equal(t, speaker.Unknown, res.Status)
+	require.True(t, res.Family)
+	res = identify(at(0.3, -0.954), mum, sister)
+	require.False(t, res.Family)
+
+	known, ok := speaker.Known(speaker.KnownModel)
+	require.True(t, ok)
+	require.Equal(t, speaker.Thresholds{Accept: 0.4, Margin: 0.05, Adult: 0.5, Family: 0.4, Same: 0.4, Similar: 0.5}, known)
+	_, ok = speaker.Known("another")
+	require.False(t, ok)
 }

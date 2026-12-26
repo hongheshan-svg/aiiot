@@ -30,3 +30,7 @@ the Go standard library, the Flutter framework and engine, and libopus. Each of
 them stays under its own licence (MIT, BSD, ISC, Apache-2.0, MPL-2.0 and the
 like); the Business Source License does not apply to them. Whoever distributes
 a built program must include their licence notices.
+
+services/voiceprint/ is a program of its own. Its image contains sherpa-onnx
+(Apache-2.0), ONNX Runtime (MIT) and the CAM++ speaker model (Apache-2.0); see
+services/voiceprint/NOTICE and services/voiceprint/APACHE-2.0.txt.

@@ -164,5 +164,5 @@ func Config(r *ent.ProviderCredential, open Opener) (service.Config, error) {
 			return service.Config{}, err
 		}
 	}
-	return service.Config{Settings: raw, Secret: secret}, nil
+	return service.Config{Settings: raw, Secret: secret, Platform: r.TenantID == nil}, nil
 }

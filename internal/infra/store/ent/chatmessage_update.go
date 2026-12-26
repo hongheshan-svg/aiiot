@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 )
@@ -65,6 +66,40 @@ func (_u *ChatMessageUpdate) SetNillableAudioKey(v *string) *ChatMessageUpdate {
 // ClearAudioKey clears the value of the "audio_key" field.
 func (_u *ChatMessageUpdate) ClearAudioKey() *ChatMessageUpdate {
 	_u.mutation.ClearAudioKey()
+	return _u
+}
+
+// SetSpeakerMemberID sets the "speaker_member_id" field.
+func (_u *ChatMessageUpdate) SetSpeakerMemberID(v uuid.UUID) *ChatMessageUpdate {
+	_u.mutation.SetSpeakerMemberID(v)
+	return _u
+}
+
+// SetNillableSpeakerMemberID sets the "speaker_member_id" field if the given value is not nil.
+func (_u *ChatMessageUpdate) SetNillableSpeakerMemberID(v *uuid.UUID) *ChatMessageUpdate {
+	if v != nil {
+		_u.SetSpeakerMemberID(*v)
+	}
+	return _u
+}
+
+// ClearSpeakerMemberID clears the value of the "speaker_member_id" field.
+func (_u *ChatMessageUpdate) ClearSpeakerMemberID() *ChatMessageUpdate {
+	_u.mutation.ClearSpeakerMemberID()
+	return _u
+}
+
+// SetSpeakerName sets the "speaker_name" field.
+func (_u *ChatMessageUpdate) SetSpeakerName(v string) *ChatMessageUpdate {
+	_u.mutation.SetSpeakerName(v)
+	return _u
+}
+
+// SetNillableSpeakerName sets the "speaker_name" field if the given value is not nil.
+func (_u *ChatMessageUpdate) SetNillableSpeakerName(v *string) *ChatMessageUpdate {
+	if v != nil {
+		_u.SetSpeakerName(*v)
+	}
 	return _u
 }
 
@@ -190,6 +225,15 @@ func (_u *ChatMessageUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if _u.mutation.AudioKeyCleared() {
 		_spec.ClearField(chatmessage.FieldAudioKey, field.TypeString)
 	}
+	if value, ok := _u.mutation.SpeakerMemberID(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerMemberID, field.TypeUUID, value)
+	}
+	if _u.mutation.SpeakerMemberIDCleared() {
+		_spec.ClearField(chatmessage.FieldSpeakerMemberID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.SpeakerName(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)
 	}
@@ -259,6 +303,40 @@ func (_u *ChatMessageUpdateOne) SetNillableAudioKey(v *string) *ChatMessageUpdat
 // ClearAudioKey clears the value of the "audio_key" field.
 func (_u *ChatMessageUpdateOne) ClearAudioKey() *ChatMessageUpdateOne {
 	_u.mutation.ClearAudioKey()
+	return _u
+}
+
+// SetSpeakerMemberID sets the "speaker_member_id" field.
+func (_u *ChatMessageUpdateOne) SetSpeakerMemberID(v uuid.UUID) *ChatMessageUpdateOne {
+	_u.mutation.SetSpeakerMemberID(v)
+	return _u
+}
+
+// SetNillableSpeakerMemberID sets the "speaker_member_id" field if the given value is not nil.
+func (_u *ChatMessageUpdateOne) SetNillableSpeakerMemberID(v *uuid.UUID) *ChatMessageUpdateOne {
+	if v != nil {
+		_u.SetSpeakerMemberID(*v)
+	}
+	return _u
+}
+
+// ClearSpeakerMemberID clears the value of the "speaker_member_id" field.
+func (_u *ChatMessageUpdateOne) ClearSpeakerMemberID() *ChatMessageUpdateOne {
+	_u.mutation.ClearSpeakerMemberID()
+	return _u
+}
+
+// SetSpeakerName sets the "speaker_name" field.
+func (_u *ChatMessageUpdateOne) SetSpeakerName(v string) *ChatMessageUpdateOne {
+	_u.mutation.SetSpeakerName(v)
+	return _u
+}
+
+// SetNillableSpeakerName sets the "speaker_name" field if the given value is not nil.
+func (_u *ChatMessageUpdateOne) SetNillableSpeakerName(v *string) *ChatMessageUpdateOne {
+	if v != nil {
+		_u.SetSpeakerName(*v)
+	}
 	return _u
 }
 
@@ -413,6 +491,15 @@ func (_u *ChatMessageUpdateOne) sqlSave(ctx context.Context) (_node *ChatMessage
 	}
 	if _u.mutation.AudioKeyCleared() {
 		_spec.ClearField(chatmessage.FieldAudioKey, field.TypeString)
+	}
+	if value, ok := _u.mutation.SpeakerMemberID(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerMemberID, field.TypeUUID, value)
+	}
+	if _u.mutation.SpeakerMemberIDCleared() {
+		_spec.ClearField(chatmessage.FieldSpeakerMemberID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.SpeakerName(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)

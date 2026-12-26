@@ -63,6 +63,7 @@ type conversation struct {
 	recorder *recorder
 	leftOut  atomic.Bool         // that the model is not offered all tools has been logged
 	speakers *speaker.Recognizer // nil if the feature is off
+	revision uint64              // of the family that speakers has heard
 	// Of the loop: the last identification that compared a voice, and how many
 	// have not reported.
 	compared  *identification
@@ -291,7 +292,7 @@ func (c *conversation) tick(now time.Time) time.Time {
 			c.greetAt = time.Time{}
 		} else if earliest(c.greetAt) {
 			// Somebody may just be starting to speak.
-			if c.waking && u != nil && u.voice.Voiced() > 0 && u.voice.Silence() < earlyPause {
+			if c.waking && u != nil && u.voice.Voiced() > 0 && u.voice.Silence() < greetPause {
 				c.greetAt = now.Add(realVoice)
 				return now
 			}
@@ -561,6 +562,10 @@ func (c *conversation) accept(u *utterance, said string) {
 		// Nothing is let out that the word filter has not seen as it was said.
 		case !text.SameMeaning(s.t.heard, question) || !c.passes(s.t, question, s.t.limit(who.now())):
 			c.discard(discardFinal)
+		// Nobody is let past a lock by an answer made ahead: what was heard in
+		// the end has to pass too.
+		case c.locked() && !who.passesLock():
+			c.discard(discardSpeaker)
 		case stale(*s.t.assumed, who.now()):
 			c.discard(discardSpeaker)
 		default:
@@ -576,8 +581,11 @@ func (c *conversation) accept(u *utterance, said string) {
 	}
 	c.carry = nil
 	t.record = said
-	if who != nil && who.speech < u.voice.Voiced() {
-		t.whole = u.audio // no more is added after the end
+	if who != nil {
+		who.whole = who.speech >= u.voice.Voiced()
+		if !who.whole {
+			t.whole = u.audio // no more is added after the end
+		}
 	}
 	now := time.Now()
 	if !u.partialAt.IsZero() && !u.speech.IsZero() {
@@ -683,7 +691,7 @@ func (c *conversation) interrupt() {
 	opened := t.out.stop()
 	t.cancel()
 	t.settle(true)
-	c.observe(t.who)
+	c.observe(t.heardBy)
 	if opened {
 		_ = c.s.Send(core.MediaClose{Direction: core.Down})
 	}
@@ -713,7 +721,7 @@ func (c *conversation) onTurnDone(t *turn) {
 	c.turn, c.heardAwake = nil, wakeRing{}
 	opened := t.out.close()
 	t.settle(false)
-	c.observe(t.who)
+	c.observe(t.heardBy)
 	c.activity = time.Now()
 	// Whoever woke the toy has the whole window after its answer.
 	if w := c.pending; w != nil && t.kind == turnWake {

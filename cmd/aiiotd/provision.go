@@ -229,12 +229,15 @@ type credentialSpec struct {
 
 // checkCredential opens the provider, which validates settings and secret
 // without calling the vendor.
-func checkCredential(ctx context.Context, env driver.Env, kind, name string, settings map[string]any, secret string) error {
+// platform says that the set-up is the platform's own.
+func checkCredential(ctx context.Context, env driver.Env, kind, name string, settings map[string]any, secret string,
+	platform bool,
+) error {
 	raw, err := json.Marshal(settings)
 	if err != nil {
 		return err
 	}
-	cfg := provider.Config{Settings: raw, Secret: secret}
+	cfg := provider.Config{Settings: raw, Secret: secret, Platform: platform}
 	switch kind {
 	case "asr":
 		_, err = asr.Open(ctx, name, cfg, env)
@@ -245,11 +248,11 @@ func checkCredential(ctx context.Context, env driver.Env, kind, name string, set
 	case "speaker":
 		_, err = speaker.Open(ctx, name, cfg, env)
 	case "sms":
-		_, err = notify.OpenSMS(ctx, name, notify.Config(cfg), env)
+		_, err = notify.OpenSMS(ctx, name, notify.Config{Settings: cfg.Settings, Secret: cfg.Secret}, env)
 	case "email":
-		_, err = notify.OpenMail(ctx, name, notify.Config(cfg), env)
+		_, err = notify.OpenMail(ctx, name, notify.Config{Settings: cfg.Settings, Secret: cfg.Secret}, env)
 	case "push":
-		_, err = push.Open(ctx, name, push.Config(cfg), env)
+		_, err = push.Open(ctx, name, push.Config{Settings: cfg.Settings, Secret: cfg.Secret}, env)
 	default:
 		return fmt.Errorf("--kind must be asr, llm or tts, not %q", kind)
 	}
@@ -273,13 +276,14 @@ func credentialCheck(sealer *crypto.Sealer, env driver.Env) func(context.Context
 				return err
 			}
 		}
-		err := checkCredential(ctx, env, in.Kind, in.Provider, in.Config, secret)
+		platform := in.TenantID == uuid.Nil
+		err := checkCredential(ctx, env, in.Kind, in.Provider, in.Config, secret, platform)
 		switch {
 		case err == nil:
 			return nil
 		case strings.Contains(err.Error(), "unknown driver "):
 			return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
-		case checkCredential(ctx, env, in.Kind, in.Provider, in.Config, standInSecret) != nil:
+		case checkCredential(ctx, env, in.Kind, in.Provider, in.Config, standInSecret, platform) != nil:
 			return &iam.Invalid{Field: "config", Reason: iam.InvalidFormat}
 		case secret == "":
 			return &iam.Invalid{Field: "secret", Reason: iam.Required}
@@ -323,7 +327,7 @@ func (p credentialSpec) set(ctx context.Context, s *store.Store, sealer *crypto.
 	}
 	// Opening only validates and writes nothing; the development senders still
 	// want a directory named.
-	if err := checkCredential(ctx, driver.Env{DataDir: os.TempDir()}, p.kind, p.provider, settings, secret); err != nil {
+	if err := checkCredential(ctx, driver.Env{DataDir: os.TempDir()}, p.kind, p.provider, settings, secret, false); err != nil {
 		return uuid.Nil, err
 	}
 	sealed, err := credential.Seal(sealer, tenantID, id, secret)

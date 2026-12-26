@@ -29,10 +29,12 @@ const (
 // from start to end.
 type profile struct {
 	*SettingsValue
-	lock    speaker.Lock // off unless speakers can be recognised
-	family  []speaker.Member
-	history *history
-	loaded  time.Time
+	lock   speaker.Lock // off unless speakers can be recognised
+	family []speaker.Member
+	// revision is that of the family when it was loaded.
+	revision uint64
+	history  *history
+	loaded   time.Time
 }
 
 // loader keeps the profile up to date without anybody waiting for it, except
@@ -49,6 +51,18 @@ type loader struct {
 	busy    chan struct{} // closed when the running load ends; nil if none runs
 }
 
+// familyChanges is implemented by Members whose families can change under a
+// running conversation: a member or a voiceprint removed must stop being used.
+type familyChanges interface {
+	Revision(userID uuid.UUID) uint64
+}
+
+// stale reports whether the family of p is out of date.
+func (l *loader) stale(p *profile) bool {
+	r, ok := l.d.Members.(familyChanges)
+	return ok && p.SettingsValue != nil && r.Revision(p.UserID) != p.revision
+}
+
 // peek returns the current profile, or nil if there is none yet.
 func (l *loader) peek() *profile {
 	l.mu.Lock()
@@ -60,7 +74,7 @@ func (l *loader) peek() *profile {
 func (l *loader) refresh() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.busy != nil || l.current != nil && time.Since(l.current.loaded) < l.d.Config.SettingsMaxAge {
+	if l.busy != nil || l.current != nil && time.Since(l.current.loaded) < l.d.Config.SettingsMaxAge && !l.stale(l.current) {
 		return
 	}
 	busy := make(chan struct{})
@@ -93,6 +107,21 @@ func (l *loader) get(ctx context.Context) (*profile, error) {
 		l.mu.Lock()
 		current, busy, err := l.current, l.busy, l.err
 		l.mu.Unlock()
+		if current != nil && l.stale(current) {
+			l.refresh()
+			l.mu.Lock()
+			busy = l.busy
+			l.mu.Unlock()
+			if busy != nil {
+				select {
+				case <-busy:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			// The old one if the load failed.
+			return l.peek(), nil
+		}
 		switch {
 		case current != nil:
 			return current, nil
@@ -125,6 +154,10 @@ func (l *loader) load(old *profile) (*profile, error) {
 	}
 	p := &profile{SettingsValue: v, lock: speaker.LockOff, loaded: time.Now()}
 	if l.d.recognizesSpeakers() {
+		// Read first, so that a change during the load is noticed.
+		if r, ok := l.d.Members.(familyChanges); ok {
+			p.revision = r.Revision(v.UserID)
+		}
 		if p.family, err = l.d.Members.Members(ctx, l.s.Device()); err != nil {
 			return nil, fmt.Errorf("voice: load family: %w", err)
 		}

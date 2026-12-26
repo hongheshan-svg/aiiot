@@ -21,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
 // Deps is what the handlers work with.
@@ -37,6 +38,8 @@ type Deps struct {
 	// Provided are the optional features of the contract that this server can
 	// provide, on top of those that need nothing: voiceprint and voice_clone.
 	Provided []string
+	// Voiceprints manages those of the family; nil means there are none.
+	Voiceprints voiceprint.Service
 	// CallTimeout bounds a service call of a device; zero for the default.
 	CallTimeout time.Duration
 

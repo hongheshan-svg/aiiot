@@ -20,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/push"
 	"github.com/hongheshan-svg/aiiot/internal/voicelib"
+	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
 type services struct {
@@ -31,8 +32,10 @@ type services struct {
 	chats      *chat.Service
 	images     *imagestore.Store
 	accounts   *account.Deleter
-	push       *push.Service
-	trash      blobtrash.Bin
+	// voiceprints of the family, and who has the service that makes them.
+	voiceprints voiceprint.Service
+	push        *push.Service
+	trash       blobtrash.Bin
 }
 
 func newServices(d *Deps) services {
@@ -48,6 +51,9 @@ func newServices(d *Deps) services {
 		family:  &family.Service{Store: inf.Store, Moderate: d.Moderator},
 		chats:   &chat.Service{Store: inf.Store, Trash: trash},
 		images:  imagestore.New(inf.Store, inf.Blob, log, d.Now),
+	}
+	if s.voiceprints = d.Voiceprints; s.voiceprints != nil {
+		s.family.Changed = s.voiceprints.Changed
 	}
 	var cfg config.Push
 	if inf.Config != nil {

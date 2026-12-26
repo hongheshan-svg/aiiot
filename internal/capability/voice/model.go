@@ -60,9 +60,9 @@ func (t *turn) answer() error {
 	guest := false
 	if p.lock != speaker.LockOff {
 		who = t.identified(ctx)
-		// A word too short to compare passes a strict lock only within a running
+		// A word too short to compare passes a lock only within a running
 		// conversation.
-		if p.lock == speaker.LockStrict && who.Reused && !t.who.running {
+		if who.Reused && !t.who.running {
 			who = person{Result: speaker.Result{Status: speaker.Unknown}}
 		}
 		who = t.limit(who)
@@ -73,6 +73,8 @@ func (t *turn) answer() error {
 			t.end(outcomeIgnored, true)
 			t.say(phraseWho)
 			return nil
+		case who.Family:
+			// One of the family, whether or not it can be told which.
 		case who.Status == speaker.Unknown && p.lock == speaker.LockStrict:
 			t.end(outcomeIgnored, true)
 			return nil
@@ -431,6 +433,8 @@ func systemPrompt(p *profile, who person, guest bool, summary, about string, now
 	} else {
 		if who.Status == speaker.Identified && who.part && who.Member.Role == speaker.Adult {
 			fmt.Fprintf(&b, "%s began to speak, but someone else may have finished.\n", who.Member.Name)
+		} else if who.Status == speaker.Identified && who.Member.Role == speaker.Adult {
+			fmt.Fprintf(&b, "It may be %s who is speaking, but that is not certain.\n", who.Member.Name)
 		} else if who.Status == speaker.Identified {
 			fmt.Fprintf(&b, "%s, a child of the family, is speaking.\n", who.Member.Name)
 		} else {

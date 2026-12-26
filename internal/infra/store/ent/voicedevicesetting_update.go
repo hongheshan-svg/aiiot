@@ -76,6 +76,20 @@ func (_u *VoiceDeviceSettingUpdate) ClearWakeSensitivity() *VoiceDeviceSettingUp
 	return _u
 }
 
+// SetVoiceLock sets the "voice_lock" field.
+func (_u *VoiceDeviceSettingUpdate) SetVoiceLock(v voicedevicesetting.VoiceLock) *VoiceDeviceSettingUpdate {
+	_u.mutation.SetVoiceLock(v)
+	return _u
+}
+
+// SetNillableVoiceLock sets the "voice_lock" field if the given value is not nil.
+func (_u *VoiceDeviceSettingUpdate) SetNillableVoiceLock(v *voicedevicesetting.VoiceLock) *VoiceDeviceSettingUpdate {
+	if v != nil {
+		_u.SetVoiceLock(*v)
+	}
+	return _u
+}
+
 // SetAgent sets the "agent" edge to the Agent entity.
 func (_u *VoiceDeviceSettingUpdate) SetAgent(v *Agent) *VoiceDeviceSettingUpdate {
 	return _u.SetAgentID(v.ID)
@@ -141,6 +155,11 @@ func (_u *VoiceDeviceSettingUpdate) check() error {
 			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VoiceLock(); ok {
+		if err := voicedevicesetting.VoiceLockValidator(v); err != nil {
+			return &ValidationError{Name: "voice_lock", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.voice_lock": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceDeviceSetting.tenant"`)
 	}
@@ -170,6 +189,9 @@ func (_u *VoiceDeviceSettingUpdate) sqlSave(ctx context.Context) (_node int, err
 	}
 	if _u.mutation.WakeSensitivityCleared() {
 		_spec.ClearField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.VoiceLock(); ok {
+		_spec.SetField(voicedevicesetting.FieldVoiceLock, field.TypeEnum, value)
 	}
 	if _u.mutation.AgentCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -266,6 +288,20 @@ func (_u *VoiceDeviceSettingUpdateOne) ClearWakeSensitivity() *VoiceDeviceSettin
 	return _u
 }
 
+// SetVoiceLock sets the "voice_lock" field.
+func (_u *VoiceDeviceSettingUpdateOne) SetVoiceLock(v voicedevicesetting.VoiceLock) *VoiceDeviceSettingUpdateOne {
+	_u.mutation.SetVoiceLock(v)
+	return _u
+}
+
+// SetNillableVoiceLock sets the "voice_lock" field if the given value is not nil.
+func (_u *VoiceDeviceSettingUpdateOne) SetNillableVoiceLock(v *voicedevicesetting.VoiceLock) *VoiceDeviceSettingUpdateOne {
+	if v != nil {
+		_u.SetVoiceLock(*v)
+	}
+	return _u
+}
+
 // SetAgent sets the "agent" edge to the Agent entity.
 func (_u *VoiceDeviceSettingUpdateOne) SetAgent(v *Agent) *VoiceDeviceSettingUpdateOne {
 	return _u.SetAgentID(v.ID)
@@ -344,6 +380,11 @@ func (_u *VoiceDeviceSettingUpdateOne) check() error {
 			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VoiceLock(); ok {
+		if err := voicedevicesetting.VoiceLockValidator(v); err != nil {
+			return &ValidationError{Name: "voice_lock", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.voice_lock": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "VoiceDeviceSetting.tenant"`)
 	}
@@ -390,6 +431,9 @@ func (_u *VoiceDeviceSettingUpdateOne) sqlSave(ctx context.Context) (_node *Voic
 	}
 	if _u.mutation.WakeSensitivityCleared() {
 		_spec.ClearField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.VoiceLock(); ok {
+		_spec.SetField(voicedevicesetting.FieldVoiceLock, field.TypeEnum, value)
 	}
 	if _u.mutation.AgentCleared() {
 		edge := &sqlgraph.EdgeSpec{

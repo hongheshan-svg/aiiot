@@ -33,6 +33,8 @@ type VoiceDeviceSetting struct {
 	AgentID *uuid.UUID `json:"agent_id,omitempty"`
 	// The owner's choice; null means the product's default.
 	WakeSensitivity *voicedevicesetting.WakeSensitivity `json:"wake_sensitivity,omitempty"`
+	// Whether the device answers voices it does not know.
+	VoiceLock voicedevicesetting.VoiceLock `json:"voice_lock,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the VoiceDeviceSettingQuery when eager-loading is set.
 	Edges        VoiceDeviceSettingEdges `json:"edges"`
@@ -92,7 +94,7 @@ func (*VoiceDeviceSetting) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case voicedevicesetting.FieldAgentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case voicedevicesetting.FieldWakeSensitivity:
+		case voicedevicesetting.FieldWakeSensitivity, voicedevicesetting.FieldVoiceLock:
 			values[i] = new(sql.NullString)
 		case voicedevicesetting.FieldCreatedAt, voicedevicesetting.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -156,6 +158,12 @@ func (_m *VoiceDeviceSetting) assignValues(columns []string, values []any) error
 			} else if value.Valid {
 				_m.WakeSensitivity = new(voicedevicesetting.WakeSensitivity)
 				*_m.WakeSensitivity = voicedevicesetting.WakeSensitivity(value.String)
+			}
+		case voicedevicesetting.FieldVoiceLock:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field voice_lock", values[i])
+			} else if value.Valid {
+				_m.VoiceLock = voicedevicesetting.VoiceLock(value.String)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -229,6 +237,9 @@ func (_m *VoiceDeviceSetting) String() string {
 		builder.WriteString("wake_sensitivity=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("voice_lock=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VoiceLock))
 	builder.WriteByte(')')
 	return builder.String()
 }

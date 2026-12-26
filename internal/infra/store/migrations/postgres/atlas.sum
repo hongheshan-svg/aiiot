@@ -1,6 +1,7 @@
-h1:lXuwhIT6zipGmDdYxBYUL+Rz8Ee+1+V3QOAaHaUjG6c=
+h1:29ZbFkFn+L/WbrMJ0bmAr3sReQSB/KxrqaxQIDZKoPM=
 20261226023716_baseline.sql h1:KK1yTRm5uVoPg3Gp7fuqX1EcuvD7VQL8slsmhKHZvQY=
 20261226031332_firmware_upgrades.sql h1:xIfSSgIOyY0Tt9l3z1ldvAI+3CrQ5rRS/Nd9LNY/hbw=
 20261226064755_device_version_index.sql h1:SdtxmAFyvNjThBroWHbW/AiFPUz5Aa4FDBqRBK+QETg=
 20261226093733_agent_instant_reply.sql h1:FzEP8ptoBCuFMHGGHDqLwgYo2XtgS37M2OeF5vV6VLQ=
 20261226154357_alarm_pushes.sql h1:1SueUh1QBd9+dCChBLF+YZ01ANzla0Qjaz2lYTwR5dY=
+20261226175028_voiceprints.sql h1:Rgy/gpzxc+HaZ1sR1hJVG0SjEdkJmfIeGsDSqqBpN6c=

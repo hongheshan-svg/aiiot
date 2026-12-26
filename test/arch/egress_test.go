@@ -78,30 +78,37 @@ var policyFiles = map[string]string{
 	"tool/egresscheck/main.go": "builds a guard with the operator's lists to report what the server would refuse",
 }
 
+// The files that may dial the operator's own services, on private addresses,
+// besides the egress package and tests.
+var operatorFiles = map[string]string{
+	"internal/capability/voice/speaker/httpembed/httpembed.go": "the speaker embedding service, for the platform's set-up only",
+}
+
 // The packages that open outbound connections, or run other programs.
 var dialers = map[string]string{
-	"cmd/aiiot-load":                             "load tool: connects to the deployment the operator names",
-	"internal/capability/voice/asr/doubao":       "speech recognition, over volc",
-	"internal/capability/voice/internal/volc":    "WebSocket to the speech vendor, through egress",
-	"internal/capability/voice/llm/anthropic":    "model API by the vendor SDK, through egress",
-	"internal/capability/voice/llm/openaicompat": "model API, through egress",
-	"internal/capability/voice/tts/doubao":       "speech synthesis, over volc",
-	"internal/gateway/gatewaytest":               "test helper that connects to the gateway under test",
-	"internal/infra/blob/s3blob":                 "object storage that the operator configures",
-	"internal/infra/bus/natsbus":                 "NATS that the operator configures",
-	"internal/infra/egress":                      "the guarded dialer",
-	"internal/infra/notify/smtp":                 "mail server that a tenant may choose, dialled through egress",
-	"internal/infra/push":                        "builds and reads the requests of the push channels",
-	"internal/infra/push/apns":                   "Apple's push service, through egress",
-	"internal/infra/push/fcm":                    "Firebase Cloud Messaging, through egress",
-	"internal/infra/push/jpush":                  "JPush, through egress",
-	"internal/infra/kv/rediskv":                  "Redis that the operator configures",
-	"internal/infra/store":                       "the database that the operator configures",
-	"internal/infra/store/internal/migrategen":   "developer tool: runs programs and connects to a scratch database",
-	"internal/infra/store/storetest":             "test helper that connects to a test database",
-	"internal/sim":                               "the device simulator connects to a server",
-	"internal/sim/mqttclient":                    "MQTT client of the device simulator",
-	"tool/egresscheck":                           "developer tool: resolves vendor hosts",
+	"cmd/aiiot-load":                              "load tool: connects to the deployment the operator names",
+	"internal/capability/voice/asr/doubao":        "speech recognition, over volc",
+	"internal/capability/voice/speaker/httpembed": "speaker embedding service, through egress",
+	"internal/capability/voice/internal/volc":     "WebSocket to the speech vendor, through egress",
+	"internal/capability/voice/llm/anthropic":     "model API by the vendor SDK, through egress",
+	"internal/capability/voice/llm/openaicompat":  "model API, through egress",
+	"internal/capability/voice/tts/doubao":        "speech synthesis, over volc",
+	"internal/gateway/gatewaytest":                "test helper that connects to the gateway under test",
+	"internal/infra/blob/s3blob":                  "object storage that the operator configures",
+	"internal/infra/bus/natsbus":                  "NATS that the operator configures",
+	"internal/infra/egress":                       "the guarded dialer",
+	"internal/infra/notify/smtp":                  "mail server that a tenant may choose, dialled through egress",
+	"internal/infra/push":                         "builds and reads the requests of the push channels",
+	"internal/infra/push/apns":                    "Apple's push service, through egress",
+	"internal/infra/push/fcm":                     "Firebase Cloud Messaging, through egress",
+	"internal/infra/push/jpush":                   "JPush, through egress",
+	"internal/infra/kv/rediskv":                   "Redis that the operator configures",
+	"internal/infra/store":                        "the database that the operator configures",
+	"internal/infra/store/internal/migrategen":    "developer tool: runs programs and connects to a scratch database",
+	"internal/infra/store/storetest":              "test helper that connects to a test database",
+	"internal/sim":                                "the device simulator connects to a server",
+	"internal/sim/mqttclient":                     "MQTT client of the device simulator",
+	"tool/egresscheck":                            "developer tool: resolves vendor hosts",
 }
 
 // The packages that import something able to connect and do not: they serve, or
@@ -180,7 +187,9 @@ func TestEgress(t *testing.T) {
 		}
 		rel := strings.TrimPrefix(filepath.ToSlash(path), "../../")
 		if d.IsDir() {
-			if name := d.Name(); rel != "../.." && (strings.HasPrefix(name, ".") && name != ".." || name == "node_modules" || name == "testdata" || rel == "docs/reference") {
+			if name := d.Name(); rel != "../.." && (strings.HasPrefix(name, ".") && name != ".." || name == "node_modules" || name == "testdata" || rel == "docs/reference" ||
+				// Programs of their own, each a module the server does not build.
+				rel == "services") {
 				return fs.SkipDir
 			}
 			return nil
@@ -313,6 +322,10 @@ func unguarded(path string, f *ast.File) (out []string, connects bool) {
 			if _, listed := policyFiles[path]; p == egressPath && !listed && dir != "internal/infra/egress" &&
 				slices.Contains([]string{"AllowingPrivate", "SetPolicy", "New", "Options"}, name) {
 				add("egress." + name + " sets what may be dialled: only the files in policyFiles may")
+			}
+			if _, listed := operatorFiles[path]; p == egressPath && !listed && dir != "internal/infra/egress" &&
+				(name == "Operator" || name == "OperatorPrivate") {
+				add("egress." + name + " reaches private addresses: only the files in operatorFiles may")
 			}
 			if allowed := voiceSymbols[p]; voice && allowed != nil {
 				if !(slices.Contains(allowed.names, name) || types[n] && slices.Contains(allowed.types, name) ||

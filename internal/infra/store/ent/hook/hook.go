@@ -513,6 +513,18 @@ func (f VoiceProductSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (en
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceProductSettingMutation", m)
 }
 
+// The VoiceprintFunc type is an adapter to allow the use of ordinary
+// function as Voiceprint mutator.
+type VoiceprintFunc func(context.Context, *ent.VoiceprintMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f VoiceprintFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.VoiceprintMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceprintMutation", m)
+}
+
 // The WakeCheckConsentFunc type is an adapter to allow the use of ordinary
 // function as WakeCheckConsent mutator.
 type WakeCheckConsentFunc func(context.Context, *ent.WakeCheckConsentMutation) (ent.Value, error)

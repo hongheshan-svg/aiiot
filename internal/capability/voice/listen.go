@@ -21,9 +21,13 @@ const (
 	maxConceal = 5
 	// maxTail bounds the audio kept while the text of an utterance is awaited.
 	maxTail = 5 * time.Second
-	// While a pause may turn out to be the end, the voice is already compared:
-	// after earlyPause, if there was earlyVoice before it.
-	earlyPause = 300 * time.Millisecond
+	// The voice is compared from earlyVoice of speech, and again with all of it
+	// as soon as a pause of comparePause begins: what follows is most likely
+	// the end, and whether an adult said all of the utterance is then known
+	// without anybody waiting.
+	comparePause = 100 * time.Millisecond
+	// greetPause: a voice this recent may be about to say more.
+	greetPause = 300 * time.Millisecond
 	earlyVoice = time.Second
 )
 
@@ -208,19 +212,17 @@ func (u *utterance) hear(pcm []int16, now time.Time) {
 	}
 	if u.c.d.recognizesSpeakers() {
 		u.audio = append(u.audio, pcm...)
-		// From the first second of speech, so that nothing waits for it, and
-		// again in a pause if much has been said since.
 		v := u.voice.Voiced()
-		if v >= earlyVoice && (u.who == nil || u.voice.Silence() >= earlyPause && v > u.who.speech*3/2) {
+		if u.who == nil && v >= earlyVoice || u.who != nil && v > u.who.speech && u.voice.Silence() >= comparePause {
 			u.who = u.c.identify(u)
 		}
 	}
 }
 
-// speaker returns the search for who spoke, starting it unless the early one
-// has heard most of the utterance.
+// speaker returns the search for who spoke, starting it unless the one there
+// is has heard all of the utterance.
 func (u *utterance) speaker() *identification {
-	if u.who == nil || u.voice.Voiced() > u.who.speech*3/2 {
+	if u.who == nil || u.voice.Voiced() > u.who.speech {
 		u.who = u.c.identify(u)
 	}
 	return u.who

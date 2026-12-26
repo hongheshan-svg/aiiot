@@ -5,6 +5,7 @@ package appapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -151,6 +152,14 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 		return nil, err
 	}
 
+	// A lock reads off while the feature is off.
+	var locks map[uuid.UUID]string
+	if len(ids) > 0 && d.svc.voiceprints != nil && d.hasVoiceprint(ctx, c.Brand) {
+		if locks, err = d.svc.voiceprints.VoiceLocks(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+
 	out := make([]shownDevice, len(held))
 	for i, a := range held {
 		dev, p, offer := a.Device, a.Device.Edges.Product, offers[a.Device.ID]
@@ -176,7 +185,7 @@ func (d *Deps) deviceViews(c *UserCall, held []device.Access) ([]shownDevice, er
 			ID: dev.ID, Name: name, Status: string(dev.Status), Online: dev.Online, LastSeenAt: utc(dev.LastSeenAt),
 			BindingRole: string(a.Role),
 			Product:     productSummary{ID: p.ID, Name: p.Name, Category: p.Category, Capabilities: capabilities},
-			VoiceLock:   lockOff, DeviceKey: nullable(dev.DeviceKey), SerialNumber: nullable(dev.SerialNumber),
+			VoiceLock:   cmp.Or(locks[dev.ID], lockOff), DeviceKey: nullable(dev.DeviceKey), SerialNumber: nullable(dev.SerialNumber),
 			FirmwareVersion: nullable(dev.FirmwareVersion), BoardType: nullable(dev.BoardType),
 			ActivatedAt: utc(dev.ActivatedAt), CreatedAt: dev.CreatedAt.UTC(),
 			ParentID: dev.ParentID, Address: nullable(dev.Address),

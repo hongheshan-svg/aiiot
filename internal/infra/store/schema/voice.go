@@ -60,6 +60,8 @@ func (VoiceDeviceSetting) Fields() []ent.Field {
 			Comment("Null means the product's default agent."),
 		field.Enum("wake_sensitivity").Values("low", "medium", "high").Optional().Nillable().
 			Comment("The owner's choice; null means the product's default."),
+		field.Enum("voice_lock").Values("off", "soft", "strict").Default("off").
+			Comment("Whether the device answers voices it does not know."),
 	}
 }
 

@@ -2,6 +2,7 @@ package appapi
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 
@@ -29,6 +30,26 @@ func (d *Deps) provides(feature string) bool {
 		return true
 	}
 	return slices.Contains(d.Provided, feature)
+}
+
+// hasVoiceprint reports whether voiceprints are on for the brand: it wants the
+// feature, and the tenant has a speaker service to provide it with.
+func (d *Deps) hasVoiceprint(ctx context.Context, b *ent.Brand) bool {
+	return slices.Contains(b.Features, featureVoiceprint) && d.providesVoiceprint(ctx)
+}
+
+func (d *Deps) providesVoiceprint(ctx context.Context) bool {
+	if d.provides(featureVoiceprint) {
+		return true
+	}
+	if d.svc.voiceprints == nil {
+		return false
+	}
+	ok, err := d.svc.voiceprints.Configured(ctx)
+	if err != nil && d.Infra.Log != nil {
+		d.Infra.Log.Warn("could not look for a speaker service", "error", err)
+	}
+	return ok
 }
 
 // enabled reports whether an optional feature is on for a brand.
@@ -99,7 +120,10 @@ func init() {
 				features = append(features, featureEmail)
 			}
 			for _, f := range b.Features {
-				if f != featureSMS && f != featureEmail && d.provides(f) && !slices.Contains(features, f) {
+				if f == featureSMS || f == featureEmail || slices.Contains(features, f) {
+					continue
+				}
+				if f == featureVoiceprint && d.providesVoiceprint(c.Context()) || f != featureVoiceprint && d.provides(f) {
 					features = append(features, f)
 				}
 			}

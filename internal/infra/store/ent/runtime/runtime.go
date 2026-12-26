@@ -50,6 +50,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
@@ -516,12 +517,16 @@ func init() {
 	chatmessageDescText := chatmessageFields[2].Descriptor()
 	// chatmessage.DefaultText holds the default value on creation for the text field.
 	chatmessage.DefaultText = chatmessageDescText.Default.(string)
+	// chatmessageDescSpeakerName is the schema descriptor for speaker_name field.
+	chatmessageDescSpeakerName := chatmessageFields[5].Descriptor()
+	// chatmessage.DefaultSpeakerName holds the default value on creation for the speaker_name field.
+	chatmessage.DefaultSpeakerName = chatmessageDescSpeakerName.Default.(string)
 	// chatmessageDescEmotion is the schema descriptor for emotion field.
-	chatmessageDescEmotion := chatmessageFields[4].Descriptor()
+	chatmessageDescEmotion := chatmessageFields[6].Descriptor()
 	// chatmessage.DefaultEmotion holds the default value on creation for the emotion field.
 	chatmessage.DefaultEmotion = chatmessageDescEmotion.Default.(string)
 	// chatmessageDescToolName is the schema descriptor for tool_name field.
-	chatmessageDescToolName := chatmessageFields[5].Descriptor()
+	chatmessageDescToolName := chatmessageFields[7].Descriptor()
 	// chatmessage.DefaultToolName holds the default value on creation for the tool_name field.
 	chatmessage.DefaultToolName = chatmessageDescToolName.Default.(string)
 	// chatmessageDescID is the schema descriptor for id field.
@@ -1856,6 +1861,47 @@ func init() {
 	voiceproductsettingDescID := voiceproductsettingMixinFields0[0].Descriptor()
 	// voiceproductsetting.DefaultID holds the default value on creation for the id field.
 	voiceproductsetting.DefaultID = voiceproductsettingDescID.Default.(func() uuid.UUID)
+	voiceprintMixin := schema.Voiceprint{}.Mixin()
+	voiceprintMixinHooks1 := voiceprintMixin[1].Hooks()
+	voiceprint.Hooks[0] = voiceprintMixinHooks1[0]
+	voiceprintMixinInters1 := voiceprintMixin[1].Interceptors()
+	voiceprint.Interceptors[0] = voiceprintMixinInters1[0]
+	voiceprintMixinFields0 := voiceprintMixin[0].Fields()
+	_ = voiceprintMixinFields0
+	voiceprintFields := schema.Voiceprint{}.Fields()
+	_ = voiceprintFields
+	// voiceprintDescCreatedAt is the schema descriptor for created_at field.
+	voiceprintDescCreatedAt := voiceprintMixinFields0[1].Descriptor()
+	// voiceprint.DefaultCreatedAt holds the default value on creation for the created_at field.
+	voiceprint.DefaultCreatedAt = voiceprintDescCreatedAt.Default.(func() time.Time)
+	// voiceprintDescUpdatedAt is the schema descriptor for updated_at field.
+	voiceprintDescUpdatedAt := voiceprintMixinFields0[2].Descriptor()
+	// voiceprint.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	voiceprint.DefaultUpdatedAt = voiceprintDescUpdatedAt.Default.(func() time.Time)
+	// voiceprint.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	voiceprint.UpdateDefaultUpdatedAt = voiceprintDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceprintDescModel is the schema descriptor for model field.
+	voiceprintDescModel := voiceprintFields[1].Descriptor()
+	// voiceprint.ModelValidator is a validator for the "model" field. It is called by the builders before save.
+	voiceprint.ModelValidator = voiceprintDescModel.Validators[0].(func(string) error)
+	// voiceprintDescEnrolled is the schema descriptor for enrolled field.
+	voiceprintDescEnrolled := voiceprintFields[2].Descriptor()
+	// voiceprint.EnrolledValidator is a validator for the "enrolled" field. It is called by the builders before save.
+	voiceprint.EnrolledValidator = voiceprintDescEnrolled.Validators[0].(func([]byte) error)
+	// voiceprintDescVector is the schema descriptor for vector field.
+	voiceprintDescVector := voiceprintFields[3].Descriptor()
+	// voiceprint.VectorValidator is a validator for the "vector" field. It is called by the builders before save.
+	voiceprint.VectorValidator = voiceprintDescVector.Validators[0].(func([]byte) error)
+	// voiceprintDescSampleCount is the schema descriptor for sample_count field.
+	voiceprintDescSampleCount := voiceprintFields[5].Descriptor()
+	// voiceprint.DefaultSampleCount holds the default value on creation for the sample_count field.
+	voiceprint.DefaultSampleCount = voiceprintDescSampleCount.Default.(int)
+	// voiceprint.SampleCountValidator is a validator for the "sample_count" field. It is called by the builders before save.
+	voiceprint.SampleCountValidator = voiceprintDescSampleCount.Validators[0].(func(int) error)
+	// voiceprintDescID is the schema descriptor for id field.
+	voiceprintDescID := voiceprintMixinFields0[0].Descriptor()
+	// voiceprint.DefaultID holds the default value on creation for the id field.
+	voiceprint.DefaultID = voiceprintDescID.Default.(func() uuid.UUID)
 	wakecheckconsentMixin := schema.WakeCheckConsent{}.Mixin()
 	wakecheckconsentMixinHooks1 := wakecheckconsentMixin[1].Hooks()
 	wakecheckconsent.Hooks[0] = wakecheckconsentMixinHooks1[0]

@@ -93,7 +93,7 @@ func TestSpeculationUsesNoMemoryOnAGuess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := quick(t, asrfake.New(asrfake.Say("Hello"), asrfake.Say("Hello again")),
 			llmfake.New(llmfake.Text("😊 Hi."), llmfake.Text("😊 Hi.")))
-		b.d.Embedder = speakerfake.New(isMia, speakerfake.Answer{Vector: stranger.Vector, Delay: time.Second})
+		b.d.Embedder = speakerfake.New(twice(isMia, speakerfake.Answer{Vector: stranger.Vector, Delay: time.Second})...)
 		b.d.Members = family{mom, mia}
 		b.d.Locks = lock(speaker.LockOff)
 		b.connect()
@@ -264,7 +264,7 @@ func TestOthersDoNotCancelTheAnswer(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			b := quick(t, asrfake.New(asrfake.Say("I saw a dog"), asrfake.Say("and now the weather")),
 				llmfake.New(slow(4000, "😊 Nice."), slow(4000, "😊 Nice.")))
-			b.d.Embedder = speakerfake.New(isMia, stranger)
+			b.d.Embedder = speakerfake.New(twice(isMia, stranger)...)
 			b.d.Members = family{mom, mia}
 			b.d.Locks = lock(speaker.LockOff)
 			b.connect()
@@ -287,7 +287,7 @@ func TestPendingSpeakerIsNobody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newBench(t, asrfake.New(asrfake.Say("Hello"), asrfake.Say("Hello again")),
 			llmfake.New(llmfake.Text("😊 Hi."), llmfake.Text("😊 Hi.")), nil)
-		b.d.Embedder = speakerfake.New(isMia, speakerfake.Answer{Vector: stranger.Vector, Delay: 8 * time.Second})
+		b.d.Embedder = speakerfake.New(twice(isMia, speakerfake.Answer{Vector: stranger.Vector, Delay: 8 * time.Second})...)
 		b.d.Members = family{mom, mia}
 		b.d.Locks = lock(speaker.LockOff)
 		b.connect()

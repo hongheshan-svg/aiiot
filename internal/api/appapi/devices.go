@@ -22,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/product"
 	"github.com/hongheshan-svg/aiiot/internal/telemetry"
+	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
 // Limits of activation attempts from one address; those of one user are the
@@ -481,12 +482,20 @@ func init() {
 			}
 			dev := a.Device
 			// Everything is checked before anything is changed. Turning the
-			// voice lock off needs nothing: it is never on yet.
+			// voice lock off needs nothing.
 			if in.VoiceLock != nil && *in.VoiceLock != lockOff {
-				if !d.enabled(c.Brand, featureVoiceprint) {
+				if !d.hasVoiceprint(c.Context(), c.Brand) {
 					return rest.Response{}, iam.ErrFeatureDisabled
 				}
-				return rest.Response{}, rest.E(http.StatusConflict, "device.voice_lock_requires_voiceprint")
+				var usable bool
+				if d.svc.voiceprints != nil {
+					if usable, err = d.svc.voiceprints.Usable(c.Context(), c.User.ID); err != nil {
+						return rest.Response{}, err
+					}
+				}
+				if !usable {
+					return rest.Response{}, rest.E(http.StatusConflict, "device.voice_lock_requires_voiceprint")
+				}
 			}
 			if in.AgentID != nil && !slices.Contains(dev.Edges.Product.Capabilities, voiceCapability) {
 				return rest.Response{}, rest.Field("agent_id", iam.NotAllowed)
@@ -499,6 +508,14 @@ func init() {
 						return rest.Visible(err, "agent.not_found")
 					}
 				}
+				if in.VoiceLock != nil && d.svc.voiceprints != nil {
+					err := d.svc.voiceprints.SetLock(ctx, c.User.ID, dev.ID, *in.VoiceLock)
+					if errors.Is(err, voiceprint.ErrNeedsEnrol) {
+						return rest.E(http.StatusConflict, "device.voice_lock_requires_voiceprint")
+					} else if err != nil {
+						return err
+					}
+				}
 				if in.Name != nil {
 					return d.svc.devices.Rename(ctx, dev.ID, *in.Name)
 				}
@@ -506,6 +523,9 @@ func init() {
 			})
 			if err != nil {
 				return rest.Response{}, controlError(err)
+			}
+			if in.VoiceLock != nil && d.svc.voiceprints != nil {
+				d.svc.voiceprints.Changed(c.Context(), c.User.ID)
 			}
 			if a, err = d.svc.devices.Access(c.Context(), c.User.ID, dev.ID); err != nil {
 				return rest.Response{}, controlError(err)

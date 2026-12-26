@@ -57,6 +57,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
@@ -155,6 +156,8 @@ type Client struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// Voiceprint is the client for interacting with the Voiceprint builders.
+	Voiceprint *VoiceprintClient
 	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
 	WakeCheckConsent *WakeCheckConsentClient
 	// WakeConsent is the client for interacting with the WakeConsent builders.
@@ -220,6 +223,7 @@ func (c *Client) init() {
 	c.Voice = NewVoiceClient(c.config)
 	c.VoiceDeviceSetting = NewVoiceDeviceSettingClient(c.config)
 	c.VoiceProductSetting = NewVoiceProductSettingClient(c.config)
+	c.Voiceprint = NewVoiceprintClient(c.config)
 	c.WakeCheckConsent = NewWakeCheckConsentClient(c.config)
 	c.WakeConsent = NewWakeConsentClient(c.config)
 	c.WakeModel = NewWakeModelClient(c.config)
@@ -360,6 +364,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		Voiceprint:          NewVoiceprintClient(cfg),
 		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
 		WakeConsent:         NewWakeConsentClient(cfg),
 		WakeModel:           NewWakeModelClient(cfg),
@@ -427,6 +432,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		Voiceprint:          NewVoiceprintClient(cfg),
 		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
 		WakeConsent:         NewWakeConsentClient(cfg),
 		WakeModel:           NewWakeModelClient(cfg),
@@ -470,8 +476,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
 		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
 		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
-		c.VoiceDeviceSetting, c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent,
-		c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.Voiceprint, c.WakeCheckConsent,
+		c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Use(hooks...)
 	}
@@ -489,8 +495,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
 		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
 		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
-		c.VoiceDeviceSetting, c.VoiceProductSetting, c.WakeCheckConsent, c.WakeConsent,
-		c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.Voiceprint, c.WakeCheckConsent,
+		c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -583,6 +589,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.VoiceDeviceSetting.mutate(ctx, m)
 	case *VoiceProductSettingMutation:
 		return c.VoiceProductSetting.mutate(ctx, m)
+	case *VoiceprintMutation:
+		return c.Voiceprint.mutate(ctx, m)
 	case *WakeCheckConsentMutation:
 		return c.WakeCheckConsent.mutate(ctx, m)
 	case *WakeConsentMutation:
@@ -7854,6 +7862,173 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 	}
 }
 
+// VoiceprintClient is a client for the Voiceprint schema.
+type VoiceprintClient struct {
+	config
+}
+
+// NewVoiceprintClient returns a client for the Voiceprint from the given config.
+func NewVoiceprintClient(c config) *VoiceprintClient {
+	return &VoiceprintClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `voiceprint.Hooks(f(g(h())))`.
+func (c *VoiceprintClient) Use(hooks ...Hook) {
+	c.hooks.Voiceprint = append(c.hooks.Voiceprint, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `voiceprint.Intercept(f(g(h())))`.
+func (c *VoiceprintClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Voiceprint = append(c.inters.Voiceprint, interceptors...)
+}
+
+// Create returns a builder for creating a Voiceprint entity.
+func (c *VoiceprintClient) Create() *VoiceprintCreate {
+	mutation := newVoiceprintMutation(c.config, OpCreate)
+	return &VoiceprintCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Voiceprint entities.
+func (c *VoiceprintClient) CreateBulk(builders ...*VoiceprintCreate) *VoiceprintCreateBulk {
+	return &VoiceprintCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *VoiceprintClient) MapCreateBulk(slice any, setFunc func(*VoiceprintCreate, int)) *VoiceprintCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &VoiceprintCreateBulk{err: fmt.Errorf("calling to VoiceprintClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*VoiceprintCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &VoiceprintCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Voiceprint.
+func (c *VoiceprintClient) Update() *VoiceprintUpdate {
+	mutation := newVoiceprintMutation(c.config, OpUpdate)
+	return &VoiceprintUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *VoiceprintClient) UpdateOne(_m *Voiceprint) *VoiceprintUpdateOne {
+	mutation := newVoiceprintMutation(c.config, OpUpdateOne, withVoiceprint(_m))
+	return &VoiceprintUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *VoiceprintClient) UpdateOneID(id uuid.UUID) *VoiceprintUpdateOne {
+	mutation := newVoiceprintMutation(c.config, OpUpdateOne, withVoiceprintID(id))
+	return &VoiceprintUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Voiceprint.
+func (c *VoiceprintClient) Delete() *VoiceprintDelete {
+	mutation := newVoiceprintMutation(c.config, OpDelete)
+	return &VoiceprintDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *VoiceprintClient) DeleteOne(_m *Voiceprint) *VoiceprintDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *VoiceprintClient) DeleteOneID(id uuid.UUID) *VoiceprintDeleteOne {
+	builder := c.Delete().Where(voiceprint.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &VoiceprintDeleteOne{builder}
+}
+
+// Query returns a query builder for Voiceprint.
+func (c *VoiceprintClient) Query() *VoiceprintQuery {
+	return &VoiceprintQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeVoiceprint},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Voiceprint entity by its id.
+func (c *VoiceprintClient) Get(ctx context.Context, id uuid.UUID) (*Voiceprint, error) {
+	return c.Query().Where(voiceprint.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *VoiceprintClient) GetX(ctx context.Context, id uuid.UUID) *Voiceprint {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a Voiceprint.
+func (c *VoiceprintClient) QueryTenant(_m *Voiceprint) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceprint.Table, voiceprint.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceprint.TenantTable, voiceprint.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMember queries the member edge of a Voiceprint.
+func (c *VoiceprintClient) QueryMember(_m *Voiceprint) *FamilyMemberQuery {
+	query := (&FamilyMemberClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceprint.Table, voiceprint.FieldID, id),
+			sqlgraph.To(familymember.Table, familymember.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceprint.MemberTable, voiceprint.MemberColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *VoiceprintClient) Hooks() []Hook {
+	hooks := c.hooks.Voiceprint
+	return append(hooks[:len(hooks):len(hooks)], voiceprint.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *VoiceprintClient) Interceptors() []Interceptor {
+	inters := c.inters.Voiceprint
+	return append(inters[:len(inters):len(inters)], voiceprint.Interceptors[:]...)
+}
+
+func (c *VoiceprintClient) mutate(ctx context.Context, m *VoiceprintMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&VoiceprintCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&VoiceprintUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&VoiceprintUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&VoiceprintDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Voiceprint mutation op: %q", m.Op())
+	}
+}
+
 // WakeCheckConsentClient is a client for the WakeCheckConsent schema.
 type WakeCheckConsentClient struct {
 	config
@@ -8930,8 +9105,8 @@ type (
 		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
 		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
-		WakeStat, WakeWord []ent.Hook
+		VoiceProductSetting, Voiceprint, WakeCheckConsent, WakeConsent, WakeModel,
+		WakeSample, WakeStat, WakeWord []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
@@ -8941,7 +9116,7 @@ type (
 		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
 		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
 		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting, WakeCheckConsent, WakeConsent, WakeModel, WakeSample,
-		WakeStat, WakeWord []ent.Interceptor
+		VoiceProductSetting, Voiceprint, WakeCheckConsent, WakeConsent, WakeModel,
+		WakeSample, WakeStat, WakeWord []ent.Interceptor
 	}
 )

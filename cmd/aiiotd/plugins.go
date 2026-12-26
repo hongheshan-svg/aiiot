@@ -10,6 +10,7 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/asr/doubao"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/anthropic"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/llm/openaicompat"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker/httpembed"
 	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/doubao"
 	_ "github.com/hongheshan-svg/aiiot/internal/category/aitoy"
 	_ "github.com/hongheshan-svg/aiiot/internal/category/industrial"

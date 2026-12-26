@@ -18,7 +18,7 @@ CONSOLE := internal/api/console/build/site
 
 .PHONY: check fmt-check vet staticcheck test e2e build build-demo run console \
         generate migration migration-baseline static-linux build-macos-static sim \
-        real-trial
+        real-trial voiceprint-test
 
 check: fmt-check vet staticcheck test
 
@@ -92,3 +92,8 @@ static-linux:
 # macOS binary with libopus linked statically.
 build-macos-static: console
 	GO_LDFLAGS='$(LDFLAGS)' deploy/build/build-macos-static.sh ./cmd/aiiotd bin/aiiotd
+
+# The speaker embedding service is a module of its own; the platform does not
+# need it. VOICEPRINT_MODEL=<file> also runs the model (services/voiceprint/download-model.sh).
+voiceprint-test:
+	cd services/voiceprint && go vet ./... && go test ./...

@@ -36,6 +36,7 @@ var resourceOperations = []string{
 	"PUT /devices/{device_id}/wake-word/second-check-consent", "DELETE /devices/{device_id}/wake-word/second-check-consent",
 	"PUT /me/push/phones/{installation_id}", "DELETE /me/push/phones/{installation_id}", "GET /me/push/preferences",
 	"PATCH /me/push/preferences", "PUT /devices/{device_id}/push-mute", "DELETE /devices/{device_id}/push-mute",
+	"PUT /members/{member_id}/voiceprint", "DELETE /members/{member_id}/voiceprint",
 }
 
 // The ones that can be repeated with an Idempotency-Key, which is the only way
@@ -58,7 +59,7 @@ var listOperations = map[string]bool{
 func init() {
 	limited := map[string]bool{
 		"POST /devices/bind": true, "POST /uploads/images": true,
-		"POST /devices/{device_id}/services/{service_id}/invoke": true,
+		"POST /devices/{device_id}/services/{service_id}/invoke": true, "PUT /members/{member_id}/voiceprint": true,
 	}
 	for _, op := range resourceOperations {
 		method, _, _ := strings.Cut(op, " ")
@@ -193,6 +194,8 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	expect(t, a.do("DELETE", "/voices/"+preset.ID.String(), nil), 403, "voice.preset_read_only")
 	expect(t, dad.do("PATCH", devicePath, body{"name": "x"}), 403, "device.owner_required")
 	expect(t, dad.do("DELETE", chatPath, nil), 403, "device.owner_required")
+
+	provokeVoiceprints(t, w, a, devicePath)
 
 	// Firmware: nothing is released for the toy.
 	expect(t, a.do("GET", devicePath+"/firmware", nil), 200, "")

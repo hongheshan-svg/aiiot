@@ -162,6 +162,9 @@ func Providers(k Kind) []Provider {
 type Config struct {
 	Settings json.RawMessage
 	Secret   string
+	// Platform: the set-up is the platform's own, so that its address was
+	// chosen by whoever runs the server.
+	Platform bool
 }
 
 // Format implements fmt.Formatter so that no verb prints the secret.

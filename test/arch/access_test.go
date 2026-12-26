@@ -16,12 +16,14 @@ import (
 // changes a binding goes through its changeHands. So only the files listed here
 // use the bindings otherwise, none of them to decide access.
 var bindingUsers = map[string]string{
-	"internal/account/account.go":           "lists the bindings that account deletion unbinds",
-	"internal/api/adminapi/appusers.go":     "shows an operator a user's devices",
-	"internal/api/adminapi/devices.go":      "tells an operator whether a device is bound",
-	"internal/capability/voice/archive.go":  "locks the owner's binding while a conversation is saved",
-	"internal/capability/voice/settings.go": "reads the owner for the settings of a device",
-	"internal/chat/admin.go":                "selects conversations for an operator",
+	"internal/capability/voice/enrolment/service.go": "finds the owner of a device, whose family it hears",
+	"internal/voiceprint/voiceprint.go":              "finds the devices of an account whose voice lock nobody can open any more",
+	"internal/account/account.go":                    "lists the bindings that account deletion unbinds",
+	"internal/api/adminapi/appusers.go":              "shows an operator a user's devices",
+	"internal/api/adminapi/devices.go":               "tells an operator whether a device is bound",
+	"internal/capability/voice/archive.go":           "locks the owner's binding while a conversation is saved",
+	"internal/capability/voice/settings.go":          "reads the owner for the settings of a device",
+	"internal/chat/admin.go":                         "selects conversations for an operator",
 }
 
 func TestOnlyDeviceDecidesAccess(t *testing.T) {

@@ -86,6 +86,16 @@ func AudioKey(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldEQ(FieldAudioKey, v))
 }
 
+// SpeakerMemberID applies equality check predicate on the "speaker_member_id" field. It's identical to SpeakerMemberIDEQ.
+func SpeakerMemberID(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerMemberID, v))
+}
+
+// SpeakerName applies equality check predicate on the "speaker_name" field. It's identical to SpeakerNameEQ.
+func SpeakerName(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerName, v))
+}
+
 // Emotion applies equality check predicate on the "emotion" field. It's identical to EmotionEQ.
 func Emotion(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldEQ(FieldEmotion, v))
@@ -374,6 +384,121 @@ func AudioKeyEqualFold(v string) predicate.ChatMessage {
 // AudioKeyContainsFold applies the ContainsFold predicate on the "audio_key" field.
 func AudioKeyContainsFold(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldContainsFold(FieldAudioKey, v))
+}
+
+// SpeakerMemberIDEQ applies the EQ predicate on the "speaker_member_id" field.
+func SpeakerMemberIDEQ(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDNEQ applies the NEQ predicate on the "speaker_member_id" field.
+func SpeakerMemberIDNEQ(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNEQ(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDIn applies the In predicate on the "speaker_member_id" field.
+func SpeakerMemberIDIn(vs ...uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldIn(FieldSpeakerMemberID, vs...))
+}
+
+// SpeakerMemberIDNotIn applies the NotIn predicate on the "speaker_member_id" field.
+func SpeakerMemberIDNotIn(vs ...uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNotIn(FieldSpeakerMemberID, vs...))
+}
+
+// SpeakerMemberIDGT applies the GT predicate on the "speaker_member_id" field.
+func SpeakerMemberIDGT(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldGT(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDGTE applies the GTE predicate on the "speaker_member_id" field.
+func SpeakerMemberIDGTE(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldGTE(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDLT applies the LT predicate on the "speaker_member_id" field.
+func SpeakerMemberIDLT(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldLT(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDLTE applies the LTE predicate on the "speaker_member_id" field.
+func SpeakerMemberIDLTE(v uuid.UUID) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldLTE(FieldSpeakerMemberID, v))
+}
+
+// SpeakerMemberIDIsNil applies the IsNil predicate on the "speaker_member_id" field.
+func SpeakerMemberIDIsNil() predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldIsNull(FieldSpeakerMemberID))
+}
+
+// SpeakerMemberIDNotNil applies the NotNil predicate on the "speaker_member_id" field.
+func SpeakerMemberIDNotNil() predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNotNull(FieldSpeakerMemberID))
+}
+
+// SpeakerNameEQ applies the EQ predicate on the "speaker_name" field.
+func SpeakerNameEQ(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerName, v))
+}
+
+// SpeakerNameNEQ applies the NEQ predicate on the "speaker_name" field.
+func SpeakerNameNEQ(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNEQ(FieldSpeakerName, v))
+}
+
+// SpeakerNameIn applies the In predicate on the "speaker_name" field.
+func SpeakerNameIn(vs ...string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldIn(FieldSpeakerName, vs...))
+}
+
+// SpeakerNameNotIn applies the NotIn predicate on the "speaker_name" field.
+func SpeakerNameNotIn(vs ...string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNotIn(FieldSpeakerName, vs...))
+}
+
+// SpeakerNameGT applies the GT predicate on the "speaker_name" field.
+func SpeakerNameGT(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldGT(FieldSpeakerName, v))
+}
+
+// SpeakerNameGTE applies the GTE predicate on the "speaker_name" field.
+func SpeakerNameGTE(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldGTE(FieldSpeakerName, v))
+}
+
+// SpeakerNameLT applies the LT predicate on the "speaker_name" field.
+func SpeakerNameLT(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldLT(FieldSpeakerName, v))
+}
+
+// SpeakerNameLTE applies the LTE predicate on the "speaker_name" field.
+func SpeakerNameLTE(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldLTE(FieldSpeakerName, v))
+}
+
+// SpeakerNameContains applies the Contains predicate on the "speaker_name" field.
+func SpeakerNameContains(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldContains(FieldSpeakerName, v))
+}
+
+// SpeakerNameHasPrefix applies the HasPrefix predicate on the "speaker_name" field.
+func SpeakerNameHasPrefix(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldHasPrefix(FieldSpeakerName, v))
+}
+
+// SpeakerNameHasSuffix applies the HasSuffix predicate on the "speaker_name" field.
+func SpeakerNameHasSuffix(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldHasSuffix(FieldSpeakerName, v))
+}
+
+// SpeakerNameEqualFold applies the EqualFold predicate on the "speaker_name" field.
+func SpeakerNameEqualFold(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEqualFold(FieldSpeakerName, v))
+}
+
+// SpeakerNameContainsFold applies the ContainsFold predicate on the "speaker_name" field.
+func SpeakerNameContainsFold(v string) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldContainsFold(FieldSpeakerName, v))
 }
 
 // EmotionEQ applies the EQ predicate on the "emotion" field.

@@ -189,6 +189,10 @@ func (ChatMessage) Fields() []ent.Field {
 		field.Enum("role").Values("user", "assistant", "tool").Immutable(),
 		field.Text("text").Default(""),
 		field.String("audio_key").Optional().Nillable(),
+		// Who said it, if the voice was recognised. The member may be deleted
+		// later: the id is then cleared, and the name stays.
+		field.UUID("speaker_member_id", uuid.UUID{}).Optional().Nillable(),
+		field.String("speaker_name").Default(""),
 		field.String("emotion").Default(""),
 		field.String("tool_name").Default(""),
 		field.JSON("latency_ms", map[string]int64{}).Optional().Comment("Milliseconds by pipeline stage."),
@@ -200,5 +204,8 @@ func (ChatMessage) Edges() []ent.Edge {
 }
 
 func (ChatMessage) Indexes() []ent.Index {
-	return []ent.Index{index.Fields(tenantColumn, "session_id", "id")}
+	return []ent.Index{
+		index.Fields(tenantColumn, "session_id", "id"),
+		indexWhere("chat_messages_speaker", "speaker_member_id IS NOT NULL", tenantColumn, "speaker_member_id"),
+	}
 }

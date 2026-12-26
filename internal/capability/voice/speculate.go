@@ -120,13 +120,17 @@ func (c *conversation) speculate(u *utterance) {
 		return
 	}
 	p := c.loader.peek()
-	// With a lock the answer depends on who speaks, which is not yet known.
-	if p == nil || p.lock != speaker.LockOff || p.NoInstantReply || !text.Speakable(u.text) ||
+	if p == nil || p.NoInstantReply || !text.Speakable(u.text) ||
 		text.Completeness(u.text, p.Language) == text.Unfinished {
 		return
 	}
-	u.tries++
 	who := u.speaker()
+	// With a lock the answer depends on who speaks: nothing is made ahead until
+	// the voice has been compared and passes, which a later frame tries again.
+	if p.lock != speaker.LockOff && !who.passesLock() {
+		return
+	}
+	u.tries++
 	assumed := who.now()
 	// Waiting for the voice to be compared would cost the second that answering
 	// ahead is for: until then assumed is nobody, and nothing personal is used.
@@ -148,6 +152,26 @@ func (c *conversation) discard(reason string) {
 	c.spec = nil
 	s.t.throwAway()
 	c.metrics.speculation.WithLabelValues(speculationDiscarded, reason).Inc()
+}
+
+// locked reports whether the device answers by who speaks.
+func (c *conversation) locked() bool {
+	p := c.loader.peek()
+	return p != nil && p.lock != speaker.LockOff
+}
+
+// passesLock reports whether the voice is known to pass a lock, as the gate of
+// an answer decides it: one of the family, and a word too short to compare only
+// within a running conversation.
+func (id *identification) passesLock() bool {
+	if !id.ready() {
+		return false
+	}
+	r := id.result
+	if r.Reused && !id.running {
+		return false
+	}
+	return r.Family || r.Status == speaker.Identified
 }
 
 // question is what the model is asked: what u said, after what was cut off when

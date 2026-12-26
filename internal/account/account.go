@@ -122,6 +122,7 @@ func (d *Deleter) delete(ctx context.Context, userID uuid.UUID,
 	if err != nil {
 		return nil, fmt.Errorf("account: delete: %w", err)
 	}
+	d.Family.Notify(ctx, userID)
 	d.Trash.Empty(ctx, slices.Concat(unbound, recordings, samples, images)...)
 	return reset, nil
 }

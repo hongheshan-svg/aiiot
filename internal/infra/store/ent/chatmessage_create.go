@@ -97,6 +97,34 @@ func (_c *ChatMessageCreate) SetNillableAudioKey(v *string) *ChatMessageCreate {
 	return _c
 }
 
+// SetSpeakerMemberID sets the "speaker_member_id" field.
+func (_c *ChatMessageCreate) SetSpeakerMemberID(v uuid.UUID) *ChatMessageCreate {
+	_c.mutation.SetSpeakerMemberID(v)
+	return _c
+}
+
+// SetNillableSpeakerMemberID sets the "speaker_member_id" field if the given value is not nil.
+func (_c *ChatMessageCreate) SetNillableSpeakerMemberID(v *uuid.UUID) *ChatMessageCreate {
+	if v != nil {
+		_c.SetSpeakerMemberID(*v)
+	}
+	return _c
+}
+
+// SetSpeakerName sets the "speaker_name" field.
+func (_c *ChatMessageCreate) SetSpeakerName(v string) *ChatMessageCreate {
+	_c.mutation.SetSpeakerName(v)
+	return _c
+}
+
+// SetNillableSpeakerName sets the "speaker_name" field if the given value is not nil.
+func (_c *ChatMessageCreate) SetNillableSpeakerName(v *string) *ChatMessageCreate {
+	if v != nil {
+		_c.SetSpeakerName(*v)
+	}
+	return _c
+}
+
 // SetEmotion sets the "emotion" field.
 func (_c *ChatMessageCreate) SetEmotion(v string) *ChatMessageCreate {
 	_c.mutation.SetEmotion(v)
@@ -210,6 +238,10 @@ func (_c *ChatMessageCreate) defaults() error {
 		v := chatmessage.DefaultText
 		_c.mutation.SetText(v)
 	}
+	if _, ok := _c.mutation.SpeakerName(); !ok {
+		v := chatmessage.DefaultSpeakerName
+		_c.mutation.SetSpeakerName(v)
+	}
 	if _, ok := _c.mutation.Emotion(); !ok {
 		v := chatmessage.DefaultEmotion
 		_c.mutation.SetEmotion(v)
@@ -252,6 +284,9 @@ func (_c *ChatMessageCreate) check() error {
 	}
 	if _, ok := _c.mutation.Text(); !ok {
 		return &ValidationError{Name: "text", err: errors.New(`ent: missing required field "ChatMessage.text"`)}
+	}
+	if _, ok := _c.mutation.SpeakerName(); !ok {
+		return &ValidationError{Name: "speaker_name", err: errors.New(`ent: missing required field "ChatMessage.speaker_name"`)}
 	}
 	if _, ok := _c.mutation.Emotion(); !ok {
 		return &ValidationError{Name: "emotion", err: errors.New(`ent: missing required field "ChatMessage.emotion"`)}
@@ -319,6 +354,14 @@ func (_c *ChatMessageCreate) createSpec() (*ChatMessage, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AudioKey(); ok {
 		_spec.SetField(chatmessage.FieldAudioKey, field.TypeString, value)
 		_node.AudioKey = &value
+	}
+	if value, ok := _c.mutation.SpeakerMemberID(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerMemberID, field.TypeUUID, value)
+		_node.SpeakerMemberID = &value
+	}
+	if value, ok := _c.mutation.SpeakerName(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
+		_node.SpeakerName = value
 	}
 	if value, ok := _c.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)

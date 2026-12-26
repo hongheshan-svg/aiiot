@@ -32,3 +32,32 @@ func (FamilyMember) Edges() []ent.Edge {
 func (FamilyMember) Indexes() []ent.Index {
 	return []ent.Index{index.Fields(tenantColumn, "owner_user_id", "id")}
 }
+
+// Voiceprint is how a family member's voice is recognised: at most one each.
+// The vectors are biometric data, sealed with the server's master key, and
+// never leave the server. Recordings are not stored.
+type Voiceprint struct{ ent.Schema }
+
+func (Voiceprint) Mixin() []ent.Mixin { return scoped() }
+
+func (Voiceprint) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("member_id", uuid.UUID{}).Immutable(),
+		field.String("model").NotEmpty().Comment("That computed the vectors: others cannot be compared."),
+		field.Bytes("enrolled").NotEmpty().Sensitive().Comment("From the recordings the member made."),
+		field.Bytes("vector").NotEmpty().Sensitive().Comment("What is compared: the enrolled one, calibrated to the toy."),
+		field.Bytes("observed").Optional().Sensitive().Comment("Mean of the utterances that calibrated it."),
+		field.Int("sample_count").Default(0).NonNegative().Comment("How many utterances calibrated it."),
+		field.Time("consented_at").Comment("When the consent was given."),
+	}
+}
+
+func (Voiceprint) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("member", FamilyMember.Type).Field("member_id").Unique().Required().Immutable().Annotations(cascade),
+	}
+}
+
+func (Voiceprint) Indexes() []ent.Index {
+	return []ent.Index{index.Fields("member_id").Unique()}
+}

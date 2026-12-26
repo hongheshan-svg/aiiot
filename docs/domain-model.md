@@ -339,7 +339,7 @@
 
 | 实体 | 字段 | 说明 |
 |---|---|---|
-| Voiceprint（新） | `member_id`、`model`、`enrolled_vector`、`vector`、`sample_count`、`consented_at` | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
+| Voiceprint（新） | `member_id`、`model`、`enrolled`、`vector`、`observed`、`sample_count`、`consented_at`（三个向量加密存储，见 [voiceprint.md](voiceprint.md)） | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
 | VoiceDeviceSetting | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
 | ChatMessage | `speaker_member_id`、`speaker_name` | 认出的说话人及其当时的称呼，可空；删除成员时清掉 id、保留称呼 |
 | Brand | `voice_clone_limit`、`terms_version`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；协议版本；两项功能的开关 |

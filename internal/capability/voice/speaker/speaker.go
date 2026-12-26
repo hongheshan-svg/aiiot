@@ -41,14 +41,59 @@ func (a Audio) Duration() time.Duration {
 	return time.Duration(len(a.PCM)) * time.Second / time.Duration(a.SampleRate)
 }
 
-// Embedder computes voiceprints. It is safe for concurrent use. Failures are
-// *provider.Error.
+// Model is what computes the vectors. Vectors of different models cannot be
+// compared, so the name, which includes the version, is stored with each
+// voiceprint.
+type Model struct {
+	Name string
+	// Thresholds are those of this model; a zero value takes the Options'.
+	Thresholds Thresholds
+}
+
+// Thresholds are cosine similarities. Each purpose has its own, because a wrong
+// answer costs something different.
+type Thresholds struct {
+	// Accept is the least similarity that names a member, for greeting and
+	// memory, and Margin by how much the best must beat the second.
+	Accept, Margin float64
+	// Adult is the least similarity of a whole utterance for what only adults
+	// may do.
+	Adult float64
+	// Family is the least similarity with any member that passes a lock, which
+	// asks only whether this is one of the family.
+	Family float64
+	// Same is the least similarity between the recordings of one enrolment, and
+	// Similar the similarity from which two members cannot be told apart.
+	Same, Similar float64
+}
+
+// KnownModel is the name under which the self-hosted service gives the model
+// whose thresholds were measured: CAM++ Chinese-English, pinned by the hash of
+// its file.
+const KnownModel = "campplus-zh-en-16k@53cab20ba8f2"
+
+// Known returns the measured thresholds of a model. Others need theirs to be
+// given explicitly. See docs/voiceprint.md.
+func Known(model string) (Thresholds, bool) {
+	if model != KnownModel {
+		return Thresholds{}, false
+	}
+	return Thresholds{Accept: 0.40, Margin: 0.05, Adult: 0.50, Family: 0.40, Same: 0.40, Similar: 0.50}, true
+}
+
+// Embedding is the voiceprint of one recording.
+type Embedding struct {
+	Model  Model
+	Vector Vector
+}
+
+// Embedder computes voiceprints. It is safe for concurrent use. The context is
+// that of the tenant asking. Failures are *provider.Error.
 type Embedder interface {
-	// Model names the model and its version. Vectors of different models cannot
-	// be compared, so it is stored with each voiceprint.
-	Model() string
+	// Model names the model in use.
+	Model(ctx context.Context) (Model, error)
 	// Embed must not retain or change the audio.
-	Embed(ctx context.Context, a Audio) (Vector, error)
+	Embed(ctx context.Context, a Audio) (Embedding, error)
 }
 
 // Factory builds an embedder.
@@ -124,6 +169,11 @@ type Result struct {
 	Member Member // of an identified speaker
 	// Score is the cosine similarity with the member's voiceprint.
 	Score float64
+	// Sure: the score is high enough for what only adults may do.
+	Sure bool
+	// Family: the voice is close enough to some member to pass a lock, whether
+	// or not it can be told which.
+	Family bool
 	// Vector is that of this utterance. It is nil when Reused.
 	Vector Vector
 	// Reused: the utterance was too short to tell, so this is who spoke before.
@@ -133,7 +183,9 @@ type Result struct {
 // Adult reports whether an adult is known to be speaking. When in doubt it is a
 // child, also after an utterance too short to compare: a child may call out a
 // word right after a parent has spoken.
-func (r Result) Adult() bool { return r.Status == Identified && !r.Reused && r.Member.Role == Adult }
+func (r Result) Adult() bool {
+	return r.Status == Identified && !r.Reused && r.Sure && r.Member.Role == Adult
+}
 
 // Observation is an identified utterance.
 type Observation struct {
@@ -142,8 +194,10 @@ type Observation struct {
 	Model    string
 	Vector   Vector
 	Score    float64
-	// Speech is the length of the utterance.
+	// Speech is how much voice was compared, and Whole whether that was all of
+	// the utterance.
 	Speech time.Duration
+	Whole  bool
 }
 
 // Observer learns of identified utterances after their turn, for example to
@@ -155,7 +209,8 @@ type Observer interface {
 	Observe(ctx context.Context, o Observation)
 }
 
-// Options tunes a Recognizer. The right thresholds depend on the model.
+// Options tunes a Recognizer. The thresholds are for a model that does not come
+// with its own.
 type Options struct {
 	// Accept is the least similarity that identifies a member. Default 0.6.
 	Accept float64
@@ -201,6 +256,13 @@ func (r *Recognizer) Last() (Result, bool) {
 	return res, true
 }
 
+// Forget drops who spoke last, for when the family has changed.
+func (r *Recognizer) Forget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last = nil
+}
+
 // Identify finds out who among members is speaking. speech is how much of the
 // audio is voice. An error comes with an Unavailable result.
 func (r *Recognizer) Identify(ctx context.Context, a Audio, speech time.Duration, members []Member) (Result, error) {
@@ -210,14 +272,14 @@ func (r *Recognizer) Identify(ctx context.Context, a Audio, speech time.Duration
 		}
 		return Result{Status: Unknown}, nil
 	}
-	v, err := r.embedder.Embed(ctx, a)
-	if err == nil && len(v) == 0 {
+	e, err := r.embedder.Embed(ctx, a)
+	if err == nil && len(e.Vector) == 0 {
 		err = errors.New("speaker: empty vector")
 	}
 	if err != nil {
 		return Result{Status: Unavailable}, err
 	}
-	res := match(v, r.embedder.Model(), members, r.opts)
+	res := match(e.Vector, e.Model.Name, members, r.thresholds(e.Model.Thresholds))
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if res.Status == Identified {
@@ -228,7 +290,24 @@ func (r *Recognizer) Identify(ctx context.Context, a Audio, speech time.Duration
 	return res, nil
 }
 
-func match(v Vector, model string, members []Member, o Options) Result {
+// thresholds completes those of a model with the options'.
+func (r *Recognizer) thresholds(t Thresholds) Thresholds {
+	if t.Accept == 0 {
+		t.Accept = r.opts.Accept
+	}
+	if t.Margin == 0 {
+		t.Margin = r.opts.Margin
+	}
+	if t.Adult == 0 {
+		t.Adult = t.Accept
+	}
+	if t.Family == 0 {
+		t.Family = t.Accept
+	}
+	return t
+}
+
+func match(v Vector, model string, members []Member, t Thresholds) Result {
 	best, second := -1.0, -1.0
 	var who Member
 	for _, m := range members {
@@ -245,10 +324,11 @@ func match(v Vector, model string, members []Member, o Options) Result {
 			second = s
 		}
 	}
-	if best < o.Accept || best-second < o.Margin {
-		return Result{Status: Unknown, Score: best, Vector: v}
+	res := Result{Status: Unknown, Score: best, Vector: v, Family: best >= t.Family}
+	if best >= t.Accept && best-second >= t.Margin {
+		res.Status, res.Member, res.Sure = Identified, who, best >= t.Adult
 	}
-	return Result{Status: Identified, Member: who, Score: best, Vector: v}
+	return res
 }
 
 // Similarity is the cosine similarity of two voiceprints, from -1 to 1. Vectors

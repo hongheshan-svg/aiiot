@@ -30,6 +30,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hongheshan-svg/aiiot/internal/capability"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/enrolment"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
@@ -117,6 +118,17 @@ func open(env capability.Env) (capability.Capability, error) {
 		Tools: deviceTools{},
 		Wake:  wakeword.For(env.Infra, nil),
 	}
+	// Speaker recognition: a tenant without a speaker service has no enrolled
+	// members, and so none of it.
+	prints := enrolment.New(env.Infra.Store, env.Infra.Sealer, env.Infra.Bus,
+		enrolment.NewServices(env.Infra), nil, env.Log)
+	if env.Infra.Bus != nil {
+		// Until the process ends, as the bus does.
+		if _, err := prints.Listen(); err != nil {
+			return nil, fmt.Errorf("voice: listen for changes of families: %w", err)
+		}
+	}
+	d.Embedder, d.Members, d.Locks, d.Observer = prints.Embedder, prints, prints, prints
 	var err error
 	if d.Moderator, err = words(cfg.WordsDir); err != nil {
 		return nil, err

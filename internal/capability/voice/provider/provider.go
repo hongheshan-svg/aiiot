@@ -23,6 +23,9 @@ type Config struct {
 	// Secret is the decrypted secret, for example an API key. It is redacted
 	// when formatted or logged.
 	Secret string
+	// Platform: the set-up is the platform's own, so that its address was
+	// chosen by whoever runs the server.
+	Platform bool
 }
 
 // Format implements fmt.Formatter so that no verb prints the secret.

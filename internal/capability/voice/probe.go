@@ -130,8 +130,8 @@ func probe(ctx context.Context, kind service.Kind, name string, cfg service.Conf
 		if len(pcm) == 0 {
 			pcm = sampleSound()
 		}
-		v, err := p.Embed(ctx, speaker.Audio{PCM: pcm, SampleRate: asr.SampleRate})
-		if err == nil && len(v) == 0 {
+		e, err := p.Embed(ctx, speaker.Audio{PCM: pcm, SampleRate: asr.SampleRate})
+		if err == nil && len(e.Vector) == 0 {
 			err = &provider.Error{Kind: provider.KindBadResponse, Provider: name, Message: "an empty result"}
 		}
 		return err

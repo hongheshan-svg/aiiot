@@ -18,6 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 )
 
@@ -63,8 +64,9 @@ type Entry struct {
 	Emotion  string
 	ToolName string
 	Latency  map[string]int64
-	// Member who said it, if known.
-	Member uuid.UUID
+	// Member who said it, if known, and what the member is called.
+	Member     uuid.UUID
+	MemberName string
 }
 
 // Usage is what vendors charge for.
@@ -95,8 +97,9 @@ type Archive interface {
 	AddUsage(ctx context.Context, deviceID uuid.UUID, day string, u Usage) error
 }
 
-// archive is the Archive in the database. Members have no tables before M2, so
-// their memory is empty and the speaker of a message is not stored.
+// archive is the Archive in the database. A message keeps who said it. There is
+// no memory of a member of its own yet: that needs summaries by member, for
+// which there is no table.
 type archive struct {
 	store *store.Store
 	// dropped holds, by chat id, the first turn that was dropped.
@@ -271,10 +274,26 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 				return fmt.Errorf("voice: save chat: %w", err)
 			}
 		}
+		// A member deleted meanwhile is named and not referred to.
+		var spoke []uuid.UUID
+		for _, e := range entries {
+			if e.Member != uuid.Nil {
+				spoke = append(spoke, e.Member)
+			}
+		}
+		var members []uuid.UUID
+		if len(spoke) > 0 {
+			if members, err = db.FamilyMember.Query().Where(familymember.IDIn(spoke...)).IDs(ctx); err != nil {
+				return fmt.Errorf("voice: who spoke: %w", err)
+			}
+		}
 		rows := make([]*ent.ChatMessageCreate, len(entries))
 		for i, e := range entries {
 			rows[i] = db.ChatMessage.Create().SetID(e.ID).SetCreatedAt(e.At).SetSessionID(c.ID).SetRole(e.Role).
-				SetText(e.Text).SetEmotion(e.Emotion).SetToolName(e.ToolName)
+				SetText(e.Text).SetEmotion(e.Emotion).SetToolName(e.ToolName).SetSpeakerName(e.MemberName)
+			if slices.Contains(members, e.Member) {
+				rows[i].SetSpeakerMemberID(e.Member)
+			}
 			if len(e.Latency) > 0 {
 				rows[i].SetLatencyMs(e.Latency)
 			}

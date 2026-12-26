@@ -57,6 +57,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
@@ -118,6 +119,7 @@ const (
 	TypeVoice               = "Voice"
 	TypeVoiceDeviceSetting  = "VoiceDeviceSetting"
 	TypeVoiceProductSetting = "VoiceProductSetting"
+	TypeVoiceprint          = "Voiceprint"
 	TypeWakeCheckConsent    = "WakeCheckConsent"
 	TypeWakeConsent         = "WakeConsent"
 	TypeWakeModel           = "WakeModel"
@@ -10197,25 +10199,27 @@ func (m *BrandMutation) ResetEdge(name string) error {
 // ChatMessageMutation represents an operation that mutates the ChatMessage nodes in the graph.
 type ChatMessageMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *uuid.UUID
-	created_at     *time.Time
-	updated_at     *time.Time
-	role           *chatmessage.Role
-	text           *string
-	audio_key      *string
-	emotion        *string
-	tool_name      *string
-	latency_ms     *map[string]int64
-	clearedFields  map[string]struct{}
-	tenant         *uuid.UUID
-	clearedtenant  bool
-	session        *uuid.UUID
-	clearedsession bool
-	done           bool
-	oldValue       func(context.Context) (*ChatMessage, error)
-	predicates     []predicate.ChatMessage
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	role              *chatmessage.Role
+	text              *string
+	audio_key         *string
+	speaker_member_id *uuid.UUID
+	speaker_name      *string
+	emotion           *string
+	tool_name         *string
+	latency_ms        *map[string]int64
+	clearedFields     map[string]struct{}
+	tenant            *uuid.UUID
+	clearedtenant     bool
+	session           *uuid.UUID
+	clearedsession    bool
+	done              bool
+	oldValue          func(context.Context) (*ChatMessage, error)
+	predicates        []predicate.ChatMessage
 }
 
 var _ ent.Mutation = (*ChatMessageMutation)(nil)
@@ -10587,6 +10591,91 @@ func (m *ChatMessageMutation) ResetAudioKey() {
 	delete(m.clearedFields, chatmessage.FieldAudioKey)
 }
 
+// SetSpeakerMemberID sets the "speaker_member_id" field.
+func (m *ChatMessageMutation) SetSpeakerMemberID(u uuid.UUID) {
+	m.speaker_member_id = &u
+}
+
+// SpeakerMemberID returns the value of the "speaker_member_id" field in the mutation.
+func (m *ChatMessageMutation) SpeakerMemberID() (r uuid.UUID, exists bool) {
+	v := m.speaker_member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSpeakerMemberID returns the old "speaker_member_id" field's value of the ChatMessage entity.
+// If the ChatMessage object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChatMessageMutation) OldSpeakerMemberID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSpeakerMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSpeakerMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSpeakerMemberID: %w", err)
+	}
+	return oldValue.SpeakerMemberID, nil
+}
+
+// ClearSpeakerMemberID clears the value of the "speaker_member_id" field.
+func (m *ChatMessageMutation) ClearSpeakerMemberID() {
+	m.speaker_member_id = nil
+	m.clearedFields[chatmessage.FieldSpeakerMemberID] = struct{}{}
+}
+
+// SpeakerMemberIDCleared returns if the "speaker_member_id" field was cleared in this mutation.
+func (m *ChatMessageMutation) SpeakerMemberIDCleared() bool {
+	_, ok := m.clearedFields[chatmessage.FieldSpeakerMemberID]
+	return ok
+}
+
+// ResetSpeakerMemberID resets all changes to the "speaker_member_id" field.
+func (m *ChatMessageMutation) ResetSpeakerMemberID() {
+	m.speaker_member_id = nil
+	delete(m.clearedFields, chatmessage.FieldSpeakerMemberID)
+}
+
+// SetSpeakerName sets the "speaker_name" field.
+func (m *ChatMessageMutation) SetSpeakerName(s string) {
+	m.speaker_name = &s
+}
+
+// SpeakerName returns the value of the "speaker_name" field in the mutation.
+func (m *ChatMessageMutation) SpeakerName() (r string, exists bool) {
+	v := m.speaker_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSpeakerName returns the old "speaker_name" field's value of the ChatMessage entity.
+// If the ChatMessage object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChatMessageMutation) OldSpeakerName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSpeakerName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSpeakerName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSpeakerName: %w", err)
+	}
+	return oldValue.SpeakerName, nil
+}
+
+// ResetSpeakerName resets all changes to the "speaker_name" field.
+func (m *ChatMessageMutation) ResetSpeakerName() {
+	m.speaker_name = nil
+}
+
 // SetEmotion sets the "emotion" field.
 func (m *ChatMessageMutation) SetEmotion(s string) {
 	m.emotion = &s
@@ -10796,7 +10885,7 @@ func (m *ChatMessageMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ChatMessageMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 12)
 	if m.created_at != nil {
 		fields = append(fields, chatmessage.FieldCreatedAt)
 	}
@@ -10817,6 +10906,12 @@ func (m *ChatMessageMutation) Fields() []string {
 	}
 	if m.audio_key != nil {
 		fields = append(fields, chatmessage.FieldAudioKey)
+	}
+	if m.speaker_member_id != nil {
+		fields = append(fields, chatmessage.FieldSpeakerMemberID)
+	}
+	if m.speaker_name != nil {
+		fields = append(fields, chatmessage.FieldSpeakerName)
 	}
 	if m.emotion != nil {
 		fields = append(fields, chatmessage.FieldEmotion)
@@ -10849,6 +10944,10 @@ func (m *ChatMessageMutation) Field(name string) (ent.Value, bool) {
 		return m.Text()
 	case chatmessage.FieldAudioKey:
 		return m.AudioKey()
+	case chatmessage.FieldSpeakerMemberID:
+		return m.SpeakerMemberID()
+	case chatmessage.FieldSpeakerName:
+		return m.SpeakerName()
 	case chatmessage.FieldEmotion:
 		return m.Emotion()
 	case chatmessage.FieldToolName:
@@ -10878,6 +10977,10 @@ func (m *ChatMessageMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldText(ctx)
 	case chatmessage.FieldAudioKey:
 		return m.OldAudioKey(ctx)
+	case chatmessage.FieldSpeakerMemberID:
+		return m.OldSpeakerMemberID(ctx)
+	case chatmessage.FieldSpeakerName:
+		return m.OldSpeakerName(ctx)
 	case chatmessage.FieldEmotion:
 		return m.OldEmotion(ctx)
 	case chatmessage.FieldToolName:
@@ -10942,6 +11045,20 @@ func (m *ChatMessageMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAudioKey(v)
 		return nil
+	case chatmessage.FieldSpeakerMemberID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSpeakerMemberID(v)
+		return nil
+	case chatmessage.FieldSpeakerName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSpeakerName(v)
+		return nil
 	case chatmessage.FieldEmotion:
 		v, ok := value.(string)
 		if !ok {
@@ -10996,6 +11113,9 @@ func (m *ChatMessageMutation) ClearedFields() []string {
 	if m.FieldCleared(chatmessage.FieldAudioKey) {
 		fields = append(fields, chatmessage.FieldAudioKey)
 	}
+	if m.FieldCleared(chatmessage.FieldSpeakerMemberID) {
+		fields = append(fields, chatmessage.FieldSpeakerMemberID)
+	}
 	if m.FieldCleared(chatmessage.FieldLatencyMs) {
 		fields = append(fields, chatmessage.FieldLatencyMs)
 	}
@@ -11015,6 +11135,9 @@ func (m *ChatMessageMutation) ClearField(name string) error {
 	switch name {
 	case chatmessage.FieldAudioKey:
 		m.ClearAudioKey()
+		return nil
+	case chatmessage.FieldSpeakerMemberID:
+		m.ClearSpeakerMemberID()
 		return nil
 	case chatmessage.FieldLatencyMs:
 		m.ClearLatencyMs()
@@ -11047,6 +11170,12 @@ func (m *ChatMessageMutation) ResetField(name string) error {
 		return nil
 	case chatmessage.FieldAudioKey:
 		m.ResetAudioKey()
+		return nil
+	case chatmessage.FieldSpeakerMemberID:
+		m.ResetSpeakerMemberID()
+		return nil
+	case chatmessage.FieldSpeakerName:
+		m.ResetSpeakerName()
 		return nil
 	case chatmessage.FieldEmotion:
 		m.ResetEmotion()
@@ -43255,6 +43384,7 @@ type VoiceDeviceSettingMutation struct {
 	created_at       *time.Time
 	updated_at       *time.Time
 	wake_sensitivity *voicedevicesetting.WakeSensitivity
+	voice_lock       *voicedevicesetting.VoiceLock
 	clearedFields    map[string]struct{}
 	tenant           *uuid.UUID
 	clearedtenant    bool
@@ -43613,6 +43743,42 @@ func (m *VoiceDeviceSettingMutation) ResetWakeSensitivity() {
 	delete(m.clearedFields, voicedevicesetting.FieldWakeSensitivity)
 }
 
+// SetVoiceLock sets the "voice_lock" field.
+func (m *VoiceDeviceSettingMutation) SetVoiceLock(vl voicedevicesetting.VoiceLock) {
+	m.voice_lock = &vl
+}
+
+// VoiceLock returns the value of the "voice_lock" field in the mutation.
+func (m *VoiceDeviceSettingMutation) VoiceLock() (r voicedevicesetting.VoiceLock, exists bool) {
+	v := m.voice_lock
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVoiceLock returns the old "voice_lock" field's value of the VoiceDeviceSetting entity.
+// If the VoiceDeviceSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceDeviceSettingMutation) OldVoiceLock(ctx context.Context) (v voicedevicesetting.VoiceLock, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVoiceLock is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVoiceLock requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVoiceLock: %w", err)
+	}
+	return oldValue.VoiceLock, nil
+}
+
+// ResetVoiceLock resets all changes to the "voice_lock" field.
+func (m *VoiceDeviceSettingMutation) ResetVoiceLock() {
+	m.voice_lock = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *VoiceDeviceSettingMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -43728,7 +43894,7 @@ func (m *VoiceDeviceSettingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *VoiceDeviceSettingMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.created_at != nil {
 		fields = append(fields, voicedevicesetting.FieldCreatedAt)
 	}
@@ -43746,6 +43912,9 @@ func (m *VoiceDeviceSettingMutation) Fields() []string {
 	}
 	if m.wake_sensitivity != nil {
 		fields = append(fields, voicedevicesetting.FieldWakeSensitivity)
+	}
+	if m.voice_lock != nil {
+		fields = append(fields, voicedevicesetting.FieldVoiceLock)
 	}
 	return fields
 }
@@ -43767,6 +43936,8 @@ func (m *VoiceDeviceSettingMutation) Field(name string) (ent.Value, bool) {
 		return m.AgentID()
 	case voicedevicesetting.FieldWakeSensitivity:
 		return m.WakeSensitivity()
+	case voicedevicesetting.FieldVoiceLock:
+		return m.VoiceLock()
 	}
 	return nil, false
 }
@@ -43788,6 +43959,8 @@ func (m *VoiceDeviceSettingMutation) OldField(ctx context.Context, name string) 
 		return m.OldAgentID(ctx)
 	case voicedevicesetting.FieldWakeSensitivity:
 		return m.OldWakeSensitivity(ctx)
+	case voicedevicesetting.FieldVoiceLock:
+		return m.OldVoiceLock(ctx)
 	}
 	return nil, fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
 }
@@ -43838,6 +44011,13 @@ func (m *VoiceDeviceSettingMutation) SetField(name string, value ent.Value) erro
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetWakeSensitivity(v)
+		return nil
+	case voicedevicesetting.FieldVoiceLock:
+		v, ok := value.(voicedevicesetting.VoiceLock)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVoiceLock(v)
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
@@ -43920,6 +44100,9 @@ func (m *VoiceDeviceSettingMutation) ResetField(name string) error {
 		return nil
 	case voicedevicesetting.FieldWakeSensitivity:
 		m.ResetWakeSensitivity()
+		return nil
+	case voicedevicesetting.FieldVoiceLock:
+		m.ResetVoiceLock()
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceDeviceSetting field %s", name)
@@ -44976,6 +45159,982 @@ func (m *VoiceProductSettingMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown VoiceProductSetting edge %s", name)
+}
+
+// VoiceprintMutation represents an operation that mutates the Voiceprint nodes in the graph.
+type VoiceprintMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	created_at      *time.Time
+	updated_at      *time.Time
+	model           *string
+	enrolled        *[]byte
+	vector          *[]byte
+	observed        *[]byte
+	sample_count    *int
+	addsample_count *int
+	consented_at    *time.Time
+	clearedFields   map[string]struct{}
+	tenant          *uuid.UUID
+	clearedtenant   bool
+	member          *uuid.UUID
+	clearedmember   bool
+	done            bool
+	oldValue        func(context.Context) (*Voiceprint, error)
+	predicates      []predicate.Voiceprint
+}
+
+var _ ent.Mutation = (*VoiceprintMutation)(nil)
+
+// voiceprintOption allows management of the mutation configuration using functional options.
+type voiceprintOption func(*VoiceprintMutation)
+
+// newVoiceprintMutation creates new mutation for the Voiceprint entity.
+func newVoiceprintMutation(c config, op Op, opts ...voiceprintOption) *VoiceprintMutation {
+	m := &VoiceprintMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeVoiceprint,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withVoiceprintID sets the ID field of the mutation.
+func withVoiceprintID(id uuid.UUID) voiceprintOption {
+	return func(m *VoiceprintMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Voiceprint
+		)
+		m.oldValue = func(ctx context.Context) (*Voiceprint, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Voiceprint.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withVoiceprint sets the old Voiceprint of the mutation.
+func withVoiceprint(node *Voiceprint) voiceprintOption {
+	return func(m *VoiceprintMutation) {
+		m.oldValue = func(context.Context) (*Voiceprint, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m VoiceprintMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m VoiceprintMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of Voiceprint entities.
+func (m *VoiceprintMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *VoiceprintMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *VoiceprintMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Voiceprint.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *VoiceprintMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *VoiceprintMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *VoiceprintMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *VoiceprintMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *VoiceprintMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *VoiceprintMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *VoiceprintMutation) SetTenantID(u uuid.UUID) {
+	m.tenant = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *VoiceprintMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *VoiceprintMutation) ResetTenantID() {
+	m.tenant = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *VoiceprintMutation) SetMemberID(u uuid.UUID) {
+	m.member = &u
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *VoiceprintMutation) MemberID() (r uuid.UUID, exists bool) {
+	v := m.member
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldMemberID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *VoiceprintMutation) ResetMemberID() {
+	m.member = nil
+}
+
+// SetModel sets the "model" field.
+func (m *VoiceprintMutation) SetModel(s string) {
+	m.model = &s
+}
+
+// Model returns the value of the "model" field in the mutation.
+func (m *VoiceprintMutation) Model() (r string, exists bool) {
+	v := m.model
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldModel returns the old "model" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldModel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldModel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldModel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldModel: %w", err)
+	}
+	return oldValue.Model, nil
+}
+
+// ResetModel resets all changes to the "model" field.
+func (m *VoiceprintMutation) ResetModel() {
+	m.model = nil
+}
+
+// SetEnrolled sets the "enrolled" field.
+func (m *VoiceprintMutation) SetEnrolled(b []byte) {
+	m.enrolled = &b
+}
+
+// Enrolled returns the value of the "enrolled" field in the mutation.
+func (m *VoiceprintMutation) Enrolled() (r []byte, exists bool) {
+	v := m.enrolled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnrolled returns the old "enrolled" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldEnrolled(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnrolled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnrolled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnrolled: %w", err)
+	}
+	return oldValue.Enrolled, nil
+}
+
+// ResetEnrolled resets all changes to the "enrolled" field.
+func (m *VoiceprintMutation) ResetEnrolled() {
+	m.enrolled = nil
+}
+
+// SetVector sets the "vector" field.
+func (m *VoiceprintMutation) SetVector(b []byte) {
+	m.vector = &b
+}
+
+// Vector returns the value of the "vector" field in the mutation.
+func (m *VoiceprintMutation) Vector() (r []byte, exists bool) {
+	v := m.vector
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVector returns the old "vector" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldVector(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVector is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVector requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVector: %w", err)
+	}
+	return oldValue.Vector, nil
+}
+
+// ResetVector resets all changes to the "vector" field.
+func (m *VoiceprintMutation) ResetVector() {
+	m.vector = nil
+}
+
+// SetObserved sets the "observed" field.
+func (m *VoiceprintMutation) SetObserved(b []byte) {
+	m.observed = &b
+}
+
+// Observed returns the value of the "observed" field in the mutation.
+func (m *VoiceprintMutation) Observed() (r []byte, exists bool) {
+	v := m.observed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldObserved returns the old "observed" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldObserved(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldObserved is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldObserved requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldObserved: %w", err)
+	}
+	return oldValue.Observed, nil
+}
+
+// ClearObserved clears the value of the "observed" field.
+func (m *VoiceprintMutation) ClearObserved() {
+	m.observed = nil
+	m.clearedFields[voiceprint.FieldObserved] = struct{}{}
+}
+
+// ObservedCleared returns if the "observed" field was cleared in this mutation.
+func (m *VoiceprintMutation) ObservedCleared() bool {
+	_, ok := m.clearedFields[voiceprint.FieldObserved]
+	return ok
+}
+
+// ResetObserved resets all changes to the "observed" field.
+func (m *VoiceprintMutation) ResetObserved() {
+	m.observed = nil
+	delete(m.clearedFields, voiceprint.FieldObserved)
+}
+
+// SetSampleCount sets the "sample_count" field.
+func (m *VoiceprintMutation) SetSampleCount(i int) {
+	m.sample_count = &i
+	m.addsample_count = nil
+}
+
+// SampleCount returns the value of the "sample_count" field in the mutation.
+func (m *VoiceprintMutation) SampleCount() (r int, exists bool) {
+	v := m.sample_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSampleCount returns the old "sample_count" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldSampleCount(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSampleCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSampleCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSampleCount: %w", err)
+	}
+	return oldValue.SampleCount, nil
+}
+
+// AddSampleCount adds i to the "sample_count" field.
+func (m *VoiceprintMutation) AddSampleCount(i int) {
+	if m.addsample_count != nil {
+		*m.addsample_count += i
+	} else {
+		m.addsample_count = &i
+	}
+}
+
+// AddedSampleCount returns the value that was added to the "sample_count" field in this mutation.
+func (m *VoiceprintMutation) AddedSampleCount() (r int, exists bool) {
+	v := m.addsample_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSampleCount resets all changes to the "sample_count" field.
+func (m *VoiceprintMutation) ResetSampleCount() {
+	m.sample_count = nil
+	m.addsample_count = nil
+}
+
+// SetConsentedAt sets the "consented_at" field.
+func (m *VoiceprintMutation) SetConsentedAt(t time.Time) {
+	m.consented_at = &t
+}
+
+// ConsentedAt returns the value of the "consented_at" field in the mutation.
+func (m *VoiceprintMutation) ConsentedAt() (r time.Time, exists bool) {
+	v := m.consented_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldConsentedAt returns the old "consented_at" field's value of the Voiceprint entity.
+// If the Voiceprint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *VoiceprintMutation) OldConsentedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldConsentedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldConsentedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldConsentedAt: %w", err)
+	}
+	return oldValue.ConsentedAt, nil
+}
+
+// ResetConsentedAt resets all changes to the "consented_at" field.
+func (m *VoiceprintMutation) ResetConsentedAt() {
+	m.consented_at = nil
+}
+
+// ClearTenant clears the "tenant" edge to the Tenant entity.
+func (m *VoiceprintMutation) ClearTenant() {
+	m.clearedtenant = true
+	m.clearedFields[voiceprint.FieldTenantID] = struct{}{}
+}
+
+// TenantCleared reports if the "tenant" edge to the Tenant entity was cleared.
+func (m *VoiceprintMutation) TenantCleared() bool {
+	return m.clearedtenant
+}
+
+// TenantIDs returns the "tenant" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TenantID instead. It exists only for internal usage by the builders.
+func (m *VoiceprintMutation) TenantIDs() (ids []uuid.UUID) {
+	if id := m.tenant; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTenant resets all changes to the "tenant" edge.
+func (m *VoiceprintMutation) ResetTenant() {
+	m.tenant = nil
+	m.clearedtenant = false
+}
+
+// ClearMember clears the "member" edge to the FamilyMember entity.
+func (m *VoiceprintMutation) ClearMember() {
+	m.clearedmember = true
+	m.clearedFields[voiceprint.FieldMemberID] = struct{}{}
+}
+
+// MemberCleared reports if the "member" edge to the FamilyMember entity was cleared.
+func (m *VoiceprintMutation) MemberCleared() bool {
+	return m.clearedmember
+}
+
+// MemberIDs returns the "member" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// MemberID instead. It exists only for internal usage by the builders.
+func (m *VoiceprintMutation) MemberIDs() (ids []uuid.UUID) {
+	if id := m.member; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetMember resets all changes to the "member" edge.
+func (m *VoiceprintMutation) ResetMember() {
+	m.member = nil
+	m.clearedmember = false
+}
+
+// Where appends a list predicates to the VoiceprintMutation builder.
+func (m *VoiceprintMutation) Where(ps ...predicate.Voiceprint) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the VoiceprintMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *VoiceprintMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Voiceprint, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *VoiceprintMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *VoiceprintMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Voiceprint).
+func (m *VoiceprintMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *VoiceprintMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.created_at != nil {
+		fields = append(fields, voiceprint.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, voiceprint.FieldUpdatedAt)
+	}
+	if m.tenant != nil {
+		fields = append(fields, voiceprint.FieldTenantID)
+	}
+	if m.member != nil {
+		fields = append(fields, voiceprint.FieldMemberID)
+	}
+	if m.model != nil {
+		fields = append(fields, voiceprint.FieldModel)
+	}
+	if m.enrolled != nil {
+		fields = append(fields, voiceprint.FieldEnrolled)
+	}
+	if m.vector != nil {
+		fields = append(fields, voiceprint.FieldVector)
+	}
+	if m.observed != nil {
+		fields = append(fields, voiceprint.FieldObserved)
+	}
+	if m.sample_count != nil {
+		fields = append(fields, voiceprint.FieldSampleCount)
+	}
+	if m.consented_at != nil {
+		fields = append(fields, voiceprint.FieldConsentedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *VoiceprintMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case voiceprint.FieldCreatedAt:
+		return m.CreatedAt()
+	case voiceprint.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case voiceprint.FieldTenantID:
+		return m.TenantID()
+	case voiceprint.FieldMemberID:
+		return m.MemberID()
+	case voiceprint.FieldModel:
+		return m.Model()
+	case voiceprint.FieldEnrolled:
+		return m.Enrolled()
+	case voiceprint.FieldVector:
+		return m.Vector()
+	case voiceprint.FieldObserved:
+		return m.Observed()
+	case voiceprint.FieldSampleCount:
+		return m.SampleCount()
+	case voiceprint.FieldConsentedAt:
+		return m.ConsentedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *VoiceprintMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case voiceprint.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case voiceprint.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case voiceprint.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case voiceprint.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case voiceprint.FieldModel:
+		return m.OldModel(ctx)
+	case voiceprint.FieldEnrolled:
+		return m.OldEnrolled(ctx)
+	case voiceprint.FieldVector:
+		return m.OldVector(ctx)
+	case voiceprint.FieldObserved:
+		return m.OldObserved(ctx)
+	case voiceprint.FieldSampleCount:
+		return m.OldSampleCount(ctx)
+	case voiceprint.FieldConsentedAt:
+		return m.OldConsentedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown Voiceprint field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceprintMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case voiceprint.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case voiceprint.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case voiceprint.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case voiceprint.FieldMemberID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case voiceprint.FieldModel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModel(v)
+		return nil
+	case voiceprint.FieldEnrolled:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnrolled(v)
+		return nil
+	case voiceprint.FieldVector:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVector(v)
+		return nil
+	case voiceprint.FieldObserved:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetObserved(v)
+		return nil
+	case voiceprint.FieldSampleCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSampleCount(v)
+		return nil
+	case voiceprint.FieldConsentedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetConsentedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *VoiceprintMutation) AddedFields() []string {
+	var fields []string
+	if m.addsample_count != nil {
+		fields = append(fields, voiceprint.FieldSampleCount)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *VoiceprintMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case voiceprint.FieldSampleCount:
+		return m.AddedSampleCount()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *VoiceprintMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case voiceprint.FieldSampleCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSampleCount(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *VoiceprintMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(voiceprint.FieldObserved) {
+		fields = append(fields, voiceprint.FieldObserved)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *VoiceprintMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *VoiceprintMutation) ClearField(name string) error {
+	switch name {
+	case voiceprint.FieldObserved:
+		m.ClearObserved()
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *VoiceprintMutation) ResetField(name string) error {
+	switch name {
+	case voiceprint.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case voiceprint.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case voiceprint.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case voiceprint.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case voiceprint.FieldModel:
+		m.ResetModel()
+		return nil
+	case voiceprint.FieldEnrolled:
+		m.ResetEnrolled()
+		return nil
+	case voiceprint.FieldVector:
+		m.ResetVector()
+		return nil
+	case voiceprint.FieldObserved:
+		m.ResetObserved()
+		return nil
+	case voiceprint.FieldSampleCount:
+		m.ResetSampleCount()
+		return nil
+	case voiceprint.FieldConsentedAt:
+		m.ResetConsentedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *VoiceprintMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.tenant != nil {
+		edges = append(edges, voiceprint.EdgeTenant)
+	}
+	if m.member != nil {
+		edges = append(edges, voiceprint.EdgeMember)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *VoiceprintMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case voiceprint.EdgeTenant:
+		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case voiceprint.EdgeMember:
+		if id := m.member; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *VoiceprintMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *VoiceprintMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *VoiceprintMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedtenant {
+		edges = append(edges, voiceprint.EdgeTenant)
+	}
+	if m.clearedmember {
+		edges = append(edges, voiceprint.EdgeMember)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *VoiceprintMutation) EdgeCleared(name string) bool {
+	switch name {
+	case voiceprint.EdgeTenant:
+		return m.clearedtenant
+	case voiceprint.EdgeMember:
+		return m.clearedmember
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *VoiceprintMutation) ClearEdge(name string) error {
+	switch name {
+	case voiceprint.EdgeTenant:
+		m.ClearTenant()
+		return nil
+	case voiceprint.EdgeMember:
+		m.ClearMember()
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *VoiceprintMutation) ResetEdge(name string) error {
+	switch name {
+	case voiceprint.EdgeTenant:
+		m.ResetTenant()
+		return nil
+	case voiceprint.EdgeMember:
+		m.ResetMember()
+		return nil
+	}
+	return fmt.Errorf("unknown Voiceprint edge %s", name)
 }
 
 // WakeCheckConsentMutation represents an operation that mutates the WakeCheckConsent nodes in the graph.

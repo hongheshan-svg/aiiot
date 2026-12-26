@@ -127,6 +127,65 @@ func (r *Request) Upload(name string, limit int64, tooLarge string, take func(io
 	return values, nil
 }
 
+// Files reads a multipart/form-data body of the members named in fields and of
+// files in parts that are all named name: at most count of them, each of at
+// most limit bytes, else 413 with the code tooLarge. A request like this cannot
+// be made idempotent.
+func (r *Request) Files(name string, count int, limit int64, tooLarge string,
+	fields ...string) ([][]byte, map[string]string, error) {
+	media, params, err := mime.ParseMediaType(r.Header("Content-Type"))
+	if err != nil || media != "multipart/form-data" || params["boundary"] == "" {
+		return nil, nil, Malformed()
+	}
+	body := http.MaxBytesReader(r.w, r.r.Body, int64(count)*limit+maxFormValue+multipartOverhead)
+	fail := func(err error) error {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return E(http.StatusRequestEntityTooLarge, tooLarge)
+		}
+		return Malformed()
+	}
+	parts := multipart.NewReader(body, params["boundary"])
+	var files [][]byte
+	values := map[string]string{}
+	for {
+		part, err := parts.NextRawPart()
+		if errors.Is(err, io.EOF) {
+			return files, values, nil
+		}
+		if err != nil {
+			return nil, nil, fail(err)
+		}
+		field := part.FormName()
+		_, twice := values[field]
+		bound := limit
+		switch {
+		case field == name && len(files) < count:
+		case field == name:
+			return nil, nil, Field(name, iam.NotAllowed)
+		case twice:
+			return nil, nil, Malformed()
+		case slices.Contains(fields, field):
+			bound = maxFormValue
+		default:
+			return nil, nil, Field(clipName(field), "unknown")
+		}
+		b, err := io.ReadAll(io.LimitReader(part, bound+1))
+		switch {
+		case err != nil:
+			return nil, nil, fail(err)
+		case int64(len(b)) > bound && field == name:
+			return nil, nil, E(http.StatusRequestEntityTooLarge, tooLarge)
+		case int64(len(b)) > bound:
+			return nil, nil, Field(field, iam.InvalidFormat)
+		}
+		if field == name {
+			files = append(files, b)
+		} else {
+			values[field] = string(b)
+		}
+	}
+}
+
 // counted remembers why reading failed.
 type counted struct {
 	r   io.Reader

@@ -38,6 +38,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 	// The API reads time series through the driver that the configuration names.
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/tsdb/storetsdb"
+	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
 // Clock is the time of a test server.
@@ -324,6 +325,9 @@ type Options struct {
 	// SpeechProvider names the recogniser that serves a device, as the voice
 	// capability would; nil leaves the server without.
 	SpeechProvider func(ctx context.Context, deviceID uuid.UUID) (id, name string, err error)
+	// Voiceprints makes what manages those of families, as the voice capability
+	// does for a server; nil leaves the server without.
+	Voiceprints func(*infra.Infra) voiceprint.Service
 }
 
 // Refused is a word that the content moderation of an Env refuses.
@@ -369,7 +373,12 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 		open = o.OpenSecret(sealer)
 	}
 	e.Sealer = sealer
+	var prints voiceprint.Service
+	if o.Voiceprints != nil {
+		prints = o.Voiceprints(inf)
+	}
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
+		api.WithVoiceprints(prints),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
 		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout), api.WithMaxWatch(o.MaxWatch),

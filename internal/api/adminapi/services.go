@@ -437,7 +437,7 @@ func testCredential(c *Call, d *Deps, platform bool) (rest.Response, error) {
 	if err != nil {
 		return rest.Response{}, err
 	}
-	result := d.Probe(ctx, service.Kind(kind), name, service.Config{Settings: raw, Secret: secret}, probe)
+	result := d.Probe(ctx, service.Kind(kind), name, service.Config{Settings: raw, Secret: secret, Platform: platform}, probe)
 
 	out := testBody{OK: result.Reason == "", Reason: string(result.Reason), Message: result.Message,
 		DurationMS: result.Duration.Milliseconds(),

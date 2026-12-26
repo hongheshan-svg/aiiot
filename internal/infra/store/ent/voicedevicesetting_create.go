@@ -92,6 +92,20 @@ func (_c *VoiceDeviceSettingCreate) SetNillableWakeSensitivity(v *voicedeviceset
 	return _c
 }
 
+// SetVoiceLock sets the "voice_lock" field.
+func (_c *VoiceDeviceSettingCreate) SetVoiceLock(v voicedevicesetting.VoiceLock) *VoiceDeviceSettingCreate {
+	_c.mutation.SetVoiceLock(v)
+	return _c
+}
+
+// SetNillableVoiceLock sets the "voice_lock" field if the given value is not nil.
+func (_c *VoiceDeviceSettingCreate) SetNillableVoiceLock(v *voicedevicesetting.VoiceLock) *VoiceDeviceSettingCreate {
+	if v != nil {
+		_c.SetVoiceLock(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *VoiceDeviceSettingCreate) SetID(v uuid.UUID) *VoiceDeviceSettingCreate {
 	_c.mutation.SetID(v)
@@ -172,6 +186,10 @@ func (_c *VoiceDeviceSettingCreate) defaults() error {
 		v := voicedevicesetting.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.VoiceLock(); !ok {
+		v := voicedevicesetting.DefaultVoiceLock
+		_c.mutation.SetVoiceLock(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if voicedevicesetting.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized voicedevicesetting.DefaultID (forgotten import ent/runtime?)")
@@ -199,6 +217,14 @@ func (_c *VoiceDeviceSettingCreate) check() error {
 	if v, ok := _c.mutation.WakeSensitivity(); ok {
 		if err := voicedevicesetting.WakeSensitivityValidator(v); err != nil {
 			return &ValidationError{Name: "wake_sensitivity", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.wake_sensitivity": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.VoiceLock(); !ok {
+		return &ValidationError{Name: "voice_lock", err: errors.New(`ent: missing required field "VoiceDeviceSetting.voice_lock"`)}
+	}
+	if v, ok := _c.mutation.VoiceLock(); ok {
+		if err := voicedevicesetting.VoiceLockValidator(v); err != nil {
+			return &ValidationError{Name: "voice_lock", err: fmt.Errorf(`ent: validator failed for field "VoiceDeviceSetting.voice_lock": %w`, err)}
 		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
@@ -253,6 +279,10 @@ func (_c *VoiceDeviceSettingCreate) createSpec() (*VoiceDeviceSetting, *sqlgraph
 	if value, ok := _c.mutation.WakeSensitivity(); ok {
 		_spec.SetField(voicedevicesetting.FieldWakeSensitivity, field.TypeEnum, value)
 		_node.WakeSensitivity = &value
+	}
+	if value, ok := _c.mutation.VoiceLock(); ok {
+		_spec.SetField(voicedevicesetting.FieldVoiceLock, field.TypeEnum, value)
+		_node.VoiceLock = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

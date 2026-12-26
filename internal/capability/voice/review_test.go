@@ -85,10 +85,11 @@ func TestStrictLockAndShortUtterances(t *testing.T) {
 	}
 }
 
-// A voice found in the start of an utterance does not make its end an adult's.
+// A voice found in the start of an utterance does not make its end an adult's:
+// all of it is compared when the pause begins, and that is what counts.
 func TestPartlyComparedIsNotAnAdult(t *testing.T) {
 	for _, quickly := range []bool{false, true} {
-		utterances(t, []speakerfake.Answer{isMom}, speaker.LockOff, quickly,
+		utterances(t, []speakerfake.Answer{isMom, stranger}, speaker.LockOff, quickly,
 			[]said{{1380 * ms, 3 * time.Second}},
 			func(b *bench) {
 				r := b.llm.Requests()
@@ -96,6 +97,19 @@ func TestPartlyComparedIsNotAnAdult(t *testing.T) {
 				require.NotContains(t, r[0].System, "an adult of the family")
 				require.Contains(t, r[0].System, "suitable for a young child")
 				require.NotContains(t, r[0].System, "Likes "+mom.ID.String()[:4])
+			})
+	}
+}
+
+// A long sentence of an adult is an adult's.
+func TestLongSentenceOfAnAdult(t *testing.T) {
+	for _, quickly := range []bool{false, true} {
+		utterances(t, []speakerfake.Answer{isMom}, speaker.LockOff, quickly,
+			[]said{{3000 * ms, 3 * time.Second}},
+			func(b *bench) {
+				r := b.llm.Requests()
+				require.Len(t, r, 1)
+				require.Contains(t, r[0].System, "Anna, an adult of the family, is speaking")
 			})
 	}
 }
