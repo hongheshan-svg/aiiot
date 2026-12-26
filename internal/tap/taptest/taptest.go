@@ -66,7 +66,7 @@ func (w *Watch) Sent(t testing.TB) (full, hidden string) {
 			for _, e := range entries {
 				// Written again so that "<" reads as it is.
 				var v any
-				require.NoError(t, json.Unmarshal(e, &v))
+				require.NoError(t, json.Unmarshal(e.JSON(true), &v))
 				enc := json.NewEncoder(&out)
 				enc.SetEscapeHTML(false)
 				require.NoError(t, enc.Encode(v))

@@ -54,18 +54,34 @@ func TestDescribeFramesAndSecrets(t *testing.T) {
 	// A module that says its settings: text in the stream.
 	send(true, []byte("AT+WSKEY="+marker+"\r\n"))
 	send(false, request)
+	send(true, []byte("pw=ab"))
+	send(false, []byte("pw=ab"))
 
 	full, hidden := w.Sent(t)
 	for _, got := range []string{full, hidden} {
 		require.NotContains(t, got, marker)
 		require.NotContains(t, got, hex.EncodeToString([]byte(marker)))
+		// Short pieces of text are not given away as hex either.
+		require.NotContains(t, got, hex.EncodeToString([]byte("pw=ab")))
 		for _, want := range []string{
 			`"hex":"` + hex.EncodeToString(request) + `"`, `"address":16`, `"quantity":2`,
 			`"hex":"` + hex.EncodeToString(answer) + `"`, `"registers":[42,256]`, `"name":"keep-alive"`,
 			`"meaning":"illegal data address"`, `"fw":"1.2"`, `"url":"https://h/…"`, strings.Repeat("a1", 32),
-			"no space", `"name":"not a frame"`,
+			`"name":"not a frame"`,
 		} {
 			require.Contains(t, got, want)
 		}
 	}
+}
+
+// What a DTU says went wrong is its own words, shown as conversation is.
+func TestDescribeReportedErrors(t *testing.T) {
+	w := taptest.New(t, uuid.New(), uuid.New())
+	d := &describer{}
+	for _, e := range d.Frame(true, append(append([]byte{}, reportPrefix...), `{"state":"failed","error":"no space"}`+"\n"...)) {
+		w.Device.Emit(e)
+	}
+	full, hidden := w.Sent(t)
+	require.Contains(t, full, "no space")
+	require.Contains(t, hidden, `"error":"[8 characters]"`)
 }

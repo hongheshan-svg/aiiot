@@ -6,6 +6,8 @@ const en: StreamMessages = {
   watching: 'Watching', connecting: 'Connecting…', retrying: 'Connection lost, connecting again…', idle: 'Not started', over: 'Ended',
   until: 'Ends by itself at {time} at the latest', offline: 'The device is offline. Its next connection will show here.',
   hidden: 'What was said is hidden, only its length is shown: this account may not read conversations.',
+  ownerDisabled: 'What was said is hidden, only its length is shown: the account of this device’s owner is disabled, so its conversations are neither stored nor shown.',
+  notCaptured: 'A gateway node is capturing as many devices as it can. While this device is connected there, its messages do not show.',
   recorded: 'This watch is recorded in the audit log.', recordedContent: 'You can see what is said, so this watch is recorded as reading a conversation.',
   denied: 'Watching the messages of a device needs the permission to debug devices.',
   ended: {

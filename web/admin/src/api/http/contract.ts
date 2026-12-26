@@ -16,7 +16,7 @@ export type Schemas = {
   NewAccount: { username: Schemas['Username']; password: Schemas['Password']; role: Schemas['Role']; email?: string }
   AccountUpdate: { role?: Schemas['Role']; status?: 'active' | 'disabled'; grants?: Array<Schemas['GrantablePermission']> }
   ClaimCodeState: { state: 'active' | 'expired' | 'used' | 'revoked'; expires_at: string | null }
-  DeviceMessageWatching: { content: boolean; online: boolean; expires_at: string }
+  DeviceMessageWatching: { content: boolean; withheld?: 'owner_disabled'; online: boolean; expires_at: string }
   DeviceMessages: { items: Array<Schemas['DeviceMessage']> }
   DeviceMessage: { at: string; direction?: 'up' | 'down'; transport?: string; kind: 'check_in' | 'activation' | 'connect' | 'disconnect' | 'hello' | 'listen' | 'text' | 'tool' | 'property' | 'command' | 'result' | 'firmware' | 'presence' | 'control' | 'audio' | 'frame' | 'error'; name?: string; size?: number; sub?: string; hex?: string; audio?: { frames: number; bytes: number; duration_ms: number }; body?: unknown }
   DeviceMessagesSkipped: { count: number }

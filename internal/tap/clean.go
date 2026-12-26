@@ -68,7 +68,68 @@ var (
 	Hidden = Rule{kind: ruleShape} // by name, type and length
 )
 
-// Object shows an object; a member that fields does not name is Hidden.
+// Enum shows one of the words of a protocol; anything else is Hidden.
+func Enum(words ...string) Rule {
+	return Rule{kind: ruleFunc, fn: func(v any, _ int) any {
+		if s, ok := v.(string); ok && slices.Contains(words, s) {
+			return s
+		}
+		return shape(v)
+	}}
+}
+
+var identPattern = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,64}$`)
+
+// Ident shows a number or a short string without spaces: a version, an id.
+var Ident = Rule{kind: ruleFunc, fn: func(v any, _ int) any {
+	switch x := v.(type) {
+	case bool, json.Number, float64, int, int64:
+		return x
+	case string:
+		if identPattern.MatchString(x) {
+			return Scrub(x)
+		}
+	}
+	return shape(v)
+}}
+
+// Uncovered returns the members of v that r does not name, by path. Such a
+// member is masked; tests use it to tell a field that was forgotten from one
+// that is hidden on purpose.
+func (r Rule) Uncovered(v any) (paths []string) {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(x)) {
+			switch r.kind {
+			case ruleObject:
+				f, ok := r.fields[name]
+				if !ok {
+					paths = append(paths, name)
+					continue
+				}
+				for _, p := range f.Uncovered(x[name]) {
+					paths = append(paths, name+"."+p)
+				}
+			case ruleMap:
+				for _, p := range r.elem.Uncovered(x[name]) {
+					paths = append(paths, name+"."+p)
+				}
+			case ruleValue, ruleExact, ruleSaid, ruleLink:
+				paths = append(paths, name) // an object where a scalar belongs
+			}
+		}
+	case []any:
+		if r.kind == ruleList {
+			for _, item := range x {
+				paths = append(paths, r.elem.Uncovered(item)...)
+			}
+		}
+	}
+	return paths
+}
+
+// Object shows an object; a member that fields does not name is Hidden, and its
+// name is conversation: a device chose it.
 func Object(fields map[string]Rule) Rule { return Rule{kind: ruleObject, fields: fields} }
 
 // List shows an array of such values.
@@ -114,16 +175,21 @@ func (r Rule) apply(v any, depth int) any {
 		}
 	case ruleObject, ruleMap:
 		if m, ok := v.(map[string]any); ok {
-			return members(m, func(name string, v any) any {
-				switch {
-				case r.kind == ruleMap:
-					return r.elem.apply(v, depth+1)
-				default:
-					if f, ok := r.fields[name]; ok {
-						return f.apply(v, depth+1)
-					}
-					return shape(v)
+			declared := func(name string) bool {
+				if r.kind == ruleMap {
+					return identPattern.MatchString(name)
 				}
+				_, ok := r.fields[name]
+				return ok
+			}
+			return members(m, declared, func(name string, v any) any {
+				if r.kind == ruleMap {
+					return r.elem.apply(v, depth+1)
+				}
+				if f, ok := r.fields[name]; ok {
+					return f.apply(v, depth+1)
+				}
+				return shape(v)
 			})
 		}
 	case ruleList:
@@ -134,14 +200,22 @@ func (r Rule) apply(v any, depth int) any {
 	return shape(v) // the wrong type says nothing about what it holds
 }
 
-func members(m map[string]any, show func(name string, v any) any) map[string]any {
+// chosen marks the name of a member that nothing declares. A device chose it,
+// so it may say anything: it is shown as what was said is.
+const chosen = "\x00"
+
+func members(m map[string]any, declared func(name string) bool, show func(name string, v any) any) map[string]any {
 	out := make(map[string]any, min(len(m), maxKeys))
 	for i, name := range slices.Sorted(maps.Keys(m)) {
 		if i == maxKeys {
 			out["<more>"] = len(m) - maxKeys
 			break
 		}
-		out[cleanName(name)] = show(name, m[name])
+		key := cleanName(name)
+		if declared == nil || !declared(name) {
+			key = chosen + key
+		}
+		out[key] = show(name, m[name])
 	}
 	return out
 }
@@ -181,12 +255,13 @@ func shape(v any) any {
 // other value by type and length.
 func Shape(v any) any {
 	if m, ok := v.(map[string]any); ok {
-		return members(m, func(_ string, v any) any { return shape(v) })
+		return members(m, nil, func(_ string, v any) any { return shape(v) })
 	}
 	return shape(v)
 }
 
 func cleanName(name string) string {
+	name = strings.ReplaceAll(name, chosen, "")
 	if Scrub(name) != name {
 		return "<name, " + strconv.Itoa(utf8.RuneCountInString(name)) + ">"
 	}
@@ -208,7 +283,12 @@ var (
 	linkPattern   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]{1,15}://[^\s"'<>\\]+`)
 	bearerPattern = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+`)
 	tokenPattern  = regexp.MustCompile(`\b(eyJ[\w-]*\.[\w-]*\.[\w-]*|(d1|art1|urt1)\.[\w.-]{16,})`)
-	pairPattern   = regexp.MustCompile(`(?i)\b([a-z_]*(password|passwd|pwd|passcode|secret|token|api[_-]?key|authorization|psk|hmac|challenge|[_-]key|wskey)[a-z_]*)("?\s*[=:]\s*"?)[^\s,;&"'}]+`)
+	// What follows the word for a secret is taken for it, to the end of the
+	// line: secrets hold spaces, and people say them in sentences.
+	pairPattern = regexp.MustCompile(`(?i)((?:password|passwd|pwd|passcode|passphrase|secret|token|api[ _-]?key|` +
+		`access[ _-]?key|authorization|psk|hmac|challenge|[_-]key|wskey|\botp\b|claim[ _-]?code|activation[ _-]?code|` +
+		`verification[ _-]?code|ssid|wi-?fi[ _-]?name|密码|口令|密钥|令牌|验证码|激活码|认领码|wi-?fi ?名称)` +
+		`[a-z_]*["']?\s*(?:=|:|：|\bis\b|是|为)\s*)[^\r\n]+`)
 	opaquePattern = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
 	uuidPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
@@ -221,7 +301,7 @@ func Scrub(s string) string {
 	s = linkPattern.ReplaceAllStringFunc(s, linkOf)
 	s = bearerPattern.ReplaceAllString(s, "$1 "+redacted)
 	s = tokenPattern.ReplaceAllString(s, redacted)
-	s = pairPattern.ReplaceAllString(s, "$1$3"+redacted)
+	s = pairPattern.ReplaceAllString(s, "${1}"+redacted)
 	return opaquePattern.ReplaceAllStringFunc(s, func(m string) string {
 		if uuidPattern.MatchString(m) || !strings.ContainsFunc(m, unicode.IsDigit) {
 			return m
@@ -244,26 +324,57 @@ func linkOf(s string) string {
 	return out
 }
 
+// words splits a name at what is no letter or digit and where the case of
+// camelCase changes, in lower case.
+func words(name string) (out []string) {
+	r := []rune(name)
+	var word []rune
+	end := func() {
+		if len(word) > 0 {
+			out = append(out, strings.ToLower(string(word)))
+			word = word[:0]
+		}
+	}
+	for i, c := range r {
+		if !unicode.IsLetter(c) && !unicode.IsDigit(c) {
+			end()
+			continue
+		}
+		if unicode.IsUpper(c) && i > 0 && (unicode.IsLower(r[i-1]) || unicode.IsUpper(r[i-1]) && i+1 < len(r) && unicode.IsLower(r[i+1])) {
+			end()
+		}
+		word = append(word, c)
+	}
+	end()
+	return out
+}
+
 // SecretName reports whether a member of this name is taken to hold a secret,
-// also when a tool or a thing model declares it.
+// whatever its type, also when a tool or a thing model declares it. The names
+// of a device's Wi-Fi network and its client id are among them: the latter
+// proves, with the MAC address, who a toy is.
 func SecretName(name string) bool {
-	n := strings.ToLower(strings.ReplaceAll(name, "-", "_"))
-	for _, part := range []string{"password", "passwd", "passcode", "secret", "token", "credential",
-		"authorization", "challenge", "hmac", "psk", "private", "apikey", "api_key", "cookie", "signature"} {
-		if strings.Contains(n, part) {
+	w := words(name)
+	if len(w) == 0 {
+		return false
+	}
+	joined := strings.Join(w, "")
+	for _, part := range []string{"password", "passwd", "passcode", "passphrase", "secret", "token", "credential",
+		"authorization", "challenge", "hmac", "apikey", "accesskey", "privatekey", "wifikey", "wskey", "cookie",
+		"signature", "claimcode", "activationcode", "verifycode", "verificationcode", "authcode", "pairingcode",
+		"clientid", "wifiname"} {
+		if strings.Contains(joined, part) {
 			return true
 		}
 	}
-	switch n {
-	case "key", "pwd", "pin", "code", "auth", "sig", "nonce", "proof", "mac_key":
-		return true
-	}
-	for _, suffix := range []string{"_key", "_pwd", "_pin", "claim_code", "activation_code", "verify_code", "auth_code", "pairing_code"} {
-		if strings.HasSuffix(n, suffix) {
+	for _, word := range w {
+		switch word {
+		case "pwd", "psk", "pin", "otp", "auth", "sig", "nonce", "proof", "uuid", "private", "ssid", "bssid", "essid",
+			"wifissid":
 			return true
 		}
 	}
-	return false
+	return w[len(w)-1] == "key" || strings.HasSuffix(joined, "pwd") || joined == "code"
 }
 
 // Decode reads one JSON value, keeping numbers as they are written. ok is false
@@ -304,9 +415,15 @@ func hidden(v any) (out any, said bool) {
 		return "[" + strconv.Itoa(utf8.RuneCountInString(string(v))) + " characters]", true
 	case map[string]any:
 		m := make(map[string]any, len(v))
-		for k, x := range v {
-			h, s := hidden(x)
-			m[k], said = h, said || s
+		masked := 0
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			h, s := hidden(v[k])
+			said = said || s
+			if strings.HasPrefix(k, chosen) {
+				masked++
+				k, said = "<field "+strconv.Itoa(masked)+">", true
+			}
+			m[k] = h
 		}
 		return m, said
 	case []any:
@@ -327,7 +444,7 @@ func shown(v any) any {
 	case map[string]any:
 		m := make(map[string]any, len(v))
 		for k, x := range v {
-			m[k] = shown(x)
+			m[strings.TrimPrefix(k, chosen)] = shown(x)
 		}
 		return m
 	case []any:

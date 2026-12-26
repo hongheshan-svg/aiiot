@@ -24,20 +24,17 @@ const (
 	// maxPending bounds the bytes of an answer that are waited for: the largest
 	// Modbus RTU frame.
 	maxPending = 256
-	// textRun is how many printable bytes in a row make noise look like text,
-	// which is not shown: a module that talks to itself may say anything.
-	textRun = 8
 )
 
 var (
 	_ protocol.FrameDescriber = (*adapter)(nil)
 
-	answerLine = tap.Object(map[string]tap.Rule{"dtu": tap.Value, "ok": tap.Value, "error": tap.Value,
+	answerLine = tap.Object(map[string]tap.Rule{"dtu": tap.Value, "ok": tap.Value, "error": tap.Text,
 		"time": tap.Value, "heartbeat_s": tap.Value, "proof": tap.Secret})
 	upgradeLine = tap.Object(map[string]tap.Rule{"version": tap.Value, "component": tap.Value, "url": tap.Link,
 		"size": tap.Value, "sha256": tap.Exact, "force": tap.Value})
-	reportLine = tap.Object(map[string]tap.Rule{"version": tap.Value, "component": tap.Value, "state": tap.Value,
-		"percent": tap.Value, "error": tap.Value})
+	reportLine = tap.Object(map[string]tap.Rule{"version": tap.Value, "component": tap.Value, "state": tap.Ident,
+		"percent": tap.Value, "error": tap.Text})
 	helloLine = tap.Object(map[string]tap.Rule{"dtu": tap.Value, "product": tap.Value, "serial": tap.Value,
 		"ts": tap.Value, "nonce": tap.Secret, "mac": tap.Secret, "upgrade": tap.Value, "fw": tap.Value,
 		"board": tap.Value, "components": tap.Map(tap.Value)})
@@ -141,25 +138,17 @@ func intact(b []byte) bool {
 }
 
 func frameEntry(b []byte, name string, body any) tap.Entry {
-	return tap.Entry{Kind: tap.KindFrame, Name: "modbus " + name, Size: len(b), Hex: hex.EncodeToString(b), Body: body}
+	e := tap.Entry{Kind: tap.KindFrame, Name: "modbus " + name, Size: len(b), Body: body}
+	if intact(b) {
+		e.Hex = hex.EncodeToString(b)
+	}
+	return e
 }
 
-// noise is what is no frame. Only its length is shown if it could be text.
+// noise is what is no frame of Modbus. Only its length is shown: it could hold
+// anything that the module says to itself.
 func noise(b []byte) tap.Entry {
-	e := tap.Entry{Kind: tap.KindFrame, Name: "not a frame", Size: len(b)}
-	run := 0
-	for _, c := range b {
-		if c < 0x20 || c > 0x7e {
-			run = 0
-			continue
-		}
-		if run++; run >= textRun {
-			e.Body = map[string]any{"text": "not shown"}
-			return e
-		}
-	}
-	e.Hex = hex.EncodeToString(b[:min(len(b), maxPending)])
-	return e
+	return tap.Entry{Kind: tap.KindFrame, Name: "not a frame", Size: len(b)}
 }
 
 func registers(b []byte) []int {

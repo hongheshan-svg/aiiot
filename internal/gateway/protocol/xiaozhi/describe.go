@@ -8,7 +8,9 @@ package xiaozhi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,25 +36,45 @@ type message struct {
 	fields map[string]tap.Rule
 }
 
-// messages are those of both directions, by their type.
+// messages are those of both directions, by their type. What a device or a
+// model may choose freely is content; a word of the protocol is one of a list.
 var messages = map[string]message{
-	"hello": {tap.KindHello, map[string]tap.Rule{"version": tap.Value, "transport": tap.Value, "features": features,
-		"audio_params": sound, "text_font": textFont,
-		"udp": tap.Object(map[string]tap.Rule{"server": tap.Value, "port": tap.Value, "encryption": tap.Value,
+	"hello": {tap.KindHello, map[string]tap.Rule{"version": tap.Ident, "transport": tap.Enum("websocket", "udp"),
+		"features": features, "audio_params": sound, "text_font": textFont,
+		"udp": tap.Object(map[string]tap.Rule{"server": tap.Ident, "port": tap.Value, "encryption": tap.Ident,
 			"key": tap.Secret, "nonce": tap.Secret}),
 		"mqtt": tap.Secret}},
-	"listen":  {tap.KindListen, map[string]tap.Rule{"state": tap.Value, "mode": tap.Value, "text": tap.Text}},
-	"abort":   {tap.KindControl, map[string]tap.Rule{"reason": tap.Value}},
+	"listen": {tap.KindListen, map[string]tap.Rule{"state": tap.Enum(states["listen"]...),
+		"mode": tap.Enum("auto", "manual", "realtime"), "text": tap.Text}},
+	"abort":   {tap.KindControl, map[string]tap.Rule{"reason": tap.Enum("wake_word_detected")}},
 	"goodbye": {tap.KindControl, nil},
 	"stt":     {tap.KindText, map[string]tap.Rule{"text": tap.Text}},
-	"tts":     {tap.KindText, map[string]tap.Rule{"state": tap.Value, "text": tap.Text}},
-	"llm":     {tap.KindText, map[string]tap.Rule{"emotion": tap.Value, "text": tap.Text}},
-	"mcp":     {tap.KindTool, nil},
-	"system":  {tap.KindCommand, map[string]tap.Rule{"command": tap.Value}},
-	"alert":   {tap.KindCommand, map[string]tap.Rule{"status": tap.Value, "message": tap.Text, "emotion": tap.Value}},
+	"tts": {tap.KindText, map[string]tap.Rule{"state": tap.Enum(states["tts"]...), "text": tap.Text,
+		"glyph_push": tap.Hidden}},
+	"llm":    {tap.KindText, map[string]tap.Rule{"emotion": tap.Text, "text": tap.Text}},
+	"mcp":    {tap.KindTool, map[string]tap.Rule{"payload": tap.Hidden}},
+	"system": {tap.KindCommand, map[string]tap.Rule{"command": tap.Enum("reboot")}},
+	"alert":  {tap.KindCommand, map[string]tap.Rule{"status": tap.Text, "message": tap.Text, "emotion": tap.Text}},
 	"notify": {tap.KindCommand, map[string]tap.Rule{"audio_url": tap.Link,
 		"subtitles": tap.List(tap.Object(map[string]tap.Rule{"start_ms": tap.Value, "text": tap.Text}))}},
-	"custom": {tap.KindCommand, nil},
+	"custom": {tap.KindCommand, map[string]tap.Rule{"payload": tap.Hidden}},
+}
+
+// states are those a message of a type may be in, which its entry is named
+// after.
+var states = map[string][]string{
+	"listen": {"start", "stop", "detect"},
+	"tts":    {"start", "stop", "sentence_start", "sentence_end"},
+}
+
+// envelope are the fields of every message.
+var envelope = map[string]tap.Rule{"type": tap.Ident, "session_id": tap.Ident}
+
+// rule is that of a message of a type.
+func (m message) rule() tap.Rule {
+	fields := maps.Clone(envelope)
+	maps.Copy(fields, m.fields)
+	return tap.Object(fields)
 }
 
 type describer struct{ tools tap.Tools }
@@ -95,8 +117,9 @@ func (d *describer) Frame(_ bool, data []byte) []tap.Entry {
 	name, _ := m["type"].(string)
 	known, found := messages[name]
 	if !found {
-		body := tap.Object(map[string]tap.Rule{"type": tap.Value, "session_id": tap.Value}).Apply(m)
-		return []tap.Entry{{Kind: tap.KindFrame, Name: tap.Scrub(name), Size: len(data), Body: body}}
+		// Neither the type nor anything else of it is a word of the protocol.
+		fields := map[string]tap.Rule{"type": tap.Hidden, "session_id": tap.Ident}
+		return []tap.Entry{{Kind: tap.KindFrame, Name: "unknown message", Size: len(data), Body: tap.Object(fields).Apply(m)}}
 	}
 	if name == "mcp" {
 		if payload, isMap := m["payload"].(map[string]any); isMap {
@@ -108,36 +131,38 @@ func (d *describer) Frame(_ bool, data []byte) []tap.Entry {
 			}
 		}
 	}
-	fields := map[string]tap.Rule{"type": tap.Value, "session_id": tap.Value}
-	for k, r := range known.fields {
-		fields[k] = r
-	}
-	if state, _ := m["state"].(string); state != "" && (name == "listen" || name == "tts") {
+	body := known.rule().Apply(m)
+	if state, _ := m["state"].(string); slices.Contains(states[name], state) {
 		name += "." + state
 	}
-	return []tap.Entry{{Kind: known.kind, Name: tap.Scrub(name), Size: len(data), Body: tap.Object(fields).Apply(m)}}
+	return []tap.Entry{{Kind: known.kind, Name: name, Size: len(data), Body: body}}
 }
 
 // The check-in and the activation are HTTP requests.
 var (
 	checkInBody = tap.Object(map[string]tap.Rule{
 		"version": tap.Value, "language": tap.Value, "flash_size": tap.Value, "minimum_free_heap_size": tap.Value,
-		"mac_address": tap.Value, "uuid": tap.Value, "chip_model_name": tap.Value,
+		"mac_address": tap.Value, "uuid": tap.Secret, "chip_model_name": tap.Value,
 		"chip_info": tap.Object(map[string]tap.Rule{"model": tap.Value, "cores": tap.Value, "revision": tap.Value,
 			"features": tap.Value}),
 		"application": tap.Object(map[string]tap.Rule{"name": tap.Value, "version": tap.Value,
 			"compile_time": tap.Value, "idf_version": tap.Value, "elf_sha256": tap.Exact}),
 		"ota": tap.Object(map[string]tap.Rule{"label": tap.Value}),
 		"board": tap.Object(map[string]tap.Rule{"type": tap.Value, "name": tap.Value, "revision": tap.Value,
-			"rssi": tap.Value, "channel": tap.Value, "ip": tap.Value, "mac": tap.Value}),
+			"rssi": tap.Value, "channel": tap.Value, "ip": tap.Value, "mac": tap.Value, "ssid": tap.Secret,
+			"manufacturer": tap.Value}),
+		"device_id": tap.Value, "display": tap.Hidden, "partition_table": tap.Hidden, "protocol": tap.Hidden,
 	})
 	checkInAnswer = tap.Object(map[string]tap.Rule{
 		"message":     tap.Value,
+		"device_id":   tap.Value,
 		"server_time": tap.Object(map[string]tap.Rule{"timestamp": tap.Value, "timezone_offset": tap.Value}),
 		"firmware":    tap.Object(map[string]tap.Rule{"version": tap.Value, "url": tap.Link, "force": tap.Value}),
 		"websocket":   tap.Object(map[string]tap.Rule{"url": tap.Link, "token": tap.Secret, "version": tap.Value}),
 		// The message the device shows ends with the code.
-		"activation": tap.Object(map[string]tap.Rule{"code": tap.Secret, "message": tap.Secret, "challenge": tap.Secret}),
+		"activation": tap.Object(map[string]tap.Rule{"code": tap.Secret, "message": tap.Secret, "challenge": tap.Secret,
+			"timeout_ms": tap.Value}),
+		"mqtt": tap.Secret,
 	})
 	activateBody = tap.Object(map[string]tap.Rule{"algorithm": tap.Value, "serial_number": tap.Value,
 		"challenge": tap.Secret, "hmac": tap.Secret})
@@ -147,14 +172,16 @@ var (
 // they were there.
 func headers(h http.Header) map[string]any {
 	out := map[string]any{}
-	for _, name := range []string{"Activation-Version", "Device-Id", "Client-Id", "Serial-Number", "User-Agent",
+	for _, name := range []string{"Activation-Version", "Device-Id", "Serial-Number", "User-Agent",
 		"Accept-Language"} {
 		if v := h.Get(name); v != "" {
 			out[name] = tap.Scrub(v)
 		}
 	}
-	if h.Get("Authorization") != "" {
-		out["Authorization"] = tap.Secret.Apply("")
+	for _, name := range []string{"Authorization", "Client-Id"} {
+		if h.Get(name) != "" {
+			out[name] = tap.Secret.Apply("")
+		}
 	}
 	return out
 }
@@ -175,6 +202,8 @@ func (a *adapter) show(tenant, deviceID uuid.UUID, kind, name string, x exchange
 	if w == nil {
 		return
 	}
+	// With the MAC address it gets an active device its token.
+	w.Withhold(x.header.Get("Client-Id"))
 	body := map[string]any{"headers": headers(x.header)}
 	if len(x.body) > 0 {
 		body["body"] = tap.Clean(x.body, request)

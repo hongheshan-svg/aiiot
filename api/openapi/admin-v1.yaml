@@ -1216,7 +1216,7 @@ paths:
       operationId: watchDeviceMessages
       tags: [devices]
       summary: "Watch live what a device sends and receives"
-      description: "Requires `device.debug`; with `conversation.read` what was said is shown, and watching is on record as reading a conversation. The answer is a stream of server-sent events that lasts until the client closes it, at most 30 minutes. Read it with `fetch`: the token goes in the `Authorization` header. Events: `watching` (`DeviceMessageWatching`) first, then `entries` (`DeviceMessages`), `skipped` (`DeviceMessagesSkipped`) and last `end` (`DeviceMessagesEnd`); lines starting with `:` keep the connection alive. The watch ends at once when the device changes hands, moves or is deleted, or the account or its permission is withdrawn. A device that is offline can be watched. Nothing is stored. An account may watch 3 streams at a time and a device may have 3."
+      description: "Requires `device.debug`; with `conversation.read` what was said is shown, and watching is on record as reading a conversation. The answer is a stream of server-sent events that lasts until the client closes it, at most 30 minutes. Read it with `fetch`: the token goes in the `Authorization` header. Events: `watching` (`DeviceMessageWatching`) first and again when what is shown changes, then `entries` (`DeviceMessages`), `skipped` (`DeviceMessagesSkipped`) and last `end` (`DeviceMessagesEnd`); lines starting with `:` keep the connection alive. The watch ends at once when the device changes hands, moves or is deleted, or the account or its permission is withdrawn. A device that is offline can be watched. Nothing is stored. An account may watch 3 streams at a time and a device may have 3. A gateway node captures a limited number of devices of a tenant; beyond it an entry of kind `error` named `not_captured` says so."
       parameters:
         - {"$ref": "#/components/parameters/TenantHeader"}
       responses:
@@ -4952,7 +4952,11 @@ components:
       properties:
         content:
           type: boolean
-          description: "What was said is shown; else it reads `[N characters]`, because the account lacks `conversation.read`."
+          description: "What was said is shown; else it reads `[N characters]`, because the account lacks `conversation.read` or for the reason in `withheld`."
+        withheld:
+          type: string
+          enum: [owner_disabled]
+          description: "`owner_disabled`: the account of the device's owner is disabled, so its conversations are neither stored nor shown. The `watching` event is sent again whenever this changes."
         online: {type: boolean}
         expires_at: {type: string, format: date-time}
       additionalProperties: false

@@ -154,3 +154,35 @@ describe('the message stream of a device', () => {
     }
   })
 })
+
+describe('what a watch may not show', () => {
+  test('a second watching event changes what is shown and keeps the rows', () => {
+    const { calls, watch } = scripted()
+    const s = createMessageStream(watch)
+    s.start()
+    calls[0]!.send({ ...watching, content: true })
+    calls[0]!.send({ type: 'entries', items: [message({ name: 'stt' })] })
+    calls[0]!.send({ ...watching, content: false, withheld: 'owner_disabled' })
+    assert.equal(s.withheld.value, 'owner_disabled')
+    assert.equal(s.content.value, false)
+    // What is on the screen was said while it could be read.
+    assert.equal(s.included.value, true)
+    assert.equal(s.rows.value.length, 1)
+    s.clear()
+    assert.equal(s.included.value, false)
+    calls[0]!.send(watching)
+    assert.equal(s.withheld.value, undefined)
+    s.stop()
+  })
+
+  test('a node at its limit is told', () => {
+    const { calls, watch } = scripted()
+    const s = createMessageStream(watch)
+    s.start()
+    calls[0]!.send(watching)
+    assert.equal(s.limited.value, false)
+    calls[0]!.send({ type: 'entries', items: [message({ kind: 'error', name: 'not_captured' })] })
+    assert.equal(s.limited.value, true)
+    s.stop()
+  })
+})

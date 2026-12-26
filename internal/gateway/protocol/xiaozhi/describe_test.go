@@ -130,7 +130,7 @@ func TestDescribe(t *testing.T) {
 	full, hidden := w.Sent(t)
 	for _, want := range []string{`"kind":"hello"`, `"sample_rate":16000`, `"name":"listen.detect"`,
 		"11111111-2222-4333-8444-555555555555", `"name":"tools/call self.contacts.call"`, `"times":2`,
-		`"extra":"<string, 3>"`, "call someone"} {
+		"call someone"} {
 		require.Contains(t, hidden, want)
 		require.Contains(t, full, want)
 	}
@@ -139,4 +139,56 @@ func TestDescribe(t *testing.T) {
 	require.NotContains(t, hidden, "robot")
 	require.NotContains(t, hidden, "Grandma")
 	require.Contains(t, hidden, "[13 characters]")
+	require.Contains(t, full, `"extra":"<string, 3>"`)
+	require.Contains(t, hidden, `"<field 1>":"<string, 3>"`)
+}
+
+// What a model or a device words freely is shown to who may read
+// conversations only, names and words of its own in place of the protocol's
+// included.
+func TestWordsOfTheirOwnAreHidden(t *testing.T) {
+	w := taptest.New(t, uuid.New(), uuid.New())
+	d := &describer{}
+	for i, m := range []string{
+		`{"type":"llm","emotion":"§","text":"x"}`,
+		`{"type":"alert","status":"§","message":"x","emotion":"§"}`,
+		`{"type":"listen","state":"§","mode":"§"}`,
+		`{"type":"tts","state":"§"}`,
+		`{"type":"abort","reason":"§"}`,
+		`{"type":"hello","transport":"§","version":"a §"}`,
+		`{"type":"system","command":"§"}`,
+		`{"type":"§","session_id":"a §"}`,
+		`{"type":"stt","§":1}`,
+		`{"type":"mcp","payload":{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":"§","data":{"§":1}}}}`,
+		`{"type":"mcp","payload":{"jsonrpc":"2.0","method":"§"}}`,
+		`{"type":"mcp","payload":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t","arguments":{"§":{"§":1}}}}}`,
+		`{"type":"mcp","payload":{"jsonrpc":"2.0","id":1,"result":{"§":1,"content":[{"type":"§","text":"{\"§\":1}"}]}}}`,
+	} {
+		for _, e := range d.Frame(true, []byte(strings.ReplaceAll(m, "§", marker))) {
+			w.Device.Emit(e)
+		}
+		_, hidden := w.Sent(t)
+		require.NotContains(t, hidden, marker, "message %d", i)
+	}
+}
+
+// The client id and the MAC address get an active toy its token.
+func TestClientIDIsNeverShown(t *testing.T) {
+	const client = "6b9d2f41-0c3a-4f58-9b7e-2a1d8c5e3f60"
+	w := taptest.New(t, uuid.New(), uuid.New())
+	a := &adapter{tap: w.Hub}
+	x := exchange{at: time.Now(), header: http.Header{"Client-Id": {client}, "Device-Id": {"aa:bb:cc:dd:ee:ff"}},
+		body: []byte(`{"uuid":"` + client + `","board":{"type":"` + client + `"},"x":"` + client + `"}`)}
+	a.show(w.Tenant, w.ID, tap.KindCheckIn, "check-in", x, checkInBody, 200, otaResponse{})
+	full, hidden := w.Sent(t)
+	for _, got := range []string{full, hidden} {
+		require.Contains(t, got, "aa:bb:cc:dd:ee:ff")
+		require.NotContains(t, strings.ToLower(got), client)
+	}
+	d := &describer{}
+	for _, e := range d.Frame(true, []byte(`{"type":"mcp","payload":{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"board\":{\"uuid\":\"`+client+`\"}}"}]}}}`)) {
+		w.Device.Emit(e)
+	}
+	full, _ = w.Sent(t)
+	require.NotContains(t, full, client)
 }

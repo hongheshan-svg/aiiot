@@ -333,3 +333,38 @@ func messageScenario(t *testing.T, s *store.Store) {
 		finished(t, done)
 	}
 }
+
+// Nothing said to the toy of a disabled account is stored, so none of it is
+// shown: from the moment of the disabling, whatever the watcher may read, and
+// again once the account is enabled.
+func TestWatchOwnerDisabled(t *testing.T) {
+	parallel(t)
+	w := newWatched(t, storetest.New(t), 6*time.Second)
+	w.grant("boss", "conversation.read")
+	code := w.claimCode(body{})
+	user, err := w.e.Store.Client(w.f.ctx).EndUser.Create().SetPhone("+8613800138000").Save(w.f.ctx)
+	require.NoError(t, err)
+	_, err = device.New(w.e.Store, w.e.KV, device.Options{Now: w.e.Clock.Now}).Bind(w.f.ctx, code, user.ID, "")
+	require.NoError(t, err)
+	status := func(s string) {
+		expect(t, w.boss.do("PATCH", "/app-users/"+user.ID.String(), body{"status": s}), 200, "")
+	}
+
+	done := w.start(w.boss, w.device)
+	d := w.capturing(w.device)
+	time.Sleep(200 * time.Millisecond)
+	say(d, "one", "before the disabling")
+	time.Sleep(600 * time.Millisecond)
+	status("disabled")
+	say(d, "two", "while disabled")
+	time.Sleep(2 * time.Second)
+	status("active")
+	time.Sleep(1500 * time.Millisecond)
+	say(d, "three", "enabled again")
+	got := finished(t, done)
+	require.Contains(t, got, "before the disabling")
+	require.NotContains(t, got, "while disabled")
+	require.Contains(t, got, `"name":"two"`)
+	require.Contains(t, got, `"content":false,"withheld":"owner_disabled"`)
+	require.Contains(t, got, "enabled again")
+}

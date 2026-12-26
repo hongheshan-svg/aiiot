@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"maps"
+	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,8 +17,13 @@ import (
 )
 
 const (
-	// maxWatched is how many devices a node captures at once.
-	maxWatched = 200
+	// maxWatched is how many devices a node captures at once, and
+	// maxWatchedPerTenant how many of them may be of one tenant.
+	maxWatched          = 200
+	maxWatchedPerTenant = 20
+	// NameNotCaptured is the name of the entry, of kind error, that tells a
+	// watcher that a node is at its limit.
+	NameNotCaptured = "not_captured"
 	// maxWatchesPerDevice bounds the watches a node keeps of one device; the
 	// limit that a console meets is that of Watcher.
 	maxWatchesPerDevice = 8
@@ -46,13 +53,16 @@ type Hub struct {
 	// watched is replaced, never changed: reading it takes no lock.
 	watched atomic.Pointer[map[uuid.UUID]*Watched]
 
-	mu     sync.Mutex // held while watched is replaced
-	queue  chan queued
-	stop   chan struct{}
-	done   sync.WaitGroup
-	sub    bus.Subscription
-	closed bool
-	now    func() time.Time
+	mu sync.Mutex // held while watched is replaced
+	// refused are the watches that have been told of a limit, until their
+	// lease would have run out.
+	refused map[uuid.UUID]time.Time
+	queue   chan queued
+	stop    chan struct{}
+	done    sync.WaitGroup
+	sub     bus.Subscription
+	closed  bool
+	now     func() time.Time
 }
 
 type queued struct {
@@ -71,6 +81,8 @@ type Watched struct {
 	mu        sync.Mutex // of this device only
 	audio     [2]Audio
 	transport string
+	withheld  []*regexp.Regexp
+	values    []string
 }
 
 type lease struct {
@@ -80,7 +92,7 @@ type lease struct {
 
 // NewHub listens for watches. The caller must Close it.
 func NewHub(b bus.Bus, log *slog.Logger) (*Hub, error) {
-	h := &Hub{bus: b, log: log, queue: make(chan queued, queueSize), stop: make(chan struct{}), now: time.Now}
+	h := &Hub{bus: b, log: log, refused: map[uuid.UUID]time.Time{}, queue: make(chan queued, queueSize), stop: make(chan struct{}), now: time.Now}
 	sub, err := b.Subscribe(controlSubject, h.control)
 	if err != nil {
 		return nil, err
@@ -134,7 +146,13 @@ func (h *Hub) control(m *bus.Msg) {
 		return
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	var told bool
+	defer func() {
+		h.mu.Unlock()
+		if told {
+			h.tell(c.Tenant, c.Device)
+		}
+	}()
 	if h.closed {
 		return
 	}
@@ -153,8 +171,18 @@ func (h *Hub) control(m *bus.Msg) {
 		}
 		delete(w.leases, c.Watch)
 	case w == nil:
-		if len(current) >= maxWatched {
-			h.log.Warn("too many devices are watched on this node", "limit", maxWatched)
+		ofTenant := 0
+		for _, other := range current {
+			if other.tenant == c.Tenant {
+				ofTenant++
+			}
+		}
+		if len(current) >= maxWatched || ofTenant >= maxWatchedPerTenant {
+			if _, ok := h.refused[c.Watch]; !ok {
+				told = true
+				h.log.Warn("too many devices are watched on this node", "tenant", c.Tenant.String(), "of_tenant", ofTenant, "of_node", len(current))
+			}
+			h.refused[c.Watch] = h.now().Add(maxTTL)
 			return
 		}
 		w = &Watched{hub: h, tenant: c.Tenant, device: c.Device, leases: map[uuid.UUID]lease{}}
@@ -167,6 +195,18 @@ func (h *Hub) control(m *bus.Msg) {
 		w.leases[c.Watch] = lease{until: h.now().Add(ttl), content: c.Content}
 	}
 	h.settle(current, w)
+}
+
+// tell says to whoever watches the device that this node does not capture it.
+func (h *Hub) tell(tenant, device uuid.UUID) {
+	data, err := json.Marshal(batch{Tenant: tenant,
+		Entry: &wireEntry{Entry: Entry{At: h.now().UTC(), Kind: KindError, Name: NameNotCaptured}}})
+	if err == nil {
+		err = h.bus.Publish(context.Background(), dataSubject(device), data)
+	}
+	if err != nil {
+		h.log.Debug("could not tell a watcher of a limit", "error", err)
+	}
 }
 
 // settle drops the leases of w that ran out and keeps w in the map while one is
@@ -216,6 +256,9 @@ func (h *Hub) tick() {
 }
 
 func (h *Hub) expire() {
+	h.mu.Lock()
+	maps.DeleteFunc(h.refused, func(_ uuid.UUID, until time.Time) bool { return !h.now().Before(until) })
+	h.mu.Unlock()
 	p := h.watched.Load()
 	if p == nil {
 		return
@@ -247,6 +290,28 @@ func (w *Watched) Emit(e Entry) {
 	default:
 		w.lost.Add(1)
 	}
+}
+
+// Withhold keeps values out of everything published about the device, wherever
+// they appear and in whatever case: what proves who the device is.
+func (w *Watched) Withhold(values ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, v := range values {
+		if len(v) >= 8 && len(w.values) < 16 && !slices.Contains(w.values, v) {
+			w.values = append(w.values, v)
+			w.withheld = append(w.withheld, regexp.MustCompile("(?i)"+regexp.QuoteMeta(v)))
+		}
+	}
+}
+
+func (w *Watched) withhold(data []byte) []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range w.withheld {
+		data = p.ReplaceAllLiteral(data, []byte(redacted))
+	}
+	return data
 }
 
 // Sound counts a frame of audio.
@@ -306,7 +371,7 @@ func (h *Hub) send(q queued) {
 	data, err := json.Marshal(batch{Tenant: q.device.tenant, Entry: &wireEntry{Entry: q.entry, Body: public},
 		Full: full, Lost: int(lost)})
 	if err == nil {
-		err = h.bus.Publish(context.Background(), dataSubject(q.device.device), data)
+		err = h.bus.Publish(context.Background(), dataSubject(q.device.device), q.device.withhold(data))
 	}
 	if err != nil {
 		q.device.lost.Add(lost + 1)

@@ -16,7 +16,7 @@ const session = useSession()
 const allowed = computed(() => session.can('device.debug'))
 
 const stream = createMessageStream((on, signal) => api.devices.watch(props.deviceId, on, signal))
-const { state, content, online, expiresAt, ended, error, rows, frozen, held } = stream
+const { state, content, withheld, included, limited, online, expiresAt, ended, error, rows, frozen, held } = stream
 onBeforeUnmount(stream.stop)
 
 const running = computed(() => ['connecting', 'watching', 'retrying'].includes(state.value))
@@ -48,7 +48,7 @@ function summary(m: DeviceMessage): string {
 
 const exporting = ref(false)
 function download() {
-  const blob = new Blob([exportText(shown.value, t('msg.exportHeader'), content.value)], { type: 'application/json' })
+  const blob = new Blob([exportText(shown.value, t('msg.exportHeader'), included.value)], { type: 'application/json' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
   link.download = `messages-${props.deviceKey.replace(/[^\w.-]+/g, '-')}.json`
@@ -79,7 +79,8 @@ function download() {
           {{ t(content ? 'msg.recordedContent' : 'msg.recorded') }} {{ t('msg.until', { time: fmt.time(expiresAt) }) }}
         </template>
       </p>
-      <el-alert v-if="state === 'watching' && !content" class="notice" type="info" :title="t('msg.hidden')" :closable="false" show-icon />
+      <el-alert v-if="state === 'watching' && !content" class="notice" type="info" :title="t(withheld ? 'msg.ownerDisabled' : 'msg.hidden')" :closable="false" show-icon />
+      <el-alert v-if="limited" class="notice" type="warning" :title="t('msg.notCaptured')" :closable="false" show-icon />
       <el-alert v-if="state === 'watching' && online === false" class="notice" type="info" :title="t('msg.offline')" :closable="false" show-icon />
       <el-alert v-if="state === 'ended' && ended" class="notice" type="warning" :title="t(`msg.ended.${ended}`)" :closable="false" show-icon />
       <el-alert v-if="error && state !== 'watching'" class="notice" type="error" :title="errorText(error)" :closable="false" show-icon />
@@ -160,7 +161,7 @@ function download() {
 
     <el-dialog v-model="exporting" :title="t('msg.exportTitle')" width="min(460px, 94vw)">
       <p>{{ t('msg.exportNote', { n: shown.length }) }}</p>
-      <p v-if="content">{{ t('msg.exportContent') }}</p>
+      <p v-if="included">{{ t('msg.exportContent') }}</p>
       <template #footer>
         <el-button @click="exporting = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" @click="download">{{ t('msg.export') }}</el-button>

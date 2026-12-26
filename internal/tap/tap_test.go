@@ -46,7 +46,7 @@ func read(t *testing.T, s *Stream, name string) (all string, skipped int) {
 		entries, n := s.Take()
 		skipped += n
 		for _, e := range entries {
-			all += string(e) + "\n"
+			all += string(e.JSON(true)) + "\n"
 		}
 	}
 	return all, skipped
@@ -165,7 +165,7 @@ func TestSlowReader(t *testing.T) {
 	require.Eventually(t, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return len(s.entries) > 0 && strings.Contains(string(s.entries[len(s.entries)-1]), "last")
+		return len(s.entries) > 0 && strings.Contains(string(s.entries[len(s.entries)-1].JSON(true)), "last")
 	}, 5*time.Second, time.Millisecond)
 	entries, skipped := s.Take()
 	require.Len(t, entries, bufferSize)
@@ -266,4 +266,42 @@ func BenchmarkUnwatched(b *testing.B) {
 			})
 		})
 	}
+}
+
+// A tenant has its share of a node, and whoever watches beyond it is told.
+func TestShareOfATenant(t *testing.T) {
+	b := newBus(t)
+	h := newHub(t, b)
+	tenant := uuid.New()
+	watch := func(tenant uuid.UUID) *Stream {
+		return open(t, b, Target{Tenant: tenant, Device: uuid.New()})
+	}
+	for range maxWatchedPerTenant {
+		watching(t, h, watch(tenant).target)
+	}
+	over := open(t, b, Target{Tenant: tenant, Device: uuid.New()})
+	all, _ := read(t, over, NameNotCaptured)
+	require.Contains(t, all, `"kind":"error"`)
+	require.Nil(t, h.Watched(tenant, over.target.Device))
+	// Once, however often the lease is renewed.
+	require.NoError(t, over.announce(t.Context(), false))
+	time.Sleep(50 * time.Millisecond)
+	items, _ := over.Take()
+	require.Empty(t, items)
+	// Another tenant is not affected.
+	watching(t, h, watch(uuid.New()).target)
+}
+
+// What is withheld of a device appears in nothing published about it.
+func TestWithheld(t *testing.T) {
+	b := newBus(t)
+	h := newHub(t, b)
+	target := Target{Tenant: uuid.New(), Device: uuid.New(), Content: true}
+	s := open(t, b, target)
+	w := watching(t, h, target)
+	const id = "3f2a9c1e-7b4d-4e0a-9d51-0c6f2b8a1e44"
+	w.Withhold(id)
+	w.Emit(Entry{Kind: KindText, Name: "end", Body: map[string]any{"a": "it is " + strings.ToUpper(id), "b": Said(id)}})
+	all, _ := read(t, s, "end")
+	require.NotContains(t, strings.ToLower(all), id)
 }

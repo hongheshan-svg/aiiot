@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
@@ -57,6 +58,8 @@ const (
 	endServer    = "server"         // the server stops or cannot tell
 )
 
+const withheldOwner = "owner_disabled"
+
 const watchLimit = "device.watch_limit"
 
 // slot is one of the few places for watches that an account or a device has.
@@ -80,11 +83,27 @@ type watch struct {
 	account, session, tenant uuid.UUID
 	home                     *uuid.UUID // the tenant of the account
 	device                   uuid.UUID
-	content                  bool
+	// content: the account may read conversations. withheld: nothing that is
+	// said to this device may be shown, because the account of its owner is
+	// disabled; then it is not stored either.
+	content, withheld bool
 	// held and parent are of the device when the watch began.
 	held   *time.Time
 	parent *uuid.UUID
 	slots  []slot
+}
+
+// shows reports whether what is said is sent.
+func (w *watch) shows() bool { return w.content && !w.withheld }
+
+// lookAtOwner reads whether the account of the device's owner is disabled.
+func (w *watch) lookAtOwner(ctx context.Context) error {
+	disabled, err := device.OwnerDisabled(tenancy.WithTenant(ctx, w.tenant), w.d.Infra.Store, w.device)
+	if err != nil {
+		return err
+	}
+	w.withheld = disabled
+	return nil
 }
 
 // check says why the watch may not go on, or "". It reads afresh each time, so
@@ -109,6 +128,9 @@ func (w *watch) check(ctx context.Context) string {
 		return endServer
 	case !sameTime(d.HeldSince, w.held), !sameID(d.ParentID, w.parent):
 		return endDevice
+	}
+	if err := w.lookAtOwner(ctx); err != nil {
+		return endServer
 	}
 	return ""
 }
@@ -171,7 +193,9 @@ func (s *eventStream) event(name string, data any) error {
 type watchingBody struct {
 	// Content: what was said is shown; else it is hidden for lack of the
 	// permission to read conversations.
-	Content   bool      `json:"content"`
+	Content bool `json:"content"`
+	// Withheld says why it is hidden from whoever has the permission too.
+	Withheld  string    `json:"withheld,omitempty"`
 	Online    bool      `json:"online"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
@@ -194,9 +218,19 @@ func (w *watch) run(ctx context.Context, out *eventStream, entries *tap.Stream, 
 	defer expires.Stop()
 	flush := time.NewTicker(flushEvery)
 	defer flush.Stop()
-	err := out.event("watching", watchingBody{Content: w.content, Online: online,
-		ExpiresAt: time.Now().Add(maximum).UTC()})
-	if err != nil {
+	until := time.Now().Add(maximum).UTC()
+	// Sent again whenever what is shown changes.
+	said := func() error {
+		body := watchingBody{Content: w.shows(), Online: online, ExpiresAt: until}
+		if w.withheld {
+			body.Withheld = withheldOwner
+		}
+		return out.event("watching", body)
+	}
+	if err := w.lookAtOwner(ctx); err != nil {
+		return endServer
+	}
+	if err := said(); err != nil {
 		return endClosed
 	}
 	checked, renewed := time.Now(), time.Now()
@@ -212,6 +246,8 @@ func (w *watch) run(ctx context.Context, out *eventStream, entries *tap.Stream, 
 		}
 		// Taken before the check: what arrives after it waits for the next one.
 		items, skipped := entries.Take()
+		was := w.withheld
+		var err error
 		if len(items) > 0 || skipped > 0 || time.Since(checked) >= checkEvery {
 			if why := w.check(context.WithoutCancel(ctx)); why != "" {
 				return why
@@ -224,11 +260,18 @@ func (w *watch) run(ctx context.Context, out *eventStream, entries *tap.Stream, 
 			}
 			renewed = time.Now()
 		}
-		if skipped > 0 {
+		if was != w.withheld {
+			err = said()
+		}
+		if err == nil && skipped > 0 {
 			err = out.event("skipped", skippedBody{skipped})
 		}
 		if err == nil && len(items) > 0 {
-			err = out.event("entries", entriesBody{items})
+			body := entriesBody{make([]json.RawMessage, len(items))}
+			for i, line := range items {
+				body.Items[i] = line.JSON(w.shows())
+			}
+			err = out.event("entries", body)
 		}
 		if err == nil && time.Since(out.last) >= beatEvery {
 			err = out.write([]byte(": alive\n\n"))

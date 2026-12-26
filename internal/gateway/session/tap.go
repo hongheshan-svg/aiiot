@@ -14,7 +14,11 @@ import (
 )
 
 func (s *session) watched() *tap.Watched {
-	return s.r.tap.Watched(s.peer.Device.TenantID, s.peer.Device.DeviceID)
+	w := s.r.tap.Watched(s.peer.Device.TenantID, s.peer.Device.DeviceID)
+	if w != nil {
+		w.Withhold(s.peer.Device.ClientID)
+	}
+	return w
 }
 
 // describe returns what describes the frames of this connection, or nil if the

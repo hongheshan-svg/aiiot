@@ -24,6 +24,12 @@ export type Watch = (on: (event: WatchEvent) => void, signal: AbortSignal) => Pr
 export function createMessageStream(watch: Watch) {
   const state = ref<WatchState>('idle')
   const content = ref(true)
+  /** Why what was said is hidden even from who may read it. */
+  const withheld = ref<'owner_disabled'>()
+  /** Some row on the screen may hold what was said. */
+  const included = ref(false)
+  /** A gateway node has no room to capture this device. */
+  const limited = ref(false)
   const online = ref<boolean>()
   const expiresAt = ref('')
   const ended = ref<WatchEndReason>()
@@ -63,6 +69,8 @@ export function createMessageStream(watch: Watch) {
       case 'watching':
         state.value = 'watching'
         content.value = event.content
+        withheld.value = event.withheld
+        included.value ||= event.content
         online.value = event.online
         expiresAt.value = event.expires_at
         error.value = undefined
@@ -71,6 +79,7 @@ export function createMessageStream(watch: Watch) {
         const next = [...rows.value]
         for (const message of event.items) {
           add(next, { message })
+          if (message.kind === 'error' && message.name === 'not_captured') limited.value = true
           if (message.kind === 'connect') online.value = true
           if (message.kind === 'disconnect') online.value = false
         }
@@ -93,6 +102,7 @@ export function createMessageStream(watch: Watch) {
 
   async function connect(mine: AbortController, attempt: number): Promise<void> {
     ended.value = undefined
+    limited.value = false
     let watched = false
     let failure: unknown
     try {
@@ -148,11 +158,13 @@ export function createMessageStream(watch: Watch) {
 
   function clear(): void {
     rows.value = []
+    included.value = state.value === 'watching' && content.value
+    limited.value = false
     if (frozen.value) frozen.value = []
     held.value = 0
   }
 
-  return { state, content, online, expiresAt, ended, error, rows, frozen, held, start, stop: stopped, pause, clear }
+  return { state, content, withheld, included, limited, online, expiresAt, ended, error, rows, frozen, held, start, stop: stopped, pause, clear }
 }
 
 export interface MessageFilter {

@@ -38,7 +38,7 @@ type Stream struct {
 	sub    bus.Subscription
 
 	mu      sync.Mutex
-	entries []json.RawMessage
+	entries []Line
 	skipped int
 
 	ready chan struct{} // capacity 1: there is something to take
@@ -94,26 +94,33 @@ func (s *Stream) receive(m *bus.Msg) {
 	if json.Unmarshal(m.Data, &b) != nil || b.Entry == nil || b.Tenant != s.target.Tenant {
 		return
 	}
-	// Whether this reader sees what was said is decided here, whatever others
-	// that watch the device may see.
+	encode := func(e *wireEntry) json.RawMessage {
+		var out bytes.Buffer
+		enc := json.NewEncoder(&out)
+		enc.SetEscapeHTML(false)
+		if enc.Encode(e) != nil {
+			return nil
+		}
+		return bytes.TrimSuffix(out.Bytes(), []byte("\n"))
+	}
+	line := Line{hidden: encode(b.Entry)}
+	// Whether this reader may see what was said is decided here, whatever
+	// others that watch the device may see.
 	if s.target.Content && len(b.Full) > 0 {
 		b.Entry.Body = b.Full
+		line.full = encode(b.Entry)
 	}
-	var out bytes.Buffer
-	e := json.NewEncoder(&out)
-	e.SetEscapeHTML(false)
-	if e.Encode(b.Entry) != nil {
+	if line.hidden == nil {
 		return
 	}
-	data := json.RawMessage(bytes.TrimSuffix(out.Bytes(), []byte("\n")))
 	s.mu.Lock()
 	s.skipped += b.Lost
 	if len(s.entries) >= bufferSize {
-		s.entries[0] = nil
+		s.entries[0] = Line{}
 		s.entries = s.entries[1:]
 		s.skipped++
 	}
-	s.entries = append(s.entries, data)
+	s.entries = append(s.entries, line)
 	s.mu.Unlock()
 	select {
 	case s.ready <- struct{}{}:
@@ -121,12 +128,24 @@ func (s *Stream) receive(m *bus.Msg) {
 	}
 }
 
+// Line is an entry as this watch received it.
+type Line struct{ hidden, full json.RawMessage }
+
+// JSON is the entry, with what was said only if content is set and the watch
+// was opened for it. The reader may decide at the last moment.
+func (l Line) JSON(content bool) json.RawMessage {
+	if content && l.full != nil {
+		return l.full
+	}
+	return l.hidden
+}
+
 // Ready has a value when Take has something.
 func (s *Stream) Ready() <-chan struct{} { return s.ready }
 
 // Take returns what has arrived, oldest first, and how many entries were lost
 // before it.
-func (s *Stream) Take() (entries []json.RawMessage, skipped int) {
+func (s *Stream) Take() (entries []Line, skipped int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entries, skipped = s.entries, s.skipped

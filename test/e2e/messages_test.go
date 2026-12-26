@@ -41,7 +41,12 @@ func (c *console) watch(device string) *stream {
 		lines := bufio.NewScanner(res.Body)
 		lines.Buffer(nil, 1<<20)
 		for lines.Scan() {
-			_, _ = s.Write([]byte(lines.Text() + "\n"))
+			// Each data line is stamped with when it arrived.
+			line := lines.Text()
+			if strings.HasPrefix(line, "data: ") {
+				line = time.Now().UTC().Format(time.RFC3339Nano) + " " + line
+			}
+			_, _ = s.Write([]byte(line + "\n"))
 		}
 	}()
 	c.t.Cleanup(func() {

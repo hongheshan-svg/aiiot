@@ -5,6 +5,7 @@ package tap
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 
@@ -57,7 +58,8 @@ func arguments(s schema) Rule {
 		if !ok {
 			return shape(v)
 		}
-		return members(m, func(name string, v any) any {
+		isDeclared := func(name string) bool { _, ok := s.Properties[name]; return ok }
+		return members(m, isDeclared, func(name string, v any) any {
 			p, declared := s.Properties[name]
 			switch {
 			case SecretName(name):
@@ -101,7 +103,7 @@ func reportedValue(v any, depth int) any {
 	case string:
 		return Said(x)
 	case map[string]any:
-		return members(x, func(name string, v any) any {
+		return members(x, nil, func(name string, v any) any {
 			if SecretName(name) {
 				return redacted
 			}
@@ -137,15 +139,39 @@ func showSchema(v any, depth int) any {
 	}).apply(v, depth)
 }
 
+var mcpMethods = []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
+	"notifications/initialized", "notifications/state_changed"}
+
 var mcpResult = Object(map[string]Rule{
-	"protocolVersion": Value, "isError": Value, "nextCursor": Value, "resultType": Value,
-	"serverInfo":   Object(map[string]Rule{"name": Value, "version": Value}),
-	"capabilities": Hidden,
-	"content":      List(Object(map[string]Rule{"type": Value, "text": resultText, "mimeType": Value})),
+	"protocolVersion": Ident, "isError": Value, "nextCursor": Ident, "resultType": Ident,
+	"serverInfo":   Object(map[string]Rule{"name": Ident, "version": Ident}),
+	"capabilities": Hidden, "_meta": Hidden, "supportedVersions": List(Ident), "ttlMs": Value, "cacheScope": Ident,
+	"content": List(Object(map[string]Rule{"type": Enum("text", "image", "audio", "resource"), "text": resultText,
+		"mimeType": Ident})),
 	"tools": List(Object(map[string]Rule{
-		"name": Value, "description": Value, "inputSchema": {kind: ruleFunc, fn: showSchema},
+		"name": Ident, "description": Value, "inputSchema": {kind: ruleFunc, fn: showSchema},
 	})),
 })
+
+// MCPRule is the rule of one MCP message, of either direction.
+func MCPRule(message map[string]any, tools *Tools) Rule {
+	call, _ := message["params"].(map[string]any)
+	tool, _ := call["name"].(string)
+	params := Object(map[string]Rule{
+		"cursor": Ident, "withUserTools": Value, "protocolVersion": Ident, "_meta": Hidden,
+		"clientInfo": Object(map[string]Rule{"name": Ident, "version": Ident}),
+		"capabilities": Object(map[string]Rule{
+			"vision": Object(map[string]Rule{"url": Link, "token": Secret}),
+		}),
+	})
+	if message["method"] == "tools/call" {
+		params = Object(map[string]Rule{"name": Ident, "arguments": arguments(tools.schema(tool)), "_meta": Hidden})
+	}
+	return Object(map[string]Rule{
+		"jsonrpc": Ident, "id": Ident, "method": Enum(mcpMethods...), "params": params, "result": mcpResult,
+		"error": Object(map[string]Rule{"code": Value, "message": Text, "data": Hidden}),
+	})
+}
 
 // MCP returns an entry for one MCP message, without direction, transport and
 // size. Tools the device lists are remembered in tools.
@@ -164,33 +190,21 @@ func MCP(payload []byte, tools *Tools) Entry {
 	method, _ := m["method"].(string)
 	call, _ := m["params"].(map[string]any)
 	tool, _ := call["name"].(string)
-	params := Object(map[string]Rule{
-		"cursor": Value, "withUserTools": Value, "protocolVersion": Value,
-		"clientInfo": Object(map[string]Rule{"name": Value, "version": Value}),
-		"capabilities": Object(map[string]Rule{
-			"vision": Object(map[string]Rule{"url": Link, "token": Secret}),
-		}),
-	})
-	if method == "tools/call" {
-		params = Object(map[string]Rule{"name": Value, "arguments": arguments(tools.schema(tool))})
-	}
 	result, _ := m["result"].(map[string]any)
 	learn(tools, result)
 	switch {
-	case method != "":
-		e.Name = Scrub(method)
-		if method == "tools/call" && tool != "" {
+	case slices.Contains(mcpMethods, method):
+		e.Name = method
+		if method == "tools/call" && tool != "" && identPattern.MatchString(tool) {
 			e.Name = "tools/call " + Scrub(tool)
 		}
+	case method != "":
 	case m["error"] != nil:
 		e.Name = "error"
 	case result != nil:
 		e.Name = "result"
 	}
-	e.Body = Object(map[string]Rule{
-		"jsonrpc": Value, "id": Value, "method": Value, "params": params, "result": mcpResult,
-		"error": Object(map[string]Rule{"code": Value, "message": Value}),
-	}).Apply(m)
+	e.Body = MCPRule(m, tools).Apply(m)
 	return e
 }
 
@@ -218,7 +232,8 @@ func values(in map[string]json.RawMessage, model core.ThingModel) any {
 		}
 		m[k] = v
 	}
-	return members(m, func(name string, v any) any {
+	isDeclared := func(name string) bool { _, ok := model.Property(name); return ok }
+	return members(m, isDeclared, func(name string, v any) any {
 		switch _, declared := model.Property(name); {
 		case SecretName(name):
 			return redacted
@@ -239,7 +254,7 @@ func reportedScrubbed(v any, depth int) any {
 	case string:
 		return Scrub(x)
 	case map[string]any:
-		return members(x, func(name string, v any) any {
+		return members(x, nil, func(name string, v any) any {
 			if SecretName(name) {
 				return redacted
 			}
@@ -266,6 +281,10 @@ func Message(m core.Message, model core.ThingModel) (e Entry, ok bool) {
 		if len(m.Quality) > 0 {
 			q := map[string]any{}
 			for id, quality := range m.Quality {
+				if _, ok := model.Property(id); !ok {
+					q[chosen+cleanName(id)] = Scrub(string(quality))
+					continue
+				}
 				q[cleanName(id)] = Scrub(string(quality))
 			}
 			body["quality"] = q
@@ -276,7 +295,7 @@ func Message(m core.Message, model core.ThingModel) (e Entry, ok bool) {
 		e.Body = body
 	case core.Event:
 		e.Kind = KindProperty
-		body := map[string]any{"event": Scrub(m.ID)}
+		body := map[string]any{"event": Ident.Apply(m.ID)}
 		if len(m.Params) > 0 {
 			v, _ := Decode(m.Params)
 			body["params"] = Shape(v)
@@ -287,7 +306,7 @@ func Message(m core.Message, model core.ThingModel) (e Entry, ok bool) {
 		e.Body = map[string]any{"values": values(m.Values, model)}
 	case core.ServiceCall:
 		e.Kind, e.Direction = KindCommand, Down
-		body := map[string]any{"service": Scrub(m.Service)}
+		body := map[string]any{"service": Ident.Apply(m.Service)}
 		if len(m.Arguments) > 0 {
 			v, ok := Decode(m.Arguments)
 			if !ok {
@@ -322,7 +341,7 @@ func Message(m core.Message, model core.ThingModel) (e Entry, ok bool) {
 			}
 		}
 		if m.Error != nil {
-			body["error"] = map[string]any{"code": Scrub(m.Error.Code), "message": Scrub(m.Error.Message)}
+			body["error"] = map[string]any{"code": Ident.Apply(m.Error.Code), "message": Said(m.Error.Message)}
 		}
 		e.Body = body
 	case core.Presence:
