@@ -86,6 +86,11 @@ func AvatarURL(v string) predicate.FamilyMember {
 	return predicate.FamilyMember(sql.FieldEQ(FieldAvatarURL, v))
 }
 
+// VoiceRevision applies equality check predicate on the "voice_revision" field. It's identical to VoiceRevisionEQ.
+func VoiceRevision(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldEQ(FieldVoiceRevision, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.FamilyMember {
 	return predicate.FamilyMember(sql.FieldEQ(FieldCreatedAt, v))
@@ -354,6 +359,46 @@ func AvatarURLEqualFold(v string) predicate.FamilyMember {
 // AvatarURLContainsFold applies the ContainsFold predicate on the "avatar_url" field.
 func AvatarURLContainsFold(v string) predicate.FamilyMember {
 	return predicate.FamilyMember(sql.FieldContainsFold(FieldAvatarURL, v))
+}
+
+// VoiceRevisionEQ applies the EQ predicate on the "voice_revision" field.
+func VoiceRevisionEQ(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldEQ(FieldVoiceRevision, v))
+}
+
+// VoiceRevisionNEQ applies the NEQ predicate on the "voice_revision" field.
+func VoiceRevisionNEQ(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldNEQ(FieldVoiceRevision, v))
+}
+
+// VoiceRevisionIn applies the In predicate on the "voice_revision" field.
+func VoiceRevisionIn(vs ...int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldIn(FieldVoiceRevision, vs...))
+}
+
+// VoiceRevisionNotIn applies the NotIn predicate on the "voice_revision" field.
+func VoiceRevisionNotIn(vs ...int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldNotIn(FieldVoiceRevision, vs...))
+}
+
+// VoiceRevisionGT applies the GT predicate on the "voice_revision" field.
+func VoiceRevisionGT(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldGT(FieldVoiceRevision, v))
+}
+
+// VoiceRevisionGTE applies the GTE predicate on the "voice_revision" field.
+func VoiceRevisionGTE(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldGTE(FieldVoiceRevision, v))
+}
+
+// VoiceRevisionLT applies the LT predicate on the "voice_revision" field.
+func VoiceRevisionLT(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldLT(FieldVoiceRevision, v))
+}
+
+// VoiceRevisionLTE applies the LTE predicate on the "voice_revision" field.
+func VoiceRevisionLTE(v int) predicate.FamilyMember {
+	return predicate.FamilyMember(sql.FieldLTE(FieldVoiceRevision, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

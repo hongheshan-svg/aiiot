@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,8 +67,19 @@ type Service struct {
 	log      *slog.Logger
 
 	mu       sync.Mutex
-	revision map[uuid.UUID]uint64 // by account
+	revision map[uuid.UUID]uint64      // by account
+	models   map[uuid.UUID]*heardModel // by tenant
 }
+
+// heardModel is what a tenant's speaker service last said its model is.
+type heardModel struct {
+	name  string
+	asked time.Time
+	busy  bool
+}
+
+// modelMaxAge is how long what the service said is taken as it is.
+const modelMaxAge = 30 * time.Second
 
 // New returns a Service. services says which tenants have a speaker service;
 // embedder is what computes voiceprints, nil for services itself.
@@ -78,7 +90,7 @@ func New(s *store.Store, sealer *crypto.Sealer, b bus.Bus, services *Services, e
 		embedder = services
 	}
 	return &Service{Store: s, Embedder: embedder, sealer: sealer, bus: b, services: services, log: log,
-		revision: map[uuid.UUID]uint64{}}
+		revision: map[uuid.UUID]uint64{}, models: map[uuid.UUID]*heardModel{}}
 }
 
 // Listen keeps Revision up to date with what other nodes and the API change.
@@ -133,8 +145,58 @@ func (s *Service) model(ctx context.Context) string {
 		}
 		return ""
 	}
+	tenantID, _ := tenancy.Tenant(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heard(tenantID).name = m.Name
 	return m.Name
 }
+
+// heard returns the entry of a tenant. The caller holds mu.
+func (s *Service) heard(tenantID uuid.UUID) *heardModel {
+	h := s.models[tenantID]
+	if h == nil {
+		h = &heardModel{}
+		s.models[tenantID] = h
+	}
+	return h
+}
+
+// knownModel is the model as far as it is known, without waiting for the
+// service: it is asked in the background, for the next time.
+func (s *Service) knownModel(ctx context.Context) string {
+	tenantID, _ := tenancy.Tenant(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.heard(tenantID)
+	if !h.busy && time.Since(h.asked) >= modelMaxAge {
+		h.busy = true
+		ctx := context.WithoutCancel(ctx)
+		go func() {
+			name := s.model(ctx)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			h.busy = false
+			// Without an answer it is asked again next time.
+			if name != "" {
+				h.asked = time.Now()
+			}
+		}()
+	}
+	return h.name
+}
+
+// on reports whether an app of the tenant has the feature. Users belong to the
+// tenant, not to one of its apps, so it is off only when none has.
+func (s *Service) on(ctx context.Context) (bool, error) {
+	brands, err := s.Store.Client(ctx).Brand.Query().All(ctx)
+	if err != nil {
+		return false, fmt.Errorf("voiceprint: load brands: %w", err)
+	}
+	return slices.ContainsFunc(brands, func(b *ent.Brand) bool { return slices.Contains(b.Features, feature) }), nil
+}
+
+const feature = "voiceprint"
 
 // sealed columns are bound to their row and purpose.
 func data(tenantID, memberID uuid.UUID, column string) []byte {
@@ -273,8 +335,9 @@ func (s *Service) Enrol(ctx context.Context, userID, memberID uuid.UUID, files [
 			return err
 		}
 		now, err := c.FamilyMember.Query().Where(familymember.ID(memberID), familymember.OwnerUserID(userID)).Only(ctx)
-		// Consent was given for the member as they were.
-		if ent.IsNotFound(err) || err == nil && now.Role != member.Role {
+		// Consent was given for the member as they were, and a deletion since
+		// this enrolment began stands.
+		if ent.IsNotFound(err) || err == nil && (now.Role != member.Role || now.VoiceRevision != member.VoiceRevision) {
 			return voiceprint.ErrNotFound
 		} else if err != nil {
 			return err
@@ -313,6 +376,9 @@ func (s *Service) Enrol(ctx context.Context, userID, memberID uuid.UUID, files [
 // Delete removes a member's voiceprint, if there is one.
 func (s *Service) Delete(ctx context.Context, userID, memberID uuid.UUID) error {
 	err := s.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		if err := iam.LockUser(ctx, c, userID); err != nil {
+			return err
+		}
 		ok, err := c.FamilyMember.Query().Where(familymember.ID(memberID), familymember.OwnerUserID(userID)).Exist(ctx)
 		if err != nil {
 			return err
@@ -321,6 +387,9 @@ func (s *Service) Delete(ctx context.Context, userID, memberID uuid.UUID) error 
 			return voiceprint.ErrNotFound
 		}
 		if _, err := c.Voiceprint.Delete().Where(entvoiceprint.MemberID(memberID)).Exec(ctx); err != nil {
+			return err
+		}
+		if err := voiceprint.Forget(ctx, c, memberID); err != nil {
 			return err
 		}
 		return voiceprint.Unlock(ctx, c, userID, "")
@@ -369,8 +438,13 @@ func (s *Service) Usable(ctx context.Context, userID uuid.UUID) (bool, error) {
 		}
 	}
 	if len(statuses) > 0 {
+		// Asked outside: nothing waits for a service inside the transaction.
+		model := s.model(ctx)
 		err = s.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
-			return voiceprint.Unlock(ctx, c, userID, s.model(ctx))
+			if err := iam.LockUser(ctx, c, userID); err != nil {
+				return err
+			}
+			return voiceprint.Unlock(ctx, c, userID, model)
 		})
 	}
 	return false, err
@@ -437,6 +511,9 @@ func (s *Service) owner(ctx context.Context, deviceID uuid.UUID) (uuid.UUID, err
 // Members implements speaker.Members: the enrolled members of the family that
 // owns the device. There are none without a speaker service.
 func (s *Service) Members(ctx context.Context, d core.DeviceRef) ([]speaker.Member, error) {
+	if on, err := s.on(ctx); err != nil || !on {
+		return nil, err
+	}
 	userID, err := s.owner(ctx, d.DeviceID)
 	if err != nil || userID == uuid.Nil {
 		return nil, err
@@ -451,7 +528,7 @@ func (s *Service) Members(ctx context.Context, d core.DeviceRef) ([]speaker.Memb
 	if ok, err := s.Configured(ctx); err != nil || !ok {
 		return nil, err
 	}
-	model := s.model(ctx)
+	model := s.knownModel(ctx)
 	tenantID, _ := tenancy.Tenant(ctx)
 	var out []speaker.Member
 	for _, p := range prints {
@@ -473,6 +550,9 @@ func (s *Service) Members(ctx context.Context, d core.DeviceRef) ([]speaker.Memb
 
 // Lock implements speaker.Locks.
 func (s *Service) Lock(ctx context.Context, d core.DeviceRef) (speaker.Lock, error) {
+	if on, err := s.on(ctx); err != nil || !on {
+		return speaker.LockOff, err
+	}
 	locks, err := s.VoiceLocks(ctx, []uuid.UUID{d.DeviceID})
 	if err != nil {
 		return speaker.LockOff, err

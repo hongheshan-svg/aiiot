@@ -1,6 +1,7 @@
 package voice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -213,7 +214,7 @@ func (u *utterance) hear(pcm []int16, now time.Time) {
 	if u.c.d.recognizesSpeakers() {
 		u.audio = append(u.audio, pcm...)
 		v := u.voice.Voiced()
-		if u.who == nil && v >= earlyVoice || u.who != nil && v > u.who.speech && u.voice.Silence() >= comparePause {
+		if u.who == nil && v >= earlyVoice || u.who != nil && u.worthComparing() && u.voice.Silence() >= comparePause {
 			u.who = u.c.identify(u)
 		}
 	}
@@ -222,10 +223,18 @@ func (u *utterance) hear(pcm []int16, now time.Time) {
 // speaker returns the search for who spoke, starting it unless the one there
 // is has heard all of the utterance.
 func (u *utterance) speaker() *identification {
-	if u.who == nil || u.voice.Voiced() > u.who.speech {
+	if u.who == nil || u.worthComparing() {
 		u.who = u.c.identify(u)
 	}
 	return u.who
+}
+
+// worthComparing reports whether so much was said since the last comparison
+// that another one is due: more than hardly anything, or enough to compare at
+// all for the first time.
+func (u *utterance) worthComparing() bool {
+	v, enough := u.voice.Voiced(), cmp.Or(u.c.d.SpeakerOptions.MinSpeech, time.Second)
+	return v > u.who.speech+resendAfter || u.who.speech < enough && v >= enough
 }
 
 // heard reports whether somebody seems to have spoken.

@@ -55,6 +55,24 @@ type Voice struct {
 	SampleKey string `json:"sample_key,omitempty"`
 	// ConsentedAt holds the value of the "consented_at" field.
 	ConsentedAt *time.Time `json:"consented_at,omitempty"`
+	// The set-up of the vendor that made the voice. Not a foreign key: the set-up may go first.
+	CredentialID *uuid.UUID `json:"credential_id,omitempty"`
+	// Object key of the recording, while it is still needed.
+	RecordingKey string `json:"recording_key,omitempty"`
+	// Hash of the Idempotency-Key of the request that made it.
+	RequestKey string `json:"request_key,omitempty"`
+	// When the vendor accepted the recording.
+	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
+	// Set before the recording is handed over: how often the slot could then be trained, -1 if unsaid.
+	TrainingsBefore *int `json:"trainings_before,omitempty"`
+	// Object keys of the short fillers said in a cloned voice, by language of the catalogue.
+	FillerKeys map[string][]string `json:"filler_keys,omitempty"`
+	// When missing fillers are tried again; null if none are.
+	FillerDue *time.Time `json:"filler_due,omitempty"`
+	// FillerTries holds the value of the "filler_tries" field.
+	FillerTries int `json:"filler_tries,omitempty"`
+	// Until when a worker has the voice to itself.
+	LeaseUntil *time.Time `json:"lease_until,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the VoiceQuery when eager-loading is set.
 	Edges        VoiceEdges `json:"edges"`
@@ -99,15 +117,17 @@ func (*Voice) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case voice.FieldOwnerUserID:
+		case voice.FieldOwnerUserID, voice.FieldCredentialID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case voice.FieldTags:
+		case voice.FieldTags, voice.FieldFillerKeys:
 			values[i] = new([]byte)
 		case voice.FieldEnabled:
 			values[i] = new(sql.NullBool)
-		case voice.FieldProvider, voice.FieldProviderVoiceID, voice.FieldName, voice.FieldGender, voice.FieldLanguage, voice.FieldSampleURL, voice.FieldKind, voice.FieldStatus, voice.FieldFailureCode, voice.FieldSampleKey:
+		case voice.FieldTrainingsBefore, voice.FieldFillerTries:
+			values[i] = new(sql.NullInt64)
+		case voice.FieldProvider, voice.FieldProviderVoiceID, voice.FieldName, voice.FieldGender, voice.FieldLanguage, voice.FieldSampleURL, voice.FieldKind, voice.FieldStatus, voice.FieldFailureCode, voice.FieldSampleKey, voice.FieldRecordingKey, voice.FieldRequestKey:
 			values[i] = new(sql.NullString)
-		case voice.FieldCreatedAt, voice.FieldUpdatedAt, voice.FieldConsentedAt:
+		case voice.FieldCreatedAt, voice.FieldUpdatedAt, voice.FieldConsentedAt, voice.FieldSubmittedAt, voice.FieldFillerDue, voice.FieldLeaseUntil:
 			values[i] = new(sql.NullTime)
 		case voice.FieldID, voice.FieldTenantID:
 			values[i] = new(uuid.UUID)
@@ -238,6 +258,67 @@ func (_m *Voice) assignValues(columns []string, values []any) error {
 				_m.ConsentedAt = new(time.Time)
 				*_m.ConsentedAt = value.Time
 			}
+		case voice.FieldCredentialID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field credential_id", values[i])
+			} else if value.Valid {
+				_m.CredentialID = new(uuid.UUID)
+				*_m.CredentialID = *value.S.(*uuid.UUID)
+			}
+		case voice.FieldRecordingKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field recording_key", values[i])
+			} else if value.Valid {
+				_m.RecordingKey = value.String
+			}
+		case voice.FieldRequestKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field request_key", values[i])
+			} else if value.Valid {
+				_m.RequestKey = value.String
+			}
+		case voice.FieldSubmittedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field submitted_at", values[i])
+			} else if value.Valid {
+				_m.SubmittedAt = new(time.Time)
+				*_m.SubmittedAt = value.Time
+			}
+		case voice.FieldTrainingsBefore:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field trainings_before", values[i])
+			} else if value.Valid {
+				_m.TrainingsBefore = new(int)
+				*_m.TrainingsBefore = int(value.Int64)
+			}
+		case voice.FieldFillerKeys:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field filler_keys", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.FillerKeys); err != nil {
+					return fmt.Errorf("unmarshal field filler_keys: %w", err)
+				}
+			}
+		case voice.FieldFillerDue:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field filler_due", values[i])
+			} else if value.Valid {
+				_m.FillerDue = new(time.Time)
+				*_m.FillerDue = value.Time
+			}
+		case voice.FieldFillerTries:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field filler_tries", values[i])
+			} else if value.Valid {
+				_m.FillerTries = int(value.Int64)
+			}
+		case voice.FieldLeaseUntil:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field lease_until", values[i])
+			} else if value.Valid {
+				_m.LeaseUntil = new(time.Time)
+				*_m.LeaseUntil = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -336,6 +417,43 @@ func (_m *Voice) String() string {
 	builder.WriteString(", ")
 	if v := _m.ConsentedAt; v != nil {
 		builder.WriteString("consented_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.CredentialID; v != nil {
+		builder.WriteString("credential_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("recording_key=")
+	builder.WriteString(_m.RecordingKey)
+	builder.WriteString(", ")
+	builder.WriteString("request_key=")
+	builder.WriteString(_m.RequestKey)
+	builder.WriteString(", ")
+	if v := _m.SubmittedAt; v != nil {
+		builder.WriteString("submitted_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.TrainingsBefore; v != nil {
+		builder.WriteString("trainings_before=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("filler_keys=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FillerKeys))
+	builder.WriteString(", ")
+	if v := _m.FillerDue; v != nil {
+		builder.WriteString("filler_due=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("filler_tries=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FillerTries))
+	builder.WriteString(", ")
+	if v := _m.LeaseUntil; v != nil {
+		builder.WriteString("lease_until=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteByte(')')

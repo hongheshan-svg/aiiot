@@ -28,6 +28,7 @@ var Features = []string{"blufi", "custom_agents", "voice_clone", "voiceprint"}
 
 // Limits of the values of a brand.
 const (
+	maxVoiceClones  = 100 // cloned voices of one user
 	maxBrandName    = 100
 	maxActivation   = 200
 	maxURL          = 2000
@@ -49,6 +50,7 @@ type BrandChange struct {
 	Features, SupportedLocales, PhoneCallingCodes, LoginMethods *[]string
 	Localized                                                   *map[string]core.BrandText
 	Regions                                                     *[]core.Region
+	VoiceCloneLimit                                             *int
 }
 
 // Brands lists up to limit brands of the tenant after the given one.
@@ -104,6 +106,9 @@ func (s *Service) UpdateBrand(ctx context.Context, actor Actor, id uuid.UUID, in
 		if in.Features != nil {
 			detail["features"] = out.Features
 		}
+		if in.VoiceCloneLimit != nil {
+			detail["voice_clone_limit"] = out.VoiceCloneLimit
+		}
 		if in.LoginMethods != nil {
 			detail["login_methods"] = out.LoginMethods
 		}
@@ -144,6 +149,7 @@ func (in BrandChange) apply(u *ent.BrandUpdateOne) *ent.BrandUpdateOne {
 	if in.Regions != nil {
 		u.SetRegions(*in.Regions)
 	}
+	u.SetNillableVoiceCloneLimit(in.VoiceCloneLimit)
 	return u
 }
 
@@ -218,6 +224,9 @@ func (in BrandChange) check(old *ent.Brand) error {
 	}
 	if in.DefaultLocale != nil && !language(*in.DefaultLocale) {
 		add("default_locale", InvalidFormat)
+	}
+	if n := in.VoiceCloneLimit; n != nil && (*n < 0 || *n > maxVoiceClones) {
+		add("voice_clone_limit", NotAllowed)
 	}
 	each("features", in.Features, 0, func(v string) bool { return slices.Contains(Features, v) })
 	each("supported_locales", in.SupportedLocales, 1, language)

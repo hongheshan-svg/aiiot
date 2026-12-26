@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
@@ -56,6 +57,9 @@ type Deps struct {
 	CheckCredential func(context.Context, CredentialCheck) error
 	// OpenSecret opens the sealed secret of a set-up, to test it as stored.
 	OpenSecret serviceconf.Opener
+	// CloneVendors opens the synthesisers that clone voices, to say which
+	// set-ups take speaker slots.
+	CloneVendors core.CloneOpener
 	// Probe tests a set-up with one small real call; Try tries a conversation
 	// for the tenant of the context. Without them neither is possible.
 	Probe Probe

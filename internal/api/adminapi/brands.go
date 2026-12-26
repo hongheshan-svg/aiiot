@@ -39,6 +39,7 @@ type brandDetail struct {
 	Localized         map[string]core.BrandText `json:"localized"`
 	PhoneCallingCodes []string                  `json:"phone_calling_codes"`
 	Regions           []core.Region             `json:"regions"`
+	VoiceCloneLimit   int                       `json:"voice_clone_limit"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
 }
 
@@ -54,7 +55,7 @@ func brandDetailView(b *ent.Brand) brandDetail {
 		LoginMethods: append([]string{}, b.LoginMethods...), DefaultLocale: b.DefaultLocale,
 		SupportedLocales: append([]string{}, b.SupportedLocales...), Localized: localized,
 		PhoneCallingCodes: append([]string{}, b.PhoneCountryCodes...), Regions: append([]core.Region{}, b.Regions...),
-		UpdatedAt: b.UpdatedAt.UTC()}
+		VoiceCloneLimit: b.VoiceCloneLimit, UpdatedAt: b.UpdatedAt.UTC()}
 }
 
 // brandUpdate has the fields of iam.BrandChange in its order.
@@ -75,6 +76,7 @@ type brandUpdate struct {
 	LoginMethods      *[]string                  `json:"login_methods"`
 	Localized         *map[string]core.BrandText `json:"localized"`
 	Regions           *[]core.Region             `json:"regions"`
+	VoiceCloneLimit   *int                       `json:"voice_clone_limit"`
 }
 
 // The values are checked where they are stored, against the brand as it is.

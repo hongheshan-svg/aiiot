@@ -84,6 +84,10 @@ type Field struct {
 	// Schemes of a URL field: the secure one, and the plain one allowed to this
 	// machine only.
 	Schemes []string `json:"schemes,omitempty"`
+	// PlainPrivate: the platform's own set-up may use the plain scheme to a
+	// private address too, which whoever dials has to hold it to. Help tells
+	// that what is sent is then not encrypted.
+	PlainPrivate bool `json:"-"`
 	// RequiredOfTenants: a tenant's own set-up must have it, the platform's
 	// need not.
 	RequiredOfTenants bool `json:"-"`

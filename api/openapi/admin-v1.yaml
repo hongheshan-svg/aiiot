@@ -3221,6 +3221,116 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /provider-credentials/{credential_id}/voice-slots:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CredentialId'
+    get:
+      operationId: getVoiceSlots
+      tags: [credentials]
+      summary: "Read the speaker slots of a voice cloning service"
+      description: "Requires `credential.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlots"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, credential.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    put:
+      operationId: setVoiceSlots
+      tags: [credentials]
+      summary: "Set the speaker slots of a voice cloning service"
+      description: "Requires `credential.manage`. Replaces the list of speaker ids bought from the vendor. A removed slot that holds a voice goes once the voice has. Deleting a voice stays with its owner."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlotList"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlots"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, credential.not_found]
+        '409': [credential.no_voice_slots, credential.voice_slot_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /platform/provider-credentials/{credential_id}/voice-slots:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CredentialId'
+    get:
+      operationId: getPlatformVoiceSlots
+      tags: [credentials]
+      summary: "Read the speaker slots of a voice cloning service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have."
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlots"}}}}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [credential.not_found]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    put:
+      operationId: setPlatformVoiceSlots
+      tags: [credentials]
+      summary: "Set the speaker slots of a voice cloning service of the platform"
+      description: "Requires `platform_service.manage`, which only platform administrators have. Replaces the list of speaker ids bought from the vendor. A removed slot that holds a voice goes once the voice has. Deleting a voice stays with its owner."
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlotList"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VoiceSlots"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [credential.not_found]
+        '409': [credential.no_voice_slots, credential.voice_slot_taken]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
   /products/{product_id}/wake-words:
     parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
@@ -4721,6 +4831,8 @@ components:
         | `brand.content_rejected` | A text for devices did not pass moderation. |
         | `credential.not_found` | No such vendor credential. |
         | `credential.name_taken` | A credential of this kind has the name. |
+        | `credential.no_voice_slots` | The vendor of the credential takes no list of speaker slots. |
+        | `credential.voice_slot_taken` | A speaker id cannot be added: the vendor does not know it, or it is in use elsewhere. |
         | `agent.not_found` | No such character template. |
         | `agent.content_rejected` | A text did not pass moderation. |
         | `agent.voice_unavailable` | The voice cannot be used. |
@@ -4798,6 +4910,8 @@ components:
         - brand.content_rejected
         - credential.not_found
         - credential.name_taken
+        - credential.no_voice_slots
+        - credential.voice_slot_taken
         - agent.not_found
         - agent.content_rejected
         - agent.voice_unavailable
@@ -5549,9 +5663,11 @@ components:
     TranscriptList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Transcript"}}, "next_cursor": {"type": "string"}}}
     BrandText: {"type": "object", "required": [], "properties": {"name": {"type": "string"}, "activation_message": {"type": "string"}, "terms_url": {"type": "string"}, "privacy_url": {"type": "string"}, "support_url": {"type": "string"}}, "additionalProperties": false}
     Region: {"type": "object", "required": ["code", "name", "api_base_url"], "properties": {"code": {"type": "string"}, "name": {"type": "string"}, "api_base_url": {"type": "string"}}, "additionalProperties": false}
-    BrandSettings: {"type": "object", "required": ["id", "app_key", "logo_url", "custom_domain", "name", "primary_color", "secondary_color", "dark_mode", "activation_message", "support_url", "privacy_url", "terms_url", "terms_version", "features", "login_methods", "default_locale", "supported_locales", "localized", "phone_calling_codes", "regions", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "app_key": {"type": "string"}, "logo_url": {"type": "string"}, "custom_domain": {"type": ["string", "null"]}, "name": {"type": "string"}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}, "updated_at": {"type": "string", "format": "date-time"}}}
+    VoiceSlots: {"type": "object", "required": ["supported", "speaker_ids", "total", "used", "free", "spent", "retired"], "properties": {"supported": {"type": "boolean", "description": "The vendor clones voices into speaker slots."}, "speaker_ids": {"type": "array", "items": {"type": "string"}}, "total": {"type": "integer"}, "used": {"type": "integer"}, "free": {"type": "integer"}, "spent": {"type": "integer", "description": "Free slots that can be trained no more."}, "retired": {"type": "integer", "description": "Slots that still hold a deleted voice at the vendor and are never used again."}}}
+    VoiceSlotList: {"type": "object", "required": ["speaker_ids"], "additionalProperties": false, "properties": {"speaker_ids": {"type": "array", "maxItems": 1000, "items": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}}}}
+    BrandSettings: {"type": "object", "required": ["id", "app_key", "logo_url", "custom_domain", "name", "primary_color", "secondary_color", "dark_mode", "activation_message", "support_url", "privacy_url", "terms_url", "terms_version", "features", "login_methods", "default_locale", "supported_locales", "localized", "phone_calling_codes", "regions", "voice_clone_limit", "updated_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "app_key": {"type": "string"}, "logo_url": {"type": "string"}, "custom_domain": {"type": ["string", "null"]}, "name": {"type": "string"}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}, "voice_clone_limit": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Cloned voices one user of the app may keep."}, "updated_at": {"type": "string", "format": "date-time"}}}
     BrandSettingsList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BrandSettings"}}, "next_cursor": {"type": "string"}}}
-    BrandUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}}, "additionalProperties": false, "minProperties": 1}
+    BrandUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "primary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "secondary_color": {"type": "string", "description": "`#RRGGBB` or empty."}, "dark_mode": {"type": "string", "enum": ["system", "light", "dark"]}, "activation_message": {"type": "string", "minLength": 0, "maxLength": 200}, "support_url": {"type": "string"}, "privacy_url": {"type": "string"}, "terms_url": {"type": "string"}, "terms_version": {"type": "string", "minLength": 0, "maxLength": 64}, "features": {"type": "array", "items": {"type": "string", "enum": ["blufi", "custom_agents", "voice_clone", "voiceprint"]}}, "login_methods": {"type": "array", "items": {"type": "string", "enum": ["sms", "email"]}}, "default_locale": {"type": "string"}, "supported_locales": {"type": "array", "items": {"type": "string"}}, "localized": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/BrandText"}, "description": "Texts in other languages than `default_locale`, by BCP 47 tag."}, "phone_calling_codes": {"type": "array", "items": {"type": "string"}}, "regions": {"type": "array", "items": {"$ref": "#/components/schemas/Region"}}, "voice_clone_limit": {"type": "integer", "minimum": 0, "maximum": 100}}, "additionalProperties": false, "minProperties": 1}
     Credential: {"type": "object", "required": ["id", "kind", "provider", "name", "enabled", "is_default", "languages", "secret_set", "config_fields", "created_at", "updated_at", "status"], "properties": {"status": {"$ref": "#/components/schemas/CredentialStatus"}, "id": {"$ref": "#/components/schemas/Id"}, "kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "provider": {"type": "string"}, "name": {"type": "string"}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}, "secret_set": {"type": "boolean"}, "config_fields": {"type": "array", "items": {"type": "string"}, "description": "Names of the settings that are set. Their values are not returned."}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}}
     CredentialList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Credential"}}, "next_cursor": {"type": "string"}}}
     NewCredential: {"type": "object", "required": ["kind", "provider", "name"], "properties": {"kind": {"type": "string", "enum": ["asr", "llm", "tts", "vision", "speaker", "sms", "email", "push"]}, "provider": {"type": "string", "minLength": 1, "maxLength": 32}, "name": {"type": "string", "minLength": 1, "maxLength": 100}, "config": {"type": "object", "description": "Settings of the provider that are not secret. A member whose name suggests a secret is refused, at any depth."}, "secret": {"type": "string", "maxLength": 4096, "writeOnly": true}, "enabled": {"type": "boolean"}, "is_default": {"type": "boolean"}, "languages": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}

@@ -393,6 +393,8 @@ const en: Messages = {
     credential: {
       not_found: 'No such credential',
       name_taken: 'A credential of this kind has the name',
+      no_voice_slots: 'This vendor takes no list of speaker slots',
+      voice_slot_taken: 'A speaker id cannot be added; check it in the vendor\'s console',
     },
     firmware: {
       not_found: 'There is no such firmware',

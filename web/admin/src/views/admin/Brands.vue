@@ -26,6 +26,7 @@ const brand = computed(() => brands.value?.find((b) => b.id === chosen.value) ??
 const editableKeys = [
   'name', 'primary_color', 'secondary_color', 'dark_mode', 'activation_message', 'support_url', 'privacy_url', 'terms_url', 'terms_version',
   'features', 'login_methods', 'default_locale', 'supported_locales', 'localized', 'phone_calling_codes', 'regions',
+  'voice_clone_limit',
 ] as const
 type Draft = Pick<BrandSettings, (typeof editableKeys)[number]>
 const copy = (b: BrandSettings): Draft => JSON.parse(JSON.stringify(Object.fromEntries(editableKeys.map((k) => [k, b[k]])))) as Draft
@@ -169,6 +170,10 @@ const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']
             <el-checkbox-group v-model="form.features">
               <el-checkbox v-for="f in features" :key="f" :value="f">{{ t(`adm.brand.featureNames.${f}`) }}</el-checkbox>
             </el-checkbox-group>
+          </el-form-item>
+          <el-form-item v-if="form.features.includes('voice_clone')" :label="t('adm.brand.cloneLimit')" :error="errors.fields.voice_clone_limit">
+            <el-input-number v-model="form.voice_clone_limit" :min="0" :max="100" :step="1" step-strictly />
+            <span class="small muted">{{ t('adm.brand.cloneLimitHint') }}</span>
           </el-form-item>
           <el-form-item :label="t('adm.brand.logins')" :error="errors.fields.login_methods">
             <el-checkbox-group v-model="form.login_methods">

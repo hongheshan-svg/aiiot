@@ -34,7 +34,9 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	entvoice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
@@ -325,4 +327,60 @@ func tone(t *testing.T, d time.Duration) [][]byte {
 	out, err := enc.Write(pcm)
 	require.NoError(t, err)
 	return out
+}
+
+// A cloned voice is heard only from the characters of its owner on their own
+// toys, while it can be; otherwise a preset speaks.
+func TestSettingsClonedVoice(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		w := newWorld(t, s)
+		settings := voice.NewSettings(w.infra(nil))
+		account := w.credential(providercredential.KindTts, nil, "s")
+		brand := w.c.Brand.Create().SetName("App").SetAppKey(uuid.NewString()).SetFeatures([]string{"voice_clone"}).SaveX(w.ctx)
+		mum := w.c.EndUser.Create().SetEmail("mum@example.com").SaveX(w.ctx)
+		other := w.c.EndUser.Create().SetEmail("other@example.com").SaveX(w.ctx)
+		binding := w.c.DeviceBinding.Create().SetDeviceID(w.device.ID).SetUserID(mum.ID).SetRole(devicebinding.RoleOwner).SaveX(w.ctx)
+		w.c.Voice.Create().SetProvider("fake").SetProviderVoiceID("preset").SetName("P").SetLanguage("en-US").ExecX(w.ctx)
+		cloned := func(owner uuid.UUID, speaker string) *ent.Voice {
+			return w.c.Voice.Create().SetProvider("fake").SetProviderVoiceID(speaker).SetName("Mum").SetLanguage("en-US").
+				SetKind(entvoice.KindCloned).SetOwnerUserID(owner).SetStatus(entvoice.StatusReady).
+				SetCredentialID(account.ID).SaveX(w.ctx)
+		}
+		// Somebody else's is never the default, however well it matches.
+		theirs := cloned(other.ID, "theirs")
+		require.Equal(t, "preset", w.load(settings, "en-US").Voice)
+
+		mine := cloned(mum.ID, "mine")
+		require.Equal(t, "preset", w.load(settings, "en-US").Voice, "a clone is only spoken when chosen")
+		a := w.c.Agent.Create().SetOwnerUserID(mum.ID).SetName("A").SetVoiceID(mine.ID).SaveX(w.ctx)
+		w.c.VoiceDeviceSetting.Create().SetDeviceID(w.ref.DeviceID).SetAgentID(a.ID).ExecX(w.ctx)
+
+		v := w.load(settings, "en-US")
+		require.Equal(t, "mine", v.Voice)
+		require.True(t, v.Cloned)
+		require.Equal(t, "preset", v.Fallback.Voice)
+		require.Contains(t, v.VoiceKey, mine.ID.String(), "kept audio is not shared with the next voice of the slot")
+
+		preset := func(why string) {
+			t.Helper()
+			v := w.load(settings, "en-US")
+			require.Equal(t, "preset", v.Voice, why)
+			require.False(t, v.Cloned, why)
+		}
+		a.Update().SetVoiceID(theirs.ID).ExecX(w.ctx)
+		preset("another user's voice")
+		a.Update().SetVoiceID(mine.ID).ExecX(w.ctx)
+		brand.Update().SetFeatures(nil).ExecX(w.ctx)
+		preset("feature off")
+		brand.Update().SetFeatures([]string{"voice_clone"}).ExecX(w.ctx)
+		mine.Update().SetStatus(entvoice.StatusTraining).ExecX(w.ctx)
+		preset("not ready")
+		mine.Update().SetStatus(entvoice.StatusReady).SetCredentialID(uuid.New()).ExecX(w.ctx)
+		preset("the vendor has changed")
+		mine.Update().SetCredentialID(account.ID).ExecX(w.ctx)
+		require.Equal(t, "mine", w.load(settings, "en-US").Voice)
+		w.c.DeviceBinding.DeleteOne(binding).ExecX(w.ctx)
+		w.c.DeviceBinding.Create().SetDeviceID(w.device.ID).SetUserID(other.ID).SetRole(devicebinding.RoleOwner).ExecX(w.ctx)
+		preset("the toy is somebody else's")
+	})
 }

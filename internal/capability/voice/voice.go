@@ -149,6 +149,7 @@ type Capability struct {
 	d       Deps
 	metrics *metrics
 	phrases *phraseAudio
+	broken  brokenVoices
 	// wakeChecks holds a place for each second check that runs on this node.
 	wakeChecks chan struct{}
 }

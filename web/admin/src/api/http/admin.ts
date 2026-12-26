@@ -40,6 +40,12 @@ export function createHttpAdmin(client: HttpClient): AdminService {
       await client.request(platform ? 'DELETE /platform/provider-credentials/{credential_id}' : 'DELETE /provider-credentials/{credential_id}',
         { path: { credential_id: id }, noTenant: platform })
     },
+    voiceSlots: (id, platform) =>
+      client.request(platform ? 'GET /platform/provider-credentials/{credential_id}/voice-slots' : 'GET /provider-credentials/{credential_id}/voice-slots',
+        { path: { credential_id: id }, noTenant: platform }),
+    setVoiceSlots: (id, speakerIds, platform) =>
+      client.request(platform ? 'PUT /platform/provider-credentials/{credential_id}/voice-slots' : 'PUT /provider-credentials/{credential_id}/voice-slots',
+        { path: { credential_id: id }, body: { speaker_ids: speakerIds }, noTenant: platform }),
     serviceCatalog: () => client.request('GET /services/catalog', {}),
     serviceOverview: (platform) =>
       platform ? client.request('GET /platform/services', { noTenant: true }) : client.request('GET /services', {}),

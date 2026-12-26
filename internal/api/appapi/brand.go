@@ -119,9 +119,20 @@ func init() {
 			if d.IAM.Offers(c.Context(), b, iam.LoginEmail) {
 				features = append(features, featureEmail)
 			}
+			clones, err := d.canClone(c.Context())
+			if err != nil {
+				return rest.Response{}, err
+			}
+			limit := 0
 			for _, f := range b.Features {
 				if f == featureSMS || f == featureEmail || slices.Contains(features, f) {
 					continue
+				}
+				if f == featureVoiceClone {
+					if !clones {
+						continue
+					}
+					limit = b.VoiceCloneLimit
 				}
 				if f == featureVoiceprint && d.providesVoiceprint(c.Context()) || f != featureVoiceprint && d.provides(f) {
 					features = append(features, f)
@@ -146,6 +157,7 @@ func init() {
 				PhoneCallingCodes: b.PhoneCountryCodes,
 				Regions:           []regionBody{},
 				TermsVersion:      b.TermsVersion,
+				VoiceCloneLimit:   limit,
 			}
 			for _, r := range b.Regions {
 				out.Regions = append(out.Regions, regionBody{Code: r.Code, Name: r.Name, APIBaseURL: r.APIBaseURL})

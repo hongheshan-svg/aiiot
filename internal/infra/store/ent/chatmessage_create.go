@@ -125,6 +125,20 @@ func (_c *ChatMessageCreate) SetNillableSpeakerName(v *string) *ChatMessageCreat
 	return _c
 }
 
+// SetSpeakerSure sets the "speaker_sure" field.
+func (_c *ChatMessageCreate) SetSpeakerSure(v bool) *ChatMessageCreate {
+	_c.mutation.SetSpeakerSure(v)
+	return _c
+}
+
+// SetNillableSpeakerSure sets the "speaker_sure" field if the given value is not nil.
+func (_c *ChatMessageCreate) SetNillableSpeakerSure(v *bool) *ChatMessageCreate {
+	if v != nil {
+		_c.SetSpeakerSure(*v)
+	}
+	return _c
+}
+
 // SetEmotion sets the "emotion" field.
 func (_c *ChatMessageCreate) SetEmotion(v string) *ChatMessageCreate {
 	_c.mutation.SetEmotion(v)
@@ -242,6 +256,10 @@ func (_c *ChatMessageCreate) defaults() error {
 		v := chatmessage.DefaultSpeakerName
 		_c.mutation.SetSpeakerName(v)
 	}
+	if _, ok := _c.mutation.SpeakerSure(); !ok {
+		v := chatmessage.DefaultSpeakerSure
+		_c.mutation.SetSpeakerSure(v)
+	}
 	if _, ok := _c.mutation.Emotion(); !ok {
 		v := chatmessage.DefaultEmotion
 		_c.mutation.SetEmotion(v)
@@ -287,6 +305,9 @@ func (_c *ChatMessageCreate) check() error {
 	}
 	if _, ok := _c.mutation.SpeakerName(); !ok {
 		return &ValidationError{Name: "speaker_name", err: errors.New(`ent: missing required field "ChatMessage.speaker_name"`)}
+	}
+	if _, ok := _c.mutation.SpeakerSure(); !ok {
+		return &ValidationError{Name: "speaker_sure", err: errors.New(`ent: missing required field "ChatMessage.speaker_sure"`)}
 	}
 	if _, ok := _c.mutation.Emotion(); !ok {
 		return &ValidationError{Name: "emotion", err: errors.New(`ent: missing required field "ChatMessage.emotion"`)}
@@ -362,6 +383,10 @@ func (_c *ChatMessageCreate) createSpec() (*ChatMessage, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SpeakerName(); ok {
 		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
 		_node.SpeakerName = value
+	}
+	if value, ok := _c.mutation.SpeakerSure(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerSure, field.TypeBool, value)
+		_node.SpeakerSure = value
 	}
 	if value, ok := _c.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)

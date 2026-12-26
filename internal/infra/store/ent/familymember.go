@@ -34,6 +34,8 @@ type FamilyMember struct {
 	Role familymember.Role `json:"role,omitempty"`
 	// AvatarURL holds the value of the "avatar_url" field.
 	AvatarURL string `json:"avatar_url,omitempty"`
+	// Counts the deletions of the voiceprint, so that an enrolment begun before one does not undo it.
+	VoiceRevision int `json:"voice_revision,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the FamilyMemberQuery when eager-loading is set.
 	Edges        FamilyMemberEdges `json:"edges"`
@@ -78,6 +80,8 @@ func (*FamilyMember) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case familymember.FieldVoiceRevision:
+			values[i] = new(sql.NullInt64)
 		case familymember.FieldName, familymember.FieldRole, familymember.FieldAvatarURL:
 			values[i] = new(sql.NullString)
 		case familymember.FieldCreatedAt, familymember.FieldUpdatedAt:
@@ -147,6 +151,12 @@ func (_m *FamilyMember) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AvatarURL = value.String
 			}
+		case familymember.FieldVoiceRevision:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field voice_revision", values[i])
+			} else if value.Valid {
+				_m.VoiceRevision = int(value.Int64)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -213,6 +223,9 @@ func (_m *FamilyMember) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("avatar_url=")
 	builder.WriteString(_m.AvatarURL)
+	builder.WriteString(", ")
+	builder.WriteString("voice_revision=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VoiceRevision))
 	builder.WriteByte(')')
 	return builder.String()
 }

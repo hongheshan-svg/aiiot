@@ -12,11 +12,14 @@ package voiceprint
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmemory"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
@@ -87,6 +90,23 @@ type Service interface {
 	SetLock(ctx context.Context, userID, deviceID uuid.UUID, lock string) error
 	// Changed tells every node that the family of the account has changed.
 	Changed(ctx context.Context, userID uuid.UUID)
+}
+
+// Forget removes what was remembered of a member by their voice: their own
+// memory, and whose the things were that they surely said. The messages keep
+// the name, and belong to nobody's memory any more.
+func Forget(ctx context.Context, db *ent.Client, memberID uuid.UUID) error {
+	// An enrolment under way must not bring back what is being taken away.
+	if err := db.FamilyMember.UpdateOneID(memberID).AddVoiceRevision(1).Exec(ctx); err != nil {
+		return fmt.Errorf("voiceprint: note the deletion: %w", err)
+	}
+	if _, err := db.ChatMemory.Delete().Where(chatmemory.MemberID(memberID)).Exec(ctx); err != nil {
+		return fmt.Errorf("voiceprint: forget a member: %w", err)
+	}
+	if err := db.ChatMessage.Update().Where(chatmessage.SpeakerMemberID(memberID)).ClearSpeakerMemberID().Exec(ctx); err != nil {
+		return fmt.Errorf("voiceprint: forget who spoke: %w", err)
+	}
+	return nil
 }
 
 // Unlock turns the voice lock of the account's devices off if the account has

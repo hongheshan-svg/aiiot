@@ -136,7 +136,10 @@
 - `WakeSample`：经同意收集的一段唤醒音频，带到期时间；`consent_id` 记录它在哪次同意（及说明版本）下收集，永不改写。新版说明的同意不自动覆盖旧录音，只有请求里带 `include_earlier` 时另记一条 `covered_by_id`；未覆盖的不导出，到期或撤回时删除。加锁顺序：用户、设备行、同意。
 
 ### Voice 音色
-`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`；`kind`（`preset` 默认 / `cloned`，不可改）、`owner_user_id`（复刻音色的归属用户，预置音色为空，不可改，由数据库检查）、`status`（`training` / `ready` 默认 / `failed`）、`failure_code`、`sample_key`（复刻音色试听录音的对象存储键）、`consented_at`。复刻音色只有归属用户能看到。
+`id`、`provider`、`provider_voice_id`、`name`、`gender`（`female` / `male` / `child` / `neutral`）、`language`（必填的语言标识，没有默认值）、`sample_url`、`tags`、`enabled`；`kind`（`preset` 默认 / `cloned`，不可改）、`owner_user_id`（复刻音色的归属用户，预置音色为空，不可改，由数据库检查）、`status`（`training` / `ready` 默认 / `failed`）、`failure_code`、`sample_key`（复刻音色试听录音的对象存储键）、`consented_at`；复刻另有 `credential_id`（做出它的合成配置）、`recording_key`（录音，用完即删）、`request_key`（请求幂等键的哈希）、`submitted_at`、`trainings_before`（提交前记下的可训练次数，用于重启后不重训）、`filler_keys`（按语言存放的过场话音频）、`filler_due`、`filler_tries`（过场话重试）、`lease_until`（worker 租约）。复刻音色只有归属用户能看到。品牌的 `voice_clone_limit` 是每人上限。
+
+### VoiceSlot 音色位
+`id`、`tenant_id`（空表示平台的）、`credential_id`（列着它或最后列过它的配置）、`provider`、`speaker_id`、`state`（`free` / `held` / `releasing`）、`voice_id`、`listed`（管理员登记的；厂商不需要音色位时为假）、`removed`（已从清单移除，记录保留）、`unusable`（删除的声音仍在厂商处，永不再用）、`trained`、`trainings_left`、`overwrite_before`、`release_at`、`free_after`、`attempts`。（`provider`、`speaker_id`）唯一：不论哪套配置列着它，一个音色位只有一行，两个声音不会同时占用；占用靠带条件的更新，多节点不会把一个位给两个人。见 [voice-cloning.md](voice-cloning.md)。
 
 ### FamilyMember 家庭成员
 `id`、`owner_user_id`、`name`（1–16 字）、`role`（`adult` / `child`）、`avatar_url`。是档案不是账号；每个账号至多 10 个。
@@ -341,7 +344,8 @@
 |---|---|---|
 | Voiceprint（新） | `member_id`、`model`、`enrolled`、`vector`、`observed`、`sample_count`、`consented_at`（三个向量加密存储，见 [voiceprint.md](voiceprint.md)） | 成员的声纹：登记时的基准向量、经玩具端语音校准后的当前向量，以及产生它们的模型；换模型后状态为 `needs_enrolment`，要重新登记 |
 | VoiceDeviceSetting | `voice_lock` | `off`（默认）/ `soft` / `strict`：是否只回应登记过的人 |
-| ChatMessage | `speaker_member_id`、`speaker_name` | 认出的说话人及其当时的称呼，可空；删除成员时清掉 id、保留称呼 |
+| ChatMessage | `speaker_member_id`、`speaker_name`、`speaker_sure` | 认出的说话人及其当时的称呼，可空；删除成员或声纹时清掉 id、保留称呼 |
+| ChatMemory（新） | `session_id`、`member_id`、`summary` | 按成员的记忆摘要，见 [voiceprint.md](voiceprint.md)；`ChatSession.summary` 是全家的 |
 | Brand | `voice_clone_limit`、`terms_version`；`features` 里的 `voice_clone`、`voiceprint` | 每个账号可复刻的数量；协议版本；两项功能的开关 |
 
 ## App 接口清单（`/api/app/v1`）

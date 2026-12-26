@@ -96,6 +96,11 @@ func SpeakerName(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerName, v))
 }
 
+// SpeakerSure applies equality check predicate on the "speaker_sure" field. It's identical to SpeakerSureEQ.
+func SpeakerSure(v bool) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerSure, v))
+}
+
 // Emotion applies equality check predicate on the "emotion" field. It's identical to EmotionEQ.
 func Emotion(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldEQ(FieldEmotion, v))
@@ -499,6 +504,16 @@ func SpeakerNameEqualFold(v string) predicate.ChatMessage {
 // SpeakerNameContainsFold applies the ContainsFold predicate on the "speaker_name" field.
 func SpeakerNameContainsFold(v string) predicate.ChatMessage {
 	return predicate.ChatMessage(sql.FieldContainsFold(FieldSpeakerName, v))
+}
+
+// SpeakerSureEQ applies the EQ predicate on the "speaker_sure" field.
+func SpeakerSureEQ(v bool) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldEQ(FieldSpeakerSure, v))
+}
+
+// SpeakerSureNEQ applies the NEQ predicate on the "speaker_sure" field.
+func SpeakerSureNEQ(v bool) predicate.ChatMessage {
+	return predicate.ChatMessage(sql.FieldNEQ(FieldSpeakerSure, v))
 }
 
 // EmotionEQ applies the EQ predicate on the "emotion" field.

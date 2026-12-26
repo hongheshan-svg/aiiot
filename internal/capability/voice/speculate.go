@@ -11,6 +11,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/text"
@@ -171,14 +173,21 @@ func (id *identification) passesLock() bool {
 	if r.Reused && !id.running {
 		return false
 	}
-	return r.Family || r.Status == speaker.Identified
+	return id.current(r).Family
+}
+
+// strict reports whether the device answers only the family.
+func (c *conversation) strict() bool {
+	p := c.loader.peek()
+	return p != nil && p.lock == speaker.LockStrict
 }
 
 // question is what the model is asked: what u said, after what was cut off when
 // it began.
 func (c *conversation) question(u *utterance, said string) string {
 	k := c.carry
-	if k == nil || k.u != u {
+	// What a strict lock would not answer is not taken along.
+	if k == nil || k.u != u || c.strict() && !k.who.passesLock() {
 		return said
 	}
 	if was, is := k.who.now(), u.who.now(); was.Status == speaker.Identified &&
@@ -235,7 +244,7 @@ func (c *conversation) bargeIn(u *utterance) {
 
 // partly reports whether id heard only the start of u.
 func partly(u *utterance, id *identification) bool {
-	return id != nil && id.speech < u.voice.Voiced()
+	return id != nil && id.speech+resendAfter < u.voice.Voiced()
 }
 
 // limit takes from who what a partly compared utterance does not allow.
@@ -250,6 +259,9 @@ func (t *turn) limit(who person) person {
 func stale(assumed, now person) bool {
 	if assumed.Status != speaker.Identified {
 		return false // nothing personal was used
+	}
+	if own := assumed.recalls(); own != uuid.Nil && now.recalls() != own {
+		return true // their memory was used
 	}
 	return now.Status != speaker.Identified || now.Member.ID != assumed.Member.ID ||
 		assumed.Adult() && !now.Adult()

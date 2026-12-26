@@ -4,7 +4,7 @@
 #
 # The model is downloaded into the image and checked against its pinned SHA-256.
 # The libraries need glibc, so neither stage can be Alpine.
-FROM golang:1.27-bookworm AS build
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -18,7 +18,7 @@ RUN set -eu; \
     dir="$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux/v2)/lib/$triple"; \
     mkdir /out/lib; cp "$dir/libsherpa-onnx-c-api.so" "$dir/libonnxruntime.so" /out/lib/
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=build /out/lib/ /usr/local/lib/
 RUN ldconfig
 COPY --from=build /out/voiceprint /usr/local/bin/voiceprint

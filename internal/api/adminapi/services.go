@@ -355,7 +355,7 @@ func testCredential(c *Call, d *Deps, platform bool) (rest.Response, error) {
 		return rest.Response{}, rest.Field("provider", iam.NotAllowed)
 	}
 	allowed := mayAddress(d, c.Account.Role)
-	if err := checkAddresses(allowed, kind, name, in.settings); err != nil {
+	if err := checkAddresses(allowed, platform, kind, name, in.settings); err != nil {
 		return rest.Response{}, err
 	}
 

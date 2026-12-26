@@ -79,6 +79,9 @@ type Options struct {
 	// Speed and Volume are multipliers from 0.5 to 2; zero means 1.
 	Speed  float64
 	Volume float64
+	// Cloned says that Voice is one the Cloner of the provider made. Some
+	// vendors serve those on another service than their own voices.
+	Cloned bool
 	// UserID identifies the device in the vendor's logs. Optional; do not put
 	// personal data in it.
 	UserID string

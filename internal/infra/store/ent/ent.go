@@ -21,6 +21,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmemory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
@@ -55,6 +56,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
@@ -130,6 +132,7 @@ func checkColumn(t, c string) error {
 			auditlog.Table:            auditlog.ValidColumn,
 			blobdeletion.Table:        blobdeletion.ValidColumn,
 			brand.Table:               brand.ValidColumn,
+			chatmemory.Table:          chatmemory.ValidColumn,
 			chatmessage.Table:         chatmessage.ValidColumn,
 			chatsession.Table:         chatsession.ValidColumn,
 			claimcode.Table:           claimcode.ValidColumn,
@@ -163,6 +166,7 @@ func checkColumn(t, c string) error {
 			voice.Table:               voice.ValidColumn,
 			voicedevicesetting.Table:  voicedevicesetting.ValidColumn,
 			voiceproductsetting.Table: voiceproductsetting.ValidColumn,
+			voiceslot.Table:           voiceslot.ValidColumn,
 			voiceprint.Table:          voiceprint.ValidColumn,
 			wakecheckconsent.Table:    wakecheckconsent.ValidColumn,
 			wakeconsent.Table:         wakeconsent.ValidColumn,

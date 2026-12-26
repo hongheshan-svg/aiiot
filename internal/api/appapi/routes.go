@@ -14,6 +14,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/character"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
@@ -21,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
 
@@ -40,6 +42,10 @@ type Deps struct {
 	Provided []string
 	// Voiceprints manages those of the family; nil means there are none.
 	Voiceprints voiceprint.Service
+	// OpenSecret opens the sealed secret of a set-up, and CloneVendors the
+	// synthesisers that clone voices; without them no voice is cloned.
+	OpenSecret   serviceconf.Opener
+	CloneVendors core.CloneOpener
 	// CallTimeout bounds a service call of a device; zero for the default.
 	CallTimeout time.Duration
 

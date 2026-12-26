@@ -141,6 +141,9 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, language str
 		if _, err := c.Voiceprint.Delete().Where(entvoiceprint.MemberID(id)).Exec(ctx); err != nil {
 			return err
 		}
+		if err := voiceprint.Forget(ctx, c, id); err != nil {
+			return err
+		}
 		return voiceprint.Unlock(ctx, c, userID, "")
 	})
 	if err != nil {
@@ -183,14 +186,24 @@ func forget(ctx context.Context, c *ent.Client, where predicate.ChatMessage) err
 
 // DeleteAll removes every member of the user.
 func (s *Service) DeleteAll(ctx context.Context, userID uuid.UUID) error {
-	c := s.Store.Client(ctx)
-	ids, err := c.FamilyMember.Query().Where(familymember.OwnerUserID(userID)).IDs(ctx)
-	if err == nil && len(ids) > 0 {
-		err = forget(ctx, c, chatmessage.SpeakerMemberIDIn(ids...))
-	}
-	if err == nil {
+	err := s.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		// The lock of every change of a family. The account may be disabled, or
+		// already marked deleted: then nothing is left that could add to it.
+		if err := iam.LockUserForErasure(ctx, c, userID); err != nil && !errors.Is(err, iam.ErrUserNotFound) {
+			return err
+		}
+		ids, err := c.FamilyMember.Query().Where(familymember.OwnerUserID(userID)).IDs(ctx)
+		if err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			if err := forget(ctx, c, chatmessage.SpeakerMemberIDIn(ids...)); err != nil {
+				return err
+			}
+		}
 		_, err = c.FamilyMember.Delete().Where(familymember.OwnerUserID(userID)).Exec(ctx)
-	}
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("family: delete all: %w", err)
 	}

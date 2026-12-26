@@ -3,6 +3,7 @@ package rest
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -198,4 +199,37 @@ func (c *counted) Read(p []byte) (int, error) {
 		c.err = err
 	}
 	return n, err
+}
+
+// Form is File with members beside the file: those named in fields, each at
+// most once. A repeated request with the same members and file is the same to
+// Idempotent, whatever its boundary and order. Call it before Idempotent.
+func (r *Request) Form(name string, limit int64, tooLarge string, fields ...string) ([]byte, map[string]string, error) {
+	var file []byte
+	values, err := r.Upload(name, limit, tooLarge, func(part io.Reader) error {
+		b, err := io.ReadAll(io.LimitReader(part, limit+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(b)) > limit {
+			return E(http.StatusRequestEntityTooLarge, tooLarge)
+		}
+		file = b
+		return nil
+	}, fields...)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(file) == 0 {
+		return nil, nil, Field(name, iam.Required)
+	}
+	var body bytes.Buffer
+	for _, field := range fields {
+		if v, ok := values[field]; ok {
+			fmt.Fprintf(&body, "%s=%q\n", field, v)
+		}
+	}
+	body.Write(file)
+	r.body, r.read = body.Bytes(), true
+	return file, values, nil
 }

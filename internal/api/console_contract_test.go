@@ -39,6 +39,7 @@ var adminResources = func() []adminOperation {
 		own("POST", "/provider-credentials/test", `{}`), own("POST", "/services/try", `{}`),
 		own("GET", "/provider-credentials", ""), own("POST", "/provider-credentials", `{}`),
 		own("PATCH", "/provider-credentials/"+id, `{}`), own("DELETE", "/provider-credentials/"+id, ""),
+		own("GET", "/provider-credentials/"+id+"/voice-slots", ""), own("PUT", "/provider-credentials/"+id+"/voice-slots", `{}`),
 		all("GET", "/agent-templates", ""), run("POST", "/agent-templates", `{}`), all("GET", "/agent-templates/"+id, ""),
 		run("PATCH", "/agent-templates/"+id, `{}`), run("DELETE", "/agent-templates/"+id, ""),
 		all("GET", "/voices", ""), all("GET", "/usage", ""),

@@ -388,6 +388,8 @@ const zh = {
     credential: {
       not_found: '没有这条凭据',
       name_taken: '同类凭据里已有这个名称',
+      no_voice_slots: '这家供应商不需要音色位列表',
+      voice_slot_taken: '无法添加其中的音色 ID，请在供应商控制台核对',
     },
     firmware: {
       not_found: '固件不存在',

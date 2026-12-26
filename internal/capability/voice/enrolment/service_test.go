@@ -33,6 +33,7 @@ func newFamily(t *testing.T, st *store.Store) *family {
 	t.Helper()
 	ctx := storetest.Tenant(t, st)
 	c := st.Client(ctx)
+	c.Brand.Create().SetAppKey(uuid.NewString()).SetName("Toys").SetFeatures([]string{"voiceprint"}).ExecX(ctx)
 	user := c.EndUser.Create().SetPhone("+861" + uuid.NewString()[:10]).SaveX(ctx)
 	product := c.Product.Create().SetKey(uuid.NewString()).SetName("Toy").SetCategory("ai_toy").SetProtocol("xiaozhi").SaveX(ctx)
 	device := c.Device.Create().SetProduct(product).SetDeviceKey(uuid.NewString()).SaveX(ctx)

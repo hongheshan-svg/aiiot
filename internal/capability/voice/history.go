@@ -174,6 +174,9 @@ func (l *loader) load(old *profile) (*profile, error) {
 	} else {
 		p.history = newHistory(key)
 	}
+	if l.d.recognizesSpeakers() {
+		p.history.forget(p.family)
+	}
 	if v.Remember {
 		if err := p.history.recall(ctx, l.d, p); err != nil {
 			return nil, err
@@ -192,6 +195,7 @@ type history struct {
 	summaries map[uuid.UUID]string
 	turns     []Exchange
 	folding   bool
+	forgot    int // how often somebody was forgotten
 }
 
 func newHistory(k MemoryKey) *history {
@@ -236,6 +240,30 @@ func (h *history) recall(ctx context.Context, d *Deps, p *profile) error {
 	return nil
 }
 
+// forget drops what is held of anybody who is not one of the family any more:
+// a member or a voiceprint removed is not to be heard of again.
+func (h *history) forget(family []speaker.Member) {
+	known := map[uuid.UUID]bool{uuid.Nil: true}
+	for _, m := range family {
+		known[m.ID] = true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := len(h.turns)
+	h.turns = slices.DeleteFunc(h.turns, func(e Exchange) bool { return !known[e.Owner] })
+	forgot := n != len(h.turns)
+	for id := range h.recalled {
+		if !known[id] {
+			delete(h.recalled, id)
+			delete(h.summaries, id)
+			forgot = true
+		}
+	}
+	if forgot {
+		h.forgot++
+	}
+}
+
 func (h *history) add(e Exchange) {
 	if e.User == "" && e.Assistant == "" {
 		return
@@ -245,14 +273,17 @@ func (h *history) add(e Exchange) {
 	h.turns = append(h.turns, e)
 }
 
-// snapshot returns the summaries of everyone and of one member, and the turns.
+// snapshot returns what the model is given when member is surely speaking, or
+// nobody in particular for zero: the summary of the household, the member's
+// own, and the turns that are not another's.
 func (h *history) snapshot(member uuid.UUID) (all, own string, turns []Exchange) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if member != uuid.Nil {
 		own = h.summaries[member]
 	}
-	return h.summaries[uuid.Nil], own, slices.Clone(h.turns)
+	turns = slices.DeleteFunc(slices.Clone(h.turns), func(e Exchange) bool { return e.Private && e.Owner != member })
+	return h.summaries[uuid.Nil], own, turns
 }
 
 // fold replaces the older half of the turns by summaries once there are more
@@ -270,11 +301,12 @@ func (h *history) fold(limit int, summarise func(old string, turns []Exchange, m
 	old := map[uuid.UUID]string{}
 	groups := map[uuid.UUID][]Exchange{}
 	for _, t := range turns {
-		groups[t.Member] = append(groups[t.Member], t)
+		groups[t.Owner] = append(groups[t.Owner], t)
 	}
 	for id := range groups {
 		old[id] = h.summaries[id]
 	}
+	forgot := h.forgot
 	h.mu.Unlock()
 
 	fresh := map[uuid.UUID]string{}
@@ -294,6 +326,9 @@ func (h *history) fold(limit int, summarise func(old string, turns []Exchange, m
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.folding = false
+	if h.forgot != forgot {
+		return nil // what was summarised may hold what is to be forgotten
+	}
 	if len(errs) > 0 {
 		if extra := len(h.turns) - 2*limit; extra > 0 {
 			h.turns = slices.Clone(h.turns[extra:])

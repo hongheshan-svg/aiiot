@@ -103,6 +103,20 @@ func (_u *ChatMessageUpdate) SetNillableSpeakerName(v *string) *ChatMessageUpdat
 	return _u
 }
 
+// SetSpeakerSure sets the "speaker_sure" field.
+func (_u *ChatMessageUpdate) SetSpeakerSure(v bool) *ChatMessageUpdate {
+	_u.mutation.SetSpeakerSure(v)
+	return _u
+}
+
+// SetNillableSpeakerSure sets the "speaker_sure" field if the given value is not nil.
+func (_u *ChatMessageUpdate) SetNillableSpeakerSure(v *bool) *ChatMessageUpdate {
+	if v != nil {
+		_u.SetSpeakerSure(*v)
+	}
+	return _u
+}
+
 // SetEmotion sets the "emotion" field.
 func (_u *ChatMessageUpdate) SetEmotion(v string) *ChatMessageUpdate {
 	_u.mutation.SetEmotion(v)
@@ -234,6 +248,9 @@ func (_u *ChatMessageUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if value, ok := _u.mutation.SpeakerName(); ok {
 		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.SpeakerSure(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerSure, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)
 	}
@@ -336,6 +353,20 @@ func (_u *ChatMessageUpdateOne) SetSpeakerName(v string) *ChatMessageUpdateOne {
 func (_u *ChatMessageUpdateOne) SetNillableSpeakerName(v *string) *ChatMessageUpdateOne {
 	if v != nil {
 		_u.SetSpeakerName(*v)
+	}
+	return _u
+}
+
+// SetSpeakerSure sets the "speaker_sure" field.
+func (_u *ChatMessageUpdateOne) SetSpeakerSure(v bool) *ChatMessageUpdateOne {
+	_u.mutation.SetSpeakerSure(v)
+	return _u
+}
+
+// SetNillableSpeakerSure sets the "speaker_sure" field if the given value is not nil.
+func (_u *ChatMessageUpdateOne) SetNillableSpeakerSure(v *bool) *ChatMessageUpdateOne {
+	if v != nil {
+		_u.SetSpeakerSure(*v)
 	}
 	return _u
 }
@@ -500,6 +531,9 @@ func (_u *ChatMessageUpdateOne) sqlSave(ctx context.Context) (_node *ChatMessage
 	}
 	if value, ok := _u.mutation.SpeakerName(); ok {
 		_spec.SetField(chatmessage.FieldSpeakerName, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SpeakerSure(); ok {
+		_spec.SetField(chatmessage.FieldSpeakerSure, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Emotion(); ok {
 		_spec.SetField(chatmessage.FieldEmotion, field.TypeString, value)

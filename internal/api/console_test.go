@@ -13,7 +13,9 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -42,7 +44,7 @@ func TestUsage(t *testing.T)          { storetest.Each(t, usageScenario) }
 // which this package may not import: it refuses a provider it does not know and
 // a setting called "broken".
 func checkStandIn(_ context.Context, in adminapi.CredentialCheck) error {
-	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake", "smtp", "mail_login"}, in.Provider) {
+	if !slices.Contains([]string{"openai_compat", "anthropic", "doubao", "fake", "smtp", "mail_login", "voiceprint"}, in.Provider) {
 		return &iam.Invalid{Field: "provider", Reason: iam.NotAllowed}
 	}
 	if _, broken := in.Config["broken"]; broken {
@@ -57,7 +59,7 @@ func credentialOptions() apitest.Options {
 		return func(tenant, id uuid.UUID, secret string) ([]byte, error) {
 			return credential.SealFor(s, tenant, id, secret)
 		}
-	}, OpenSecret: func(s *crypto.Sealer) serviceconf.Opener {
+	}, CloneVendors: voice.CloneOpener(provider.Env{}), OpenSecret: func(s *crypto.Sealer) serviceconf.Opener {
 		return func(r *ent.ProviderCredential) (string, error) {
 			return credential.OpenFor(s, serviceconf.Owner(r), r.ID, r.Secret)
 		}

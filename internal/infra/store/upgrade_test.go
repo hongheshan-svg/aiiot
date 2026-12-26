@@ -74,7 +74,26 @@ func TestMigrationsKeepData(t *testing.T) {
 		seed := seeder{t: t, s: s, db: db}
 		for n := 2; n <= len(ms); n++ {
 			before := seed.fill(ms[n-1].Name)
+			cols, dump := map[string]string{}, map[string][]string{}
+			for _, tb := range seed.tables() {
+				var names []string
+				for _, c := range tb.Columns {
+					names = append(names, `"`+c.Name+`"`)
+				}
+				cols[tb.Name] = strings.Join(names, ",")
+				dump[tb.Name] = seed.dump(tb.Name, cols[tb.Name])
+			}
 			apply(n)
+			for table, c := range cols {
+				if n != len(ms) {
+					break
+				}
+				require.Equal(t, dump[table], seed.dump(table, c), "%s changed rows of %s", ms[n-1], table)
+			}
+			t.Log(s.dialect.Name, ms[n-1].Name, "compared tables", len(cols), "agents with voice", seed.query(`SELECT count(*) FROM agents WHERE voice_id IS NOT NULL`))
+			if s.dialect.Name == migrations.SQLite.Name {
+				require.Equal(t, 0, seed.query(`SELECT count(*) FROM pragma_foreign_key_check`))
+			}
 			for table, rows := range before {
 				if seed.has(table) {
 					require.Equal(t, rows, seed.count(table), "%s lost rows of %s", ms[n-1], table)
@@ -222,4 +241,29 @@ func (s *seeder) value(t *atlas.Table, c *atlas.Column) any {
 		s.t.Fatalf("%s.%s: no value for %T (%s)", t.Name, c.Name, typ, c.Type.Raw)
 		return nil
 	}
+}
+
+func (s *seeder) query(q string) (n int) {
+	if err := s.db.QueryRowContext(s.t.Context(), q).Scan(&n); err != nil {
+		return -1
+	}
+	return n
+}
+
+func (s *seeder) dump(table, cols string) (out []string) {
+	rows, err := s.db.QueryContext(s.t.Context(), `SELECT `+cols+` FROM "`+table+`"`)
+	require.NoError(s.t, err)
+	defer rows.Close()
+	names, _ := rows.Columns()
+	for rows.Next() {
+		v := make([]any, len(names))
+		p := make([]any, len(names))
+		for i := range v {
+			p[i] = &v[i]
+		}
+		require.NoError(s.t, rows.Scan(p...))
+		out = append(out, fmt.Sprintf("%v", v))
+	}
+	slices.Sort(out)
+	return out
 }

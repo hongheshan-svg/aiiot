@@ -33,6 +33,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/voiceclone"
 )
 
 const (
@@ -72,13 +73,16 @@ func hasSecretName(v any) bool {
 	return false
 }
 
-type addressSetting struct{ name, secure, plain string }
+type addressSetting struct {
+	name, secure, plain string
+	plainPrivate        bool // of the platform's own set-up
+}
 
 // addressSettings are the settings that name where the server connects, with
 // the scheme each needs, for providers that do not describe themselves.
 var addressSettings = []addressSetting{
-	{"base_url", "https", "http"}, // language models
-	{"endpoint", "wss", "ws"},     // speech recognition and synthesis
+	{name: "base_url", secure: "https", plain: "http"}, // language models
+	{name: "endpoint", secure: "wss", plain: "ws"},     // speech recognition and synthesis
 }
 
 // address finds the setting of a name, matched as the providers decode it,
@@ -90,7 +94,7 @@ func address(kind, provider, name string) (addressSetting, bool) {
 			if f.Address() && strings.EqualFold(name, f.ID) {
 				a := addressSetting{name: f.ID}
 				if len(f.Schemes) == 2 {
-					a.secure, a.plain = f.Schemes[0], f.Schemes[1]
+					a.secure, a.plain, a.plainPrivate = f.Schemes[0], f.Schemes[1], f.PlainPrivate
 				}
 				return a, true
 			}
@@ -113,7 +117,7 @@ func mayAddress(d *Deps, role iam.Role) bool {
 
 // checkAddresses refuses address settings from an account that may not set
 // them, and addresses that are not fit for one.
-func checkAddresses(allowed bool, kind, provider string, settings map[string]any) error {
+func checkAddresses(allowed, platform bool, kind, provider string, settings map[string]any) error {
 	var refused []rest.FieldError
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
 		a, ok := address(kind, provider, name)
@@ -121,7 +125,7 @@ func checkAddresses(allowed bool, kind, provider string, settings map[string]any
 		case !ok:
 		case !allowed:
 			refused = append(refused, rest.FieldError{Field: "config." + a.name, Code: setByPlatform})
-		case !goodAddress(settings[name], a):
+		case !goodAddress(settings[name], a, platform):
 			refused = append(refused, rest.FieldError{Field: "config." + a.name, Code: iam.InvalidFormat})
 		}
 	}
@@ -135,8 +139,10 @@ var hostRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,253}$`)
 
 // goodAddress reports whether v is an absolute URL of the secure scheme, or of
 // the plain one to this machine, without user info, fragment or a bare "?"; for
-// a host, a host name or an IP address.
-func goodAddress(v any, a addressSetting) bool {
+// a host, a host name or an IP address. Where the provider allows it, the plain
+// one of the platform's own set-up may also name a private address, or a host:
+// that it resolves to one is for the guard of the connection to see.
+func goodAddress(v any, a addressSetting, platform bool) bool {
 	s, ok := v.(string)
 	if !ok || strings.Contains(s, "#") {
 		return false
@@ -150,6 +156,9 @@ func goodAddress(v any, a addressSetting) bool {
 	}
 	if u.Scheme == a.plain {
 		ip := net.ParseIP(u.Hostname())
+		if platform && a.plainPrivate {
+			return ip == nil || ip.IsLoopback() || ip.IsPrivate()
+		}
 		return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 	}
 	return u.Scheme == a.secure
@@ -447,7 +456,7 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 		if err := c.Decode(&in); err != nil {
 			return rest.Response{}, err
 		}
-		if err := checkAddresses(mayAddress(d, c.Account.Role), *in.Kind, *in.Provider, in.settings); err != nil {
+		if err := checkAddresses(mayAddress(d, c.Account.Role), platform, *in.Kind, *in.Provider, in.settings); err != nil {
 			return rest.Response{}, err
 		}
 		return c.Idempotent(c.Account.ID.String(), func() (rest.Response, error) {
@@ -532,7 +541,7 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 			if err != nil {
 				return rest.Visible(err, credentialNotFound)
 			}
-			if err := checkAddresses(mayAddress(d, c.Account.Role), string(old.Kind), old.Provider, in.settings); err != nil {
+			if err := checkAddresses(mayAddress(d, c.Account.Role), platform, string(old.Kind), old.Provider, in.settings); err != nil {
 				return err
 			}
 			// The settings say where the secret is sent, so whoever changes
@@ -608,6 +617,17 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 		if err != nil {
 			return rest.Response{}, err
 		}
+		// While the account can still be reached, the voices in its speaker
+		// slots are overwritten.
+		old, err := d.Infra.Store.Client(c.Context()).ProviderCredential.Query().
+			Where(level(platform), providercredential.ID(id)).Only(c.Context())
+		if err != nil {
+			return rest.Response{}, rest.Visible(err, credentialNotFound)
+		}
+		if v := clonerOf(c, d, old); v != nil {
+			// What fails leaves slots that are never used again.
+			_ = voiceclone.Overwrite(c.Context(), d.Infra.Store, v, id)
+		}
 		err = d.Infra.Store.WithTx(c.Context(), func(ctx context.Context, client *ent.Client) error {
 			// Characters that named it use the tenant's default.
 			// No character can name one of the platform.
@@ -618,6 +638,11 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 			}
 			if err := client.ProviderCredential.DeleteOneID(id).Where(level(platform)).Exec(ctx); err != nil {
 				return rest.Visible(err, credentialNotFound)
+			}
+			// Its speaker slots go with it, those that hold a voice once the
+			// voice has.
+			if err := voiceclone.SetSlots(ctx, d.Infra.Store, c.Tenant, id, nil); err != nil {
+				return err
 			}
 			return d.IAM.Audit(ctx, event(c, "credential.delete", "provider_credential", id, nil))
 		})

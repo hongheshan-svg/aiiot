@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/console"
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/app"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
@@ -118,6 +119,15 @@ func WithProvided(features ...string) Option {
 // WithVoiceprints sets what manages the voiceprints of families.
 func WithVoiceprints(v voiceprint.Service) Option {
 	return func(d *appapi.Deps, _ *adminapi.Deps) { d.Voiceprints = v }
+}
+
+// WithCloneVendors sets how the secrets of services are opened and how the
+// synthesisers that clone voices are, without which no voice is cloned.
+func WithCloneVendors(secrets serviceconf.Opener, open core.CloneOpener) Option {
+	return func(a *appapi.Deps, d *adminapi.Deps) {
+		a.OpenSecret, a.CloneVendors = secrets, open
+		d.OpenSecret, d.CloneVendors = secrets, open
+	}
 }
 
 // WithCallTimeout bounds service calls of devices.

@@ -86,6 +86,19 @@ func (Voice) Fields() []ent.Field {
 		field.String("failure_code").Default("").Comment("Why a failed voice failed."),
 		field.String("sample_key").Default("").Comment("Object key of the sample of a cloned voice."),
 		field.Time("consented_at").Optional().Nillable(),
+		// What follows is of cloned voices only.
+		field.UUID("credential_id", uuid.UUID{}).Optional().Nillable().
+			Comment("The set-up of the vendor that made the voice. Not a foreign key: the set-up may go first."),
+		field.String("recording_key").Default("").Comment("Object key of the recording, while it is still needed."),
+		field.String("request_key").Default("").Comment("Hash of the Idempotency-Key of the request that made it."),
+		field.Time("submitted_at").Optional().Nillable().Comment("When the vendor accepted the recording."),
+		field.Int("trainings_before").Optional().Nillable().
+			Comment("Set before the recording is handed over: how often the slot could then be trained, -1 if unsaid."),
+		field.JSON("filler_keys", map[string][]string{}).Optional().
+			Comment("Object keys of the short fillers said in a cloned voice, by language of the catalogue."),
+		field.Time("filler_due").Optional().Nillable().Comment("When missing fillers are tried again; null if none are."),
+		field.Int("filler_tries").Default(0).NonNegative(),
+		field.Time("lease_until").Optional().Nillable().Comment("Until when a worker has the voice to itself."),
 	}
 }
 
@@ -99,6 +112,8 @@ func (Voice) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields(tenantColumn, "provider", "provider_voice_id").Unique(),
 		index.Fields(tenantColumn, "owner_user_id", "id"),
+		index.Fields("status", "lease_until"),
+		index.Fields("filler_due"),
 	}
 }
 
@@ -157,7 +172,7 @@ func (ChatSession) Fields() []ent.Field {
 		field.Time("started_at").Default(now).Immutable(),
 		field.Time("ended_at").Optional().Nillable(),
 		field.Int("turn_count").Default(0).NonNegative(),
-		field.Text("summary").Default(""),
+		field.Text("summary").Default("").Comment("Of what nobody in particular was surely heard to say."),
 	}
 }
 
@@ -178,6 +193,36 @@ func (ChatSession) Indexes() []ent.Index {
 	}
 }
 
+// ChatMemory is what a conversation's agent remembers about one member of the
+// family, of what that member was surely heard to say in it or before. It is
+// the member's only: nobody else is answered with it. What is about nobody in
+// particular is ChatSession.summary.
+type ChatMemory struct{ ent.Schema }
+
+func (ChatMemory) Mixin() []ent.Mixin { return scoped() }
+
+func (ChatMemory) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("session_id", uuid.UUID{}).Immutable(),
+		field.UUID("member_id", uuid.UUID{}).Immutable(),
+		field.Text("summary").Default(""),
+	}
+}
+
+func (ChatMemory) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("session", ChatSession.Type).Field("session_id").Unique().Required().Immutable().Annotations(cascade),
+		edge.To("member", FamilyMember.Type).Field("member_id").Unique().Required().Immutable().Annotations(cascade),
+	}
+}
+
+func (ChatMemory) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("session_id", "member_id").Unique(),
+		index.Fields("member_id"),
+	}
+}
+
 // ChatMessage is one utterance. Ids order messages by time.
 type ChatMessage struct{ ent.Schema }
 
@@ -193,6 +238,8 @@ func (ChatMessage) Fields() []ent.Field {
 		// later: the id is then cleared, and the name stays.
 		field.UUID("speaker_member_id", uuid.UUID{}).Optional().Nillable(),
 		field.String("speaker_name").Default(""),
+		field.Bool("speaker_sure").Default(false).
+			Comment("The voice was recognised surely: what was said is then remembered as that member's only."),
 		field.String("emotion").Default(""),
 		field.String("tool_name").Default(""),
 		field.JSON("latency_ms", map[string]int64{}).Optional().Comment("Milliseconds by pipeline stage."),

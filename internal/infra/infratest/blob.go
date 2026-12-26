@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -166,3 +168,10 @@ func (s *Blob) Ping(context.Context) error { return nil }
 
 // Close implements blob.Store.
 func (s *Blob) Close() error { return nil }
+
+// Keys lists the objects there are.
+func (s *Blob) Keys() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(maps.Keys(s.objects))
+}

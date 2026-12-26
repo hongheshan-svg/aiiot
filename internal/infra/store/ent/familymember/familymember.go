@@ -31,6 +31,8 @@ const (
 	FieldRole = "role"
 	// FieldAvatarURL holds the string denoting the avatar_url field in the database.
 	FieldAvatarURL = "avatar_url"
+	// FieldVoiceRevision holds the string denoting the voice_revision field in the database.
+	FieldVoiceRevision = "voice_revision"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeOwner holds the string denoting the owner edge name in mutations.
@@ -63,6 +65,7 @@ var Columns = []string{
 	FieldName,
 	FieldRole,
 	FieldAvatarURL,
+	FieldVoiceRevision,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -93,6 +96,10 @@ var (
 	NameValidator func(string) error
 	// DefaultAvatarURL holds the default value on creation for the "avatar_url" field.
 	DefaultAvatarURL string
+	// DefaultVoiceRevision holds the default value on creation for the "voice_revision" field.
+	DefaultVoiceRevision int
+	// VoiceRevisionValidator is a validator for the "voice_revision" field. It is called by the builders before save.
+	VoiceRevisionValidator func(int) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -161,6 +168,11 @@ func ByRole(opts ...sql.OrderTermOption) OrderOption {
 // ByAvatarURL orders the results by the avatar_url field.
 func ByAvatarURL(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAvatarURL, opts...).ToFunc()
+}
+
+// ByVoiceRevision orders the results by the voice_revision field.
+func ByVoiceRevision(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVoiceRevision, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

@@ -59,7 +59,7 @@ func (t *turn) answer() error {
 	who = t.limit(who)
 	guest := false
 	if p.lock != speaker.LockOff {
-		who = t.identified(ctx)
+		who = t.admitting(ctx)
 		// A word too short to compare passes a lock only within a running
 		// conversation.
 		if who.Reused && !t.who.running {
@@ -75,12 +75,15 @@ func (t *turn) answer() error {
 			return nil
 		case who.Family:
 			// One of the family, whether or not it can be told which.
-		case who.Status == speaker.Unknown && p.lock == speaker.LockStrict:
+			t.admit(false)
+		case p.lock == speaker.LockStrict:
 			t.end(outcomeIgnored, true)
 			return nil
-		case who.Status != speaker.Identified:
+		default:
 			guest = true
-			t.end(outcomeCompleted, true)
+			who = person{Result: speaker.Result{Status: speaker.Unknown}}
+			t.admit(true)
+			t.end(outcomeCompleted, false)
 		}
 	}
 
@@ -92,6 +95,8 @@ func (t *turn) answer() error {
 		t.block(verdict)
 		return nil
 	}
+	// The model answers: from here on a filler may be said before the answer.
+	t.voice.answers()
 	if p.LLM.Err != nil {
 		c.metrics.failure("llm", p.LLM.Name, p.LLM.Err)
 		return p.LLM.Err
@@ -365,6 +370,13 @@ func (t *turn) runTool(ctx context.Context, call llm.ToolCall, tools []Tool) (co
 	return content, err
 }
 
+// admit records that the lock let the turn through.
+func (t *turn) admit(guest bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.admitted, t.guest = true, guest
+}
+
 // adult reports whether an adult of the family said all of it. If the speaker
 // was found in the start of the utterance, the whole of it is compared again:
 // somebody else may have taken over.
@@ -383,7 +395,7 @@ func (t *turn) adult(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, t.c.cfg.SpeakerTimeout)
 	defer cancel()
 	length := time.Duration(len(t.whole)) * time.Second / asr.SampleRate
-	all, err := t.c.speakers.Identify(ctx, speaker.Audio{PCM: t.whole, SampleRate: asr.SampleRate}, length, p.family)
+	all, err := t.c.speakers.Identify(ctx, speaker.Audio{PCM: compared(t.whole, 0), SampleRate: asr.SampleRate}, length, p.family)
 	if err != nil {
 		t.c.metrics.failure("speaker", "", err)
 		return false

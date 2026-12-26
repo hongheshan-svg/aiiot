@@ -290,6 +290,27 @@ func (_u *BrandUpdate) SetNillableTermsVersion(v *string) *BrandUpdate {
 	return _u
 }
 
+// SetVoiceCloneLimit sets the "voice_clone_limit" field.
+func (_u *BrandUpdate) SetVoiceCloneLimit(v int) *BrandUpdate {
+	_u.mutation.ResetVoiceCloneLimit()
+	_u.mutation.SetVoiceCloneLimit(v)
+	return _u
+}
+
+// SetNillableVoiceCloneLimit sets the "voice_clone_limit" field if the given value is not nil.
+func (_u *BrandUpdate) SetNillableVoiceCloneLimit(v *int) *BrandUpdate {
+	if v != nil {
+		_u.SetVoiceCloneLimit(*v)
+	}
+	return _u
+}
+
+// AddVoiceCloneLimit adds value to the "voice_clone_limit" field.
+func (_u *BrandUpdate) AddVoiceCloneLimit(v int) *BrandUpdate {
+	_u.mutation.AddVoiceCloneLimit(v)
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdate) Mutation() *BrandMutation {
 	return _u.mutation
@@ -377,6 +398,11 @@ func (_u *BrandUpdate) check() error {
 	if v, ok := _u.mutation.LoginMethods(); ok {
 		if err := brand.LoginMethodsValidator(v); err != nil {
 			return &ValidationError{Name: "login_methods", err: fmt.Errorf(`ent: validator failed for field "Brand.login_methods": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VoiceCloneLimit(); ok {
+		if err := brand.VoiceCloneLimitValidator(v); err != nil {
+			return &ValidationError{Name: "voice_clone_limit", err: fmt.Errorf(`ent: validator failed for field "Brand.voice_clone_limit": %w`, err)}
 		}
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
@@ -484,6 +510,12 @@ func (_u *BrandUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.TermsVersion(); ok {
 		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.VoiceCloneLimit(); ok {
+		_spec.SetField(brand.FieldVoiceCloneLimit, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVoiceCloneLimit(); ok {
+		_spec.AddField(brand.FieldVoiceCloneLimit, field.TypeInt, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -765,6 +797,27 @@ func (_u *BrandUpdateOne) SetNillableTermsVersion(v *string) *BrandUpdateOne {
 	return _u
 }
 
+// SetVoiceCloneLimit sets the "voice_clone_limit" field.
+func (_u *BrandUpdateOne) SetVoiceCloneLimit(v int) *BrandUpdateOne {
+	_u.mutation.ResetVoiceCloneLimit()
+	_u.mutation.SetVoiceCloneLimit(v)
+	return _u
+}
+
+// SetNillableVoiceCloneLimit sets the "voice_clone_limit" field if the given value is not nil.
+func (_u *BrandUpdateOne) SetNillableVoiceCloneLimit(v *int) *BrandUpdateOne {
+	if v != nil {
+		_u.SetVoiceCloneLimit(*v)
+	}
+	return _u
+}
+
+// AddVoiceCloneLimit adds value to the "voice_clone_limit" field.
+func (_u *BrandUpdateOne) AddVoiceCloneLimit(v int) *BrandUpdateOne {
+	_u.mutation.AddVoiceCloneLimit(v)
+	return _u
+}
+
 // Mutation returns the BrandMutation object of the builder.
 func (_u *BrandUpdateOne) Mutation() *BrandMutation {
 	return _u.mutation
@@ -865,6 +918,11 @@ func (_u *BrandUpdateOne) check() error {
 	if v, ok := _u.mutation.LoginMethods(); ok {
 		if err := brand.LoginMethodsValidator(v); err != nil {
 			return &ValidationError{Name: "login_methods", err: fmt.Errorf(`ent: validator failed for field "Brand.login_methods": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VoiceCloneLimit(); ok {
+		if err := brand.VoiceCloneLimitValidator(v); err != nil {
+			return &ValidationError{Name: "voice_clone_limit", err: fmt.Errorf(`ent: validator failed for field "Brand.voice_clone_limit": %w`, err)}
 		}
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
@@ -989,6 +1047,12 @@ func (_u *BrandUpdateOne) sqlSave(ctx context.Context) (_node *Brand, err error)
 	}
 	if value, ok := _u.mutation.TermsVersion(); ok {
 		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.VoiceCloneLimit(); ok {
+		_spec.SetField(brand.FieldVoiceCloneLimit, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVoiceCloneLimit(); ok {
+		_spec.AddField(brand.FieldVoiceCloneLimit, field.TypeInt, value)
 	}
 	_node = &Brand{config: _u.config}
 	_spec.Assign = _node.assignValues

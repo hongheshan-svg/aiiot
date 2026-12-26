@@ -1,12 +1,14 @@
 package api_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
+	_ "github.com/hongheshan-svg/aiiot/internal/capability/voice/speaker/httpembed" // describes the service
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/storetest"
 )
@@ -190,4 +192,30 @@ func provokeVoiceprints(t *testing.T, w *world, a app, devicePath string) {
 	}
 	expect(t, last, 429, "request.rate_limited")
 	expect(t, a.do("DELETE", "/members/"+member, nil), 204, "")
+}
+
+// The console takes a plain address in a private network for the platform's
+// voiceprint service only.
+func TestAdminVoiceprintAddresses(t *testing.T) {
+	parallel(t)
+	w := newConsoleWith(t, storetest.New(t), credentialOptions())
+	root := w.platform()
+	for i, c := range []struct {
+		address          string
+		platform, tenant int
+	}{
+		{"http://127.0.0.1:8100", 201, 201},
+		{"http://10.0.0.5:8100", 201, 422},
+		{"http://voiceprint:8100", 201, 422},
+		{"https://voice.example.com", 201, 201},
+		{"http://203.0.113.7:8100", 422, 422},
+		{"ftp://10.0.0.5", 422, 422},
+	} {
+		in := body{"kind": "speaker", "provider": "voiceprint", "name": "v" + strconv.Itoa(i), "secret": "a-token-for-tests",
+			"config": body{"base_url": c.address}}
+		r := root.do("POST", "/platform/provider-credentials", in)
+		require.Equal(t, c.platform, r.Status, "platform %s: %s", c.address, r.Raw)
+		r = w.boss.do("POST", "/provider-credentials", in)
+		require.Equal(t, c.tenant, r.Status, "tenant %s: %s", c.address, r.Raw)
+	}
 }

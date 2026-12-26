@@ -507,7 +507,8 @@ class AgentsClient {
   /// Delete my cloned voice
   ///
   /// Irreversible, in any status, and also while `voice_clone` is off. The recording and the
-  /// voice held by the provider are removed, and the slot is free at once. The caller's
+  /// audio kept by this platform are deleted at once. At the speech provider the voice is
+  /// deleted, overwritten or no longer used, as far as that provider allows. The caller's
   /// characters that used it get `voice_id` null, so they speak with the tenant's default
   /// voice; apps read their characters again after deleting. Preset voices cannot be
   /// deleted (`voice.preset_read_only`).

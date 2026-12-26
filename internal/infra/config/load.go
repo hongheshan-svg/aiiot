@@ -101,6 +101,7 @@ func defaults() map[string]any {
 		"voice.wake_check_consent_version":     "",
 		"voice.wake_recording_retention":       "4320h",
 		"voice.wake_recordings_per_device":     200,
+		"voice.clone_recording_retention":      "168h",
 		"xiaozhi.default_product":              "",
 		"xiaozhi.token_ttl":                    "8760h",
 		"xiaozhi.protocol_version":             1,

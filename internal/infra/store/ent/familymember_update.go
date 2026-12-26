@@ -76,6 +76,27 @@ func (_u *FamilyMemberUpdate) SetNillableAvatarURL(v *string) *FamilyMemberUpdat
 	return _u
 }
 
+// SetVoiceRevision sets the "voice_revision" field.
+func (_u *FamilyMemberUpdate) SetVoiceRevision(v int) *FamilyMemberUpdate {
+	_u.mutation.ResetVoiceRevision()
+	_u.mutation.SetVoiceRevision(v)
+	return _u
+}
+
+// SetNillableVoiceRevision sets the "voice_revision" field if the given value is not nil.
+func (_u *FamilyMemberUpdate) SetNillableVoiceRevision(v *int) *FamilyMemberUpdate {
+	if v != nil {
+		_u.SetVoiceRevision(*v)
+	}
+	return _u
+}
+
+// AddVoiceRevision adds value to the "voice_revision" field.
+func (_u *FamilyMemberUpdate) AddVoiceRevision(v int) *FamilyMemberUpdate {
+	_u.mutation.AddVoiceRevision(v)
+	return _u
+}
+
 // Mutation returns the FamilyMemberMutation object of the builder.
 func (_u *FamilyMemberUpdate) Mutation() *FamilyMemberMutation {
 	return _u.mutation
@@ -135,6 +156,11 @@ func (_u *FamilyMemberUpdate) check() error {
 			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "FamilyMember.role": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VoiceRevision(); ok {
+		if err := familymember.VoiceRevisionValidator(v); err != nil {
+			return &ValidationError{Name: "voice_revision", err: fmt.Errorf(`ent: validator failed for field "FamilyMember.voice_revision": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "FamilyMember.tenant"`)
 	}
@@ -167,6 +193,12 @@ func (_u *FamilyMemberUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if value, ok := _u.mutation.AvatarURL(); ok {
 		_spec.SetField(familymember.FieldAvatarURL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.VoiceRevision(); ok {
+		_spec.SetField(familymember.FieldVoiceRevision, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVoiceRevision(); ok {
+		_spec.AddField(familymember.FieldVoiceRevision, field.TypeInt, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -233,6 +265,27 @@ func (_u *FamilyMemberUpdateOne) SetNillableAvatarURL(v *string) *FamilyMemberUp
 	if v != nil {
 		_u.SetAvatarURL(*v)
 	}
+	return _u
+}
+
+// SetVoiceRevision sets the "voice_revision" field.
+func (_u *FamilyMemberUpdateOne) SetVoiceRevision(v int) *FamilyMemberUpdateOne {
+	_u.mutation.ResetVoiceRevision()
+	_u.mutation.SetVoiceRevision(v)
+	return _u
+}
+
+// SetNillableVoiceRevision sets the "voice_revision" field if the given value is not nil.
+func (_u *FamilyMemberUpdateOne) SetNillableVoiceRevision(v *int) *FamilyMemberUpdateOne {
+	if v != nil {
+		_u.SetVoiceRevision(*v)
+	}
+	return _u
+}
+
+// AddVoiceRevision adds value to the "voice_revision" field.
+func (_u *FamilyMemberUpdateOne) AddVoiceRevision(v int) *FamilyMemberUpdateOne {
+	_u.mutation.AddVoiceRevision(v)
 	return _u
 }
 
@@ -308,6 +361,11 @@ func (_u *FamilyMemberUpdateOne) check() error {
 			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "FamilyMember.role": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VoiceRevision(); ok {
+		if err := familymember.VoiceRevisionValidator(v); err != nil {
+			return &ValidationError{Name: "voice_revision", err: fmt.Errorf(`ent: validator failed for field "FamilyMember.voice_revision": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "FamilyMember.tenant"`)
 	}
@@ -357,6 +415,12 @@ func (_u *FamilyMemberUpdateOne) sqlSave(ctx context.Context) (_node *FamilyMemb
 	}
 	if value, ok := _u.mutation.AvatarURL(); ok {
 		_spec.SetField(familymember.FieldAvatarURL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.VoiceRevision(); ok {
+		_spec.SetField(familymember.FieldVoiceRevision, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVoiceRevision(); ok {
+		_spec.AddField(familymember.FieldVoiceRevision, field.TypeInt, value)
 	}
 	_node = &FamilyMember{config: _u.config}
 	_spec.Assign = _node.assignValues

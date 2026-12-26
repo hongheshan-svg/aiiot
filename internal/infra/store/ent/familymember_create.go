@@ -89,6 +89,20 @@ func (_c *FamilyMemberCreate) SetNillableAvatarURL(v *string) *FamilyMemberCreat
 	return _c
 }
 
+// SetVoiceRevision sets the "voice_revision" field.
+func (_c *FamilyMemberCreate) SetVoiceRevision(v int) *FamilyMemberCreate {
+	_c.mutation.SetVoiceRevision(v)
+	return _c
+}
+
+// SetNillableVoiceRevision sets the "voice_revision" field if the given value is not nil.
+func (_c *FamilyMemberCreate) SetNillableVoiceRevision(v *int) *FamilyMemberCreate {
+	if v != nil {
+		_c.SetVoiceRevision(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *FamilyMemberCreate) SetID(v uuid.UUID) *FamilyMemberCreate {
 	_c.mutation.SetID(v)
@@ -174,6 +188,10 @@ func (_c *FamilyMemberCreate) defaults() error {
 		v := familymember.DefaultAvatarURL
 		_c.mutation.SetAvatarURL(v)
 	}
+	if _, ok := _c.mutation.VoiceRevision(); !ok {
+		v := familymember.DefaultVoiceRevision
+		_c.mutation.SetVoiceRevision(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if familymember.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized familymember.DefaultID (forgotten import ent/runtime?)")
@@ -216,6 +234,14 @@ func (_c *FamilyMemberCreate) check() error {
 	}
 	if _, ok := _c.mutation.AvatarURL(); !ok {
 		return &ValidationError{Name: "avatar_url", err: errors.New(`ent: missing required field "FamilyMember.avatar_url"`)}
+	}
+	if _, ok := _c.mutation.VoiceRevision(); !ok {
+		return &ValidationError{Name: "voice_revision", err: errors.New(`ent: missing required field "FamilyMember.voice_revision"`)}
+	}
+	if v, ok := _c.mutation.VoiceRevision(); ok {
+		if err := familymember.VoiceRevisionValidator(v); err != nil {
+			return &ValidationError{Name: "voice_revision", err: fmt.Errorf(`ent: validator failed for field "FamilyMember.voice_revision": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "FamilyMember.tenant"`)}
@@ -277,6 +303,10 @@ func (_c *FamilyMemberCreate) createSpec() (*FamilyMember, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.AvatarURL(); ok {
 		_spec.SetField(familymember.FieldAvatarURL, field.TypeString, value)
 		_node.AvatarURL = value
+	}
+	if value, ok := _c.mutation.VoiceRevision(); ok {
+		_spec.SetField(familymember.FieldVoiceRevision, field.TypeInt, value)
+		_node.VoiceRevision = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

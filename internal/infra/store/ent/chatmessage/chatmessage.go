@@ -35,6 +35,8 @@ const (
 	FieldSpeakerMemberID = "speaker_member_id"
 	// FieldSpeakerName holds the string denoting the speaker_name field in the database.
 	FieldSpeakerName = "speaker_name"
+	// FieldSpeakerSure holds the string denoting the speaker_sure field in the database.
+	FieldSpeakerSure = "speaker_sure"
 	// FieldEmotion holds the string denoting the emotion field in the database.
 	FieldEmotion = "emotion"
 	// FieldToolName holds the string denoting the tool_name field in the database.
@@ -75,6 +77,7 @@ var Columns = []string{
 	FieldAudioKey,
 	FieldSpeakerMemberID,
 	FieldSpeakerName,
+	FieldSpeakerSure,
 	FieldEmotion,
 	FieldToolName,
 	FieldLatencyMs,
@@ -108,6 +111,8 @@ var (
 	DefaultText string
 	// DefaultSpeakerName holds the default value on creation for the "speaker_name" field.
 	DefaultSpeakerName string
+	// DefaultSpeakerSure holds the default value on creation for the "speaker_sure" field.
+	DefaultSpeakerSure bool
 	// DefaultEmotion holds the default value on creation for the "emotion" field.
 	DefaultEmotion string
 	// DefaultToolName holds the default value on creation for the "tool_name" field.
@@ -191,6 +196,11 @@ func BySpeakerMemberID(opts ...sql.OrderTermOption) OrderOption {
 // BySpeakerName orders the results by the speaker_name field.
 func BySpeakerName(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSpeakerName, opts...).ToFunc()
+}
+
+// BySpeakerSure orders the results by the speaker_sure field.
+func BySpeakerSure(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSpeakerSure, opts...).ToFunc()
 }
 
 // ByEmotion orders the results by the emotion field.

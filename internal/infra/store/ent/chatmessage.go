@@ -39,6 +39,8 @@ type ChatMessage struct {
 	SpeakerMemberID *uuid.UUID `json:"speaker_member_id,omitempty"`
 	// SpeakerName holds the value of the "speaker_name" field.
 	SpeakerName string `json:"speaker_name,omitempty"`
+	// The voice was recognised surely: what was said is then remembered as that member's only.
+	SpeakerSure bool `json:"speaker_sure,omitempty"`
 	// Emotion holds the value of the "emotion" field.
 	Emotion string `json:"emotion,omitempty"`
 	// ToolName holds the value of the "tool_name" field.
@@ -93,6 +95,8 @@ func (*ChatMessage) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case chatmessage.FieldLatencyMs:
 			values[i] = new([]byte)
+		case chatmessage.FieldSpeakerSure:
+			values[i] = new(sql.NullBool)
 		case chatmessage.FieldRole, chatmessage.FieldText, chatmessage.FieldAudioKey, chatmessage.FieldSpeakerName, chatmessage.FieldEmotion, chatmessage.FieldToolName:
 			values[i] = new(sql.NullString)
 		case chatmessage.FieldCreatedAt, chatmessage.FieldUpdatedAt:
@@ -175,6 +179,12 @@ func (_m *ChatMessage) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field speaker_name", values[i])
 			} else if value.Valid {
 				_m.SpeakerName = value.String
+			}
+		case chatmessage.FieldSpeakerSure:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field speaker_sure", values[i])
+			} else if value.Valid {
+				_m.SpeakerSure = value.Bool
 			}
 		case chatmessage.FieldEmotion:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -272,6 +282,9 @@ func (_m *ChatMessage) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("speaker_name=")
 	builder.WriteString(_m.SpeakerName)
+	builder.WriteString(", ")
+	builder.WriteString("speaker_sure=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SpeakerSure))
 	builder.WriteString(", ")
 	builder.WriteString("emotion=")
 	builder.WriteString(_m.Emotion)

@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 )
@@ -207,6 +208,174 @@ func (_u *VoiceUpdate) ClearConsentedAt() *VoiceUpdate {
 	return _u
 }
 
+// SetCredentialID sets the "credential_id" field.
+func (_u *VoiceUpdate) SetCredentialID(v uuid.UUID) *VoiceUpdate {
+	_u.mutation.SetCredentialID(v)
+	return _u
+}
+
+// SetNillableCredentialID sets the "credential_id" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableCredentialID(v *uuid.UUID) *VoiceUpdate {
+	if v != nil {
+		_u.SetCredentialID(*v)
+	}
+	return _u
+}
+
+// ClearCredentialID clears the value of the "credential_id" field.
+func (_u *VoiceUpdate) ClearCredentialID() *VoiceUpdate {
+	_u.mutation.ClearCredentialID()
+	return _u
+}
+
+// SetRecordingKey sets the "recording_key" field.
+func (_u *VoiceUpdate) SetRecordingKey(v string) *VoiceUpdate {
+	_u.mutation.SetRecordingKey(v)
+	return _u
+}
+
+// SetNillableRecordingKey sets the "recording_key" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableRecordingKey(v *string) *VoiceUpdate {
+	if v != nil {
+		_u.SetRecordingKey(*v)
+	}
+	return _u
+}
+
+// SetRequestKey sets the "request_key" field.
+func (_u *VoiceUpdate) SetRequestKey(v string) *VoiceUpdate {
+	_u.mutation.SetRequestKey(v)
+	return _u
+}
+
+// SetNillableRequestKey sets the "request_key" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableRequestKey(v *string) *VoiceUpdate {
+	if v != nil {
+		_u.SetRequestKey(*v)
+	}
+	return _u
+}
+
+// SetSubmittedAt sets the "submitted_at" field.
+func (_u *VoiceUpdate) SetSubmittedAt(v time.Time) *VoiceUpdate {
+	_u.mutation.SetSubmittedAt(v)
+	return _u
+}
+
+// SetNillableSubmittedAt sets the "submitted_at" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableSubmittedAt(v *time.Time) *VoiceUpdate {
+	if v != nil {
+		_u.SetSubmittedAt(*v)
+	}
+	return _u
+}
+
+// ClearSubmittedAt clears the value of the "submitted_at" field.
+func (_u *VoiceUpdate) ClearSubmittedAt() *VoiceUpdate {
+	_u.mutation.ClearSubmittedAt()
+	return _u
+}
+
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_u *VoiceUpdate) SetTrainingsBefore(v int) *VoiceUpdate {
+	_u.mutation.ResetTrainingsBefore()
+	_u.mutation.SetTrainingsBefore(v)
+	return _u
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableTrainingsBefore(v *int) *VoiceUpdate {
+	if v != nil {
+		_u.SetTrainingsBefore(*v)
+	}
+	return _u
+}
+
+// AddTrainingsBefore adds value to the "trainings_before" field.
+func (_u *VoiceUpdate) AddTrainingsBefore(v int) *VoiceUpdate {
+	_u.mutation.AddTrainingsBefore(v)
+	return _u
+}
+
+// ClearTrainingsBefore clears the value of the "trainings_before" field.
+func (_u *VoiceUpdate) ClearTrainingsBefore() *VoiceUpdate {
+	_u.mutation.ClearTrainingsBefore()
+	return _u
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_u *VoiceUpdate) SetFillerKeys(v map[string][]string) *VoiceUpdate {
+	_u.mutation.SetFillerKeys(v)
+	return _u
+}
+
+// ClearFillerKeys clears the value of the "filler_keys" field.
+func (_u *VoiceUpdate) ClearFillerKeys() *VoiceUpdate {
+	_u.mutation.ClearFillerKeys()
+	return _u
+}
+
+// SetFillerDue sets the "filler_due" field.
+func (_u *VoiceUpdate) SetFillerDue(v time.Time) *VoiceUpdate {
+	_u.mutation.SetFillerDue(v)
+	return _u
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableFillerDue(v *time.Time) *VoiceUpdate {
+	if v != nil {
+		_u.SetFillerDue(*v)
+	}
+	return _u
+}
+
+// ClearFillerDue clears the value of the "filler_due" field.
+func (_u *VoiceUpdate) ClearFillerDue() *VoiceUpdate {
+	_u.mutation.ClearFillerDue()
+	return _u
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_u *VoiceUpdate) SetFillerTries(v int) *VoiceUpdate {
+	_u.mutation.ResetFillerTries()
+	_u.mutation.SetFillerTries(v)
+	return _u
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableFillerTries(v *int) *VoiceUpdate {
+	if v != nil {
+		_u.SetFillerTries(*v)
+	}
+	return _u
+}
+
+// AddFillerTries adds value to the "filler_tries" field.
+func (_u *VoiceUpdate) AddFillerTries(v int) *VoiceUpdate {
+	_u.mutation.AddFillerTries(v)
+	return _u
+}
+
+// SetLeaseUntil sets the "lease_until" field.
+func (_u *VoiceUpdate) SetLeaseUntil(v time.Time) *VoiceUpdate {
+	_u.mutation.SetLeaseUntil(v)
+	return _u
+}
+
+// SetNillableLeaseUntil sets the "lease_until" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableLeaseUntil(v *time.Time) *VoiceUpdate {
+	if v != nil {
+		_u.SetLeaseUntil(*v)
+	}
+	return _u
+}
+
+// ClearLeaseUntil clears the value of the "lease_until" field.
+func (_u *VoiceUpdate) ClearLeaseUntil() *VoiceUpdate {
+	_u.mutation.ClearLeaseUntil()
+	return _u
+}
+
 // Mutation returns the VoiceMutation object of the builder.
 func (_u *VoiceUpdate) Mutation() *VoiceMutation {
 	return _u.mutation
@@ -286,6 +455,11 @@ func (_u *VoiceUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Voice.tenant"`)
 	}
@@ -350,6 +524,57 @@ func (_u *VoiceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ConsentedAtCleared() {
 		_spec.ClearField(voice.FieldConsentedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.CredentialID(); ok {
+		_spec.SetField(voice.FieldCredentialID, field.TypeUUID, value)
+	}
+	if _u.mutation.CredentialIDCleared() {
+		_spec.ClearField(voice.FieldCredentialID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.RecordingKey(); ok {
+		_spec.SetField(voice.FieldRecordingKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequestKey(); ok {
+		_spec.SetField(voice.FieldRequestKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SubmittedAt(); ok {
+		_spec.SetField(voice.FieldSubmittedAt, field.TypeTime, value)
+	}
+	if _u.mutation.SubmittedAtCleared() {
+		_spec.ClearField(voice.FieldSubmittedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedTrainingsBefore(); ok {
+		_spec.AddField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if _u.mutation.TrainingsBeforeCleared() {
+		_spec.ClearField(voice.FieldTrainingsBefore, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+	}
+	if _u.mutation.FillerKeysCleared() {
+		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+	}
+	if _u.mutation.FillerDueCleared() {
+		_spec.ClearField(voice.FieldFillerDue, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFillerTries(); ok {
+		_spec.AddField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeaseUntil(); ok {
+		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)
+	}
+	if _u.mutation.LeaseUntilCleared() {
+		_spec.ClearField(voice.FieldLeaseUntil, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -549,6 +774,174 @@ func (_u *VoiceUpdateOne) ClearConsentedAt() *VoiceUpdateOne {
 	return _u
 }
 
+// SetCredentialID sets the "credential_id" field.
+func (_u *VoiceUpdateOne) SetCredentialID(v uuid.UUID) *VoiceUpdateOne {
+	_u.mutation.SetCredentialID(v)
+	return _u
+}
+
+// SetNillableCredentialID sets the "credential_id" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableCredentialID(v *uuid.UUID) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetCredentialID(*v)
+	}
+	return _u
+}
+
+// ClearCredentialID clears the value of the "credential_id" field.
+func (_u *VoiceUpdateOne) ClearCredentialID() *VoiceUpdateOne {
+	_u.mutation.ClearCredentialID()
+	return _u
+}
+
+// SetRecordingKey sets the "recording_key" field.
+func (_u *VoiceUpdateOne) SetRecordingKey(v string) *VoiceUpdateOne {
+	_u.mutation.SetRecordingKey(v)
+	return _u
+}
+
+// SetNillableRecordingKey sets the "recording_key" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableRecordingKey(v *string) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetRecordingKey(*v)
+	}
+	return _u
+}
+
+// SetRequestKey sets the "request_key" field.
+func (_u *VoiceUpdateOne) SetRequestKey(v string) *VoiceUpdateOne {
+	_u.mutation.SetRequestKey(v)
+	return _u
+}
+
+// SetNillableRequestKey sets the "request_key" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableRequestKey(v *string) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetRequestKey(*v)
+	}
+	return _u
+}
+
+// SetSubmittedAt sets the "submitted_at" field.
+func (_u *VoiceUpdateOne) SetSubmittedAt(v time.Time) *VoiceUpdateOne {
+	_u.mutation.SetSubmittedAt(v)
+	return _u
+}
+
+// SetNillableSubmittedAt sets the "submitted_at" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableSubmittedAt(v *time.Time) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetSubmittedAt(*v)
+	}
+	return _u
+}
+
+// ClearSubmittedAt clears the value of the "submitted_at" field.
+func (_u *VoiceUpdateOne) ClearSubmittedAt() *VoiceUpdateOne {
+	_u.mutation.ClearSubmittedAt()
+	return _u
+}
+
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_u *VoiceUpdateOne) SetTrainingsBefore(v int) *VoiceUpdateOne {
+	_u.mutation.ResetTrainingsBefore()
+	_u.mutation.SetTrainingsBefore(v)
+	return _u
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableTrainingsBefore(v *int) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetTrainingsBefore(*v)
+	}
+	return _u
+}
+
+// AddTrainingsBefore adds value to the "trainings_before" field.
+func (_u *VoiceUpdateOne) AddTrainingsBefore(v int) *VoiceUpdateOne {
+	_u.mutation.AddTrainingsBefore(v)
+	return _u
+}
+
+// ClearTrainingsBefore clears the value of the "trainings_before" field.
+func (_u *VoiceUpdateOne) ClearTrainingsBefore() *VoiceUpdateOne {
+	_u.mutation.ClearTrainingsBefore()
+	return _u
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_u *VoiceUpdateOne) SetFillerKeys(v map[string][]string) *VoiceUpdateOne {
+	_u.mutation.SetFillerKeys(v)
+	return _u
+}
+
+// ClearFillerKeys clears the value of the "filler_keys" field.
+func (_u *VoiceUpdateOne) ClearFillerKeys() *VoiceUpdateOne {
+	_u.mutation.ClearFillerKeys()
+	return _u
+}
+
+// SetFillerDue sets the "filler_due" field.
+func (_u *VoiceUpdateOne) SetFillerDue(v time.Time) *VoiceUpdateOne {
+	_u.mutation.SetFillerDue(v)
+	return _u
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableFillerDue(v *time.Time) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetFillerDue(*v)
+	}
+	return _u
+}
+
+// ClearFillerDue clears the value of the "filler_due" field.
+func (_u *VoiceUpdateOne) ClearFillerDue() *VoiceUpdateOne {
+	_u.mutation.ClearFillerDue()
+	return _u
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_u *VoiceUpdateOne) SetFillerTries(v int) *VoiceUpdateOne {
+	_u.mutation.ResetFillerTries()
+	_u.mutation.SetFillerTries(v)
+	return _u
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableFillerTries(v *int) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetFillerTries(*v)
+	}
+	return _u
+}
+
+// AddFillerTries adds value to the "filler_tries" field.
+func (_u *VoiceUpdateOne) AddFillerTries(v int) *VoiceUpdateOne {
+	_u.mutation.AddFillerTries(v)
+	return _u
+}
+
+// SetLeaseUntil sets the "lease_until" field.
+func (_u *VoiceUpdateOne) SetLeaseUntil(v time.Time) *VoiceUpdateOne {
+	_u.mutation.SetLeaseUntil(v)
+	return _u
+}
+
+// SetNillableLeaseUntil sets the "lease_until" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableLeaseUntil(v *time.Time) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetLeaseUntil(*v)
+	}
+	return _u
+}
+
+// ClearLeaseUntil clears the value of the "lease_until" field.
+func (_u *VoiceUpdateOne) ClearLeaseUntil() *VoiceUpdateOne {
+	_u.mutation.ClearLeaseUntil()
+	return _u
+}
+
 // Mutation returns the VoiceMutation object of the builder.
 func (_u *VoiceUpdateOne) Mutation() *VoiceMutation {
 	return _u.mutation
@@ -641,6 +1034,11 @@ func (_u *VoiceUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Voice.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Voice.tenant"`)
 	}
@@ -722,6 +1120,57 @@ func (_u *VoiceUpdateOne) sqlSave(ctx context.Context) (_node *Voice, err error)
 	}
 	if _u.mutation.ConsentedAtCleared() {
 		_spec.ClearField(voice.FieldConsentedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.CredentialID(); ok {
+		_spec.SetField(voice.FieldCredentialID, field.TypeUUID, value)
+	}
+	if _u.mutation.CredentialIDCleared() {
+		_spec.ClearField(voice.FieldCredentialID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.RecordingKey(); ok {
+		_spec.SetField(voice.FieldRecordingKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequestKey(); ok {
+		_spec.SetField(voice.FieldRequestKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SubmittedAt(); ok {
+		_spec.SetField(voice.FieldSubmittedAt, field.TypeTime, value)
+	}
+	if _u.mutation.SubmittedAtCleared() {
+		_spec.ClearField(voice.FieldSubmittedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedTrainingsBefore(); ok {
+		_spec.AddField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if _u.mutation.TrainingsBeforeCleared() {
+		_spec.ClearField(voice.FieldTrainingsBefore, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+	}
+	if _u.mutation.FillerKeysCleared() {
+		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+	}
+	if _u.mutation.FillerDueCleared() {
+		_spec.ClearField(voice.FieldFillerDue, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFillerTries(); ok {
+		_spec.AddField(voice.FieldFillerTries, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeaseUntil(); ok {
+		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)
+	}
+	if _u.mutation.LeaseUntilCleared() {
+		_spec.ClearField(voice.FieldLeaseUntil, field.TypeTime)
 	}
 	_node = &Voice{config: _u.config}
 	_spec.Assign = _node.assignValues

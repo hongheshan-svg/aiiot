@@ -40,7 +40,7 @@ type ChatSession struct {
 	EndedAt *time.Time `json:"ended_at,omitempty"`
 	// TurnCount holds the value of the "turn_count" field.
 	TurnCount int `json:"turn_count,omitempty"`
-	// Summary holds the value of the "summary" field.
+	// Of what nobody in particular was surely heard to say.
 	Summary string `json:"summary,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ChatSessionQuery when eager-loading is set.

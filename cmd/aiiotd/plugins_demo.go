@@ -18,7 +18,7 @@ func init() {
 		credentials: []credentialSpec{
 			{kind: "asr", provider: "fake", name: "demo-asr", settings: map[string]any{"text": "Hello, can you hear me?", "in_sound": true}},
 			{kind: "llm", provider: "fake", name: "demo-llm", settings: map[string]any{}},
-			{kind: "tts", provider: "fake", name: "demo-tts", settings: map[string]any{"per_char_ms": 60}},
+			{kind: "tts", provider: "fake", name: "demo-tts", settings: map[string]any{"per_char_ms": 60, "clone_ms": 3000}},
 		},
 	}
 }

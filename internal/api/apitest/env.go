@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/hongheshan-svg/aiiot/internal/api/appapi"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"io"
 	"log/slog"
 	"net/http"
@@ -312,8 +314,10 @@ type Options struct {
 	// OpenSecret makes what opens the sealed secrets, and Probe and Try test
 	// services; nil leaves the server without, as above.
 	OpenSecret func(*crypto.Sealer) serviceconf.Opener
-	Probe      adminapi.Probe
-	Try        adminapi.Try
+	// CloneVendors opens the synthesisers that clone voices; with OpenSecret.
+	CloneVendors core.CloneOpener
+	Probe        adminapi.Probe
+	Try          adminapi.Try
 	// PrivateVendorAddresses is a server that lets vendor calls reach addresses
 	// that are not public, which is not the default.
 	PrivateVendorAddresses bool
@@ -377,10 +381,14 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	if o.Voiceprints != nil {
 		prints = o.Voiceprints(inf)
 	}
+	cloning := func(*appapi.Deps, *adminapi.Deps) {}
+	if open != nil && o.CloneVendors != nil {
+		cloning = api.WithCloneVendors(open, o.CloneVendors)
+	}
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithVoiceprints(prints),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
-		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
+		api.WithSecrets(open), cloning, api.WithProbe(o.Probe, o.Try),
 		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout), api.WithMaxWatch(o.MaxWatch),
 		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {

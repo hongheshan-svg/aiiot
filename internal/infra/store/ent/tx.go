@@ -30,6 +30,8 @@ type Tx struct {
 	BlobDeletion *BlobDeletionClient
 	// Brand is the client for interacting with the Brand builders.
 	Brand *BrandClient
+	// ChatMemory is the client for interacting with the ChatMemory builders.
+	ChatMemory *ChatMemoryClient
 	// ChatMessage is the client for interacting with the ChatMessage builders.
 	ChatMessage *ChatMessageClient
 	// ChatSession is the client for interacting with the ChatSession builders.
@@ -96,6 +98,8 @@ type Tx struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// VoiceSlot is the client for interacting with the VoiceSlot builders.
+	VoiceSlot *VoiceSlotClient
 	// Voiceprint is the client for interacting with the Voiceprint builders.
 	Voiceprint *VoiceprintClient
 	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
@@ -250,6 +254,7 @@ func (tx *Tx) init() {
 	tx.AuditLog = NewAuditLogClient(tx.config)
 	tx.BlobDeletion = NewBlobDeletionClient(tx.config)
 	tx.Brand = NewBrandClient(tx.config)
+	tx.ChatMemory = NewChatMemoryClient(tx.config)
 	tx.ChatMessage = NewChatMessageClient(tx.config)
 	tx.ChatSession = NewChatSessionClient(tx.config)
 	tx.ClaimCode = NewClaimCodeClient(tx.config)
@@ -283,6 +288,7 @@ func (tx *Tx) init() {
 	tx.Voice = NewVoiceClient(tx.config)
 	tx.VoiceDeviceSetting = NewVoiceDeviceSettingClient(tx.config)
 	tx.VoiceProductSetting = NewVoiceProductSettingClient(tx.config)
+	tx.VoiceSlot = NewVoiceSlotClient(tx.config)
 	tx.Voiceprint = NewVoiceprintClient(tx.config)
 	tx.WakeCheckConsent = NewWakeCheckConsentClient(tx.config)
 	tx.WakeConsent = NewWakeConsentClient(tx.config)

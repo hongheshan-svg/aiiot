@@ -239,9 +239,10 @@ func init() {
 		Title:   service.T("自建声纹服务", "Self-hosted voiceprint service"),
 		Purpose: service.T("认出是家里的哪一位在说话。", "Tells which member of the family is speaking."),
 		Fields: []service.Field{
-			{ID: "base_url", Type: service.URL, Required: true, Schemes: []string{"https", "http"},
+			{ID: "base_url", Type: service.URL, Required: true, Schemes: []string{"https", "http"}, PlainPrivate: true,
 				Name: service.T("服务地址", "Address of the service"),
-				Help: service.T("品牌自己的服务必须是公网 https。", "A brand's own service needs a public https address.")},
+				Help: service.T("品牌自己的服务必须是公网 https。平台的服务可以用内网地址的 http，这时语音在内网里不加密传输。",
+					"A brand's own service needs a public https address. The platform's may use http to a private address; the audio is then unencrypted within that network.")},
 			{ID: service.SecretID, Type: service.String, Secret: true, Required: true,
 				Name: service.T("访问令牌", "Access token")},
 			number("accept", "认人阈值", "Threshold to name a member"),

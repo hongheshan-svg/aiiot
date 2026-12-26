@@ -753,6 +753,7 @@ func (c *conversation) keepApology() {
 	if p == nil {
 		return
 	}
+	p = c.speaking(p)
 	k := phraseKey{voice: p.VoiceKey, rate: c.media.Down.SampleRate, text: phraseTrouble.say(p.Language)}
 	if !c.phrases.claim(k) {
 		return
@@ -772,6 +773,6 @@ func (c *conversation) keepApology() {
 		if s.Write(k.text) != nil || s.Finish() != nil {
 			return
 		}
-		c.phrases.put(k, readAll(s))
+		c.phrases.put(phraseKey{voice: s.key, rate: k.rate, text: k.text}, readAll(s), c.keptFor(s))
 	})
 }

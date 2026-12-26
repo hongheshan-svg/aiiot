@@ -25,6 +25,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmemory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
@@ -59,6 +60,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
@@ -90,6 +92,8 @@ type Client struct {
 	BlobDeletion *BlobDeletionClient
 	// Brand is the client for interacting with the Brand builders.
 	Brand *BrandClient
+	// ChatMemory is the client for interacting with the ChatMemory builders.
+	ChatMemory *ChatMemoryClient
 	// ChatMessage is the client for interacting with the ChatMessage builders.
 	ChatMessage *ChatMessageClient
 	// ChatSession is the client for interacting with the ChatSession builders.
@@ -156,6 +160,8 @@ type Client struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// VoiceSlot is the client for interacting with the VoiceSlot builders.
+	VoiceSlot *VoiceSlotClient
 	// Voiceprint is the client for interacting with the Voiceprint builders.
 	Voiceprint *VoiceprintClient
 	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
@@ -190,6 +196,7 @@ func (c *Client) init() {
 	c.AuditLog = NewAuditLogClient(c.config)
 	c.BlobDeletion = NewBlobDeletionClient(c.config)
 	c.Brand = NewBrandClient(c.config)
+	c.ChatMemory = NewChatMemoryClient(c.config)
 	c.ChatMessage = NewChatMessageClient(c.config)
 	c.ChatSession = NewChatSessionClient(c.config)
 	c.ClaimCode = NewClaimCodeClient(c.config)
@@ -223,6 +230,7 @@ func (c *Client) init() {
 	c.Voice = NewVoiceClient(c.config)
 	c.VoiceDeviceSetting = NewVoiceDeviceSettingClient(c.config)
 	c.VoiceProductSetting = NewVoiceProductSettingClient(c.config)
+	c.VoiceSlot = NewVoiceSlotClient(c.config)
 	c.Voiceprint = NewVoiceprintClient(c.config)
 	c.WakeCheckConsent = NewWakeCheckConsentClient(c.config)
 	c.WakeConsent = NewWakeConsentClient(c.config)
@@ -331,6 +339,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		AuditLog:            NewAuditLogClient(cfg),
 		BlobDeletion:        NewBlobDeletionClient(cfg),
 		Brand:               NewBrandClient(cfg),
+		ChatMemory:          NewChatMemoryClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
 		ClaimCode:           NewClaimCodeClient(cfg),
@@ -364,6 +373,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		VoiceSlot:           NewVoiceSlotClient(cfg),
 		Voiceprint:          NewVoiceprintClient(cfg),
 		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
 		WakeConsent:         NewWakeConsentClient(cfg),
@@ -399,6 +409,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		AuditLog:            NewAuditLogClient(cfg),
 		BlobDeletion:        NewBlobDeletionClient(cfg),
 		Brand:               NewBrandClient(cfg),
+		ChatMemory:          NewChatMemoryClient(cfg),
 		ChatMessage:         NewChatMessageClient(cfg),
 		ChatSession:         NewChatSessionClient(cfg),
 		ClaimCode:           NewClaimCodeClient(cfg),
@@ -432,6 +443,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Voice:               NewVoiceClient(cfg),
 		VoiceDeviceSetting:  NewVoiceDeviceSettingClient(cfg),
 		VoiceProductSetting: NewVoiceProductSettingClient(cfg),
+		VoiceSlot:           NewVoiceSlotClient(cfg),
 		Voiceprint:          NewVoiceprintClient(cfg),
 		WakeCheckConsent:    NewWakeCheckConsentClient(cfg),
 		WakeConsent:         NewWakeConsentClient(cfg),
@@ -469,15 +481,16 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
-		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup,
-		c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware,
-		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
-		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
-		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
+		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMemory, c.ChatMessage,
+		c.ChatSession, c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding,
+		c.DeviceGroup, c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember,
+		c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand,
+		c.Product, c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute,
+		c.PushPhone, c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
 		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
-		c.VoiceDeviceSetting, c.VoiceProductSetting, c.Voiceprint, c.WakeCheckConsent,
-		c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.VoiceSlot, c.Voiceprint,
+		c.WakeCheckConsent, c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat,
+		c.WakeWord,
 	} {
 		n.Use(hooks...)
 	}
@@ -488,15 +501,16 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.ActivationCode, c.AdminRefreshToken, c.AdminUser, c.Agent, c.Alarm,
-		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMessage, c.ChatSession,
-		c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding, c.DeviceGroup,
-		c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember, c.Firmware,
-		c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand, c.Product,
-		c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute, c.PushPhone,
-		c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
+		c.AlarmRule, c.AuditLog, c.BlobDeletion, c.Brand, c.ChatMemory, c.ChatMessage,
+		c.ChatSession, c.ClaimCode, c.CustomCategory, c.Device, c.DeviceBinding,
+		c.DeviceGroup, c.DeviceManifest, c.DeviceShadow, c.EndUser, c.FamilyMember,
+		c.Firmware, c.ImageUpload, c.OTACampaign, c.OTARecord, c.PendingCommand,
+		c.Product, c.ProviderCredential, c.PushDelivery, c.PushEvent, c.PushMute,
+		c.PushPhone, c.PushPreference, c.PushQueue, c.RefreshToken, c.TelemetrySample,
 		c.TelemetrySeries, c.TelemetryState, c.Tenant, c.UsageRecord, c.Voice,
-		c.VoiceDeviceSetting, c.VoiceProductSetting, c.Voiceprint, c.WakeCheckConsent,
-		c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat, c.WakeWord,
+		c.VoiceDeviceSetting, c.VoiceProductSetting, c.VoiceSlot, c.Voiceprint,
+		c.WakeCheckConsent, c.WakeConsent, c.WakeModel, c.WakeSample, c.WakeStat,
+		c.WakeWord,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -523,6 +537,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.BlobDeletion.mutate(ctx, m)
 	case *BrandMutation:
 		return c.Brand.mutate(ctx, m)
+	case *ChatMemoryMutation:
+		return c.ChatMemory.mutate(ctx, m)
 	case *ChatMessageMutation:
 		return c.ChatMessage.mutate(ctx, m)
 	case *ChatSessionMutation:
@@ -589,6 +605,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.VoiceDeviceSetting.mutate(ctx, m)
 	case *VoiceProductSettingMutation:
 		return c.VoiceProductSetting.mutate(ctx, m)
+	case *VoiceSlotMutation:
+		return c.VoiceSlot.mutate(ctx, m)
 	case *VoiceprintMutation:
 		return c.Voiceprint.mutate(ctx, m)
 	case *WakeCheckConsentMutation:
@@ -2124,6 +2142,189 @@ func (c *BrandClient) mutate(ctx context.Context, m *BrandMutation) (Value, erro
 		return (&BrandDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Brand mutation op: %q", m.Op())
+	}
+}
+
+// ChatMemoryClient is a client for the ChatMemory schema.
+type ChatMemoryClient struct {
+	config
+}
+
+// NewChatMemoryClient returns a client for the ChatMemory from the given config.
+func NewChatMemoryClient(c config) *ChatMemoryClient {
+	return &ChatMemoryClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `chatmemory.Hooks(f(g(h())))`.
+func (c *ChatMemoryClient) Use(hooks ...Hook) {
+	c.hooks.ChatMemory = append(c.hooks.ChatMemory, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `chatmemory.Intercept(f(g(h())))`.
+func (c *ChatMemoryClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ChatMemory = append(c.inters.ChatMemory, interceptors...)
+}
+
+// Create returns a builder for creating a ChatMemory entity.
+func (c *ChatMemoryClient) Create() *ChatMemoryCreate {
+	mutation := newChatMemoryMutation(c.config, OpCreate)
+	return &ChatMemoryCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ChatMemory entities.
+func (c *ChatMemoryClient) CreateBulk(builders ...*ChatMemoryCreate) *ChatMemoryCreateBulk {
+	return &ChatMemoryCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ChatMemoryClient) MapCreateBulk(slice any, setFunc func(*ChatMemoryCreate, int)) *ChatMemoryCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ChatMemoryCreateBulk{err: fmt.Errorf("calling to ChatMemoryClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ChatMemoryCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ChatMemoryCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ChatMemory.
+func (c *ChatMemoryClient) Update() *ChatMemoryUpdate {
+	mutation := newChatMemoryMutation(c.config, OpUpdate)
+	return &ChatMemoryUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ChatMemoryClient) UpdateOne(_m *ChatMemory) *ChatMemoryUpdateOne {
+	mutation := newChatMemoryMutation(c.config, OpUpdateOne, withChatMemory(_m))
+	return &ChatMemoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ChatMemoryClient) UpdateOneID(id uuid.UUID) *ChatMemoryUpdateOne {
+	mutation := newChatMemoryMutation(c.config, OpUpdateOne, withChatMemoryID(id))
+	return &ChatMemoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ChatMemory.
+func (c *ChatMemoryClient) Delete() *ChatMemoryDelete {
+	mutation := newChatMemoryMutation(c.config, OpDelete)
+	return &ChatMemoryDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ChatMemoryClient) DeleteOne(_m *ChatMemory) *ChatMemoryDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ChatMemoryClient) DeleteOneID(id uuid.UUID) *ChatMemoryDeleteOne {
+	builder := c.Delete().Where(chatmemory.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ChatMemoryDeleteOne{builder}
+}
+
+// Query returns a query builder for ChatMemory.
+func (c *ChatMemoryClient) Query() *ChatMemoryQuery {
+	return &ChatMemoryQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeChatMemory},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ChatMemory entity by its id.
+func (c *ChatMemoryClient) Get(ctx context.Context, id uuid.UUID) (*ChatMemory, error) {
+	return c.Query().Where(chatmemory.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ChatMemoryClient) GetX(ctx context.Context, id uuid.UUID) *ChatMemory {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ChatMemory.
+func (c *ChatMemoryClient) QueryTenant(_m *ChatMemory) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(chatmemory.Table, chatmemory.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, chatmemory.TenantTable, chatmemory.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySession queries the session edge of a ChatMemory.
+func (c *ChatMemoryClient) QuerySession(_m *ChatMemory) *ChatSessionQuery {
+	query := (&ChatSessionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(chatmemory.Table, chatmemory.FieldID, id),
+			sqlgraph.To(chatsession.Table, chatsession.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, chatmemory.SessionTable, chatmemory.SessionColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMember queries the member edge of a ChatMemory.
+func (c *ChatMemoryClient) QueryMember(_m *ChatMemory) *FamilyMemberQuery {
+	query := (&FamilyMemberClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(chatmemory.Table, chatmemory.FieldID, id),
+			sqlgraph.To(familymember.Table, familymember.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, chatmemory.MemberTable, chatmemory.MemberColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ChatMemoryClient) Hooks() []Hook {
+	hooks := c.hooks.ChatMemory
+	return append(hooks[:len(hooks):len(hooks)], chatmemory.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ChatMemoryClient) Interceptors() []Interceptor {
+	inters := c.inters.ChatMemory
+	return append(inters[:len(inters):len(inters)], chatmemory.Interceptors[:]...)
+}
+
+func (c *ChatMemoryClient) mutate(ctx context.Context, m *ChatMemoryMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ChatMemoryCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ChatMemoryUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ChatMemoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ChatMemoryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ChatMemory mutation op: %q", m.Op())
 	}
 }
 
@@ -7862,6 +8063,157 @@ func (c *VoiceProductSettingClient) mutate(ctx context.Context, m *VoiceProductS
 	}
 }
 
+// VoiceSlotClient is a client for the VoiceSlot schema.
+type VoiceSlotClient struct {
+	config
+}
+
+// NewVoiceSlotClient returns a client for the VoiceSlot from the given config.
+func NewVoiceSlotClient(c config) *VoiceSlotClient {
+	return &VoiceSlotClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `voiceslot.Hooks(f(g(h())))`.
+func (c *VoiceSlotClient) Use(hooks ...Hook) {
+	c.hooks.VoiceSlot = append(c.hooks.VoiceSlot, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `voiceslot.Intercept(f(g(h())))`.
+func (c *VoiceSlotClient) Intercept(interceptors ...Interceptor) {
+	c.inters.VoiceSlot = append(c.inters.VoiceSlot, interceptors...)
+}
+
+// Create returns a builder for creating a VoiceSlot entity.
+func (c *VoiceSlotClient) Create() *VoiceSlotCreate {
+	mutation := newVoiceSlotMutation(c.config, OpCreate)
+	return &VoiceSlotCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of VoiceSlot entities.
+func (c *VoiceSlotClient) CreateBulk(builders ...*VoiceSlotCreate) *VoiceSlotCreateBulk {
+	return &VoiceSlotCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *VoiceSlotClient) MapCreateBulk(slice any, setFunc func(*VoiceSlotCreate, int)) *VoiceSlotCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &VoiceSlotCreateBulk{err: fmt.Errorf("calling to VoiceSlotClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*VoiceSlotCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &VoiceSlotCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for VoiceSlot.
+func (c *VoiceSlotClient) Update() *VoiceSlotUpdate {
+	mutation := newVoiceSlotMutation(c.config, OpUpdate)
+	return &VoiceSlotUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *VoiceSlotClient) UpdateOne(_m *VoiceSlot) *VoiceSlotUpdateOne {
+	mutation := newVoiceSlotMutation(c.config, OpUpdateOne, withVoiceSlot(_m))
+	return &VoiceSlotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *VoiceSlotClient) UpdateOneID(id uuid.UUID) *VoiceSlotUpdateOne {
+	mutation := newVoiceSlotMutation(c.config, OpUpdateOne, withVoiceSlotID(id))
+	return &VoiceSlotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for VoiceSlot.
+func (c *VoiceSlotClient) Delete() *VoiceSlotDelete {
+	mutation := newVoiceSlotMutation(c.config, OpDelete)
+	return &VoiceSlotDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *VoiceSlotClient) DeleteOne(_m *VoiceSlot) *VoiceSlotDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *VoiceSlotClient) DeleteOneID(id uuid.UUID) *VoiceSlotDeleteOne {
+	builder := c.Delete().Where(voiceslot.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &VoiceSlotDeleteOne{builder}
+}
+
+// Query returns a query builder for VoiceSlot.
+func (c *VoiceSlotClient) Query() *VoiceSlotQuery {
+	return &VoiceSlotQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeVoiceSlot},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a VoiceSlot entity by its id.
+func (c *VoiceSlotClient) Get(ctx context.Context, id uuid.UUID) (*VoiceSlot, error) {
+	return c.Query().Where(voiceslot.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *VoiceSlotClient) GetX(ctx context.Context, id uuid.UUID) *VoiceSlot {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a VoiceSlot.
+func (c *VoiceSlotClient) QueryTenant(_m *VoiceSlot) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(voiceslot.Table, voiceslot.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, voiceslot.TenantTable, voiceslot.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *VoiceSlotClient) Hooks() []Hook {
+	hooks := c.hooks.VoiceSlot
+	return append(hooks[:len(hooks):len(hooks)], voiceslot.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *VoiceSlotClient) Interceptors() []Interceptor {
+	inters := c.inters.VoiceSlot
+	return append(inters[:len(inters):len(inters)], voiceslot.Interceptors[:]...)
+}
+
+func (c *VoiceSlotClient) mutate(ctx context.Context, m *VoiceSlotMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&VoiceSlotCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&VoiceSlotUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&VoiceSlotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&VoiceSlotDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown VoiceSlot mutation op: %q", m.Op())
+	}
+}
+
 // VoiceprintClient is a client for the Voiceprint schema.
 type VoiceprintClient struct {
 	config
@@ -9099,24 +9451,26 @@ func (c *WakeWordClient) mutate(ctx context.Context, m *WakeWordMutation) (Value
 type (
 	hooks struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		BlobDeletion, Brand, ChatMessage, ChatSession, ClaimCode, CustomCategory,
-		Device, DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
-		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
-		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
-		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting, Voiceprint, WakeCheckConsent, WakeConsent, WakeModel,
-		WakeSample, WakeStat, WakeWord []ent.Hook
+		BlobDeletion, Brand, ChatMemory, ChatMessage, ChatSession, ClaimCode,
+		CustomCategory, Device, DeviceBinding, DeviceGroup, DeviceManifest,
+		DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload, OTACampaign,
+		OTARecord, PendingCommand, Product, ProviderCredential, PushDelivery,
+		PushEvent, PushMute, PushPhone, PushPreference, PushQueue, RefreshToken,
+		TelemetrySample, TelemetrySeries, TelemetryState, Tenant, UsageRecord, Voice,
+		VoiceDeviceSetting, VoiceProductSetting, VoiceSlot, Voiceprint,
+		WakeCheckConsent, WakeConsent, WakeModel, WakeSample, WakeStat,
+		WakeWord []ent.Hook
 	}
 	inters struct {
 		ActivationCode, AdminRefreshToken, AdminUser, Agent, Alarm, AlarmRule, AuditLog,
-		BlobDeletion, Brand, ChatMessage, ChatSession, ClaimCode, CustomCategory,
-		Device, DeviceBinding, DeviceGroup, DeviceManifest, DeviceShadow, EndUser,
-		FamilyMember, Firmware, ImageUpload, OTACampaign, OTARecord, PendingCommand,
-		Product, ProviderCredential, PushDelivery, PushEvent, PushMute, PushPhone,
-		PushPreference, PushQueue, RefreshToken, TelemetrySample, TelemetrySeries,
-		TelemetryState, Tenant, UsageRecord, Voice, VoiceDeviceSetting,
-		VoiceProductSetting, Voiceprint, WakeCheckConsent, WakeConsent, WakeModel,
-		WakeSample, WakeStat, WakeWord []ent.Interceptor
+		BlobDeletion, Brand, ChatMemory, ChatMessage, ChatSession, ClaimCode,
+		CustomCategory, Device, DeviceBinding, DeviceGroup, DeviceManifest,
+		DeviceShadow, EndUser, FamilyMember, Firmware, ImageUpload, OTACampaign,
+		OTARecord, PendingCommand, Product, ProviderCredential, PushDelivery,
+		PushEvent, PushMute, PushPhone, PushPreference, PushQueue, RefreshToken,
+		TelemetrySample, TelemetrySeries, TelemetryState, Tenant, UsageRecord, Voice,
+		VoiceDeviceSetting, VoiceProductSetting, VoiceSlot, Voiceprint,
+		WakeCheckConsent, WakeConsent, WakeModel, WakeSample, WakeStat,
+		WakeWord []ent.Interceptor
 	}
 )

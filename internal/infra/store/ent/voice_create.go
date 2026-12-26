@@ -213,6 +213,124 @@ func (_c *VoiceCreate) SetNillableConsentedAt(v *time.Time) *VoiceCreate {
 	return _c
 }
 
+// SetCredentialID sets the "credential_id" field.
+func (_c *VoiceCreate) SetCredentialID(v uuid.UUID) *VoiceCreate {
+	_c.mutation.SetCredentialID(v)
+	return _c
+}
+
+// SetNillableCredentialID sets the "credential_id" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableCredentialID(v *uuid.UUID) *VoiceCreate {
+	if v != nil {
+		_c.SetCredentialID(*v)
+	}
+	return _c
+}
+
+// SetRecordingKey sets the "recording_key" field.
+func (_c *VoiceCreate) SetRecordingKey(v string) *VoiceCreate {
+	_c.mutation.SetRecordingKey(v)
+	return _c
+}
+
+// SetNillableRecordingKey sets the "recording_key" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableRecordingKey(v *string) *VoiceCreate {
+	if v != nil {
+		_c.SetRecordingKey(*v)
+	}
+	return _c
+}
+
+// SetRequestKey sets the "request_key" field.
+func (_c *VoiceCreate) SetRequestKey(v string) *VoiceCreate {
+	_c.mutation.SetRequestKey(v)
+	return _c
+}
+
+// SetNillableRequestKey sets the "request_key" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableRequestKey(v *string) *VoiceCreate {
+	if v != nil {
+		_c.SetRequestKey(*v)
+	}
+	return _c
+}
+
+// SetSubmittedAt sets the "submitted_at" field.
+func (_c *VoiceCreate) SetSubmittedAt(v time.Time) *VoiceCreate {
+	_c.mutation.SetSubmittedAt(v)
+	return _c
+}
+
+// SetNillableSubmittedAt sets the "submitted_at" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableSubmittedAt(v *time.Time) *VoiceCreate {
+	if v != nil {
+		_c.SetSubmittedAt(*v)
+	}
+	return _c
+}
+
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_c *VoiceCreate) SetTrainingsBefore(v int) *VoiceCreate {
+	_c.mutation.SetTrainingsBefore(v)
+	return _c
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableTrainingsBefore(v *int) *VoiceCreate {
+	if v != nil {
+		_c.SetTrainingsBefore(*v)
+	}
+	return _c
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_c *VoiceCreate) SetFillerKeys(v map[string][]string) *VoiceCreate {
+	_c.mutation.SetFillerKeys(v)
+	return _c
+}
+
+// SetFillerDue sets the "filler_due" field.
+func (_c *VoiceCreate) SetFillerDue(v time.Time) *VoiceCreate {
+	_c.mutation.SetFillerDue(v)
+	return _c
+}
+
+// SetNillableFillerDue sets the "filler_due" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableFillerDue(v *time.Time) *VoiceCreate {
+	if v != nil {
+		_c.SetFillerDue(*v)
+	}
+	return _c
+}
+
+// SetFillerTries sets the "filler_tries" field.
+func (_c *VoiceCreate) SetFillerTries(v int) *VoiceCreate {
+	_c.mutation.SetFillerTries(v)
+	return _c
+}
+
+// SetNillableFillerTries sets the "filler_tries" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableFillerTries(v *int) *VoiceCreate {
+	if v != nil {
+		_c.SetFillerTries(*v)
+	}
+	return _c
+}
+
+// SetLeaseUntil sets the "lease_until" field.
+func (_c *VoiceCreate) SetLeaseUntil(v time.Time) *VoiceCreate {
+	_c.mutation.SetLeaseUntil(v)
+	return _c
+}
+
+// SetNillableLeaseUntil sets the "lease_until" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableLeaseUntil(v *time.Time) *VoiceCreate {
+	if v != nil {
+		_c.SetLeaseUntil(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *VoiceCreate) SetID(v uuid.UUID) *VoiceCreate {
 	_c.mutation.SetID(v)
@@ -334,6 +452,18 @@ func (_c *VoiceCreate) defaults() error {
 		v := voice.DefaultSampleKey
 		_c.mutation.SetSampleKey(v)
 	}
+	if _, ok := _c.mutation.RecordingKey(); !ok {
+		v := voice.DefaultRecordingKey
+		_c.mutation.SetRecordingKey(v)
+	}
+	if _, ok := _c.mutation.RequestKey(); !ok {
+		v := voice.DefaultRequestKey
+		_c.mutation.SetRequestKey(v)
+	}
+	if _, ok := _c.mutation.FillerTries(); !ok {
+		v := voice.DefaultFillerTries
+		_c.mutation.SetFillerTries(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if voice.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized voice.DefaultID (forgotten import ent/runtime?)")
@@ -425,6 +555,20 @@ func (_c *VoiceCreate) check() error {
 	}
 	if _, ok := _c.mutation.SampleKey(); !ok {
 		return &ValidationError{Name: "sample_key", err: errors.New(`ent: missing required field "Voice.sample_key"`)}
+	}
+	if _, ok := _c.mutation.RecordingKey(); !ok {
+		return &ValidationError{Name: "recording_key", err: errors.New(`ent: missing required field "Voice.recording_key"`)}
+	}
+	if _, ok := _c.mutation.RequestKey(); !ok {
+		return &ValidationError{Name: "request_key", err: errors.New(`ent: missing required field "Voice.request_key"`)}
+	}
+	if _, ok := _c.mutation.FillerTries(); !ok {
+		return &ValidationError{Name: "filler_tries", err: errors.New(`ent: missing required field "Voice.filler_tries"`)}
+	}
+	if v, ok := _c.mutation.FillerTries(); ok {
+		if err := voice.FillerTriesValidator(v); err != nil {
+			return &ValidationError{Name: "filler_tries", err: fmt.Errorf(`ent: validator failed for field "Voice.filler_tries": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Voice.tenant"`)}
@@ -523,6 +667,42 @@ func (_c *VoiceCreate) createSpec() (*Voice, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ConsentedAt(); ok {
 		_spec.SetField(voice.FieldConsentedAt, field.TypeTime, value)
 		_node.ConsentedAt = &value
+	}
+	if value, ok := _c.mutation.CredentialID(); ok {
+		_spec.SetField(voice.FieldCredentialID, field.TypeUUID, value)
+		_node.CredentialID = &value
+	}
+	if value, ok := _c.mutation.RecordingKey(); ok {
+		_spec.SetField(voice.FieldRecordingKey, field.TypeString, value)
+		_node.RecordingKey = value
+	}
+	if value, ok := _c.mutation.RequestKey(); ok {
+		_spec.SetField(voice.FieldRequestKey, field.TypeString, value)
+		_node.RequestKey = value
+	}
+	if value, ok := _c.mutation.SubmittedAt(); ok {
+		_spec.SetField(voice.FieldSubmittedAt, field.TypeTime, value)
+		_node.SubmittedAt = &value
+	}
+	if value, ok := _c.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+		_node.TrainingsBefore = &value
+	}
+	if value, ok := _c.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+		_node.FillerKeys = value
+	}
+	if value, ok := _c.mutation.FillerDue(); ok {
+		_spec.SetField(voice.FieldFillerDue, field.TypeTime, value)
+		_node.FillerDue = &value
+	}
+	if value, ok := _c.mutation.FillerTries(); ok {
+		_spec.SetField(voice.FieldFillerTries, field.TypeInt, value)
+		_node.FillerTries = value
+	}
+	if value, ok := _c.mutation.LeaseUntil(); ok {
+		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)
+		_node.LeaseUntil = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

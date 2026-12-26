@@ -15,13 +15,16 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
 
+	"github.com/hongheshan-svg/aiiot/internal/audio"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/catalog"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/service"
@@ -46,6 +49,16 @@ type Vendor[T any] struct {
 	Err      error
 	// Platform: the account is the platform's, which usage records.
 	Platform bool
+}
+
+// Filler is audio said before an answer that is on its way.
+type Filler struct {
+	Text string
+	PCM  []int16 // mono
+	Rate int
+	// load, if set, reads the audio, which is not held here: it must not
+	// outlive the voice by more than the settings' age.
+	load func(context.Context) (Filler, error)
 }
 
 // SettingsValue is all that a conversation needs to know about its device. It
@@ -75,6 +88,19 @@ type SettingsValue struct {
 	Voice string
 	// VoiceKey identifies the voice and the vendor account behind it.
 	VoiceKey string
+	// Cloned says that Voice is a parent's own, and Fallback is then the voice
+	// that speaks if it cannot.
+	Cloned   bool
+	Fallback *Speaker
+	// Fillers are short things said in the cloned voice, in the language of the
+	// conversation, while the answer is on its way. They are the owner's only.
+	Fillers []Filler
+}
+
+// Speaker is a voice and the synthesiser that has it.
+type Speaker struct {
+	TTS             Vendor[tts.Provider]
+	Voice, VoiceKey string
 }
 
 // Settings finds the settings of a device.
@@ -91,8 +117,15 @@ type settings struct {
 	sealer *crypto.Sealer
 	env    provider.Env
 
+	blob blob.Store
+
 	mu     sync.Mutex
 	opened map[uuid.UUID]opened
+	// fillers holds the audio read, by object key, each for maxAge: a key
+	// names one object of one voice, so only its owner's settings lead to it,
+	// and none of a deleted voice stays.
+	fillers map[string]Filler
+	maxAge  time.Duration
 }
 
 type opened struct {
@@ -107,9 +140,10 @@ const maxOpened = 1024
 // NewSettings returns the Settings that uses the stored agents, voices and
 // credentials.
 func NewSettings(i *infra.Infra) Settings {
-	s := &settings{store: i.Store, sealer: i.Sealer, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
+	s := &settings{store: i.Store, sealer: i.Sealer, blob: i.Blob, maxAge: defaultMaxAge, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
 	if i.Config != nil {
 		s.env.NodeID, s.env.DataDir = i.Config.Node.ID, i.Config.DataDir
+		s.maxAge = i.Config.Voice.SettingsMaxAge
 	}
 	return s
 }
@@ -146,6 +180,10 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 		v.NoInstantReply = !agent.InstantReply
 		v.Language = core.ParseLanguage(agent.Language)
 		preferred, profile = agent.Edges.Voice, agent.Edges.LlmProfile
+		// A cloned voice is only for the characters of its owner.
+		if preferred != nil && preferred.Kind == voice.KindCloned && !sameUser(agent.OwnerUserID, preferred.OwnerUserID) {
+			preferred = nil
+		}
 	}
 	v.Language = cmp.Or(v.Language, deviceLanguage, t.DefaultLocale)
 	if err := s.vendors(ctx, v, preferred, profile); err != nil {
@@ -172,16 +210,149 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 	}
 	v.LLM = vendor(ctx, s, llm.Open, profile)
 
-	chosen, account, err := s.voice(ctx, preferred, credentials, v.Language)
+	chosen, account, err := s.voice(ctx, nil, credentials, v.Language)
+	if preferred != nil && preferred.Kind == voice.KindPreset {
+		chosen, account, err = s.voice(ctx, preferred, credentials, v.Language)
+	}
 	if err != nil {
 		return err
 	}
-	v.TTS = vendor(ctx, s, tts.Open, account)
-	if chosen != nil && account != nil {
-		v.Voice = chosen.ProviderVoiceID
-		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
+	standard := s.speaker(ctx, chosen, account, v.Language)
+	v.TTS, v.Voice, v.VoiceKey = standard.TTS, standard.Voice, standard.VoiceKey
+
+	if preferred == nil || preferred.Kind != voice.KindCloned {
+		return nil
 	}
+	account, err = s.cloned(ctx, preferred, v.UserID, sets[service.TTS].Rows)
+	if err != nil || account == nil {
+		return err
+	}
+	own := s.speaker(ctx, preferred, account, v.Language)
+	if own.TTS.Err != nil {
+		return nil
+	}
+	// The row is part of the key: a speaker slot is used again for other people.
+	own.VoiceKey += "/" + preferred.ID.String()
+	v.TTS, v.Voice, v.VoiceKey = own.TTS, own.Voice, own.VoiceKey
+	v.Cloned, v.Fallback = true, &standard
+	v.Fillers = s.fillersOf(ctx, preferred, v.Language)
 	return nil
+}
+
+const (
+	// maxFillers bounds the audio kept: a filler is about 100 KB.
+	maxFillers = 256
+	// defaultMaxAge is how long a filler is kept where nothing is configured.
+	defaultMaxAge = 30 * time.Second
+)
+
+// fillersOf names the fillers of a voice in the language of a conversation,
+// chosen as the platform's phrases are, and reads them ahead. One that cannot
+// be read is left out.
+func (s *settings) fillersOf(ctx context.Context, v *ent.Voice, lang string) []Filler {
+	chosen := catalog.Match(lang, "en")
+	var out []Filler
+	for i, key := range v.FillerKeys[chosen] {
+		if i >= len(catalog.Fillers) {
+			break
+		}
+		if _, err := s.clip(ctx, key); err != nil {
+			s.env.Logger.Warn("cannot read a filler of a voice", "voice_id", v.ID, "error", err)
+			continue
+		}
+		text := catalog.Text(chosen, catalog.Fillers[i])
+		out = append(out, Filler{Text: text, load: func(ctx context.Context) (Filler, error) {
+			f, err := s.clip(ctx, key)
+			f.Text = text
+			return f, err
+		}})
+	}
+	return out
+}
+
+// clip returns the audio of an object, from memory for at most maxAge.
+func (s *settings) clip(ctx context.Context, key string) (Filler, error) {
+	s.mu.Lock()
+	f, ok := s.fillers[key]
+	s.mu.Unlock()
+	if ok {
+		return f, nil
+	}
+	f, err := s.readFiller(ctx, key)
+	if err != nil {
+		return Filler{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fillers == nil || len(s.fillers) >= maxFillers {
+		s.fillers = map[string]Filler{}
+	}
+	s.fillers[key] = f
+	time.AfterFunc(s.maxAge, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if kept, ok := s.fillers[key]; ok && &kept.PCM[0] == &f.PCM[0] {
+			delete(s.fillers, key)
+		}
+	})
+	return f, nil
+}
+
+func (s *settings) readFiller(ctx context.Context, key string) (Filler, error) {
+	if s.blob == nil {
+		return Filler{}, errors.New("no object store")
+	}
+	r, _, err := s.blob.Get(ctx, key)
+	if err != nil {
+		return Filler{}, err
+	}
+	defer r.Close()
+	w, err := audio.ReadWAV(r)
+	if err != nil {
+		return Filler{}, err
+	}
+	pcm := w.Mono()
+	if len(pcm) == 0 {
+		return Filler{}, errors.New("the filler is empty")
+	}
+	return Filler{PCM: pcm, Rate: w.SampleRate}, nil
+}
+
+func (s *settings) speaker(ctx context.Context, v *ent.Voice, account *ent.ProviderCredential, lang string) Speaker {
+	out := Speaker{TTS: vendor(ctx, s, tts.Open, account)}
+	if v != nil && account != nil {
+		out.Voice = v.ProviderVoiceID
+		out.VoiceKey = fingerprint(account) + "/" + v.ProviderVoiceID + "/" + lang
+	}
+	return out
+}
+
+func sameUser(a, b *uuid.UUID) bool { return a != nil && b != nil && *a == *b }
+
+// cloned returns the account of a cloned voice if the voice can speak on a
+// device of the user: it is theirs and ready, an app of the tenant has the feature, and
+// the set-up that made it still serves the tenant. Otherwise it returns nil.
+func (s *settings) cloned(ctx context.Context, v *ent.Voice, userID uuid.UUID, credentials []*ent.ProviderCredential) (*ent.ProviderCredential, error) {
+	if !v.Enabled || v.Status != voice.StatusReady || v.ProviderVoiceID == "" || v.CredentialID == nil ||
+		!sameUser(v.OwnerUserID, &userID) {
+		return nil, nil
+	}
+	i := slices.IndexFunc(credentials, func(c *ent.ProviderCredential) bool {
+		return c.ID == *v.CredentialID && c.Provider == v.Provider
+	})
+	if i < 0 {
+		return nil, nil
+	}
+	// Users belong to the tenant, not to one of its apps, so the feature is off
+	// only when no app of the tenant has it.
+	brands, err := s.store.Client(ctx).Brand.Query().All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load brands: %w", err)
+	}
+	if !slices.ContainsFunc(brands, func(b *ent.Brand) bool { return slices.Contains(b.Features, "voice_clone") }) {
+		return nil, nil
+	}
+	return credentials[i], nil
 }
 
 func speechAccount(credentials []*ent.ProviderCredential, lang string) *ent.ProviderCredential {
@@ -256,9 +427,9 @@ func (s *settings) voice(ctx context.Context, preferred *ent.Voice, credentials 
 			return preferred, a, nil
 		}
 	}
-	// Once voices can belong to a user (M2), this must leave those out: nobody
-	// may end up with somebody else's cloned voice.
-	voices, err := s.store.Client(ctx).Voice.Query().Where(voice.Enabled(true)).Order(voice.ByID()).All(ctx)
+	// Only presets: nobody may end up with somebody else's cloned voice.
+	voices, err := s.store.Client(ctx).Voice.Query().
+		Where(voice.Enabled(true), voice.KindEQ(voice.KindPreset)).Order(voice.ByID()).All(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("voice: load voices: %w", err)
 	}

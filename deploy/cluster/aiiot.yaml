@@ -134,6 +134,7 @@ voice:                  # conversations; vendors, voices and personas are in the
   wake_check_consent_version: "" # the same for sending that audio to a speech provider; empty: none is sent
   wake_recording_retention: 4320h # 180 days
   wake_recordings_per_device: 200
+  clone_recording_retention: 168h # a recording for a cloned voice, at most; gone once the voice is ready
   words_dir: ""         # more blocked words: <language>.txt or all.txt
 
 xiaozhi:                # devices with the stock xiaozhi firmware

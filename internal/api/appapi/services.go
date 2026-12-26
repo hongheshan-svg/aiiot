@@ -19,6 +19,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/imagestore"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/push"
+	"github.com/hongheshan-svg/aiiot/internal/voiceclone"
 	"github.com/hongheshan-svg/aiiot/internal/voicelib"
 	"github.com/hongheshan-svg/aiiot/internal/voiceprint"
 )
@@ -28,6 +29,7 @@ type services struct {
 	control    *devicecontrol.Control
 	characters *character.Service
 	voices     voicelib.Library
+	clones     *voiceclone.Service // nil without a way to open the vendors
 	family     *family.Service
 	chats      *chat.Service
 	images     *imagestore.Store
@@ -63,6 +65,16 @@ func newServices(d *Deps) services {
 	// Without metrics to register there is nothing that can fail.
 	if s.push, err = push.New(inf.Store, push.Options{Config: cfg, Log: log, Now: d.Now}); err != nil {
 		panic(err)
+	}
+	if d.OpenSecret != nil && d.CloneVendors != nil && inf.Blob != nil {
+		o := voiceclone.Options{Log: log, Now: d.Now}
+		if c := inf.Config; c != nil {
+			o.Retention, o.Quarantine = c.Voice.CloneRecordingRetention, 2*c.Voice.SettingsMaxAge
+		}
+		// Without metrics to register there is nothing that can fail.
+		if s.clones, err = voiceclone.New(trash, d.OpenSecret, d.CloneVendors, o); err != nil {
+			panic(err)
+		}
 	}
 	s.characters = &character.Service{Store: inf.Store, Voices: s.voices, Moderate: d.Moderator}
 	s.accounts = &account.Deleter{Store: inf.Store, IAM: d.IAM, Devices: s.devices, Characters: s.characters,

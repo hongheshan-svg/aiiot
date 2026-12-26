@@ -117,6 +117,18 @@ func (f BrandFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.BrandMutation", m)
 }
 
+// The ChatMemoryFunc type is an adapter to allow the use of ordinary
+// function as ChatMemory mutator.
+type ChatMemoryFunc func(context.Context, *ent.ChatMemoryMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ChatMemoryFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ChatMemoryMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ChatMemoryMutation", m)
+}
+
 // The ChatMessageFunc type is an adapter to allow the use of ordinary
 // function as ChatMessage mutator.
 type ChatMessageFunc func(context.Context, *ent.ChatMessageMutation) (ent.Value, error)
@@ -511,6 +523,18 @@ func (f VoiceProductSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (en
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceProductSettingMutation", m)
+}
+
+// The VoiceSlotFunc type is an adapter to allow the use of ordinary
+// function as VoiceSlot mutator.
+type VoiceSlotFunc func(context.Context, *ent.VoiceSlotMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f VoiceSlotFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.VoiceSlotMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VoiceSlotMutation", m)
 }
 
 // The VoiceprintFunc type is an adapter to allow the use of ordinary

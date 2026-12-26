@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,12 +39,19 @@ const (
 
 type speakerSetup struct {
 	lock string
+	// hung: once the parent has enrolled, the service no longer answers.
+	hung    bool
+	hanging atomic.Bool
 }
 
 // embedding stands in for the speaker service: every voice is the same one.
-func embedding(t *testing.T) string {
+func embedding(t *testing.T, hanging *atomic.Bool) string {
 	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		if hanging.Load() {
+			<-r.Context().Done()
+			return
+		}
 		if r.URL.Path == "/v1/embed" {
 			select {
 			case <-time.After(time.Duration(embedTime-embedJitter+rand.N(2*embedJitter)) * time.Millisecond):
@@ -103,7 +111,7 @@ func (p *speakerSetup) prepare(t *testing.T, s *server, base string, db *store.S
 	call(t, 201, "POST", base+"/api/admin/v1/platform/provider-credentials", root, "application/json",
 		raw(map[string]any{"kind": "speaker", "provider": "voiceprint", "name": "bench",
 			"secret": "a-token-made-for-this-run",
-			"config": map[string]any{"base_url": embedding(t), "accept": 0.4, "margin": 0.05, "adult": 0.5}}))
+			"config": map[string]any{"base_url": embedding(t, &p.hanging), "accept": 0.4, "margin": 0.05, "adult": 0.5}}))
 
 	app := base + "/api/app/v1"
 	in := call(t, 201, "POST", app+"/auth/email/register", "", "application/json",
@@ -125,6 +133,7 @@ func (p *speakerSetup) prepare(t *testing.T, s *server, base string, db *store.S
 	require.NoError(t, m.WriteField("consent", "true"))
 	require.NoError(t, m.Close())
 	call(t, 200, "PUT", app+"/members/"+member+"/voiceprint", token, m.FormDataContentType(), form.Bytes())
+	p.hanging.Store(p.hung)
 
 	c := db.Client(own)
 	user := c.EndUser.Query().Where(enduser.Email("bench@example.com")).OnlyX(own)
@@ -138,11 +147,18 @@ func TestVoiceprintLatency(t *testing.T) {
 	if os.Getenv("AIIOT_BENCH_LATENCY") == "" {
 		t.Skip("set AIIOT_BENCH_LATENCY=1")
 	}
-	for _, lock := range []string{"off", "soft", "strict"} {
+	for _, c := range []struct {
+		lock string
+		hung bool
+	}{{"off", false}, {"soft", false}, {"strict", false}, {"off", true}, {"soft", true}, {"strict", true}} {
+		name := c.lock
+		if c.hung {
+			name += "-hung"
+		}
 		for _, transport := range []string{"", sim.TransportMQTT} {
 			for _, toys := range []int{1, 50} {
-				t.Run(fmt.Sprintf("%s/%s/%d", lock, cmpOr(transport, "websocket"), toys), func(t *testing.T) {
-					latency(t, transport, toys, 500, nil, &speakerSetup{lock: lock})
+				t.Run(fmt.Sprintf("%s/%s/%d", name, cmpOr(transport, "websocket"), toys), func(t *testing.T) {
+					latency(t, transport, toys, 500, nil, &speakerSetup{lock: c.lock, hung: c.hung})
 				})
 			}
 		}

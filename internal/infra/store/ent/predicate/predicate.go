@@ -33,6 +33,9 @@ type BlobDeletion func(*sql.Selector)
 // Brand is the predicate function for brand builders.
 type Brand func(*sql.Selector)
 
+// ChatMemory is the predicate function for chatmemory builders.
+type ChatMemory func(*sql.Selector)
+
 // ChatMessage is the predicate function for chatmessage builders.
 type ChatMessage func(*sql.Selector)
 
@@ -131,6 +134,9 @@ type VoiceDeviceSetting func(*sql.Selector)
 
 // VoiceProductSetting is the predicate function for voiceproductsetting builders.
 type VoiceProductSetting func(*sql.Selector)
+
+// VoiceSlot is the predicate function for voiceslot builders.
+type VoiceSlot func(*sql.Selector)
 
 // Voiceprint is the predicate function for voiceprint builders.
 type Voiceprint func(*sql.Selector)

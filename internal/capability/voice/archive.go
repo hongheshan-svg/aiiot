@@ -15,11 +15,14 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmemory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/familymember"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/usagerecord"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 )
 
 // MemoryKey says whose memory is meant. A zero id means none.
@@ -40,6 +43,12 @@ type Exchange struct {
 	Assistant string
 	// Member who spoke, if known.
 	Member uuid.UUID
+	// Owner is the member who surely said it, whose memory it goes to; zero is
+	// what is remembered of the household.
+	Owner uuid.UUID
+	// Private: from an earlier conversation and somebody's own, so only for the
+	// model when Owner is surely the one speaking.
+	Private bool
 }
 
 // Memory is what an agent remembers from earlier conversations.
@@ -67,6 +76,8 @@ type Entry struct {
 	// Member who said it, if known, and what the member is called.
 	Member     uuid.UUID
 	MemberName string
+	// Sure: what only Member may be reminded of.
+	Sure bool
 }
 
 // Usage is what vendors charge for.
@@ -97,9 +108,8 @@ type Archive interface {
 	AddUsage(ctx context.Context, deviceID uuid.UUID, day string, u Usage) error
 }
 
-// archive is the Archive in the database. A message keeps who said it. There is
-// no memory of a member of its own yet: that needs summaries by member, for
-// which there is no table.
+// archive is the Archive in the database. The memory of the household is kept
+// on the chats, that of a member in the memories of the chats.
 type archive struct {
 	store *store.Store
 	// dropped holds, by chat id, the first turn that was dropped.
@@ -126,21 +136,31 @@ var errOwnerGone = errors.New("voice: the turn is dropped: the owner the convers
 const recallChats = 20
 
 func (a archive) Recall(ctx context.Context, k MemoryKey, turns int) (Memory, error) {
-	if k.MemberID != uuid.Nil {
-		return Memory{}, nil
-	}
 	c := a.store.Client(ctx)
-	q := c.ChatSession.Query().Where(chatsession.DeviceID(k.DeviceID))
+	of := []predicate.ChatSession{chatsession.DeviceID(k.DeviceID)}
 	if k.AgentID != uuid.Nil {
-		q.Where(chatsession.AgentID(k.AgentID))
+		of = append(of, chatsession.AgentID(k.AgentID))
 	} else {
-		q.Where(chatsession.AgentIDIsNil())
+		of = append(of, chatsession.AgentIDIsNil())
 	}
 	if k.UserID != uuid.Nil {
-		q.Where(chatsession.UserID(k.UserID))
+		of = append(of, chatsession.UserID(k.UserID))
 	} else {
-		q.Where(chatsession.UserIDIsNil())
+		of = append(of, chatsession.UserIDIsNil())
 	}
+	if k.MemberID != uuid.Nil {
+		latest, err := c.ChatMemory.Query().
+			Where(chatmemory.MemberID(k.MemberID), chatmemory.HasSessionWith(of...)).
+			Order(chatmemory.BySessionID(sql.OrderDesc())).First(ctx)
+		if ent.IsNotFound(err) {
+			return Memory{}, nil
+		}
+		if err != nil {
+			return Memory{}, fmt.Errorf("voice: recall a member: %w", err)
+		}
+		return Memory{Summary: latest.Summary}, nil
+	}
+	q := c.ChatSession.Query().Where(of...)
 	chats, err := q.Order(chatsession.ByID(sql.OrderDesc())).Limit(recallChats).All(ctx)
 	if err != nil {
 		return Memory{}, fmt.Errorf("voice: recall chats: %w", err)
@@ -163,9 +183,27 @@ func (a archive) Recall(ctx context.Context, k MemoryKey, turns int) (Memory, er
 		return Memory{}, fmt.Errorf("voice: recall messages: %w", err)
 	}
 	slices.Reverse(messages)
+	// Where the window starts in the middle of a turn, whose answer it is
+	// cannot be told.
+	if len(messages) == 2*turns && len(messages) > 0 && messages[0].Role == chatmessage.RoleAssistant {
+		messages = messages[1:]
+	}
+	gone := false // the latest question was of somebody who is forgotten
 	for _, msg := range messages {
 		if msg.Role == chatmessage.RoleUser {
-			m.Recent = append(m.Recent, Exchange{User: msg.Text})
+			e := Exchange{User: msg.Text}
+			gone = false
+			if msg.SpeakerSure {
+				if msg.SpeakerMemberID == nil {
+					gone = true
+					continue
+				}
+				e.Member, e.Owner, e.Private = *msg.SpeakerMemberID, *msg.SpeakerMemberID, true
+			}
+			m.Recent = append(m.Recent, e)
+			continue
+		}
+		if gone {
 			continue
 		}
 		answer, p, isPhrase := scripted(msg.Text)
@@ -294,6 +332,9 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 			if slices.Contains(members, e.Member) {
 				rows[i].SetSpeakerMemberID(e.Member)
 			}
+			if e.Sure {
+				rows[i].SetSpeakerSure(true)
+			}
 			if len(e.Latency) > 0 {
 				rows[i].SetLatencyMs(e.Latency)
 			}
@@ -306,9 +347,6 @@ func (a archive) saveTurn(ctx context.Context, c Chat, entries []Entry) error {
 }
 
 func (a archive) SaveSummary(ctx context.Context, c Chat, k MemoryKey, summary string) error {
-	if k.MemberID != uuid.Nil {
-		return nil
-	}
 	// A summary is made of what the conversation holds, which may include what
 	// was said while the account was disabled.
 	if _, ok := a.withheld.Load(c.ID); ok {
@@ -324,7 +362,39 @@ func (a archive) SaveSummary(ctx context.Context, c Chat, k MemoryKey, summary s
 			return nil
 		}
 	}
+	if k.MemberID != uuid.Nil {
+		return a.saveMemory(ctx, c, k.MemberID, summary)
+	}
 	return a.store.Client(ctx).ChatSession.Update().Where(chatsession.ID(c.ID)).SetSummary(summary).Exec(ctx)
+}
+
+// saveMemory replaces what a chat remembers of one member. Of a member whose
+// voiceprint is gone meanwhile nothing is kept.
+func (a archive) saveMemory(ctx context.Context, c Chat, member uuid.UUID, summary string) error {
+	err := a.store.WithTx(ctx, func(ctx context.Context, db *ent.Client) error {
+		// Whoever removes a member or a voiceprint locks the owner too.
+		if err := stillOwner(ctx, db, c); err != nil {
+			return err
+		}
+		enrolled, err := db.Voiceprint.Query().Where(voiceprint.MemberID(member)).Exist(ctx)
+		if err != nil || !enrolled {
+			return err
+		}
+		chat, err := db.ChatSession.Query().Where(chatsession.ID(c.ID)).Exist(ctx)
+		if err != nil || !chat {
+			return err
+		}
+		n, err := db.ChatMemory.Update().Where(chatmemory.SessionID(c.ID), chatmemory.MemberID(member)).
+			SetSummary(summary).Save(ctx)
+		if err != nil || n > 0 {
+			return err
+		}
+		return db.ChatMemory.Create().SetSessionID(c.ID).SetMemberID(member).SetSummary(summary).Exec(ctx)
+	})
+	if errors.Is(err, errOwnerGone) || errors.Is(err, errOwnerDisabled) {
+		return nil
+	}
+	return err
 }
 
 func (a archive) EndChat(ctx context.Context, c Chat, at time.Time) error {

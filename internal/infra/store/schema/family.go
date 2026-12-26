@@ -20,6 +20,8 @@ func (FamilyMember) Fields() []ent.Field {
 		field.String("name").NotEmpty().Comment("What the toy calls the person."),
 		field.Enum("role").Values("adult", "child"),
 		field.String("avatar_url").Default(""),
+		field.Int("voice_revision").Default(0).NonNegative().
+			Comment("Counts the deletions of the voiceprint, so that an enrolment begun before one does not undo it."),
 	}
 }
 

@@ -77,6 +77,7 @@ func provokeConsole(t *testing.T, e *apitest.Env, inAcme admin) {
 			"defaults":     func(t *testing.T) { applyDefaultsScenario(t, storetest.New(t)) },
 			"firmware":     func(t *testing.T) { firmwareScenario(t, storetest.New(t)) },
 			"messages":     func(t *testing.T) { messageScenario(t, storetest.New(t)) },
+			"voice slots":  func(t *testing.T) { voiceSlotScenario(t, storetest.New(t)) },
 			"app firmware": func(t *testing.T) { appFirmwareScenario(t, storetest.New(t)) },
 		} {
 			t.Run(name, func(t *testing.T) {

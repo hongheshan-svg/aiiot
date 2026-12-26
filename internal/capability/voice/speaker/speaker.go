@@ -310,10 +310,12 @@ func (r *Recognizer) thresholds(t Thresholds) Thresholds {
 func match(v Vector, model string, members []Member, t Thresholds) Result {
 	best, second := -1.0, -1.0
 	var who Member
+	comparable := false
 	for _, m := range members {
 		if m.Model != model {
 			continue
 		}
+		comparable = true
 		switch s := Similarity(v, m.Vector); {
 		case s > best:
 			if m.ID != who.ID {
@@ -323,6 +325,10 @@ func match(v Vector, model string, members []Member, t Thresholds) Result {
 		case s > second && m.ID != who.ID:
 			second = s
 		}
+	}
+	// Voiceprints of another model say nothing about who this is.
+	if !comparable && len(members) > 0 {
+		return Result{Status: Unavailable, Vector: v}
 	}
 	res := Result{Status: Unknown, Score: best, Vector: v, Family: best >= t.Family}
 	if best >= t.Accept && best-second >= t.Margin {

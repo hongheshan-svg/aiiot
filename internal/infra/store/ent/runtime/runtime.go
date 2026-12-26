@@ -18,6 +18,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/auditlog"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/blobdeletion"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/brand"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmemory"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatmessage"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/chatsession"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/claimcode"
@@ -52,6 +53,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceprint"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
@@ -490,10 +492,43 @@ func init() {
 	brandDescTermsVersion := brandFields[18].Descriptor()
 	// brand.DefaultTermsVersion holds the default value on creation for the terms_version field.
 	brand.DefaultTermsVersion = brandDescTermsVersion.Default.(string)
+	// brandDescVoiceCloneLimit is the schema descriptor for voice_clone_limit field.
+	brandDescVoiceCloneLimit := brandFields[19].Descriptor()
+	// brand.DefaultVoiceCloneLimit holds the default value on creation for the voice_clone_limit field.
+	brand.DefaultVoiceCloneLimit = brandDescVoiceCloneLimit.Default.(int)
+	// brand.VoiceCloneLimitValidator is a validator for the "voice_clone_limit" field. It is called by the builders before save.
+	brand.VoiceCloneLimitValidator = brandDescVoiceCloneLimit.Validators[0].(func(int) error)
 	// brandDescID is the schema descriptor for id field.
 	brandDescID := brandMixinFields0[0].Descriptor()
 	// brand.DefaultID holds the default value on creation for the id field.
 	brand.DefaultID = brandDescID.Default.(func() uuid.UUID)
+	chatmemoryMixin := schema.ChatMemory{}.Mixin()
+	chatmemoryMixinHooks1 := chatmemoryMixin[1].Hooks()
+	chatmemory.Hooks[0] = chatmemoryMixinHooks1[0]
+	chatmemoryMixinInters1 := chatmemoryMixin[1].Interceptors()
+	chatmemory.Interceptors[0] = chatmemoryMixinInters1[0]
+	chatmemoryMixinFields0 := chatmemoryMixin[0].Fields()
+	_ = chatmemoryMixinFields0
+	chatmemoryFields := schema.ChatMemory{}.Fields()
+	_ = chatmemoryFields
+	// chatmemoryDescCreatedAt is the schema descriptor for created_at field.
+	chatmemoryDescCreatedAt := chatmemoryMixinFields0[1].Descriptor()
+	// chatmemory.DefaultCreatedAt holds the default value on creation for the created_at field.
+	chatmemory.DefaultCreatedAt = chatmemoryDescCreatedAt.Default.(func() time.Time)
+	// chatmemoryDescUpdatedAt is the schema descriptor for updated_at field.
+	chatmemoryDescUpdatedAt := chatmemoryMixinFields0[2].Descriptor()
+	// chatmemory.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	chatmemory.DefaultUpdatedAt = chatmemoryDescUpdatedAt.Default.(func() time.Time)
+	// chatmemory.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	chatmemory.UpdateDefaultUpdatedAt = chatmemoryDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// chatmemoryDescSummary is the schema descriptor for summary field.
+	chatmemoryDescSummary := chatmemoryFields[2].Descriptor()
+	// chatmemory.DefaultSummary holds the default value on creation for the summary field.
+	chatmemory.DefaultSummary = chatmemoryDescSummary.Default.(string)
+	// chatmemoryDescID is the schema descriptor for id field.
+	chatmemoryDescID := chatmemoryMixinFields0[0].Descriptor()
+	// chatmemory.DefaultID holds the default value on creation for the id field.
+	chatmemory.DefaultID = chatmemoryDescID.Default.(func() uuid.UUID)
 	chatmessageMixin := schema.ChatMessage{}.Mixin()
 	chatmessageMixinHooks1 := chatmessageMixin[1].Hooks()
 	chatmessage.Hooks[0] = chatmessageMixinHooks1[0]
@@ -521,12 +556,16 @@ func init() {
 	chatmessageDescSpeakerName := chatmessageFields[5].Descriptor()
 	// chatmessage.DefaultSpeakerName holds the default value on creation for the speaker_name field.
 	chatmessage.DefaultSpeakerName = chatmessageDescSpeakerName.Default.(string)
+	// chatmessageDescSpeakerSure is the schema descriptor for speaker_sure field.
+	chatmessageDescSpeakerSure := chatmessageFields[6].Descriptor()
+	// chatmessage.DefaultSpeakerSure holds the default value on creation for the speaker_sure field.
+	chatmessage.DefaultSpeakerSure = chatmessageDescSpeakerSure.Default.(bool)
 	// chatmessageDescEmotion is the schema descriptor for emotion field.
-	chatmessageDescEmotion := chatmessageFields[6].Descriptor()
+	chatmessageDescEmotion := chatmessageFields[7].Descriptor()
 	// chatmessage.DefaultEmotion holds the default value on creation for the emotion field.
 	chatmessage.DefaultEmotion = chatmessageDescEmotion.Default.(string)
 	// chatmessageDescToolName is the schema descriptor for tool_name field.
-	chatmessageDescToolName := chatmessageFields[7].Descriptor()
+	chatmessageDescToolName := chatmessageFields[8].Descriptor()
 	// chatmessage.DefaultToolName holds the default value on creation for the tool_name field.
 	chatmessage.DefaultToolName = chatmessageDescToolName.Default.(string)
 	// chatmessageDescID is the schema descriptor for id field.
@@ -927,6 +966,12 @@ func init() {
 	familymemberDescAvatarURL := familymemberFields[3].Descriptor()
 	// familymember.DefaultAvatarURL holds the default value on creation for the avatar_url field.
 	familymember.DefaultAvatarURL = familymemberDescAvatarURL.Default.(string)
+	// familymemberDescVoiceRevision is the schema descriptor for voice_revision field.
+	familymemberDescVoiceRevision := familymemberFields[4].Descriptor()
+	// familymember.DefaultVoiceRevision holds the default value on creation for the voice_revision field.
+	familymember.DefaultVoiceRevision = familymemberDescVoiceRevision.Default.(int)
+	// familymember.VoiceRevisionValidator is a validator for the "voice_revision" field. It is called by the builders before save.
+	familymember.VoiceRevisionValidator = familymemberDescVoiceRevision.Validators[0].(func(int) error)
 	// familymemberDescID is the schema descriptor for id field.
 	familymemberDescID := familymemberMixinFields0[0].Descriptor()
 	// familymember.DefaultID holds the default value on creation for the id field.
@@ -1807,6 +1852,20 @@ func init() {
 	voiceDescSampleKey := voiceFields[12].Descriptor()
 	// voice.DefaultSampleKey holds the default value on creation for the sample_key field.
 	voice.DefaultSampleKey = voiceDescSampleKey.Default.(string)
+	// voiceDescRecordingKey is the schema descriptor for recording_key field.
+	voiceDescRecordingKey := voiceFields[15].Descriptor()
+	// voice.DefaultRecordingKey holds the default value on creation for the recording_key field.
+	voice.DefaultRecordingKey = voiceDescRecordingKey.Default.(string)
+	// voiceDescRequestKey is the schema descriptor for request_key field.
+	voiceDescRequestKey := voiceFields[16].Descriptor()
+	// voice.DefaultRequestKey holds the default value on creation for the request_key field.
+	voice.DefaultRequestKey = voiceDescRequestKey.Default.(string)
+	// voiceDescFillerTries is the schema descriptor for filler_tries field.
+	voiceDescFillerTries := voiceFields[21].Descriptor()
+	// voice.DefaultFillerTries holds the default value on creation for the filler_tries field.
+	voice.DefaultFillerTries = voiceDescFillerTries.Default.(int)
+	// voice.FillerTriesValidator is a validator for the "filler_tries" field. It is called by the builders before save.
+	voice.FillerTriesValidator = voiceDescFillerTries.Validators[0].(func(int) error)
 	// voiceDescID is the schema descriptor for id field.
 	voiceDescID := voiceMixinFields0[0].Descriptor()
 	// voice.DefaultID holds the default value on creation for the id field.
@@ -1861,6 +1920,63 @@ func init() {
 	voiceproductsettingDescID := voiceproductsettingMixinFields0[0].Descriptor()
 	// voiceproductsetting.DefaultID holds the default value on creation for the id field.
 	voiceproductsetting.DefaultID = voiceproductsettingDescID.Default.(func() uuid.UUID)
+	voiceslotMixin := schema.VoiceSlot{}.Mixin()
+	voiceslotMixinHooks1 := voiceslotMixin[1].Hooks()
+	voiceslot.Hooks[0] = voiceslotMixinHooks1[0]
+	voiceslotMixinInters1 := voiceslotMixin[1].Interceptors()
+	voiceslot.Interceptors[0] = voiceslotMixinInters1[0]
+	voiceslotMixinFields0 := voiceslotMixin[0].Fields()
+	_ = voiceslotMixinFields0
+	voiceslotFields := schema.VoiceSlot{}.Fields()
+	_ = voiceslotFields
+	// voiceslotDescCreatedAt is the schema descriptor for created_at field.
+	voiceslotDescCreatedAt := voiceslotMixinFields0[1].Descriptor()
+	// voiceslot.DefaultCreatedAt holds the default value on creation for the created_at field.
+	voiceslot.DefaultCreatedAt = voiceslotDescCreatedAt.Default.(func() time.Time)
+	// voiceslotDescUpdatedAt is the schema descriptor for updated_at field.
+	voiceslotDescUpdatedAt := voiceslotMixinFields0[2].Descriptor()
+	// voiceslot.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	voiceslot.DefaultUpdatedAt = voiceslotDescUpdatedAt.Default.(func() time.Time)
+	// voiceslot.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	voiceslot.UpdateDefaultUpdatedAt = voiceslotDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceslotDescProvider is the schema descriptor for provider field.
+	voiceslotDescProvider := voiceslotFields[1].Descriptor()
+	// voiceslot.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	voiceslot.ProviderValidator = voiceslotDescProvider.Validators[0].(func(string) error)
+	// voiceslotDescSpeakerID is the schema descriptor for speaker_id field.
+	voiceslotDescSpeakerID := voiceslotFields[2].Descriptor()
+	// voiceslot.SpeakerIDValidator is a validator for the "speaker_id" field. It is called by the builders before save.
+	voiceslot.SpeakerIDValidator = voiceslotDescSpeakerID.Validators[0].(func(string) error)
+	// voiceslotDescListed is the schema descriptor for listed field.
+	voiceslotDescListed := voiceslotFields[5].Descriptor()
+	// voiceslot.DefaultListed holds the default value on creation for the listed field.
+	voiceslot.DefaultListed = voiceslotDescListed.Default.(bool)
+	// voiceslotDescRemoved is the schema descriptor for removed field.
+	voiceslotDescRemoved := voiceslotFields[6].Descriptor()
+	// voiceslot.DefaultRemoved holds the default value on creation for the removed field.
+	voiceslot.DefaultRemoved = voiceslotDescRemoved.Default.(bool)
+	// voiceslotDescUnusable is the schema descriptor for unusable field.
+	voiceslotDescUnusable := voiceslotFields[7].Descriptor()
+	// voiceslot.DefaultUnusable holds the default value on creation for the unusable field.
+	voiceslot.DefaultUnusable = voiceslotDescUnusable.Default.(bool)
+	// voiceslotDescTrained is the schema descriptor for trained field.
+	voiceslotDescTrained := voiceslotFields[8].Descriptor()
+	// voiceslot.DefaultTrained holds the default value on creation for the trained field.
+	voiceslot.DefaultTrained = voiceslotDescTrained.Default.(bool)
+	// voiceslotDescTrainingsLeft is the schema descriptor for trainings_left field.
+	voiceslotDescTrainingsLeft := voiceslotFields[9].Descriptor()
+	// voiceslot.DefaultTrainingsLeft holds the default value on creation for the trainings_left field.
+	voiceslot.DefaultTrainingsLeft = voiceslotDescTrainingsLeft.Default.(int)
+	// voiceslotDescAttempts is the schema descriptor for attempts field.
+	voiceslotDescAttempts := voiceslotFields[13].Descriptor()
+	// voiceslot.DefaultAttempts holds the default value on creation for the attempts field.
+	voiceslot.DefaultAttempts = voiceslotDescAttempts.Default.(int)
+	// voiceslot.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	voiceslot.AttemptsValidator = voiceslotDescAttempts.Validators[0].(func(int) error)
+	// voiceslotDescID is the schema descriptor for id field.
+	voiceslotDescID := voiceslotMixinFields0[0].Descriptor()
+	// voiceslot.DefaultID holds the default value on creation for the id field.
+	voiceslot.DefaultID = voiceslotDescID.Default.(func() uuid.UUID)
 	voiceprintMixin := schema.Voiceprint{}.Mixin()
 	voiceprintMixinHooks1 := voiceprintMixin[1].Hooks()
 	voiceprint.Hooks[0] = voiceprintMixinHooks1[0]

@@ -38,6 +38,7 @@ var (
 type segment struct {
 	text   string
 	phrase bool // the platform's words, not the model's
+	filler bool // said while the answer is awaited; no part of the reply
 
 	frames   int  // encoded
 	sent     int  // handed to the gateway
@@ -232,6 +233,9 @@ func (o *output) spoken() (all, model string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, seg := range o.said {
+		if seg.filler {
+			continue
+		}
 		s := seg.text
 		if seg.cut {
 			// The full length of a piece is not known before it is synthesised.
@@ -324,7 +328,9 @@ func (o *output) step(now time.Time) (wait time.Duration, done bool) {
 		}
 		if len(o.said) == 0 || o.said[len(o.said)-1] != p.seg {
 			o.said = append(o.said, p.seg)
-			_ = o.s.Send(core.Transcript{Role: core.RoleAssistant, Text: p.seg.text})
+			if !p.seg.filler {
+				_ = o.s.Send(core.Transcript{Role: core.RoleAssistant, Text: p.seg.text})
+			}
 		}
 		_ = o.s.Send(core.MediaFrame{Payload: p.data, Timestamp: o.clock})
 		p.seg.sent++
@@ -383,12 +389,21 @@ type synthesiser struct {
 	o       *output
 	timeout time.Duration
 	// open returns a new session of the vendor, bound to ctx.
-	open func(ctx context.Context) (tts.Session, error)
-	// cached returns the kept audio of a phrase, or nil; keep keeps it.
+	open func(ctx context.Context) (*spoken, error)
+	// cached returns the kept audio of a phrase in the voice that speaks now,
+	// or nil; keep keeps what a session made, under its voice.
 	cached func(text string) []int16
-	keep   func(text string, pcm []int16)
-	used   func(characters int)
-	first  func() // the first audio has arrived
+	keep   func(s *spoken, text string, pcm []int16)
+	// kept, if set, is told that kept audio is about to be played. cached is
+	// called with the output locked, this is not.
+	kept  func()
+	used  func(characters int)
+	first func() // the first audio has arrived
+	// voice, if set, follows the cloned voice of the reply.
+	voice *replyVoice
+	// fallback, if set, is asked when the vendor has failed: it reports whether
+	// there is another voice to go on with, which open then opens.
+	fallback func(err error) bool
 	// sorry is what to say when the vendor has failed for good. Its kept audio
 	// is played, or else the text is shown.
 	sorry func() string
@@ -506,11 +521,17 @@ func (y *synthesiser) synthesise(ctx context.Context) error {
 				continue
 			}
 			y.o.received(seg)
+			if y.kept != nil {
+				y.kept()
+			}
 			if err := y.playKept(epoch, seg, pcm); err != nil && !errors.Is(err, errDiscarded) {
 				y.giveUp(epoch)
 				return err
 			}
 			continue
+		}
+		if y.voice != nil {
+			y.voice.gaveText()
 		}
 		progress, err := y.speak(epoch)
 		switch {
@@ -523,7 +544,13 @@ func (y *synthesiser) synthesise(ctx context.Context) error {
 		}
 		// A connection that breaks between two sentences, for example because
 		// it was idle, is worth a second try.
-		if retried || !(provider.Retryable(err) || errors.Is(err, errSlow)) {
+		again := !retried && (provider.Retryable(err) || errors.Is(err, errSlow))
+		// A voice that does not answer is not waited for twice.
+		if errors.Is(err, errLate) || (!again || errors.Is(err, errSlow)) && y.fallback != nil && y.fallback(err) {
+			retried = false
+			continue
+		}
+		if !again {
 			y.giveUp(epoch)
 			return err
 		}
@@ -581,7 +608,12 @@ func (y *synthesiser) playKept(epoch context.Context, seg *segment, pcm []int16)
 func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	ctx, cancel := context.WithCancelCause(epoch)
 	defer cancel(nil)
-	watch := time.AfterFunc(y.timeout, func() { cancel(errSlow) })
+	if y.voice != nil {
+		y.voice.listen(cancel)
+		defer y.voice.listen(nil)
+	}
+	timeout := y.timeout
+	watch := time.AfterFunc(timeout, func() { cancel(errSlow) })
 	defer watch.Stop()
 	explain := func(err error) error {
 		if err != nil && ctx.Err() != nil {
@@ -592,6 +624,10 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	s, err := y.open(ctx)
 	if err != nil {
 		return false, explain(err)
+	}
+	if s.cloned && y.voice != nil && y.voice.speaking() {
+		timeout = clonedPatience
+		watch.Reset(timeout)
 	}
 	enc, err := y.encoder()
 	if err != nil {
@@ -604,12 +640,17 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	var mu sync.Mutex
 	var given []*segment
 	heard, closing := 0, false // segments with audio or an end; Finish was called
-	expect := func() {         // mu is held
-		if closing || heard < len(given) {
-			watch.Reset(y.timeout)
-		} else {
+	armed := true
+	expect := func() { // mu is held
+		switch {
+		case !closing && heard >= len(given):
 			watch.Stop()
+			armed = false
+		case !armed || !s.cloned:
+			watch.Reset(timeout)
+			armed = true
 		}
+		// The wait for a cloned voice is not extended by further text.
 	}
 	mu.Lock()
 	expect()
@@ -661,7 +702,7 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 			return err
 		}
 		if current.phrase && y.keep != nil {
-			y.keep(current.text, pcm)
+			y.keep(s, current.text, pcm)
 		}
 		current, pcm = nil, nil
 		return nil
@@ -669,6 +710,9 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	for {
 		ev, err := s.Recv()
 		if errors.Is(err, io.EOF) {
+			if !progress && errors.Is(context.Cause(ctx), errLate) {
+				return false, errLate
+			}
 			return progress, end()
 		}
 		if err != nil {
@@ -694,17 +738,29 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 			}
 			current = given[ev.Index]
 			heard = ev.Index // those before had nothing to say, if no audio came
+			armed = false
 			expect()
 			mu.Unlock()
 		case tts.Audio:
 			if current == nil || len(ev.PCM) == 0 {
 				continue
 			}
-			if !progress && y.first != nil {
-				y.first()
+			if !progress {
+				if s.cloned && y.voice != nil {
+					if !y.voice.claim() {
+						continue // too late: the default voice says it
+					}
+					mu.Lock()
+					timeout = clonedPatience
+					mu.Unlock()
+				}
+				if y.first != nil {
+					y.first()
+				}
 			}
 			progress = true
 			mu.Lock()
+			armed = false
 			heard = max(heard, slices.Index(given, current)+1)
 			expect()
 			mu.Unlock()

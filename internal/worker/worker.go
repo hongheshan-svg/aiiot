@@ -12,6 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
@@ -23,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
 	"github.com/hongheshan-svg/aiiot/internal/push"
 	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
+	"github.com/hongheshan-svg/aiiot/internal/voiceclone"
 	"github.com/hongheshan-svg/aiiot/internal/wakeword"
 )
 
@@ -33,6 +35,10 @@ const sweepInterval = time.Minute
 // retentionInterval is how often old samples are removed. Every worker node does
 // it: removing what another has removed does nothing.
 const retentionInterval = time.Hour
+
+// cloneInterval is how often the voices being made and the slots to release are
+// looked at. Every worker node does it: each takes one under a lease.
+const cloneInterval = 2 * time.Second
 
 type role struct {
 	log      *slog.Logger
@@ -52,20 +58,23 @@ type role struct {
 	pushes    *push.Service // nil without a database and a configuration
 	pushEvery time.Duration
 
+	clones *voiceclone.Service // nil without a database, an object store and a configuration
+
 	stop context.CancelFunc
 	jobs sync.WaitGroup
 }
 
 // New builds the worker role. It cannot open the secrets of services, so it
 // pushes only through those that have none.
-func New(h app.Host) (app.Component, error) { return build(h, nil) }
+func New(h app.Host) (app.Component, error) { return build(h, nil, nil) }
 
-// NewWith is New with a way to open the secrets of services, for pushing.
-func NewWith(open serviceconf.Opener) app.RoleConstructor {
-	return func(h app.Host) (app.Component, error) { return build(h, open) }
+// NewWith is New with a way to open the secrets of services, for pushing and
+// for cloned voices, and the vendors that make those.
+func NewWith(open serviceconf.Opener, clones core.CloneOpener) app.RoleConstructor {
+	return func(h app.Host) (app.Component, error) { return build(h, open, clones) }
 }
 
-func build(h app.Host, open serviceconf.Opener) (app.Component, error) {
+func build(h app.Host, open serviceconf.Opener, clones core.CloneOpener) (app.Component, error) {
 	r := &role{log: h.Infra.Log, store: h.Infra.Store, interval: sweepInterval, objects: h.Infra.Blob, samples: h.Infra.TSDB,
 		every: retentionInterval,
 		removed: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "aiiot", Subsystem: "telemetry",
@@ -92,6 +101,16 @@ func build(h app.Host, open serviceconf.Opener) (app.Component, error) {
 		}
 		r.pushEvery = c.Push.Interval
 	}
+	if c := h.Infra.Config; c != nil && r.store != nil && r.objects != nil && open != nil && clones != nil {
+		log := r.log.With("component", "voiceclone")
+		var err error
+		r.clones, err = voiceclone.New(blobtrash.Bin{Store: r.store, Blob: r.objects, Log: log}, open, clones,
+			voiceclone.Options{Retention: c.Voice.CloneRecordingRetention, Quarantine: 2 * c.Voice.SettingsMaxAge,
+				Log: log, Metrics: h.Metrics})
+		if err != nil {
+			return nil, fmt.Errorf("worker: %w", err)
+		}
+	}
 	if h.Metrics != nil {
 		if err := h.Metrics.Register(r.removed); err != nil {
 			return nil, fmt.Errorf("worker: metrics: %w", err)
@@ -115,6 +134,9 @@ func (r *role) Start(context.Context) error {
 	if r.store != nil && r.objects != nil {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.empty) })
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.expireRecordings) })
+	}
+	if r.clones != nil {
+		r.jobs.Go(func() { repeat(ctx, cloneInterval, r.clone) })
 	}
 	if r.upgrades != nil {
 		r.jobs.Go(func() { repeat(ctx, r.upgrades.SweepInterval(r.interval), r.overdue) })
@@ -205,6 +227,14 @@ func (r *role) expireRecordings(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		r.log.Warn("could not remove expired wake word recordings", "error", err)
+	}
+}
+
+// clone goes on with the cloned voices being made and releases the speaker
+// slots of deleted ones.
+func (r *role) clone(ctx context.Context) {
+	if err := r.clones.Run(ctx); err != nil && ctx.Err() == nil {
+		r.log.Warn("could not go on with the cloned voices", "error", err)
 	}
 }
 

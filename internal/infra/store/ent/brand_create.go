@@ -259,6 +259,20 @@ func (_c *BrandCreate) SetNillableTermsVersion(v *string) *BrandCreate {
 	return _c
 }
 
+// SetVoiceCloneLimit sets the "voice_clone_limit" field.
+func (_c *BrandCreate) SetVoiceCloneLimit(v int) *BrandCreate {
+	_c.mutation.SetVoiceCloneLimit(v)
+	return _c
+}
+
+// SetNillableVoiceCloneLimit sets the "voice_clone_limit" field if the given value is not nil.
+func (_c *BrandCreate) SetNillableVoiceCloneLimit(v *int) *BrandCreate {
+	if v != nil {
+		_c.SetVoiceCloneLimit(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *BrandCreate) SetID(v uuid.UUID) *BrandCreate {
 	_c.mutation.SetID(v)
@@ -393,6 +407,10 @@ func (_c *BrandCreate) defaults() error {
 		v := brand.DefaultTermsVersion
 		_c.mutation.SetTermsVersion(v)
 	}
+	if _, ok := _c.mutation.VoiceCloneLimit(); !ok {
+		v := brand.DefaultVoiceCloneLimit
+		_c.mutation.SetVoiceCloneLimit(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if brand.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized brand.DefaultID (forgotten import ent/runtime?)")
@@ -507,6 +525,14 @@ func (_c *BrandCreate) check() error {
 	}
 	if _, ok := _c.mutation.TermsVersion(); !ok {
 		return &ValidationError{Name: "terms_version", err: errors.New(`ent: missing required field "Brand.terms_version"`)}
+	}
+	if _, ok := _c.mutation.VoiceCloneLimit(); !ok {
+		return &ValidationError{Name: "voice_clone_limit", err: errors.New(`ent: missing required field "Brand.voice_clone_limit"`)}
+	}
+	if v, ok := _c.mutation.VoiceCloneLimit(); ok {
+		if err := brand.VoiceCloneLimitValidator(v); err != nil {
+			return &ValidationError{Name: "voice_clone_limit", err: fmt.Errorf(`ent: validator failed for field "Brand.voice_clone_limit": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Brand.tenant"`)}
@@ -629,6 +655,10 @@ func (_c *BrandCreate) createSpec() (*Brand, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.TermsVersion(); ok {
 		_spec.SetField(brand.FieldTermsVersion, field.TypeString, value)
 		_node.TermsVersion = value
+	}
+	if value, ok := _c.mutation.VoiceCloneLimit(); ok {
+		_spec.SetField(brand.FieldVoiceCloneLimit, field.TypeInt, value)
+		_node.VoiceCloneLimit = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
