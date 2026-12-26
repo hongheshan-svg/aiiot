@@ -82,6 +82,9 @@ func (t *turn) answer() error {
 		}
 	}
 
+	// The device answers: from here on a filler may be said before the answer.
+	t.voice.speaks()
+
 	verdict, err := c.moderate(ctx, p, moderation.Heard, t.heard, who)
 	if err != nil {
 		return err

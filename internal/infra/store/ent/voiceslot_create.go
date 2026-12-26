@@ -70,6 +70,12 @@ func (_c *VoiceSlotCreate) SetCredentialID(v uuid.UUID) *VoiceSlotCreate {
 	return _c
 }
 
+// SetProvider sets the "provider" field.
+func (_c *VoiceSlotCreate) SetProvider(v string) *VoiceSlotCreate {
+	_c.mutation.SetProvider(v)
+	return _c
+}
+
 // SetSpeakerID sets the "speaker_id" field.
 func (_c *VoiceSlotCreate) SetSpeakerID(v string) *VoiceSlotCreate {
 	_c.mutation.SetSpeakerID(v)
@@ -118,16 +124,44 @@ func (_c *VoiceSlotCreate) SetNillableListed(v *bool) *VoiceSlotCreate {
 	return _c
 }
 
-// SetRetired sets the "retired" field.
-func (_c *VoiceSlotCreate) SetRetired(v bool) *VoiceSlotCreate {
-	_c.mutation.SetRetired(v)
+// SetRemoved sets the "removed" field.
+func (_c *VoiceSlotCreate) SetRemoved(v bool) *VoiceSlotCreate {
+	_c.mutation.SetRemoved(v)
 	return _c
 }
 
-// SetNillableRetired sets the "retired" field if the given value is not nil.
-func (_c *VoiceSlotCreate) SetNillableRetired(v *bool) *VoiceSlotCreate {
+// SetNillableRemoved sets the "removed" field if the given value is not nil.
+func (_c *VoiceSlotCreate) SetNillableRemoved(v *bool) *VoiceSlotCreate {
 	if v != nil {
-		_c.SetRetired(*v)
+		_c.SetRemoved(*v)
+	}
+	return _c
+}
+
+// SetUnusable sets the "unusable" field.
+func (_c *VoiceSlotCreate) SetUnusable(v bool) *VoiceSlotCreate {
+	_c.mutation.SetUnusable(v)
+	return _c
+}
+
+// SetNillableUnusable sets the "unusable" field if the given value is not nil.
+func (_c *VoiceSlotCreate) SetNillableUnusable(v *bool) *VoiceSlotCreate {
+	if v != nil {
+		_c.SetUnusable(*v)
+	}
+	return _c
+}
+
+// SetTrained sets the "trained" field.
+func (_c *VoiceSlotCreate) SetTrained(v bool) *VoiceSlotCreate {
+	_c.mutation.SetTrained(v)
+	return _c
+}
+
+// SetNillableTrained sets the "trained" field if the given value is not nil.
+func (_c *VoiceSlotCreate) SetNillableTrained(v *bool) *VoiceSlotCreate {
+	if v != nil {
+		_c.SetTrained(*v)
 	}
 	return _c
 }
@@ -266,9 +300,17 @@ func (_c *VoiceSlotCreate) defaults() error {
 		v := voiceslot.DefaultListed
 		_c.mutation.SetListed(v)
 	}
-	if _, ok := _c.mutation.Retired(); !ok {
-		v := voiceslot.DefaultRetired
-		_c.mutation.SetRetired(v)
+	if _, ok := _c.mutation.Removed(); !ok {
+		v := voiceslot.DefaultRemoved
+		_c.mutation.SetRemoved(v)
+	}
+	if _, ok := _c.mutation.Unusable(); !ok {
+		v := voiceslot.DefaultUnusable
+		_c.mutation.SetUnusable(v)
+	}
+	if _, ok := _c.mutation.Trained(); !ok {
+		v := voiceslot.DefaultTrained
+		_c.mutation.SetTrained(v)
 	}
 	if _, ok := _c.mutation.TrainingsLeft(); !ok {
 		v := voiceslot.DefaultTrainingsLeft
@@ -299,6 +341,14 @@ func (_c *VoiceSlotCreate) check() error {
 	if _, ok := _c.mutation.CredentialID(); !ok {
 		return &ValidationError{Name: "credential_id", err: errors.New(`ent: missing required field "VoiceSlot.credential_id"`)}
 	}
+	if _, ok := _c.mutation.Provider(); !ok {
+		return &ValidationError{Name: "provider", err: errors.New(`ent: missing required field "VoiceSlot.provider"`)}
+	}
+	if v, ok := _c.mutation.Provider(); ok {
+		if err := voiceslot.ProviderValidator(v); err != nil {
+			return &ValidationError{Name: "provider", err: fmt.Errorf(`ent: validator failed for field "VoiceSlot.provider": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.SpeakerID(); !ok {
 		return &ValidationError{Name: "speaker_id", err: errors.New(`ent: missing required field "VoiceSlot.speaker_id"`)}
 	}
@@ -318,8 +368,14 @@ func (_c *VoiceSlotCreate) check() error {
 	if _, ok := _c.mutation.Listed(); !ok {
 		return &ValidationError{Name: "listed", err: errors.New(`ent: missing required field "VoiceSlot.listed"`)}
 	}
-	if _, ok := _c.mutation.Retired(); !ok {
-		return &ValidationError{Name: "retired", err: errors.New(`ent: missing required field "VoiceSlot.retired"`)}
+	if _, ok := _c.mutation.Removed(); !ok {
+		return &ValidationError{Name: "removed", err: errors.New(`ent: missing required field "VoiceSlot.removed"`)}
+	}
+	if _, ok := _c.mutation.Unusable(); !ok {
+		return &ValidationError{Name: "unusable", err: errors.New(`ent: missing required field "VoiceSlot.unusable"`)}
+	}
+	if _, ok := _c.mutation.Trained(); !ok {
+		return &ValidationError{Name: "trained", err: errors.New(`ent: missing required field "VoiceSlot.trained"`)}
 	}
 	if _, ok := _c.mutation.TrainingsLeft(); !ok {
 		return &ValidationError{Name: "trainings_left", err: errors.New(`ent: missing required field "VoiceSlot.trainings_left"`)}
@@ -379,6 +435,10 @@ func (_c *VoiceSlotCreate) createSpec() (*VoiceSlot, *sqlgraph.CreateSpec) {
 		_spec.SetField(voiceslot.FieldCredentialID, field.TypeUUID, value)
 		_node.CredentialID = value
 	}
+	if value, ok := _c.mutation.Provider(); ok {
+		_spec.SetField(voiceslot.FieldProvider, field.TypeString, value)
+		_node.Provider = value
+	}
 	if value, ok := _c.mutation.SpeakerID(); ok {
 		_spec.SetField(voiceslot.FieldSpeakerID, field.TypeString, value)
 		_node.SpeakerID = value
@@ -395,9 +455,17 @@ func (_c *VoiceSlotCreate) createSpec() (*VoiceSlot, *sqlgraph.CreateSpec) {
 		_spec.SetField(voiceslot.FieldListed, field.TypeBool, value)
 		_node.Listed = value
 	}
-	if value, ok := _c.mutation.Retired(); ok {
-		_spec.SetField(voiceslot.FieldRetired, field.TypeBool, value)
-		_node.Retired = value
+	if value, ok := _c.mutation.Removed(); ok {
+		_spec.SetField(voiceslot.FieldRemoved, field.TypeBool, value)
+		_node.Removed = value
+	}
+	if value, ok := _c.mutation.Unusable(); ok {
+		_spec.SetField(voiceslot.FieldUnusable, field.TypeBool, value)
+		_node.Unusable = value
+	}
+	if value, ok := _c.mutation.Trained(); ok {
+		_spec.SetField(voiceslot.FieldTrained, field.TypeBool, value)
+		_node.Trained = value
 	}
 	if value, ok := _c.mutation.TrainingsLeft(); ok {
 		_spec.SetField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)

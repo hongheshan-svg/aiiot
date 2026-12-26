@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/hongheshan-svg/aiiot/internal/catalog"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
@@ -52,7 +55,7 @@ func SampleText(tag string) string {
 // Run does what is due: it goes on with the voices in training and releases
 // the slots whose voices are gone. Every worker node calls it in a loop.
 func (s *Service) Run(ctx context.Context) error {
-	return errors.Join(s.train(ctx), s.release(ctx))
+	return errors.Join(s.orphans(tenancy.Bypass(ctx, tenancy.Background)), s.train(ctx), s.release(ctx))
 }
 
 func (s *Service) due(now time.Time) predicate.Voice {
@@ -162,14 +165,22 @@ func (s *Service) step(ctx, call context.Context, id uuid.UUID) error {
 			"voice_id", id, "provider", v.Provider, "error", err)
 		return s.later(ctx, id, s.o.Retry)
 	}
-	return s.ready(ctx, v, pcm)
+	said, err := fillers(call, p, v)
+	if err != nil {
+		s.o.Log.Warn("cannot make the fillers of a voice, it will be tried again",
+			"voice_id", id, "provider", v.Provider, "error", err)
+		return s.later(ctx, id, s.o.Retry)
+	}
+	return s.ready(ctx, v, pcm, said)
 }
 
 // errSettled: the voice needs nothing more now.
 var errSettled = errors.New("voiceclone: settled")
 
 // submit hands the recording to the vendor, moving to another slot if this one
-// takes no voice. It records that the vendor has it.
+// takes no voice, and records that the vendor has it. What is about to be done
+// is noted before, so that a node that dies in between does not train the slot
+// twice: the next one asks the vendor first.
 func (s *Service) submit(ctx, call context.Context, on vendor, v *ent.Voice) (core.CloneStatus, error) {
 	var none core.CloneStatus
 	wav, err := s.recording(call, v)
@@ -181,7 +192,22 @@ func (s *Service) submit(ctx, call context.Context, on vendor, v *ent.Voice) (co
 		return none, err
 	}
 	for {
-		status, err := on.cloner.CreateClone(call, core.CloneRequest{Speaker: v.ProviderVoiceID, WAV: wav, Language: v.Language})
+		status, err := on.cloner.CloneStatus(call, v.ProviderVoiceID)
+		if err != nil {
+			return none, err
+		}
+		if v.TrainingsBefore != nil && taken(on.cloner, *v.TrainingsBefore, status) {
+			return status, s.submitted(ctx, v, status.TrainingsLeft)
+		}
+		before := status.TrainingsLeft
+		if err := s.note(ctx, v, before); err != nil {
+			return none, err
+		}
+		if before == 0 && on.cloner.NeedsSlots() {
+			err = core.ErrSlotUnusable
+		} else {
+			status, err = on.cloner.CreateClone(call, core.CloneRequest{Speaker: v.ProviderVoiceID, WAV: wav, Language: v.Language})
+		}
 		if errors.Is(err, core.ErrSlotUnusable) {
 			s.o.Log.Warn("a speaker slot takes no voice", "credential_id", on.row.ID, "speaker_id", v.ProviderVoiceID)
 			speaker, err := s.move(ctx, on, v)
@@ -191,29 +217,65 @@ func (s *Service) submit(ctx, call context.Context, on vendor, v *ent.Voice) (co
 			if err != nil {
 				return none, err
 			}
-			v.ProviderVoiceID = speaker
+			v.ProviderVoiceID, v.TrainingsBefore = speaker, nil
 			continue
 		}
 		if err != nil || status.State == core.CloneFailed {
 			return status, err
 		}
-		err = s.store.Client(ctx).Voice.UpdateOneID(v.ID).Where(voice.StatusEQ(voice.StatusTraining)).
-			SetSubmittedAt(s.now()).Exec(ctx)
+		return status, s.submitted(ctx, v, status.TrainingsLeft)
+	}
+}
+
+// taken reports whether the vendor got what an earlier attempt handed over,
+// when the slot could be trained before times.
+func taken(c core.CloneVendor, before int, now core.CloneStatus) bool {
+	switch {
+	case now.Absent:
+		return false
+	case !c.NeedsSlots(): // the id was made up for this voice
+		return true
+	case before >= 0 && now.TrainingsLeft >= 0:
+		return now.TrainingsLeft < before
+	}
+	// A slot that had a voice before shows that one as ready: only a training
+	// under way is certainly ours.
+	return now.State == core.CloneTraining
+}
+
+// note records that the recording is about to be handed over, and counts the
+// training.
+func (s *Service) note(ctx context.Context, v *ent.Voice, before int) error {
+	return s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		err := c.Voice.UpdateOneID(v.ID).Where(voice.StatusEQ(voice.StatusTraining)).SetTrainingsBefore(before).Exec(ctx)
 		if ent.IsNotFound(err) {
-			return none, errSettled // deleted meanwhile; its slot is being released
+			return errSettled // deleted meanwhile; its slot is being released
 		}
 		if err != nil {
-			return none, err
+			return err
 		}
-		if status.TrainingsLeft >= 0 {
-			all := slotsCtx(ctx)
-			if err := s.store.Client(all).VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).
-				SetTrainingsLeft(status.TrainingsLeft).Exec(all); err != nil {
-				return none, err
-			}
+		all := slotsCtx(ctx)
+		up := c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).SetTrained(true)
+		if before >= 0 {
+			up.SetTrainingsLeft(max(before-1, 0))
 		}
-		return status, nil
+		return up.Exec(all)
+	})
+}
+
+// submitted records that the vendor has the recording.
+func (s *Service) submitted(ctx context.Context, v *ent.Voice, trainingsLeft int) error {
+	err := s.store.Client(ctx).Voice.UpdateOneID(v.ID).Where(voice.StatusEQ(voice.StatusTraining)).
+		SetSubmittedAt(s.now()).Exec(ctx)
+	if ent.IsNotFound(err) {
+		return errSettled
 	}
+	if err != nil || trainingsLeft < 0 {
+		return err
+	}
+	all := slotsCtx(ctx)
+	return s.store.Client(all).VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).
+		SetTrainingsLeft(trainingsLeft).Exec(all)
 }
 
 // move gives up the slot of a voice, which takes none, for another one.
@@ -228,14 +290,14 @@ func (s *Service) move(ctx context.Context, on vendor, v *ent.Voice) (speaker st
 			return errSettled
 		}
 		all := slotsCtx(ctx)
-		if err := c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).SetTrainingsLeft(0).
+		if err := c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).SetTrainingsLeft(0).SetTrained(false).
 			SetState(voiceslot.StateFree).ClearVoiceID().Exec(all); err != nil {
 			return err
 		}
 		if speaker, err = s.claim(ctx, c, on, v.ID); err != nil {
 			return err
 		}
-		return c.Voice.UpdateOneID(v.ID).SetProviderVoiceID(speaker).Exec(ctx)
+		return c.Voice.UpdateOneID(v.ID).SetProviderVoiceID(speaker).ClearTrainingsBefore().Exec(ctx)
 	})
 	return speaker, err
 }
@@ -252,29 +314,47 @@ func (s *Service) recording(ctx context.Context, v *ent.Voice) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(r, MaxRecording+1))
 }
 
-// ready stores the sample, makes the voice usable and discards the recording.
-func (s *Service) ready(ctx context.Context, v *ent.Voice, sample []byte) error {
-	key := fmt.Sprintf("voice-samples/%s/%s-%s.wav", v.TenantID, v.ID, compact(uuid.NewString()))
-	if err := s.trash.Reserve(ctx, key, s.now().Add(time.Hour)); err != nil {
-		return err
+// ready stores the sample and the fillers, makes the voice usable and discards
+// the recording.
+func (s *Service) ready(ctx context.Context, v *ent.Voice, sample []byte, fillers map[string][][]byte) error {
+	object := func(kind string) string {
+		return fmt.Sprintf("voice-%s/%s/%s-%s.wav", kind, v.TenantID, v.ID, compact(uuid.NewString()))
 	}
-	if _, err := s.trash.Blob.Put(ctx, key, bytes.NewReader(sample), int64(len(sample)),
-		blob.PutOptions{ContentType: "audio/wav"}); err != nil {
-		s.trash.Empty(ctx, key)
-		return errors.Join(err, s.later(ctx, v.ID, s.o.Retry))
+	key := object("samples")
+	files := map[string][]byte{key: sample}
+	fillerKeys := map[string][]string{}
+	for lang, clips := range fillers {
+		for _, clip := range clips {
+			k := object("fillers")
+			files[k], fillerKeys[lang] = clip, append(fillerKeys[lang], k)
+		}
+	}
+	keys := slices.Collect(maps.Keys(files))
+	for k, data := range files {
+		if err := s.trash.Reserve(ctx, k, s.now().Add(time.Hour)); err != nil {
+			return err
+		}
+		if _, err := s.trash.Blob.Put(ctx, k, bytes.NewReader(data), int64(len(data)),
+			blob.PutOptions{ContentType: "audio/wav"}); err != nil {
+			s.trash.Empty(ctx, keys...)
+			return errors.Join(err, s.later(ctx, v.ID, s.o.Retry))
+		}
 	}
 	err := s.store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
 		if err := c.Voice.UpdateOneID(v.ID).Where(voice.StatusEQ(voice.StatusTraining)).
-			SetStatus(voice.StatusReady).SetSampleKey(key).SetRecordingKey("").ClearLeaseUntil().Exec(ctx); err != nil {
+			SetStatus(voice.StatusReady).SetSampleKey(key).SetFillerKeys(fillerKeys).
+			SetRecordingKey("").ClearLeaseUntil().Exec(ctx); err != nil {
 			return err
 		}
-		if err := s.trash.Keep(ctx, key); err != nil {
-			return err
+		for _, k := range keys {
+			if err := s.trash.Keep(ctx, k); err != nil {
+				return err
+			}
 		}
 		return s.trash.Discard(ctx, v.RecordingKey)
 	})
 	if err != nil {
-		s.trash.Empty(ctx, key)
+		s.trash.Empty(ctx, keys...)
 		if ent.IsNotFound(err) {
 			return nil // deleted meanwhile
 		}
@@ -283,6 +363,24 @@ func (s *Service) ready(ctx context.Context, v *ent.Voice, sample []byte) error 
 	s.trash.Empty(ctx, v.RecordingKey)
 	s.made.WithLabelValues(v.Provider, "ready").Inc()
 	return nil
+}
+
+// fillers says the short fillers of every language of the catalogue in a voice.
+func fillers(ctx context.Context, p core.CloneVendor, v *ent.Voice) (map[string][][]byte, error) {
+	out := map[string][][]byte{}
+	for _, lang := range catalog.Languages() {
+		if !p.CloneLanguage(lang) {
+			continue
+		}
+		for _, key := range catalog.Fillers {
+			wav, err := p.Sample(ctx, v.ProviderVoiceID, lang, catalog.Text(lang, key))
+			if err != nil {
+				return nil, err
+			}
+			out[lang] = append(out[lang], wav)
+		}
+	}
+	return out, nil
 }
 
 // fail ends a voice that cannot be made: the recording goes, and the slot is
@@ -301,8 +399,12 @@ func (s *Service) fail(ctx context.Context, v *ent.Voice, code string) error {
 			return err
 		}
 		all := slotsCtx(ctx)
-		return c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).
-			SetState(voiceslot.StateReleasing).SetReleaseAt(s.now()).Exec(all)
+		up := c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).
+			SetState(voiceslot.StateReleasing).SetReleaseAt(s.now())
+		if code == core.CloneAudioUnusable || code == core.CloneRejected {
+			up.SetTrained(false) // the vendor made no voice of it
+		}
+		return up.Exec(all)
 	})
 	if ent.IsNotFound(err) {
 		return nil

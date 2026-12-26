@@ -1890,24 +1890,36 @@ func init() {
 	voiceslot.DefaultUpdatedAt = voiceslotDescUpdatedAt.Default.(func() time.Time)
 	// voiceslot.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	voiceslot.UpdateDefaultUpdatedAt = voiceslotDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceslotDescProvider is the schema descriptor for provider field.
+	voiceslotDescProvider := voiceslotFields[1].Descriptor()
+	// voiceslot.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	voiceslot.ProviderValidator = voiceslotDescProvider.Validators[0].(func(string) error)
 	// voiceslotDescSpeakerID is the schema descriptor for speaker_id field.
-	voiceslotDescSpeakerID := voiceslotFields[1].Descriptor()
+	voiceslotDescSpeakerID := voiceslotFields[2].Descriptor()
 	// voiceslot.SpeakerIDValidator is a validator for the "speaker_id" field. It is called by the builders before save.
 	voiceslot.SpeakerIDValidator = voiceslotDescSpeakerID.Validators[0].(func(string) error)
 	// voiceslotDescListed is the schema descriptor for listed field.
-	voiceslotDescListed := voiceslotFields[4].Descriptor()
+	voiceslotDescListed := voiceslotFields[5].Descriptor()
 	// voiceslot.DefaultListed holds the default value on creation for the listed field.
 	voiceslot.DefaultListed = voiceslotDescListed.Default.(bool)
-	// voiceslotDescRetired is the schema descriptor for retired field.
-	voiceslotDescRetired := voiceslotFields[5].Descriptor()
-	// voiceslot.DefaultRetired holds the default value on creation for the retired field.
-	voiceslot.DefaultRetired = voiceslotDescRetired.Default.(bool)
+	// voiceslotDescRemoved is the schema descriptor for removed field.
+	voiceslotDescRemoved := voiceslotFields[6].Descriptor()
+	// voiceslot.DefaultRemoved holds the default value on creation for the removed field.
+	voiceslot.DefaultRemoved = voiceslotDescRemoved.Default.(bool)
+	// voiceslotDescUnusable is the schema descriptor for unusable field.
+	voiceslotDescUnusable := voiceslotFields[7].Descriptor()
+	// voiceslot.DefaultUnusable holds the default value on creation for the unusable field.
+	voiceslot.DefaultUnusable = voiceslotDescUnusable.Default.(bool)
+	// voiceslotDescTrained is the schema descriptor for trained field.
+	voiceslotDescTrained := voiceslotFields[8].Descriptor()
+	// voiceslot.DefaultTrained holds the default value on creation for the trained field.
+	voiceslot.DefaultTrained = voiceslotDescTrained.Default.(bool)
 	// voiceslotDescTrainingsLeft is the schema descriptor for trainings_left field.
-	voiceslotDescTrainingsLeft := voiceslotFields[6].Descriptor()
+	voiceslotDescTrainingsLeft := voiceslotFields[9].Descriptor()
 	// voiceslot.DefaultTrainingsLeft holds the default value on creation for the trainings_left field.
 	voiceslot.DefaultTrainingsLeft = voiceslotDescTrainingsLeft.Default.(int)
 	// voiceslotDescAttempts is the schema descriptor for attempts field.
-	voiceslotDescAttempts := voiceslotFields[9].Descriptor()
+	voiceslotDescAttempts := voiceslotFields[12].Descriptor()
 	// voiceslot.DefaultAttempts holds the default value on creation for the attempts field.
 	voiceslot.DefaultAttempts = voiceslotDescAttempts.Default.(int)
 	// voiceslot.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.

@@ -32,6 +32,7 @@ type voiceSlots struct {
 	Used       int      `json:"used"`
 	Free       int      `json:"free"`
 	Spent      int      `json:"spent"`
+	Retired    int      `json:"retired"`
 }
 
 type voiceSlotList struct {
@@ -92,7 +93,7 @@ func slotsView(ctx context.Context, d *Deps, id uuid.UUID, supported bool) (rest
 		return rest.Response{}, err
 	}
 	return rest.OK(voiceSlots{Supported: supported, SpeakerIDs: slices.Clip(ids),
-		Total: n.Total, Used: n.Used, Free: n.Free, Spent: n.Spent})
+		Total: n.Total, Used: n.Used, Free: n.Free, Spent: n.Spent, Retired: n.Retired})
 }
 
 func voiceSlotRoutes(rt *Routes, d *Deps, platform bool) {

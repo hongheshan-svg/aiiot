@@ -88,13 +88,16 @@ var sampleRates = []int{8000, 16000, 22050, 24000, 32000, 44100, 48000}
 // secret in volc.Config.Secret.
 type Config struct {
 	volc.Config
-	// Model is req_params.model, used only by cloned (model 2.0) voices.
+	// Model is req_params.model.
 	Model string `json:"model,omitempty"`
 	// CloneResourceID is the resource that speaks with cloned voices, which is
 	// not the one of the vendor's own voices.
 	CloneResourceID string `json:"clone_resource_id,omitempty"`
 	// CloneURL is where voices are cloned.
 	CloneURL string `json:"clone_url,omitempty"`
+	// OverwriteOnDelete has the slot of a deleted voice trained with a neutral
+	// recording of ours, which uses one of its trainings; nil means yes.
+	OverwriteOnDelete *bool `json:"overwrite_on_delete,omitempty"`
 }
 
 func init() {
@@ -113,12 +116,11 @@ func secureOrLoopback(u *url.URL) bool {
 	return u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "localhost" || ip != nil && ip.IsLoopback())
 }
 
-// cloned reports whether a voice is one that was cloned.
-func cloned(opts tts.Options) bool { return opts.Cloned || strings.HasPrefix(opts.Voice, slotPrefix) }
-
-// resource is the resource that speaks with the voice.
+// resource is the resource that speaks with the voice: a voice the Cloner made
+// has its own, any other the configured one, also one that was cloned by hand
+// and set up as a preset.
 func (p *Provider) resource(opts tts.Options) string {
-	if cloned(opts) {
+	if opts.Cloned {
 		return p.cfg.CloneResourceID
 	}
 	return p.cfg.ResourceID
@@ -208,7 +210,12 @@ var (
 // vendorLanguage maps a BCP 47 tag for the configured model and the voice. The
 // empty result sends no language: the vendor then reads Chinese and English.
 func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
-	opts := tts.Options{Voice: voice}
+	return p.languageFor(tag, tts.Options{Voice: voice})
+}
+
+// languageFor is vendorLanguage for the voice of a session, cloned or not.
+func (p *Provider) languageFor(tag string, opts tts.Options) (string, error) {
+	voice := opts.Voice
 	if tag == "" {
 		return "", nil
 	}
@@ -230,7 +237,7 @@ func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
 	resource := p.resource(opts)
 	model1 := strings.HasPrefix(resource, "seed-tts-1") || strings.HasPrefix(resource, "seed-icl-1")
 	// What a cloned voice speaks follows from its recording.
-	multilingual := cloned(opts) || strings.HasPrefix(voice, "zh_") && strings.HasSuffix(voice, "_uranus_bigtts")
+	multilingual := opts.Cloned || strings.HasPrefix(voice, "zh_") && strings.HasSuffix(voice, "_uranus_bigtts")
 	if v == "" || (model1 && !slices.Contains(model1Languages, v)) || (!multilingual && slices.Contains(multilingualOnly, v)) {
 		return "", speech.UnsupportedLanguage(volc.Provider, tag)
 	}
@@ -239,7 +246,7 @@ func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
 
 func (p *Provider) startRequest(opts tts.Options) (request, error) {
 	req := request{Event: evStartSession, Namespace: namespace}
-	language, err := p.vendorLanguage(opts.Language, opts.Voice)
+	language, err := p.languageFor(opts.Language, opts)
 	if err != nil {
 		return req, err
 	}
@@ -278,13 +285,11 @@ func (p *Provider) startRequest(opts tts.Options) (request, error) {
 	}
 	req.ReqParams = reqParams{
 		Speaker: opts.Voice,
+		Model:   p.cfg.Model,
 		AudioParams: &audioParams{
 			Format: "pcm", SampleRate: opts.SampleRate, SpeechRate: speed, LoudnessRate: volume,
 		},
 		Additions: string(encoded),
-	}
-	if cloned(opts) {
-		req.ReqParams.Model = p.cfg.Model
 	}
 	return req, nil
 }

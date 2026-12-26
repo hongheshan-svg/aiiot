@@ -25,6 +25,8 @@ const (
 	FieldTenantID = "tenant_id"
 	// FieldCredentialID holds the string denoting the credential_id field in the database.
 	FieldCredentialID = "credential_id"
+	// FieldProvider holds the string denoting the provider field in the database.
+	FieldProvider = "provider"
 	// FieldSpeakerID holds the string denoting the speaker_id field in the database.
 	FieldSpeakerID = "speaker_id"
 	// FieldState holds the string denoting the state field in the database.
@@ -33,8 +35,12 @@ const (
 	FieldVoiceID = "voice_id"
 	// FieldListed holds the string denoting the listed field in the database.
 	FieldListed = "listed"
-	// FieldRetired holds the string denoting the retired field in the database.
-	FieldRetired = "retired"
+	// FieldRemoved holds the string denoting the removed field in the database.
+	FieldRemoved = "removed"
+	// FieldUnusable holds the string denoting the unusable field in the database.
+	FieldUnusable = "unusable"
+	// FieldTrained holds the string denoting the trained field in the database.
+	FieldTrained = "trained"
 	// FieldTrainingsLeft holds the string denoting the trainings_left field in the database.
 	FieldTrainingsLeft = "trainings_left"
 	// FieldReleaseAt holds the string denoting the release_at field in the database.
@@ -63,11 +69,14 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldTenantID,
 	FieldCredentialID,
+	FieldProvider,
 	FieldSpeakerID,
 	FieldState,
 	FieldVoiceID,
 	FieldListed,
-	FieldRetired,
+	FieldRemoved,
+	FieldUnusable,
+	FieldTrained,
 	FieldTrainingsLeft,
 	FieldReleaseAt,
 	FieldFreeAfter,
@@ -98,12 +107,18 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
+	// ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	ProviderValidator func(string) error
 	// SpeakerIDValidator is a validator for the "speaker_id" field. It is called by the builders before save.
 	SpeakerIDValidator func(string) error
 	// DefaultListed holds the default value on creation for the "listed" field.
 	DefaultListed bool
-	// DefaultRetired holds the default value on creation for the "retired" field.
-	DefaultRetired bool
+	// DefaultRemoved holds the default value on creation for the "removed" field.
+	DefaultRemoved bool
+	// DefaultUnusable holds the default value on creation for the "unusable" field.
+	DefaultUnusable bool
+	// DefaultTrained holds the default value on creation for the "trained" field.
+	DefaultTrained bool
 	// DefaultTrainingsLeft holds the default value on creation for the "trainings_left" field.
 	DefaultTrainingsLeft int
 	// DefaultAttempts holds the default value on creation for the "attempts" field.
@@ -169,6 +184,11 @@ func ByCredentialID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCredentialID, opts...).ToFunc()
 }
 
+// ByProvider orders the results by the provider field.
+func ByProvider(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProvider, opts...).ToFunc()
+}
+
 // BySpeakerID orders the results by the speaker_id field.
 func BySpeakerID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSpeakerID, opts...).ToFunc()
@@ -189,9 +209,19 @@ func ByListed(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldListed, opts...).ToFunc()
 }
 
-// ByRetired orders the results by the retired field.
-func ByRetired(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldRetired, opts...).ToFunc()
+// ByRemoved orders the results by the removed field.
+func ByRemoved(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRemoved, opts...).ToFunc()
+}
+
+// ByUnusable orders the results by the unusable field.
+func ByUnusable(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUnusable, opts...).ToFunc()
+}
+
+// ByTrained orders the results by the trained field.
+func ByTrained(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTrained, opts...).ToFunc()
 }
 
 // ByTrainingsLeft orders the results by the trainings_left field.

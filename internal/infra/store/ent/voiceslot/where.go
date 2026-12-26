@@ -76,6 +76,11 @@ func CredentialID(v uuid.UUID) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldCredentialID, v))
 }
 
+// Provider applies equality check predicate on the "provider" field. It's identical to ProviderEQ.
+func Provider(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldProvider, v))
+}
+
 // SpeakerID applies equality check predicate on the "speaker_id" field. It's identical to SpeakerIDEQ.
 func SpeakerID(v string) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldSpeakerID, v))
@@ -91,9 +96,19 @@ func Listed(v bool) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldListed, v))
 }
 
-// Retired applies equality check predicate on the "retired" field. It's identical to RetiredEQ.
-func Retired(v bool) predicate.VoiceSlot {
-	return predicate.VoiceSlot(sql.FieldEQ(FieldRetired, v))
+// Removed applies equality check predicate on the "removed" field. It's identical to RemovedEQ.
+func Removed(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldRemoved, v))
+}
+
+// Unusable applies equality check predicate on the "unusable" field. It's identical to UnusableEQ.
+func Unusable(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldUnusable, v))
+}
+
+// Trained applies equality check predicate on the "trained" field. It's identical to TrainedEQ.
+func Trained(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldTrained, v))
 }
 
 // TrainingsLeft applies equality check predicate on the "trainings_left" field. It's identical to TrainingsLeftEQ.
@@ -266,6 +281,71 @@ func CredentialIDLTE(v uuid.UUID) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldLTE(FieldCredentialID, v))
 }
 
+// ProviderEQ applies the EQ predicate on the "provider" field.
+func ProviderEQ(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldProvider, v))
+}
+
+// ProviderNEQ applies the NEQ predicate on the "provider" field.
+func ProviderNEQ(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNEQ(FieldProvider, v))
+}
+
+// ProviderIn applies the In predicate on the "provider" field.
+func ProviderIn(vs ...string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldIn(FieldProvider, vs...))
+}
+
+// ProviderNotIn applies the NotIn predicate on the "provider" field.
+func ProviderNotIn(vs ...string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNotIn(FieldProvider, vs...))
+}
+
+// ProviderGT applies the GT predicate on the "provider" field.
+func ProviderGT(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldGT(FieldProvider, v))
+}
+
+// ProviderGTE applies the GTE predicate on the "provider" field.
+func ProviderGTE(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldGTE(FieldProvider, v))
+}
+
+// ProviderLT applies the LT predicate on the "provider" field.
+func ProviderLT(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldLT(FieldProvider, v))
+}
+
+// ProviderLTE applies the LTE predicate on the "provider" field.
+func ProviderLTE(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldLTE(FieldProvider, v))
+}
+
+// ProviderContains applies the Contains predicate on the "provider" field.
+func ProviderContains(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldContains(FieldProvider, v))
+}
+
+// ProviderHasPrefix applies the HasPrefix predicate on the "provider" field.
+func ProviderHasPrefix(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldHasPrefix(FieldProvider, v))
+}
+
+// ProviderHasSuffix applies the HasSuffix predicate on the "provider" field.
+func ProviderHasSuffix(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldHasSuffix(FieldProvider, v))
+}
+
+// ProviderEqualFold applies the EqualFold predicate on the "provider" field.
+func ProviderEqualFold(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEqualFold(FieldProvider, v))
+}
+
+// ProviderContainsFold applies the ContainsFold predicate on the "provider" field.
+func ProviderContainsFold(v string) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldContainsFold(FieldProvider, v))
+}
+
 // SpeakerIDEQ applies the EQ predicate on the "speaker_id" field.
 func SpeakerIDEQ(v string) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldEQ(FieldSpeakerID, v))
@@ -411,14 +491,34 @@ func ListedNEQ(v bool) predicate.VoiceSlot {
 	return predicate.VoiceSlot(sql.FieldNEQ(FieldListed, v))
 }
 
-// RetiredEQ applies the EQ predicate on the "retired" field.
-func RetiredEQ(v bool) predicate.VoiceSlot {
-	return predicate.VoiceSlot(sql.FieldEQ(FieldRetired, v))
+// RemovedEQ applies the EQ predicate on the "removed" field.
+func RemovedEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldRemoved, v))
 }
 
-// RetiredNEQ applies the NEQ predicate on the "retired" field.
-func RetiredNEQ(v bool) predicate.VoiceSlot {
-	return predicate.VoiceSlot(sql.FieldNEQ(FieldRetired, v))
+// RemovedNEQ applies the NEQ predicate on the "removed" field.
+func RemovedNEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNEQ(FieldRemoved, v))
+}
+
+// UnusableEQ applies the EQ predicate on the "unusable" field.
+func UnusableEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldUnusable, v))
+}
+
+// UnusableNEQ applies the NEQ predicate on the "unusable" field.
+func UnusableNEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNEQ(FieldUnusable, v))
+}
+
+// TrainedEQ applies the EQ predicate on the "trained" field.
+func TrainedEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldEQ(FieldTrained, v))
+}
+
+// TrainedNEQ applies the NEQ predicate on the "trained" field.
+func TrainedNEQ(v bool) predicate.VoiceSlot {
+	return predicate.VoiceSlot(sql.FieldNEQ(FieldTrained, v))
 }
 
 // TrainingsLeftEQ applies the EQ predicate on the "trainings_left" field.

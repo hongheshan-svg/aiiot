@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -100,6 +101,17 @@ func init() {
 				}
 				if err := voiceclone.Check(audio); err != nil {
 					return rest.Response{}, cloneError(err)
+				}
+				// The name is met by children, as a member's is.
+				if d.Moderator == nil {
+					return rest.Response{}, errors.New("appapi: no content moderation is configured")
+				}
+				blocked, err := d.Moderator(c.Context(), name, c.language())
+				if err != nil {
+					return rest.Response{}, fmt.Errorf("appapi: moderate: %w", err)
+				}
+				if blocked {
+					return rest.Response{}, rest.E(http.StatusUnprocessableEntity, "agent.content_rejected")
 				}
 				if err := d.IAM.Limit(c.Context(), "voice-clone", c.User.ID.String(), clonesPerDay, 24*time.Hour); err != nil {
 					return rest.Response{}, err

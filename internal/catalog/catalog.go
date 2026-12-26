@@ -66,6 +66,11 @@ func Languages() []string {
 	return out
 }
 
+// Fillers are the keys of the short things the toy says in a parent's cloned
+// voice while its answer is on the way. They are synthesised when the voice is
+// made, in every language of the catalogue.
+var Fillers = []string{"voice.filler.1", "voice.filler.2"}
+
 // Has reports whether a language has a text of its own for key.
 func Has(lang, key string) bool { return messages[lang][key] != "" }
 

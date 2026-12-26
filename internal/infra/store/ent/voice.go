@@ -63,6 +63,10 @@ type Voice struct {
 	RequestKey string `json:"request_key,omitempty"`
 	// When the vendor accepted the recording.
 	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
+	// Set before the recording is handed over: how often the slot could then be trained, -1 if unsaid.
+	TrainingsBefore *int `json:"trainings_before,omitempty"`
+	// Object keys of the short fillers said in a cloned voice, by language of the catalogue.
+	FillerKeys map[string][]string `json:"filler_keys,omitempty"`
 	// Until when a worker has the voice to itself.
 	LeaseUntil *time.Time `json:"lease_until,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -111,10 +115,12 @@ func (*Voice) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case voice.FieldOwnerUserID, voice.FieldCredentialID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case voice.FieldTags:
+		case voice.FieldTags, voice.FieldFillerKeys:
 			values[i] = new([]byte)
 		case voice.FieldEnabled:
 			values[i] = new(sql.NullBool)
+		case voice.FieldTrainingsBefore:
+			values[i] = new(sql.NullInt64)
 		case voice.FieldProvider, voice.FieldProviderVoiceID, voice.FieldName, voice.FieldGender, voice.FieldLanguage, voice.FieldSampleURL, voice.FieldKind, voice.FieldStatus, voice.FieldFailureCode, voice.FieldSampleKey, voice.FieldRecordingKey, voice.FieldRequestKey:
 			values[i] = new(sql.NullString)
 		case voice.FieldCreatedAt, voice.FieldUpdatedAt, voice.FieldConsentedAt, voice.FieldSubmittedAt, voice.FieldLeaseUntil:
@@ -274,6 +280,21 @@ func (_m *Voice) assignValues(columns []string, values []any) error {
 				_m.SubmittedAt = new(time.Time)
 				*_m.SubmittedAt = value.Time
 			}
+		case voice.FieldTrainingsBefore:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field trainings_before", values[i])
+			} else if value.Valid {
+				_m.TrainingsBefore = new(int)
+				*_m.TrainingsBefore = int(value.Int64)
+			}
+		case voice.FieldFillerKeys:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field filler_keys", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.FillerKeys); err != nil {
+					return fmt.Errorf("unmarshal field filler_keys: %w", err)
+				}
+			}
 		case voice.FieldLeaseUntil:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field lease_until", values[i])
@@ -397,6 +418,14 @@ func (_m *Voice) String() string {
 		builder.WriteString("submitted_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	if v := _m.TrainingsBefore; v != nil {
+		builder.WriteString("trainings_before=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("filler_keys=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FillerKeys))
 	builder.WriteString(", ")
 	if v := _m.LeaseUntil; v != nil {
 		builder.WriteString("lease_until=")

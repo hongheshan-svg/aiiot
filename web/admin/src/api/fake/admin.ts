@@ -184,7 +184,7 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
     const row = rowsOf(platform).find((c) => c.id === id)
     if (!row) throw new ApiError(404, 'credential.not_found')
     const ids = slotLists.get(id) ?? []
-    return { supported: row.kind === 'tts', speaker_ids: [...ids], total: ids.length, used: 0, free: ids.length, spent: 0 }
+    return { supported: row.kind === 'tts', speaker_ids: [...ids], total: ids.length, used: 0, free: ids.length, spent: 0, retired: 0 }
   }
   const need = (code: string) => {
     if (!host.me().permissions.includes(code)) throw new ApiError(403, 'admin.permission_denied')

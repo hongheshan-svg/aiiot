@@ -115,7 +115,7 @@ export type Schemas = {
   TranscriptList: { items: Array<Schemas['Transcript']>; next_cursor: string }
   BrandText: { name?: string; activation_message?: string; terms_url?: string; privacy_url?: string; support_url?: string }
   Region: { code: string; name: string; api_base_url: string }
-  VoiceSlots: { supported: boolean; speaker_ids: Array<string>; total: number; used: number; free: number; spent: number }
+  VoiceSlots: { supported: boolean; speaker_ids: Array<string>; total: number; used: number; free: number; spent: number; retired: number }
   VoiceSlotList: { speaker_ids: Array<string> }
   BrandSettings: { id: Schemas['Id']; app_key: string; logo_url: string; custom_domain: string | null; name: string; primary_color: string; secondary_color: string; dark_mode: 'system' | 'light' | 'dark'; activation_message: string; support_url: string; privacy_url: string; terms_url: string; terms_version: string; features: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods: Array<'sms' | 'email'>; default_locale: string; supported_locales: Array<string>; localized: Record<string, Schemas['BrandText']>; phone_calling_codes: Array<string>; regions: Array<Schemas['Region']>; voice_clone_limit: number; updated_at: string }
   BrandSettingsList: { items: Array<Schemas['BrandSettings']>; next_cursor: string }

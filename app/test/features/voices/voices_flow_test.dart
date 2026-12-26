@@ -86,7 +86,10 @@ void main() {
       );
       await tap(tester, link('删除').first);
       expect(find.text('删除“妈妈的声音”？'), findsOneWidget);
-      expect(find.text('删除后不能恢复。正在使用它的角色会改用默认声音。'), findsOneWidget);
+      expect(
+        find.text('删除后不能恢复。我们保存的副本立即删除，语音服务商处的声音按其支持情况覆盖或停用。正在使用它的角色会改用默认声音。'),
+        findsOneWidget,
+      );
       await tap(tester, confirm('删除'));
       expect(find.text('已删除'), findsOneWidget);
       expect(find.text('妈妈的声音'), findsNothing);

@@ -25,8 +25,10 @@ type VoiceSlot struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID *uuid.UUID `json:"tenant_id,omitempty"`
-	// The set-up of the vendor. Not a foreign key: the set-up may go first.
+	// The set-up that lists it, or listed it last. Not a foreign key: the set-up may go first.
 	CredentialID uuid.UUID `json:"credential_id,omitempty"`
+	// Provider holds the value of the "provider" field.
+	Provider string `json:"provider,omitempty"`
 	// SpeakerID holds the value of the "speaker_id" field.
 	SpeakerID string `json:"speaker_id,omitempty"`
 	// releasing: the voice is gone, and the vendor still has to delete its own.
@@ -35,8 +37,12 @@ type VoiceSlot struct {
 	VoiceID *uuid.UUID `json:"voice_id,omitempty"`
 	// Bought and entered by an administrator; others go once they are released.
 	Listed bool `json:"listed,omitempty"`
-	// No longer listed: it goes once it is released.
-	Retired bool `json:"retired,omitempty"`
+	// Taken off the list: it is not claimed.
+	Removed bool `json:"removed,omitempty"`
+	// The vendor still has a deleted voice in it: it is never spoken with again.
+	Unusable bool `json:"unusable,omitempty"`
+	// A recording was handed to the vendor for the voice in it.
+	Trained bool `json:"trained,omitempty"`
 	// As the vendor last said; -1 if it does not.
 	TrainingsLeft int `json:"trainings_left,omitempty"`
 	// When releasing is tried next.
@@ -78,11 +84,11 @@ func (*VoiceSlot) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case voiceslot.FieldTenantID, voiceslot.FieldVoiceID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case voiceslot.FieldListed, voiceslot.FieldRetired:
+		case voiceslot.FieldListed, voiceslot.FieldRemoved, voiceslot.FieldUnusable, voiceslot.FieldTrained:
 			values[i] = new(sql.NullBool)
 		case voiceslot.FieldTrainingsLeft, voiceslot.FieldAttempts:
 			values[i] = new(sql.NullInt64)
-		case voiceslot.FieldSpeakerID, voiceslot.FieldState:
+		case voiceslot.FieldProvider, voiceslot.FieldSpeakerID, voiceslot.FieldState:
 			values[i] = new(sql.NullString)
 		case voiceslot.FieldCreatedAt, voiceslot.FieldUpdatedAt, voiceslot.FieldReleaseAt, voiceslot.FieldFreeAfter:
 			values[i] = new(sql.NullTime)
@@ -134,6 +140,12 @@ func (_m *VoiceSlot) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.CredentialID = *value
 			}
+		case voiceslot.FieldProvider:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field provider", values[i])
+			} else if value.Valid {
+				_m.Provider = value.String
+			}
 		case voiceslot.FieldSpeakerID:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field speaker_id", values[i])
@@ -159,11 +171,23 @@ func (_m *VoiceSlot) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Listed = value.Bool
 			}
-		case voiceslot.FieldRetired:
+		case voiceslot.FieldRemoved:
 			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field retired", values[i])
+				return fmt.Errorf("unexpected type %T for field removed", values[i])
 			} else if value.Valid {
-				_m.Retired = value.Bool
+				_m.Removed = value.Bool
+			}
+		case voiceslot.FieldUnusable:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field unusable", values[i])
+			} else if value.Valid {
+				_m.Unusable = value.Bool
+			}
+		case voiceslot.FieldTrained:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field trained", values[i])
+			} else if value.Valid {
+				_m.Trained = value.Bool
 			}
 		case voiceslot.FieldTrainingsLeft:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -246,6 +270,9 @@ func (_m *VoiceSlot) String() string {
 	builder.WriteString("credential_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.CredentialID))
 	builder.WriteString(", ")
+	builder.WriteString("provider=")
+	builder.WriteString(_m.Provider)
+	builder.WriteString(", ")
 	builder.WriteString("speaker_id=")
 	builder.WriteString(_m.SpeakerID)
 	builder.WriteString(", ")
@@ -260,8 +287,14 @@ func (_m *VoiceSlot) String() string {
 	builder.WriteString("listed=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Listed))
 	builder.WriteString(", ")
-	builder.WriteString("retired=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Retired))
+	builder.WriteString("removed=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Removed))
+	builder.WriteString(", ")
+	builder.WriteString("unusable=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Unusable))
+	builder.WriteString(", ")
+	builder.WriteString("trained=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Trained))
 	builder.WriteString(", ")
 	builder.WriteString("trainings_left=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TrainingsLeft))

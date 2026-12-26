@@ -92,6 +92,10 @@ func (Voice) Fields() []ent.Field {
 		field.String("recording_key").Default("").Comment("Object key of the recording, while it is still needed."),
 		field.String("request_key").Default("").Comment("Hash of the Idempotency-Key of the request that made it."),
 		field.Time("submitted_at").Optional().Nillable().Comment("When the vendor accepted the recording."),
+		field.Int("trainings_before").Optional().Nillable().
+			Comment("Set before the recording is handed over: how often the slot could then be trained, -1 if unsaid."),
+		field.JSON("filler_keys", map[string][]string{}).Optional().
+			Comment("Object keys of the short fillers said in a cloned voice, by language of the catalogue."),
 		field.Time("lease_until").Optional().Nillable().Comment("Until when a worker has the voice to itself."),
 	}
 }

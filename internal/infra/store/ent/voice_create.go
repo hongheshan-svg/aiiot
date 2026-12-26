@@ -269,6 +269,26 @@ func (_c *VoiceCreate) SetNillableSubmittedAt(v *time.Time) *VoiceCreate {
 	return _c
 }
 
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_c *VoiceCreate) SetTrainingsBefore(v int) *VoiceCreate {
+	_c.mutation.SetTrainingsBefore(v)
+	return _c
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_c *VoiceCreate) SetNillableTrainingsBefore(v *int) *VoiceCreate {
+	if v != nil {
+		_c.SetTrainingsBefore(*v)
+	}
+	return _c
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_c *VoiceCreate) SetFillerKeys(v map[string][]string) *VoiceCreate {
+	_c.mutation.SetFillerKeys(v)
+	return _c
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_c *VoiceCreate) SetLeaseUntil(v time.Time) *VoiceCreate {
 	_c.mutation.SetLeaseUntil(v)
@@ -623,6 +643,14 @@ func (_c *VoiceCreate) createSpec() (*Voice, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SubmittedAt(); ok {
 		_spec.SetField(voice.FieldSubmittedAt, field.TypeTime, value)
 		_node.SubmittedAt = &value
+	}
+	if value, ok := _c.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+		_node.TrainingsBefore = &value
+	}
+	if value, ok := _c.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+		_node.FillerKeys = value
 	}
 	if value, ok := _c.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)

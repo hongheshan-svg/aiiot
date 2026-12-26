@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,8 +41,6 @@ import (
 const (
 	defaultCloneURL        = "https://openspeech.bytedance.com"
 	defaultCloneResourceID = "seed-icl-2.0"
-	// slotPrefix begins the speaker ids of bought slots.
-	slotPrefix = "S_"
 	// maxCloneAnswer bounds an answer: a few fields and a link.
 	maxCloneAnswer = 64 << 10
 )
@@ -145,8 +144,42 @@ func (p *Provider) CloneStatus(ctx context.Context, speaker string) (tts.CloneSt
 	return a.status(), nil
 }
 
-// DeleteClone implements tts.Cloner. The vendor documents no deletion.
-func (p *Provider) DeleteClone(context.Context, string) error { return tts.ErrCloneKept }
+// DeleteClone implements tts.Cloner. The vendor documents no deletion, so the
+// speaker id is trained again with a recording of nobody, if the set-up wants
+// that and the slot can still be trained.
+func (p *Provider) DeleteClone(ctx context.Context, speaker string) error {
+	if o := p.cfg.OverwriteOnDelete; o != nil && !*o {
+		return tts.ErrCloneKept
+	}
+	a, err := p.call(ctx, "/api/v3/tts/get_voice", map[string]any{"speaker_id": speaker})
+	switch {
+	case err != nil:
+		return err
+	case a.Code == codeSpeakerUnknown:
+		return tts.ErrCloneKept
+	case a.failure != nil:
+		return a.failure
+	}
+	switch {
+	case a.Status == statusNotFound:
+		return nil
+	case a.Status == statusTraining:
+		// What it learns now would come after the overwriting: ask again later.
+		return &provider.Error{Kind: provider.KindUnavailable, Provider: volc.Provider, Message: "the voice is still training"}
+	case a.Status == statusActive || a.Trainings != nil && *a.Trainings <= 0:
+		return tts.ErrCloneKept
+	}
+	status, err := p.CreateClone(ctx, tts.CloneRequest{Speaker: speaker, WAV: neutralRecording(), Language: "zh"})
+	switch {
+	case errors.Is(err, tts.ErrSlotUnusable):
+		return tts.ErrCloneKept
+	case err != nil:
+		return err
+	case status.State == tts.CloneFailed:
+		return tts.ErrCloneKept
+	}
+	return nil
+}
 
 type answer struct {
 	cloneAnswer
@@ -164,7 +197,9 @@ func (a answer) status() tts.CloneStatus {
 		out.State = tts.CloneReady
 	case statusFailed:
 		out.State, out.Failure = tts.CloneFailed, tts.CloneProviderError
-	case statusNotFound, statusTraining:
+	case statusNotFound:
+		out.Absent = true
+	case statusTraining:
 	}
 	return out
 }

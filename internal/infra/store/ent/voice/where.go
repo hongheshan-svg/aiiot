@@ -141,6 +141,11 @@ func SubmittedAt(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldSubmittedAt, v))
 }
 
+// TrainingsBefore applies equality check predicate on the "trainings_before" field. It's identical to TrainingsBeforeEQ.
+func TrainingsBefore(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldTrainingsBefore, v))
+}
+
 // LeaseUntil applies equality check predicate on the "lease_until" field. It's identical to LeaseUntilEQ.
 func LeaseUntil(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldLeaseUntil, v))
@@ -1079,6 +1084,66 @@ func SubmittedAtIsNil() predicate.Voice {
 // SubmittedAtNotNil applies the NotNil predicate on the "submitted_at" field.
 func SubmittedAtNotNil() predicate.Voice {
 	return predicate.Voice(sql.FieldNotNull(FieldSubmittedAt))
+}
+
+// TrainingsBeforeEQ applies the EQ predicate on the "trainings_before" field.
+func TrainingsBeforeEQ(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeNEQ applies the NEQ predicate on the "trainings_before" field.
+func TrainingsBeforeNEQ(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeIn applies the In predicate on the "trainings_before" field.
+func TrainingsBeforeIn(vs ...int) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldTrainingsBefore, vs...))
+}
+
+// TrainingsBeforeNotIn applies the NotIn predicate on the "trainings_before" field.
+func TrainingsBeforeNotIn(vs ...int) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldTrainingsBefore, vs...))
+}
+
+// TrainingsBeforeGT applies the GT predicate on the "trainings_before" field.
+func TrainingsBeforeGT(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeGTE applies the GTE predicate on the "trainings_before" field.
+func TrainingsBeforeGTE(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeLT applies the LT predicate on the "trainings_before" field.
+func TrainingsBeforeLT(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeLTE applies the LTE predicate on the "trainings_before" field.
+func TrainingsBeforeLTE(v int) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldTrainingsBefore, v))
+}
+
+// TrainingsBeforeIsNil applies the IsNil predicate on the "trainings_before" field.
+func TrainingsBeforeIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldTrainingsBefore))
+}
+
+// TrainingsBeforeNotNil applies the NotNil predicate on the "trainings_before" field.
+func TrainingsBeforeNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldTrainingsBefore))
+}
+
+// FillerKeysIsNil applies the IsNil predicate on the "filler_keys" field.
+func FillerKeysIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldFillerKeys))
+}
+
+// FillerKeysNotNil applies the NotNil predicate on the "filler_keys" field.
+func FillerKeysNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldFillerKeys))
 }
 
 // LeaseUntilEQ applies the EQ predicate on the "lease_until" field.

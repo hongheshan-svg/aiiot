@@ -56,41 +56,61 @@ func (s *Service) Release(ctx context.Context, voiceID uuid.UUID) {
 func (s *Service) releaseOne(ctx context.Context, row *ent.VoiceSlot) error {
 	all := slotsCtx(ctx)
 	c := s.store.Client(all)
-	platform := tenancy.Bypass(ctx, tenancy.ServiceDefaults)
-	credential, err := s.store.Client(platform).ProviderCredential.Query().
-		Where(providercredential.ID(row.CredentialID)).Only(platform)
-	if ent.IsNotFound(err) {
-		// There is no account left to ask.
-		s.o.Log.Warn("the set-up of a voice to delete is gone: delete it in the vendor's console",
-			"credential_id", row.CredentialID, "speaker_id", row.SpeakerID)
-		return c.VoiceSlot.DeleteOneID(row.ID).Exec(all)
-	}
-	if err != nil {
-		return err
-	}
+	kept, left := false, -1
 	retry := func(cause error) error {
 		backoff := s.o.Retry << min(row.Attempts, 10)
-		s.releaseFailed.WithLabelValues(credential.Provider).Inc()
+		s.releaseFailed.WithLabelValues(row.Provider).Inc()
 		return errors.Join(cause, c.VoiceSlot.UpdateOneID(row.ID).AddAttempts(1).
 			SetReleaseAt(s.now().Add(min(backoff, maxBackoff))).Exec(all))
 	}
-	if !credential.Enabled {
-		return retry(nil)
-	}
-	p, err := s.open(ctx, credential)
-	if err != nil {
-		return retry(err)
-	}
-	if p != nil {
-		call, cancel := context.WithTimeout(ctx, s.o.Lease*3/4)
-		defer cancel()
-		if err := p.DeleteClone(call, row.SpeakerID); err != nil && !errors.Is(err, core.ErrCloneKept) {
-			return retry(err)
+	// A slot no recording was handed over for holds no voice of anybody.
+	if row.Trained || !row.Listed {
+		platform := tenancy.Bypass(ctx, tenancy.ServiceDefaults)
+		credential, err := s.store.Client(platform).ProviderCredential.Query().
+			Where(providercredential.ID(row.CredentialID)).Only(platform)
+		switch {
+		case ent.IsNotFound(err):
+			// There is no account left to ask. Whoever lists the slot again
+			// trains it anew before anything speaks with it.
+			s.o.Log.Warn("the set-up of a voice to delete is gone: delete it in the vendor's console",
+				"credential_id", row.CredentialID, "speaker_id", row.SpeakerID)
+		case err != nil:
+			return err
+		case !credential.Enabled:
+			return retry(nil)
+		default:
+			p, err := s.open(ctx, credential)
+			if err != nil {
+				return retry(err)
+			}
+			if p != nil {
+				call, cancel := context.WithTimeout(ctx, s.o.Lease*3/4)
+				defer cancel()
+				switch err := p.DeleteClone(call, row.SpeakerID); {
+				case errors.Is(err, core.ErrCloneKept):
+					kept = true
+				case err != nil:
+					return retry(err)
+				case row.Listed:
+					// Overwriting took a training.
+					if status, err := p.CloneStatus(call, row.SpeakerID); err == nil {
+						left = status.TrainingsLeft
+					}
+				}
+			}
 		}
 	}
-	if !row.Listed || row.Retired {
+	if !row.Listed {
 		return c.VoiceSlot.DeleteOneID(row.ID).Exec(all)
 	}
-	return c.VoiceSlot.UpdateOneID(row.ID).SetState(voiceslot.StateFree).ClearVoiceID().ClearReleaseAt().
-		SetAttempts(0).SetFreeAfter(s.now().Add(s.o.Quarantine)).Exec(all)
+	free := c.VoiceSlot.UpdateOneID(row.ID).SetState(voiceslot.StateFree).ClearVoiceID().ClearReleaseAt().
+		SetAttempts(0).SetTrained(false).SetFreeAfter(s.now().Add(s.o.Quarantine))
+	if kept {
+		s.o.Log.Warn("a deleted voice stays at the vendor: its slot is not used again", "speaker_id", row.SpeakerID)
+		free.SetUnusable(true)
+	}
+	if left >= 0 {
+		free.SetTrainingsLeft(left)
+	}
+	return free.Exec(all)
 }

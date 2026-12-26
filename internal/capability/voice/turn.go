@@ -48,6 +48,7 @@ type turn struct {
 	cancel context.CancelFunc
 	out    *output
 	line   *line // a session of the synthesiser opened in advance, or nil
+	voice  replyVoice
 
 	id    uuid.UUID // of the user's message, which orders it before the answer
 	at    time.Time
@@ -85,6 +86,7 @@ func (c *conversation) newTurn(kind turnKind, heard string, since time.Time, who
 		c: c, kind: kind, heard: heard, record: heard, since: since, who: who, heardBy: who, line: c.line,
 		id: store.NewID(), at: time.Now().UTC().Truncate(time.Microsecond),
 		latency: map[string]int64{}, outcome: outcomeCompleted,
+		voice: replyVoice{due: make(chan struct{})},
 	}
 	c.line = nil
 	t.ctx, t.cancel = context.WithCancel(c.ctx)
@@ -247,7 +249,10 @@ func (t *turn) run() {
 	var workers sync.WaitGroup
 	start := func(f func()) { workers.Go(func() { c.guard(f) }) }
 	start(func() { t.out.play(t.ctx) })
+	hurried, done := context.WithCancel(t.ctx)
+	start(func() { t.hurry(hurried) })
 	start(func() {
+		defer done()
 		if err := t.synthesiser().synthesise(t.ctx); err != nil && t.ctx.Err() == nil {
 			t.end(outcomeFailed, false)
 			name := ""
@@ -282,6 +287,7 @@ func (t *turn) speak() error {
 		}
 		var sp text.Splitter
 		var cl text.Cleaner
+		t.voice.speaks()
 		for _, s := range append(sp.Write(p.Greeting), sp.Flush()...) {
 			t.out.say(cl.Clean(s), false)
 		}
@@ -313,6 +319,7 @@ func (t *turn) acknowledge() error {
 	}
 	var sp text.Splitter
 	var cl text.Cleaner
+	t.voice.speaks()
 	t.feel(greeting)
 	for _, s := range append(sp.Write(greeting), sp.Flush()...) {
 		t.out.say(cl.Clean(s), true)
@@ -327,6 +334,7 @@ func (t *turn) say(p phrase) {
 	} else {
 		t.express("confused")
 	}
+	t.voice.speaks()
 	t.out.say(p.say(t.language()), true)
 }
 
@@ -353,21 +361,14 @@ func (t *turn) express(name string) {
 
 func (t *turn) synthesiser() *synthesiser {
 	c := t.c
-	key := func(s string) phraseKey {
-		k := phraseKey{rate: t.out.media.SampleRate, text: s}
-		if p := t.known(); p != nil {
-			k.voice = c.speaking(p).VoiceKey
-		}
-		return k
-	}
 	return &synthesiser{
-		o: t.out, timeout: c.cfg.ReplyTimeout,
-		open: func(ctx context.Context) (tts.Session, error) {
+		o: t.out, timeout: c.cfg.ReplyTimeout, voice: &t.voice,
+		open: func(ctx context.Context) (*spoken, error) {
 			p, err := t.profile(ctx)
 			if err != nil {
 				return nil, err
 			}
-			p = c.speaking(p)
+			p = t.speaking(p)
 			l := t.line
 			t.line = nil
 			if s := l.take(ctx, p.VoiceKey); s != nil {
@@ -376,29 +377,35 @@ func (t *turn) synthesiser() *synthesiser {
 			l.release(c)
 			return c.openTTS(ctx, p, t.out.media.SampleRate)
 		},
-		cached: func(s string) []int16 { return c.phrases.get(key(s)) },
-		keep:   func(s string, pcm []int16) { c.phrases.put(key(s), pcm) },
+		cached: func(s string) []int16 {
+			p := t.known()
+			if p == nil {
+				return nil
+			}
+			return c.phrases.get(phraseKey{voice: t.speaking(p).VoiceKey, rate: t.out.media.SampleRate, text: s})
+		},
+		kept: func() {
+			if p := t.known(); p != nil && t.speaking(p).Cloned {
+				t.voice.claim()
+			}
+		},
+		keep: func(by *spoken, s string, pcm []int16) {
+			c.phrases.put(phraseKey{voice: by.key, rate: t.out.media.SampleRate, text: s}, pcm)
+		},
 		used: func(n int) {
 			t.synthesised(n)
 			if p := t.known(); p != nil {
 				c.recorder.use(p.Zone, Usage{SynthesizedCharacters: int64(n), Platform: p.TTS.Platform})
 			}
 		},
-		first: func() { t.stage(stageFirstAudio, time.Now()) },
-		sorry: func() string { return phraseTrouble.say(t.language()) },
-		patience: func() time.Duration {
-			if p := t.known(); p != nil && c.speaking(p).Cloned {
-				return clonedPatience
+		first: func() {
+			t.stage(stageFirstAudio, time.Now())
+			if p := t.known(); p != nil && t.speaking(p).Cloned {
+				c.broken.worked(p.VoiceKey)
 			}
-			return 0
 		},
-		fallback: func(err error) bool {
-			p := t.known()
-			if p == nil {
-				return false
-			}
-			return c.fallBack(c.speaking(p), err)
-		},
+		sorry:    func() string { return phraseTrouble.say(t.language()) },
+		fallback: t.fallBack,
 	}
 }
 
@@ -627,22 +634,26 @@ type line struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
-	s      tts.Session
+	s      *spoken
 	voice  string // the VoiceKey it was opened for
 	err    error
 	taken  bool // by the turn that owns it
 }
 
-func (c *conversation) openTTS(ctx context.Context, p *profile, rate int) (tts.Session, error) {
+func (c *conversation) openTTS(ctx context.Context, p *profile, rate int) (*spoken, error) {
 	if p.TTS.Err != nil {
 		return nil, p.TTS.Err
 	}
 	if p.Voice == "" {
 		return nil, errNotConfigured
 	}
-	return p.TTS.Provider.Open(ctx, tts.Options{
+	session, err := p.TTS.Provider.Open(ctx, tts.Options{
 		Voice: p.Voice, Cloned: p.Cloned, Language: p.Language, SampleRate: rate, UserID: c.s.Device().DeviceID.String(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &spoken{Session: session, key: p.VoiceKey, cloned: p.Cloned}, nil
 }
 
 // prepare opens a line. It is used by the next turn or released by listen, so
@@ -669,7 +680,7 @@ func (c *conversation) prepare() {
 }
 
 // take returns the session, bound to ctx, or nil if there is none for voice.
-func (l *line) take(ctx context.Context, voice string) tts.Session {
+func (l *line) take(ctx context.Context, voice string) *spoken {
 	if l == nil {
 		return nil
 	}

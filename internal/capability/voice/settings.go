@@ -15,13 +15,16 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
 
+	"github.com/hongheshan-svg/aiiot/internal/audio"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/asr"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/llm"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
+	"github.com/hongheshan-svg/aiiot/internal/catalog"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
+	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/service"
@@ -46,6 +49,13 @@ type Vendor[T any] struct {
 	Err      error
 	// Platform: the account is the platform's, which usage records.
 	Platform bool
+}
+
+// Filler is audio said before an answer that is on its way.
+type Filler struct {
+	Text string
+	PCM  []int16 // mono
+	Rate int
 }
 
 // SettingsValue is all that a conversation needs to know about its device. It
@@ -79,6 +89,9 @@ type SettingsValue struct {
 	// that speaks if it cannot.
 	Cloned   bool
 	Fallback *Speaker
+	// Fillers are short things said in the cloned voice, in the language of the
+	// conversation, while the answer is on its way. They are the owner's only.
+	Fillers []Filler
 }
 
 // Speaker is a voice and the synthesiser that has it.
@@ -101,8 +114,13 @@ type settings struct {
 	sealer *crypto.Sealer
 	env    provider.Env
 
+	blob blob.Store
+
 	mu     sync.Mutex
 	opened map[uuid.UUID]opened
+	// fillers holds the audio read, by object key: a key names one object of
+	// one voice, so only its owner's settings lead to it.
+	fillers map[string]Filler
 }
 
 type opened struct {
@@ -117,7 +135,7 @@ const maxOpened = 1024
 // NewSettings returns the Settings that uses the stored agents, voices and
 // credentials.
 func NewSettings(i *infra.Infra) Settings {
-	s := &settings{store: i.Store, sealer: i.Sealer, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
+	s := &settings{store: i.Store, sealer: i.Sealer, blob: i.Blob, opened: map[uuid.UUID]opened{}, env: driver.Env{Logger: i.Log}}
 	if i.Config != nil {
 		s.env.NodeID, s.env.DataDir = i.Config.Node.ID, i.Config.DataDir
 	}
@@ -211,7 +229,58 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 	own.VoiceKey += "/" + preferred.ID.String()
 	v.TTS, v.Voice, v.VoiceKey = own.TTS, own.Voice, own.VoiceKey
 	v.Cloned, v.Fallback = true, &standard
+	v.Fillers = s.fillersOf(ctx, preferred, v.Language)
 	return nil
+}
+
+// maxFillers bounds the audio kept: a filler is about 100 KB.
+const maxFillers = 256
+
+// fillersOf reads the fillers of a voice in the language of a conversation,
+// chosen as the platform's phrases are. One that cannot be read is left out.
+func (s *settings) fillersOf(ctx context.Context, v *ent.Voice, lang string) []Filler {
+	chosen := catalog.Match(lang, "en")
+	var out []Filler
+	for i, key := range v.FillerKeys[chosen] {
+		if i >= len(catalog.Fillers) {
+			break
+		}
+		s.mu.Lock()
+		f, ok := s.fillers[key]
+		s.mu.Unlock()
+		if !ok {
+			var err error
+			if f, err = s.readFiller(ctx, key); err != nil {
+				s.env.Logger.Warn("cannot read a filler of a voice", "voice_id", v.ID, "error", err)
+				continue
+			}
+			f.Text = catalog.Text(chosen, catalog.Fillers[i])
+			s.mu.Lock()
+			if s.fillers == nil || len(s.fillers) >= maxFillers {
+				s.fillers = map[string]Filler{}
+			}
+			s.fillers[key] = f
+			s.mu.Unlock()
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+func (s *settings) readFiller(ctx context.Context, key string) (Filler, error) {
+	if s.blob == nil {
+		return Filler{}, errors.New("no object store")
+	}
+	r, _, err := s.blob.Get(ctx, key)
+	if err != nil {
+		return Filler{}, err
+	}
+	defer r.Close()
+	w, err := audio.ReadWAV(r)
+	if err != nil {
+		return Filler{}, err
+	}
+	return Filler{PCM: w.Mono(), Rate: w.SampleRate}, nil
 }
 
 func (s *settings) speaker(ctx context.Context, v *ent.Voice, account *ent.ProviderCredential, lang string) Speaker {

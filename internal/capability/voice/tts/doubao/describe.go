@@ -19,8 +19,12 @@ func init() {
 				Help: service.T("复刻出的声音用这个资源合成。", "Cloned voices are spoken with this resource.")},
 			service.Field{ID: "clone_url", Type: service.URL, Default: defaultCloneURL, Schemes: []string{"https", "http"},
 				Name: service.T("复刻接口地址", "Address of the cloning interface")},
+			service.Field{ID: "overwrite_on_delete", Type: service.Boolean, Default: true,
+				Name: service.T("删除声音时覆盖槽位", "Overwrite the slot when a voice is deleted"),
+				Help: service.T("用一段合成的中性录音覆盖被删除的声音，消耗该槽位一次训练次数。关闭后，删除过声音的槽位不再使用。",
+					"Trains the slot with a synthetic neutral recording, which uses one of its trainings. Off, a slot whose voice was deleted is not used again.")},
 			service.Field{ID: "model", Type: service.String,
-				Name: service.T("复刻音色模型", "Model of cloned voices"),
-				Help: service.T("只有复刻音色需要。", "Only cloned voices use it.")}),
+				Name: service.T("合成模型", "Synthesis model"),
+				Help: service.T("不填则不发送。", "Sent only if set.")}),
 	})
 }

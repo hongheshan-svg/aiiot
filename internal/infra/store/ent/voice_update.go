@@ -276,6 +276,45 @@ func (_u *VoiceUpdate) ClearSubmittedAt() *VoiceUpdate {
 	return _u
 }
 
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_u *VoiceUpdate) SetTrainingsBefore(v int) *VoiceUpdate {
+	_u.mutation.ResetTrainingsBefore()
+	_u.mutation.SetTrainingsBefore(v)
+	return _u
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_u *VoiceUpdate) SetNillableTrainingsBefore(v *int) *VoiceUpdate {
+	if v != nil {
+		_u.SetTrainingsBefore(*v)
+	}
+	return _u
+}
+
+// AddTrainingsBefore adds value to the "trainings_before" field.
+func (_u *VoiceUpdate) AddTrainingsBefore(v int) *VoiceUpdate {
+	_u.mutation.AddTrainingsBefore(v)
+	return _u
+}
+
+// ClearTrainingsBefore clears the value of the "trainings_before" field.
+func (_u *VoiceUpdate) ClearTrainingsBefore() *VoiceUpdate {
+	_u.mutation.ClearTrainingsBefore()
+	return _u
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_u *VoiceUpdate) SetFillerKeys(v map[string][]string) *VoiceUpdate {
+	_u.mutation.SetFillerKeys(v)
+	return _u
+}
+
+// ClearFillerKeys clears the value of the "filler_keys" field.
+func (_u *VoiceUpdate) ClearFillerKeys() *VoiceUpdate {
+	_u.mutation.ClearFillerKeys()
+	return _u
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_u *VoiceUpdate) SetLeaseUntil(v time.Time) *VoiceUpdate {
 	_u.mutation.SetLeaseUntil(v)
@@ -457,6 +496,21 @@ func (_u *VoiceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.SubmittedAtCleared() {
 		_spec.ClearField(voice.FieldSubmittedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedTrainingsBefore(); ok {
+		_spec.AddField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if _u.mutation.TrainingsBeforeCleared() {
+		_spec.ClearField(voice.FieldTrainingsBefore, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+	}
+	if _u.mutation.FillerKeysCleared() {
+		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)
@@ -730,6 +784,45 @@ func (_u *VoiceUpdateOne) ClearSubmittedAt() *VoiceUpdateOne {
 	return _u
 }
 
+// SetTrainingsBefore sets the "trainings_before" field.
+func (_u *VoiceUpdateOne) SetTrainingsBefore(v int) *VoiceUpdateOne {
+	_u.mutation.ResetTrainingsBefore()
+	_u.mutation.SetTrainingsBefore(v)
+	return _u
+}
+
+// SetNillableTrainingsBefore sets the "trainings_before" field if the given value is not nil.
+func (_u *VoiceUpdateOne) SetNillableTrainingsBefore(v *int) *VoiceUpdateOne {
+	if v != nil {
+		_u.SetTrainingsBefore(*v)
+	}
+	return _u
+}
+
+// AddTrainingsBefore adds value to the "trainings_before" field.
+func (_u *VoiceUpdateOne) AddTrainingsBefore(v int) *VoiceUpdateOne {
+	_u.mutation.AddTrainingsBefore(v)
+	return _u
+}
+
+// ClearTrainingsBefore clears the value of the "trainings_before" field.
+func (_u *VoiceUpdateOne) ClearTrainingsBefore() *VoiceUpdateOne {
+	_u.mutation.ClearTrainingsBefore()
+	return _u
+}
+
+// SetFillerKeys sets the "filler_keys" field.
+func (_u *VoiceUpdateOne) SetFillerKeys(v map[string][]string) *VoiceUpdateOne {
+	_u.mutation.SetFillerKeys(v)
+	return _u
+}
+
+// ClearFillerKeys clears the value of the "filler_keys" field.
+func (_u *VoiceUpdateOne) ClearFillerKeys() *VoiceUpdateOne {
+	_u.mutation.ClearFillerKeys()
+	return _u
+}
+
 // SetLeaseUntil sets the "lease_until" field.
 func (_u *VoiceUpdateOne) SetLeaseUntil(v time.Time) *VoiceUpdateOne {
 	_u.mutation.SetLeaseUntil(v)
@@ -941,6 +1034,21 @@ func (_u *VoiceUpdateOne) sqlSave(ctx context.Context) (_node *Voice, err error)
 	}
 	if _u.mutation.SubmittedAtCleared() {
 		_spec.ClearField(voice.FieldSubmittedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TrainingsBefore(); ok {
+		_spec.SetField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedTrainingsBefore(); ok {
+		_spec.AddField(voice.FieldTrainingsBefore, field.TypeInt, value)
+	}
+	if _u.mutation.TrainingsBeforeCleared() {
+		_spec.ClearField(voice.FieldTrainingsBefore, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FillerKeys(); ok {
+		_spec.SetField(voice.FieldFillerKeys, field.TypeJSON, value)
+	}
+	if _u.mutation.FillerKeysCleared() {
+		_spec.ClearField(voice.FieldFillerKeys, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.LeaseUntil(); ok {
 		_spec.SetField(voice.FieldLeaseUntil, field.TypeTime, value)

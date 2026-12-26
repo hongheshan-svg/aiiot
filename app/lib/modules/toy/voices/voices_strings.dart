@@ -106,7 +106,8 @@ class _VoicesStringsZh extends VoicesStrings {
   @override
   String deleteTitle(String name) => '删除“$name”？';
   @override
-  String get deleteMessage => '删除后不能恢复。正在使用它的角色会改用默认声音。';
+  String get deleteMessage =>
+      '删除后不能恢复。我们保存的副本立即删除，语音服务商处的声音按其支持情况覆盖或停用。正在使用它的角色会改用默认声音。';
   @override
   String get deleted => '已删除';
   @override
@@ -219,7 +220,9 @@ class _VoicesStringsEn extends VoicesStrings {
   String deleteTitle(String name) => 'Delete “$name”?';
   @override
   String get deleteMessage =>
-      "This can't be undone. Characters using it will speak with the default voice.";
+      "This can't be undone. Our copies are deleted at once; at the speech "
+      'provider the voice is overwritten or no longer used, as far as the '
+      'provider allows. Characters using it will speak with the default voice.';
   @override
   String get deleted => 'Deleted';
   @override

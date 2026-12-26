@@ -38,6 +38,10 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, r Request) (*ent
 	if !ok {
 		return nil, errors.New("voiceclone: the context is not bound to a tenant")
 	}
+	// Voices whose set-up is gone do not count.
+	if err := s.orphans(ctx, voice.OwnerUserID(userID)); err != nil {
+		return nil, err
+	}
 	all, err := s.vendors(ctx)
 	if err != nil {
 		return nil, err

@@ -26,9 +26,10 @@ type VoiceCloner interface {
 	CreateClone(ctx context.Context, req CloneRequest) (CloneStatus, error)
 	// CloneStatus asks how the voice is doing.
 	CloneStatus(ctx context.Context, speaker string) (CloneStatus, error)
-	// DeleteClone has the vendor forget the voice. It succeeds for a voice the
-	// vendor does not have, and returns ErrCloneKept if the vendor offers no
-	// way to delete one.
+	// DeleteClone has the vendor forget the voice: delete it, or else put a
+	// recording of nobody in its place. It succeeds for a voice the vendor does
+	// not have, and returns ErrCloneKept if the vendor can do neither, so that
+	// the voice stays there.
 	DeleteClone(ctx context.Context, speaker string) error
 }
 
@@ -76,6 +77,8 @@ type CloneStatus struct {
 	// TrainingsLeft is how often the speaker id can still be trained; -1 when
 	// the vendor does not say.
 	TrainingsLeft int
+	// Absent: the vendor has nothing under the speaker id.
+	Absent bool
 }
 
 // CloneVendor is a set-up of a vendor that clones voices, ready for use.

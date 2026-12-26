@@ -144,12 +144,11 @@ func (l Library) remove(ctx context.Context, which predicate.Voice) (keys []stri
 		ids := make([]uuid.UUID, len(list))
 		for i, v := range list {
 			ids[i] = v.ID
-			keys = append(keys, v.SampleKey, v.RecordingKey)
+			keys = append(keys, Objects(v)...)
 			if err := releaseSlot(ctx, c, v); err != nil {
 				return err
 			}
 		}
-		keys = slices.DeleteFunc(keys, func(k string) bool { return k == "" })
 		if err := l.Trash.Discard(ctx, keys...); err != nil {
 			return err
 		}
@@ -163,6 +162,15 @@ func (l Library) remove(ctx context.Context, which predicate.Voice) (keys []stri
 		return nil, fmt.Errorf("voicelib: remove: %w", err)
 	}
 	return keys, nil
+}
+
+// Objects are the keys of everything stored of a cloned voice.
+func Objects(v *ent.Voice) []string {
+	keys := []string{v.SampleKey, v.RecordingKey}
+	for _, k := range v.FillerKeys {
+		keys = append(keys, k...)
+	}
+	return slices.DeleteFunc(keys, func(k string) bool { return k == "" })
 }
 
 // releaseSlot hands the speaker slot of a voice to the release job. A node

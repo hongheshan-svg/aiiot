@@ -17,7 +17,7 @@ func (s *Service) claim(ctx context.Context, c *ent.Client, v vendor, voiceID uu
 	ctx = slotsCtx(ctx)
 	if !v.cloner.NeedsSlots() {
 		speaker := "v" + compact(store.NewID().String())
-		create := c.VoiceSlot.Create().SetCredentialID(v.row.ID).SetSpeakerID(speaker).
+		create := c.VoiceSlot.Create().SetCredentialID(v.row.ID).SetProvider(v.row.Provider).SetSpeakerID(speaker).
 			SetListed(false).SetState(voiceslot.StateHeld).SetVoiceID(voiceID)
 		if v.row.TenantID != nil {
 			create.SetTenantID(*v.row.TenantID)
@@ -26,7 +26,8 @@ func (s *Service) claim(ctx context.Context, c *ent.Client, v vendor, voiceID uu
 	}
 	now := s.now()
 	free, err := c.VoiceSlot.Query().Where(voiceslot.CredentialID(v.row.ID), voiceslot.StateEQ(voiceslot.StateFree),
-		voiceslot.Listed(true), voiceslot.Retired(false), voiceslot.TrainingsLeftNEQ(0),
+		voiceslot.Provider(v.row.Provider), voiceslot.Listed(true), voiceslot.Removed(false), voiceslot.Unusable(false),
+		voiceslot.TrainingsLeftNEQ(0),
 		voiceslot.Or(voiceslot.FreeAfterIsNil(), voiceslot.FreeAfterLTE(now))).
 		Order(voiceslot.ByID()).All(ctx)
 	if err != nil {
@@ -34,7 +35,7 @@ func (s *Service) claim(ctx context.Context, c *ent.Client, v vendor, voiceID uu
 	}
 	for _, slot := range free {
 		n, err := c.VoiceSlot.Update().Where(voiceslot.ID(slot.ID), voiceslot.StateEQ(voiceslot.StateFree),
-			voiceslot.Retired(false)).SetState(voiceslot.StateHeld).SetVoiceID(voiceID).Save(ctx)
+			voiceslot.CredentialID(v.row.ID), voiceslot.Removed(false)).SetState(voiceslot.StateHeld).SetVoiceID(voiceID).Save(ctx)
 		if err != nil {
 			return "", err
 		}

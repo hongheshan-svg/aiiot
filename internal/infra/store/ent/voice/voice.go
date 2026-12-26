@@ -59,6 +59,10 @@ const (
 	FieldRequestKey = "request_key"
 	// FieldSubmittedAt holds the string denoting the submitted_at field in the database.
 	FieldSubmittedAt = "submitted_at"
+	// FieldTrainingsBefore holds the string denoting the trainings_before field in the database.
+	FieldTrainingsBefore = "trainings_before"
+	// FieldFillerKeys holds the string denoting the filler_keys field in the database.
+	FieldFillerKeys = "filler_keys"
 	// FieldLeaseUntil holds the string denoting the lease_until field in the database.
 	FieldLeaseUntil = "lease_until"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -107,6 +111,8 @@ var Columns = []string{
 	FieldRecordingKey,
 	FieldRequestKey,
 	FieldSubmittedAt,
+	FieldTrainingsBefore,
+	FieldFillerKeys,
 	FieldLeaseUntil,
 }
 
@@ -347,6 +353,11 @@ func ByRequestKey(opts ...sql.OrderTermOption) OrderOption {
 // BySubmittedAt orders the results by the submitted_at field.
 func BySubmittedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSubmittedAt, opts...).ToFunc()
+}
+
+// ByTrainingsBefore orders the results by the trainings_before field.
+func ByTrainingsBefore(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTrainingsBefore, opts...).ToFunc()
 }
 
 // ByLeaseUntil orders the results by the lease_until field.

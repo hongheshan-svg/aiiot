@@ -35,6 +35,20 @@ func (_u *VoiceSlotUpdate) SetUpdatedAt(v time.Time) *VoiceSlotUpdate {
 	return _u
 }
 
+// SetCredentialID sets the "credential_id" field.
+func (_u *VoiceSlotUpdate) SetCredentialID(v uuid.UUID) *VoiceSlotUpdate {
+	_u.mutation.SetCredentialID(v)
+	return _u
+}
+
+// SetNillableCredentialID sets the "credential_id" field if the given value is not nil.
+func (_u *VoiceSlotUpdate) SetNillableCredentialID(v *uuid.UUID) *VoiceSlotUpdate {
+	if v != nil {
+		_u.SetCredentialID(*v)
+	}
+	return _u
+}
+
 // SetState sets the "state" field.
 func (_u *VoiceSlotUpdate) SetState(v voiceslot.State) *VoiceSlotUpdate {
 	_u.mutation.SetState(v)
@@ -83,16 +97,44 @@ func (_u *VoiceSlotUpdate) SetNillableListed(v *bool) *VoiceSlotUpdate {
 	return _u
 }
 
-// SetRetired sets the "retired" field.
-func (_u *VoiceSlotUpdate) SetRetired(v bool) *VoiceSlotUpdate {
-	_u.mutation.SetRetired(v)
+// SetRemoved sets the "removed" field.
+func (_u *VoiceSlotUpdate) SetRemoved(v bool) *VoiceSlotUpdate {
+	_u.mutation.SetRemoved(v)
 	return _u
 }
 
-// SetNillableRetired sets the "retired" field if the given value is not nil.
-func (_u *VoiceSlotUpdate) SetNillableRetired(v *bool) *VoiceSlotUpdate {
+// SetNillableRemoved sets the "removed" field if the given value is not nil.
+func (_u *VoiceSlotUpdate) SetNillableRemoved(v *bool) *VoiceSlotUpdate {
 	if v != nil {
-		_u.SetRetired(*v)
+		_u.SetRemoved(*v)
+	}
+	return _u
+}
+
+// SetUnusable sets the "unusable" field.
+func (_u *VoiceSlotUpdate) SetUnusable(v bool) *VoiceSlotUpdate {
+	_u.mutation.SetUnusable(v)
+	return _u
+}
+
+// SetNillableUnusable sets the "unusable" field if the given value is not nil.
+func (_u *VoiceSlotUpdate) SetNillableUnusable(v *bool) *VoiceSlotUpdate {
+	if v != nil {
+		_u.SetUnusable(*v)
+	}
+	return _u
+}
+
+// SetTrained sets the "trained" field.
+func (_u *VoiceSlotUpdate) SetTrained(v bool) *VoiceSlotUpdate {
+	_u.mutation.SetTrained(v)
+	return _u
+}
+
+// SetNillableTrained sets the "trained" field if the given value is not nil.
+func (_u *VoiceSlotUpdate) SetNillableTrained(v *bool) *VoiceSlotUpdate {
+	if v != nil {
+		_u.SetTrained(*v)
 	}
 	return _u
 }
@@ -256,6 +298,9 @@ func (_u *VoiceSlotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voiceslot.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.CredentialID(); ok {
+		_spec.SetField(voiceslot.FieldCredentialID, field.TypeUUID, value)
+	}
 	if value, ok := _u.mutation.State(); ok {
 		_spec.SetField(voiceslot.FieldState, field.TypeEnum, value)
 	}
@@ -268,8 +313,14 @@ func (_u *VoiceSlotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Listed(); ok {
 		_spec.SetField(voiceslot.FieldListed, field.TypeBool, value)
 	}
-	if value, ok := _u.mutation.Retired(); ok {
-		_spec.SetField(voiceslot.FieldRetired, field.TypeBool, value)
+	if value, ok := _u.mutation.Removed(); ok {
+		_spec.SetField(voiceslot.FieldRemoved, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Unusable(); ok {
+		_spec.SetField(voiceslot.FieldUnusable, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Trained(); ok {
+		_spec.SetField(voiceslot.FieldTrained, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.TrainingsLeft(); ok {
 		_spec.SetField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)
@@ -321,6 +372,20 @@ func (_u *VoiceSlotUpdateOne) SetUpdatedAt(v time.Time) *VoiceSlotUpdateOne {
 	return _u
 }
 
+// SetCredentialID sets the "credential_id" field.
+func (_u *VoiceSlotUpdateOne) SetCredentialID(v uuid.UUID) *VoiceSlotUpdateOne {
+	_u.mutation.SetCredentialID(v)
+	return _u
+}
+
+// SetNillableCredentialID sets the "credential_id" field if the given value is not nil.
+func (_u *VoiceSlotUpdateOne) SetNillableCredentialID(v *uuid.UUID) *VoiceSlotUpdateOne {
+	if v != nil {
+		_u.SetCredentialID(*v)
+	}
+	return _u
+}
+
 // SetState sets the "state" field.
 func (_u *VoiceSlotUpdateOne) SetState(v voiceslot.State) *VoiceSlotUpdateOne {
 	_u.mutation.SetState(v)
@@ -369,16 +434,44 @@ func (_u *VoiceSlotUpdateOne) SetNillableListed(v *bool) *VoiceSlotUpdateOne {
 	return _u
 }
 
-// SetRetired sets the "retired" field.
-func (_u *VoiceSlotUpdateOne) SetRetired(v bool) *VoiceSlotUpdateOne {
-	_u.mutation.SetRetired(v)
+// SetRemoved sets the "removed" field.
+func (_u *VoiceSlotUpdateOne) SetRemoved(v bool) *VoiceSlotUpdateOne {
+	_u.mutation.SetRemoved(v)
 	return _u
 }
 
-// SetNillableRetired sets the "retired" field if the given value is not nil.
-func (_u *VoiceSlotUpdateOne) SetNillableRetired(v *bool) *VoiceSlotUpdateOne {
+// SetNillableRemoved sets the "removed" field if the given value is not nil.
+func (_u *VoiceSlotUpdateOne) SetNillableRemoved(v *bool) *VoiceSlotUpdateOne {
 	if v != nil {
-		_u.SetRetired(*v)
+		_u.SetRemoved(*v)
+	}
+	return _u
+}
+
+// SetUnusable sets the "unusable" field.
+func (_u *VoiceSlotUpdateOne) SetUnusable(v bool) *VoiceSlotUpdateOne {
+	_u.mutation.SetUnusable(v)
+	return _u
+}
+
+// SetNillableUnusable sets the "unusable" field if the given value is not nil.
+func (_u *VoiceSlotUpdateOne) SetNillableUnusable(v *bool) *VoiceSlotUpdateOne {
+	if v != nil {
+		_u.SetUnusable(*v)
+	}
+	return _u
+}
+
+// SetTrained sets the "trained" field.
+func (_u *VoiceSlotUpdateOne) SetTrained(v bool) *VoiceSlotUpdateOne {
+	_u.mutation.SetTrained(v)
+	return _u
+}
+
+// SetNillableTrained sets the "trained" field if the given value is not nil.
+func (_u *VoiceSlotUpdateOne) SetNillableTrained(v *bool) *VoiceSlotUpdateOne {
+	if v != nil {
+		_u.SetTrained(*v)
 	}
 	return _u
 }
@@ -572,6 +665,9 @@ func (_u *VoiceSlotUpdateOne) sqlSave(ctx context.Context) (_node *VoiceSlot, er
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(voiceslot.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.CredentialID(); ok {
+		_spec.SetField(voiceslot.FieldCredentialID, field.TypeUUID, value)
+	}
 	if value, ok := _u.mutation.State(); ok {
 		_spec.SetField(voiceslot.FieldState, field.TypeEnum, value)
 	}
@@ -584,8 +680,14 @@ func (_u *VoiceSlotUpdateOne) sqlSave(ctx context.Context) (_node *VoiceSlot, er
 	if value, ok := _u.mutation.Listed(); ok {
 		_spec.SetField(voiceslot.FieldListed, field.TypeBool, value)
 	}
-	if value, ok := _u.mutation.Retired(); ok {
-		_spec.SetField(voiceslot.FieldRetired, field.TypeBool, value)
+	if value, ok := _u.mutation.Removed(); ok {
+		_spec.SetField(voiceslot.FieldRemoved, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Unusable(); ok {
+		_spec.SetField(voiceslot.FieldUnusable, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Trained(); ok {
+		_spec.SetField(voiceslot.FieldTrained, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.TrainingsLeft(); ok {
 		_spec.SetField(voiceslot.FieldTrainingsLeft, field.TypeInt, value)

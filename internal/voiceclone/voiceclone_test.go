@@ -270,9 +270,7 @@ func TestRestartInTheMiddle(t *testing.T) {
 		require.Equal(t, voice.StatusReady, got.Status)
 		require.Empty(t, got.RecordingKey)
 		require.Equal(t, []string{"S_a"}, w.account.Voices(), "one voice of one request")
-		files := w.files()
-		require.Len(t, files, 1)
-		require.Contains(t, files[0], "voice-samples")
+		requireSpoken(t, w)
 	})
 }
 

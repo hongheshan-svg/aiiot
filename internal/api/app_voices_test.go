@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"math"
 	"mime/multipart"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,8 +116,9 @@ func TestAppVoiceCloning(t *testing.T) {
 		got := expect(t, a.do("GET", "/voices/"+id, nil), 200, "")
 		require.Equal(t, "ready", got.String("status"))
 		require.NotEmpty(t, got.String("sample_url"))
-		require.Len(t, w.e.Blob.Keys(), 1, "only the sample is kept")
-		require.Contains(t, w.e.Blob.Keys()[0], "voice-samples/")
+		kept := w.e.Blob.Keys()
+		require.Len(t, kept, 5, "the recording is gone: the sample and the fillers stay")
+		require.Len(t, slices.DeleteFunc(kept, func(k string) bool { return strings.Contains(k, "recording") }), 5)
 		expect(t, a.do("PATCH", "/agents/"+agent, body{"voice_id": id}), 200, "")
 
 		// Nobody else sees it.
@@ -141,4 +144,14 @@ func TestAppVoiceCloning(t *testing.T) {
 		require.Zero(t, w.db().Voice.Query().CountX(w.f.ctx))
 		require.NoError(t, worker.Run(t.Context()))
 	})
+}
+
+func TestTheNameOfAClonedVoiceIsModerated(t *testing.T) {
+	parallel(t)
+	w := newWorld(t, storetest.New(t), apitest.Options{})
+	a, _ := w.parent("mum@example.com")
+	w.cloningVendor()
+	b, ct := cloneForm(t, speech(t, 12e9), map[string]string{"name": apitest.Refused})
+	r := a.do("POST", "/voices/clone", b, "Content-Type", ct)
+	expect(t, r, 422, "agent.content_rejected")
 }

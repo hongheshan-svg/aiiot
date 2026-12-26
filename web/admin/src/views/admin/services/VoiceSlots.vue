@@ -46,6 +46,7 @@ async function save() {
     <span class="small muted">
       {{ t('adm.svc.slots.summary', { total: data.total, used: data.used, free: data.free }) }}
       <template v-if="data.spent"> · {{ t('adm.svc.slots.spent', { n: data.spent }) }}</template>
+      <template v-if="data.retired"> · {{ t('adm.svc.slots.retired', { n: data.retired }) }}</template>
     </span>
     <el-button v-if="editable" size="small" link type="primary" @click="edit">{{ t('adm.svc.slots.edit') }}</el-button>
     <el-dialog v-model="open" :title="t('adm.svc.slots.title', { name: credential.name })" width="520">

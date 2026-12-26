@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/tts"
 	"github.com/hongheshan-svg/aiiot/internal/infra/egress"
+	"github.com/hongheshan-svg/aiiot/internal/voiceclone"
 )
 
 func cloner(t *testing.T, answer func(path string, h http.Header, body map[string]any) (int, string)) *Provider {
@@ -58,6 +60,8 @@ func TestCloneCalls(t *testing.T) {
 	got, err = p.CloneStatus(t.Context(), "S_one")
 	require.NoError(t, err)
 	require.Equal(t, tts.CloneReady, got.State)
+	keep := false
+	p.cfg.OverwriteOnDelete = &keep
 	require.ErrorIs(t, p.DeleteClone(t.Context(), "S_one"), tts.ErrCloneKept)
 	require.True(t, p.CloneLanguage("zh-CN"))
 	require.False(t, p.CloneLanguage("sw-KE"))
@@ -111,9 +115,73 @@ func TestResourceByKindOfVoice(t *testing.T) {
 		_, _ = p.Open(context.Background(), o)
 	}
 	require.Equal(t, []string{"seed-tts-2.0", "seed-icl-2.0", "seed-tts-2.0"}, resources)
-	for voice, model := range map[string]string{"S_one": "seed-tts-2.0-expressive", "preset": ""} {
-		req, err := p.startRequest(tts.Options{Voice: voice, SampleRate: 24000})
+	for _, o := range []tts.Options{{Voice: "S_one", Cloned: true}, {Voice: "preset"}} {
+		o.SampleRate = 24000
+		req, err := p.startRequest(o)
 		require.NoError(t, err)
-		require.Equal(t, model, req.ReqParams.Model)
+		require.Equal(t, "seed-tts-2.0-expressive", req.ReqParams.Model)
 	}
 }
+
+// A set-up for voices cloned by hand in the vendor's console, spoken as presets
+// with the resource it names.
+func TestConfiguredResourceOfASlotPresetIsKept(t *testing.T) {
+	cfg := Config{}
+	cfg.ResourceID, cfg.Secret = "seed-icl-1.0", "k"
+	p, err := New(cfg, nil)
+	require.NoError(t, err)
+	require.Equal(t, "seed-icl-1.0", p.resource(tts.Options{Voice: "S_abc"}))
+	require.Equal(t, defaultCloneResourceID, p.resource(tts.Options{Voice: "S_abc", Cloned: true}))
+}
+
+// The vendor deletes nothing: a deleted voice is trained over with a recording
+// of nobody, if the slot can still be trained.
+func TestDeletionOverwritesTheSlot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state   string
+		answer  string
+		trained bool
+		err     error // nil: done; errAny: to be tried again
+	}{
+		"ready":       {`{"status":2,"available_training_times":3}`, `{"status":1}`, true, nil},
+		"failed":      {`{"status":3,"available_training_times":3}`, `{"status":1}`, true, nil},
+		"nothing":     {`{"status":0}`, "", false, nil},
+		"training":    {`{"status":1,"available_training_times":3}`, "", false, errAny},
+		"frozen":      {`{"status":4,"available_training_times":3}`, "", false, tts.ErrCloneKept},
+		"spent":       {`{"status":2,"available_training_times":0}`, "", false, tts.ErrCloneKept},
+		"refused":     {`{"status":2,"available_training_times":3}`, `{"code":45001112}`, true, tts.ErrCloneKept},
+		"no training": {`{"status":2}`, `{"code":45001123}`, true, tts.ErrCloneKept},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var trained []byte
+			p := cloner(t, func(path string, _ http.Header, body map[string]any) (int, string) {
+				if path == "/api/v3/tts/get_voice" {
+					return 200, tc.state
+				}
+				var err error
+				trained, err = base64.StdEncoding.DecodeString(body["audio"].(map[string]any)["data"].(string))
+				require.NoError(t, err)
+				if strings.Contains(tc.answer, "code") {
+					return 400, tc.answer
+				}
+				return 200, tc.answer
+			})
+			err := p.DeleteClone(t.Context(), "S_one")
+			switch {
+			case tc.err == nil:
+				require.NoError(t, err)
+			case errors.Is(tc.err, errAny):
+				require.Error(t, err)
+				require.NotErrorIs(t, err, tts.ErrCloneKept)
+			default:
+				require.ErrorIs(t, err, tc.err)
+			}
+			require.Equal(t, tc.trained, trained != nil)
+			if trained != nil {
+				require.NoError(t, voiceclone.Check(trained), "what is handed over would pass as a recording")
+			}
+		})
+	}
+}
+
+var errAny = errors.New("some error")
