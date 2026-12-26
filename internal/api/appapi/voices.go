@@ -117,12 +117,20 @@ func init() {
 			if err != nil {
 				return rest.Response{}, err
 			}
-			err = d.svc.voices.Delete(c.Context(), c.User.ID, id)
+			lib, ip := d.svc.voices, c.Client().IP()
+			lib.Audit = func(ctx context.Context, userID, voiceID uuid.UUID) error {
+				return d.IAM.Audit(ctx, iam.Event{ActorType: iam.ActorUser, ActorID: userID,
+					Action: "voice.delete", TargetType: "voice", TargetID: voiceID, IP: ip})
+			}
+			err = lib.Delete(c.Context(), c.User.ID, id)
 			if errors.Is(err, voicelib.ErrPreset) {
 				return rest.Response{}, rest.E(http.StatusForbidden, "voice.preset_read_only")
 			}
 			if err != nil {
 				return rest.Response{}, rest.Visible(err, "voice.not_found")
+			}
+			if d.svc.clones != nil {
+				d.svc.clones.Release(c.Context(), id)
 			}
 			return rest.NoContent()
 		})

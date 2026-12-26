@@ -62,6 +62,8 @@ const (
 	FieldRegions = "regions"
 	// FieldTermsVersion holds the string denoting the terms_version field in the database.
 	FieldTermsVersion = "terms_version"
+	// FieldVoiceCloneLimit holds the string denoting the voice_clone_limit field in the database.
+	FieldVoiceCloneLimit = "voice_clone_limit"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// Table holds the table name of the brand in the database.
@@ -100,6 +102,7 @@ var Columns = []string{
 	FieldLoginMethods,
 	FieldRegions,
 	FieldTermsVersion,
+	FieldVoiceCloneLimit,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -170,6 +173,10 @@ var (
 	DefaultRegions []core.Region
 	// DefaultTermsVersion holds the default value on creation for the "terms_version" field.
 	DefaultTermsVersion string
+	// DefaultVoiceCloneLimit holds the default value on creation for the "voice_clone_limit" field.
+	DefaultVoiceCloneLimit int
+	// VoiceCloneLimitValidator is a validator for the "voice_clone_limit" field. It is called by the builders before save.
+	VoiceCloneLimitValidator func(int) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -287,6 +294,11 @@ func ByDefaultLocale(opts ...sql.OrderTermOption) OrderOption {
 // ByTermsVersion orders the results by the terms_version field.
 func ByTermsVersion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTermsVersion, opts...).ToFunc()
+}
+
+// ByVoiceCloneLimit orders the results by the voice_clone_limit field.
+func ByVoiceCloneLimit(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVoiceCloneLimit, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

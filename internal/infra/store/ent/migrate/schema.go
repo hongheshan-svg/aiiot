@@ -509,6 +509,7 @@ var (
 		{Name: "login_methods", Type: field.TypeJSON},
 		{Name: "regions", Type: field.TypeJSON},
 		{Name: "terms_version", Type: field.TypeString, Default: ""},
+		{Name: "voice_clone_limit", Type: field.TypeInt, Default: 3},
 		{Name: "tenant_id", Type: field.TypeUUID},
 	}
 	// BrandsTable holds the schema information for the "brands" table.
@@ -519,7 +520,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "brands_tenants_tenant",
-				Columns:    []*schema.Column{BrandsColumns[22]},
+				Columns:    []*schema.Column{BrandsColumns[23]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -528,7 +529,7 @@ var (
 			{
 				Name:    "brand_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{BrandsColumns[22], BrandsColumns[0]},
+				Columns: []*schema.Column{BrandsColumns[23], BrandsColumns[0]},
 			},
 		},
 	}
@@ -2156,6 +2157,11 @@ var (
 		{Name: "failure_code", Type: field.TypeString, Default: ""},
 		{Name: "sample_key", Type: field.TypeString, Default: ""},
 		{Name: "consented_at", Type: field.TypeTime, Nullable: true},
+		{Name: "credential_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "recording_key", Type: field.TypeString, Default: ""},
+		{Name: "request_key", Type: field.TypeString, Default: ""},
+		{Name: "submitted_at", Type: field.TypeTime, Nullable: true},
+		{Name: "lease_until", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "owner_user_id", Type: field.TypeUUID, Nullable: true},
 	}
@@ -2167,13 +2173,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "voices_tenants_tenant",
-				Columns:    []*schema.Column{VoicesColumns[16]},
+				Columns:    []*schema.Column{VoicesColumns[21]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "voices_end_users_owner",
-				Columns:    []*schema.Column{VoicesColumns[17]},
+				Columns:    []*schema.Column{VoicesColumns[22]},
 				RefColumns: []*schema.Column{EndUsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -2182,17 +2188,22 @@ var (
 			{
 				Name:    "voice_tenant_id_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[0]},
+				Columns: []*schema.Column{VoicesColumns[21], VoicesColumns[0]},
 			},
 			{
 				Name:    "voice_tenant_id_provider_provider_voice_id",
 				Unique:  true,
-				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[3], VoicesColumns[4]},
+				Columns: []*schema.Column{VoicesColumns[21], VoicesColumns[3], VoicesColumns[4]},
 			},
 			{
 				Name:    "voice_tenant_id_owner_user_id_id",
 				Unique:  false,
-				Columns: []*schema.Column{VoicesColumns[16], VoicesColumns[17], VoicesColumns[0]},
+				Columns: []*schema.Column{VoicesColumns[21], VoicesColumns[22], VoicesColumns[0]},
+			},
+			{
+				Name:    "voice_status_lease_until",
+				Unique:  false,
+				Columns: []*schema.Column{VoicesColumns[12], VoicesColumns[20]},
 			},
 		},
 	}
@@ -2312,6 +2323,59 @@ var (
 				Name:    "voiceproductsetting_wake_model_id",
 				Unique:  false,
 				Columns: []*schema.Column{VoiceProductSettingsColumns[8]},
+			},
+		},
+	}
+	// VoiceSlotsColumns holds the columns for the "voice_slots" table.
+	VoiceSlotsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "credential_id", Type: field.TypeUUID},
+		{Name: "speaker_id", Type: field.TypeString},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"free", "held", "releasing"}, Default: "free"},
+		{Name: "voice_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "listed", Type: field.TypeBool, Default: true},
+		{Name: "retired", Type: field.TypeBool, Default: false},
+		{Name: "trainings_left", Type: field.TypeInt, Default: -1},
+		{Name: "release_at", Type: field.TypeTime, Nullable: true},
+		{Name: "free_after", Type: field.TypeTime, Nullable: true},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "tenant_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// VoiceSlotsTable holds the schema information for the "voice_slots" table.
+	VoiceSlotsTable = &schema.Table{
+		Name:       "voice_slots",
+		Columns:    VoiceSlotsColumns,
+		PrimaryKey: []*schema.Column{VoiceSlotsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "voice_slots_tenants_tenant",
+				Columns:    []*schema.Column{VoiceSlotsColumns[13]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "voiceslot_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceSlotsColumns[13], VoiceSlotsColumns[0]},
+			},
+			{
+				Name:    "voiceslot_credential_id_speaker_id",
+				Unique:  true,
+				Columns: []*schema.Column{VoiceSlotsColumns[3], VoiceSlotsColumns[4]},
+			},
+			{
+				Name:    "voiceslot_state_release_at",
+				Unique:  false,
+				Columns: []*schema.Column{VoiceSlotsColumns[5], VoiceSlotsColumns[10]},
+			},
+			{
+				Name:    "voiceslot_voice_id",
+				Unique:  false,
+				Columns: []*schema.Column{VoiceSlotsColumns[6]},
 			},
 		},
 	}
@@ -2703,6 +2767,7 @@ var (
 		VoicesTable,
 		VoiceDeviceSettingsTable,
 		VoiceProductSettingsTable,
+		VoiceSlotsTable,
 		WakeCheckConsentsTable,
 		WakeConsentsTable,
 		WakeModelsTable,
@@ -2832,6 +2897,7 @@ func init() {
 	VoiceProductSettingsTable.ForeignKeys[1].RefTable = ProductsTable
 	VoiceProductSettingsTable.ForeignKeys[2].RefTable = AgentsTable
 	VoiceProductSettingsTable.ForeignKeys[3].RefTable = WakeModelsTable
+	VoiceSlotsTable.ForeignKeys[0].RefTable = TenantsTable
 	WakeCheckConsentsTable.ForeignKeys[0].RefTable = TenantsTable
 	WakeCheckConsentsTable.ForeignKeys[1].RefTable = DevicesTable
 	WakeCheckConsentsTable.ForeignKeys[2].RefTable = EndUsersTable

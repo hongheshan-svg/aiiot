@@ -1,7 +1,7 @@
 // The administration pages of the demo, in memory and loaded on first use.
 // Every person, number, address and conversation here is invented.
 import type {
-  Account, AdminService, AgentTemplate, AppUser, AuditEntry, BrandSettings, Conversation, Credential, Cursored,
+  Account, AdminService, AgentTemplate, AppUser, AuditEntry, BrandSettings, Conversation, Credential, Cursored, VoiceSlots,
   NewAccount, PresetVoice, TemplateInput, TenantRecord, Transcript,
 } from '../admin'
 import { catalog, overview, system, test as testService } from './serviceConfig'
@@ -143,7 +143,7 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
       terms_url: 'https://legal.example.invalid/terms', terms_version: '2027-01', features: ['custom_agents'], login_methods: ['sms', 'email'],
       default_locale: 'zh-CN', supported_locales: ['zh-CN', 'en-US'],
       localized: { 'en-US': { activation_message: 'Enter the activation code in the app' } },
-      phone_calling_codes: ['+86'], regions: [], updated_at: ago(60 * 24 * 5),
+      phone_calling_codes: ['+86'], regions: [], voice_clone_limit: 3, updated_at: ago(60 * 24 * 5),
     }]
     const credential = (kind: Credential['kind'], provider: string, name: string, fields: string[]): Credential => ({
       id: newId('cred'), kind, provider, name, enabled: true, is_default: true, languages: [], secret_set: true,
@@ -178,6 +178,14 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
     return platform ? platformCredentials : extra().credentials
   }
 
+  // The demo synthesiser stands for a vendor that sells speaker slots.
+  const slotLists = new Map<string, string[]>()
+  const slotsOf = (id: string, platform?: boolean): VoiceSlots => {
+    const row = rowsOf(platform).find((c) => c.id === id)
+    if (!row) throw new ApiError(404, 'credential.not_found')
+    const ids = slotLists.get(id) ?? []
+    return { supported: row.kind === 'tts', speaker_ids: [...ids], total: ids.length, used: 0, free: ids.length, spent: 0 }
+  }
   const need = (code: string) => {
     if (!host.me().permissions.includes(code)) throw new ApiError(403, 'admin.permission_denied')
   }
@@ -423,6 +431,24 @@ export function createFakeAdmin(host: FakeAdminHost): AdminService {
         const at = all.findIndex((c) => c.id === id)
         if (at >= 0) all.splice(at, 1)
         record('credential.delete', 'credential', id)
+      }),
+    voiceSlots: (id, platform) =>
+      host.read('admin.voiceSlots', () => {
+        need('credential.read')
+        return slotsOf(id, platform)
+      }),
+    setVoiceSlots: (id, speakerIds, platform) =>
+      host.write('admin.setVoiceSlots', () => {
+        need('credential.manage')
+        if (speakerIds.some((s) => !/^[A-Za-z0-9_-]{1,64}$/.test(s)) || new Set(speakerIds).size !== speakerIds.length) {
+          throw invalid('speaker_ids')
+        }
+        if (!slotsOf(id, platform).supported) throw refuse(409, 'credential.no_voice_slots')
+        const taken = [...slotLists].some(([other, list]) => other !== id && list.some((s) => speakerIds.includes(s)))
+        if (taken) throw refuse(409, 'credential.voice_slot_taken')
+        slotLists.set(id, [...speakerIds])
+        record('credential.voice_slots', 'provider_credential', id)
+        return slotsOf(id, platform)
       }),
     serviceCatalog: () => host.read('admin.serviceCatalog', () => catalog),
     serviceOverview: (platform) =>

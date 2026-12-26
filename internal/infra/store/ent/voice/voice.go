@@ -51,6 +51,16 @@ const (
 	FieldSampleKey = "sample_key"
 	// FieldConsentedAt holds the string denoting the consented_at field in the database.
 	FieldConsentedAt = "consented_at"
+	// FieldCredentialID holds the string denoting the credential_id field in the database.
+	FieldCredentialID = "credential_id"
+	// FieldRecordingKey holds the string denoting the recording_key field in the database.
+	FieldRecordingKey = "recording_key"
+	// FieldRequestKey holds the string denoting the request_key field in the database.
+	FieldRequestKey = "request_key"
+	// FieldSubmittedAt holds the string denoting the submitted_at field in the database.
+	FieldSubmittedAt = "submitted_at"
+	// FieldLeaseUntil holds the string denoting the lease_until field in the database.
+	FieldLeaseUntil = "lease_until"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeOwner holds the string denoting the owner edge name in mutations.
@@ -93,6 +103,11 @@ var Columns = []string{
 	FieldFailureCode,
 	FieldSampleKey,
 	FieldConsentedAt,
+	FieldCredentialID,
+	FieldRecordingKey,
+	FieldRequestKey,
+	FieldSubmittedAt,
+	FieldLeaseUntil,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -137,6 +152,10 @@ var (
 	DefaultFailureCode string
 	// DefaultSampleKey holds the default value on creation for the "sample_key" field.
 	DefaultSampleKey string
+	// DefaultRecordingKey holds the default value on creation for the "recording_key" field.
+	DefaultRecordingKey string
+	// DefaultRequestKey holds the default value on creation for the "request_key" field.
+	DefaultRequestKey string
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -308,6 +327,31 @@ func BySampleKey(opts ...sql.OrderTermOption) OrderOption {
 // ByConsentedAt orders the results by the consented_at field.
 func ByConsentedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldConsentedAt, opts...).ToFunc()
+}
+
+// ByCredentialID orders the results by the credential_id field.
+func ByCredentialID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCredentialID, opts...).ToFunc()
+}
+
+// ByRecordingKey orders the results by the recording_key field.
+func ByRecordingKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRecordingKey, opts...).ToFunc()
+}
+
+// ByRequestKey orders the results by the request_key field.
+func ByRequestKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRequestKey, opts...).ToFunc()
+}
+
+// BySubmittedAt orders the results by the submitted_at field.
+func BySubmittedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubmittedAt, opts...).ToFunc()
+}
+
+// ByLeaseUntil orders the results by the lease_until field.
+func ByLeaseUntil(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLeaseUntil, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

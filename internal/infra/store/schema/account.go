@@ -95,6 +95,8 @@ func (Brand) Fields() []ent.Field {
 			Comment("Deployments the app can choose from."),
 		field.String("terms_version").Default("").
 			Comment("Version of the terms of service and privacy policy together; the app asks for consent again when it changes."),
+		field.Int("voice_clone_limit").Default(3).NonNegative().
+			Comment("Cloned voices one account may have in training or ready, while voice_clone is on."),
 	}
 }
 

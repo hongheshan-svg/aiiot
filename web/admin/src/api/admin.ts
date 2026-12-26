@@ -17,6 +17,8 @@ export type BrandText = Schemas['BrandText']
 export type Credential = Schemas['Credential']
 export type CredentialKind = Credential['kind']
 export type NewCredential = Schemas['NewCredential']
+/** The speaker slots bought from a vendor that clones voices into them. */
+export type VoiceSlots = Schemas['VoiceSlots']
 export type CredentialUpdate = Schemas['CredentialUpdate']
 export type ServiceKind = CredentialKind
 export type ServiceCatalog = Schemas['ServiceCatalog']
@@ -85,6 +87,8 @@ export interface AdminService {
   createCredential(input: NewCredential, platform?: boolean): Promise<Credential>
   updateCredential(id: string, patch: CredentialUpdate, platform?: boolean): Promise<Credential>
   removeCredential(id: string, platform?: boolean): Promise<void>
+  voiceSlots(id: string, platform?: boolean): Promise<VoiceSlots>
+  setVoiceSlots(id: string, speakerIds: string[], platform?: boolean): Promise<VoiceSlots>
   serviceCatalog(): Promise<ServiceCatalog>
   serviceOverview(platform?: boolean): Promise<ServiceOverview>
   testService(input: ServiceTest, platform?: boolean): Promise<ServiceTestResult>

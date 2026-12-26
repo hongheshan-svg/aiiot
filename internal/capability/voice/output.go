@@ -389,6 +389,12 @@ type synthesiser struct {
 	keep   func(text string, pcm []int16)
 	used   func(characters int)
 	first  func() // the first audio has arrived
+	// patience, if set, bounds the wait for the first audio of a session more
+	// tightly than timeout; zero leaves it.
+	patience func() time.Duration
+	// fallback, if set, is asked when the vendor has failed: it reports whether
+	// there is another voice to go on with, which open then opens.
+	fallback func(err error) bool
 	// sorry is what to say when the vendor has failed for good. Its kept audio
 	// is played, or else the text is shown.
 	sorry func() string
@@ -523,7 +529,13 @@ func (y *synthesiser) synthesise(ctx context.Context) error {
 		}
 		// A connection that breaks between two sentences, for example because
 		// it was idle, is worth a second try.
-		if retried || !(provider.Retryable(err) || errors.Is(err, errSlow)) {
+		again := !retried && (provider.Retryable(err) || errors.Is(err, errSlow))
+		// A voice that does not answer is not waited for twice.
+		if (!again || errors.Is(err, errSlow)) && y.fallback != nil && y.fallback(err) {
+			retried = false
+			continue
+		}
+		if !again {
 			y.giveUp(epoch)
 			return err
 		}
@@ -581,7 +593,13 @@ func (y *synthesiser) playKept(epoch context.Context, seg *segment, pcm []int16)
 func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	ctx, cancel := context.WithCancelCause(epoch)
 	defer cancel(nil)
-	watch := time.AfterFunc(y.timeout, func() { cancel(errSlow) })
+	timeout := y.timeout
+	if y.patience != nil {
+		if d := y.patience(); d > 0 {
+			timeout = min(timeout, d)
+		}
+	}
+	watch := time.AfterFunc(timeout, func() { cancel(errSlow) })
 	defer watch.Stop()
 	explain := func(err error) error {
 		if err != nil && ctx.Err() != nil {
@@ -606,7 +624,7 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 	heard, closing := 0, false // segments with audio or an end; Finish was called
 	expect := func() {         // mu is held
 		if closing || heard < len(given) {
-			watch.Reset(y.timeout)
+			watch.Reset(timeout)
 		} else {
 			watch.Stop()
 		}
@@ -705,6 +723,7 @@ func (y *synthesiser) speak(epoch context.Context) (progress bool, err error) {
 			}
 			progress = true
 			mu.Lock()
+			timeout = y.timeout
 			heard = max(heard, slices.Index(given, current)+1)
 			expect()
 			mu.Unlock()

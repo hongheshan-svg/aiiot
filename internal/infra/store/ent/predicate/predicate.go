@@ -132,6 +132,9 @@ type VoiceDeviceSetting func(*sql.Selector)
 // VoiceProductSetting is the predicate function for voiceproductsetting builders.
 type VoiceProductSetting func(*sql.Selector)
 
+// VoiceSlot is the predicate function for voiceslot builders.
+type VoiceSlot func(*sql.Selector)
+
 // WakeCheckConsent is the predicate function for wakecheckconsent builders.
 type WakeCheckConsent func(*sql.Selector)
 

@@ -13,7 +13,9 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
+	"github.com/hongheshan-svg/aiiot/internal/capability/voice/provider"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/crypto"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -57,7 +59,7 @@ func credentialOptions() apitest.Options {
 		return func(tenant, id uuid.UUID, secret string) ([]byte, error) {
 			return credential.SealFor(s, tenant, id, secret)
 		}
-	}, OpenSecret: func(s *crypto.Sealer) serviceconf.Opener {
+	}, CloneVendors: voice.CloneOpener(provider.Env{}), OpenSecret: func(s *crypto.Sealer) serviceconf.Opener {
 		return func(r *ent.ProviderCredential) (string, error) {
 			return credential.OpenFor(s, serviceconf.Owner(r), r.ID, r.Secret)
 		}

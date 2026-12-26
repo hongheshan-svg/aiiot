@@ -119,9 +119,15 @@ const en: AdminMessages = {
     features: 'Features', featureNames: { blufi: 'Bluetooth network setup', custom_agents: 'Own characters', voice_clone: 'Voice cloning', voiceprint: 'Voice recognition of people' },
     logins: 'Sign-in methods', loginNames: { sms: 'Text message code', email: 'E-mail' }, calling: 'Phone calling codes', regions: 'Service regions',
     regionCode: 'Code', regionName: 'Name', regionUrl: 'API address', addRegion: 'Add a region', remove: 'Remove', unchanged: 'Nothing to save',
+    cloneLimit: 'Cloned voices per user', cloneLimitHint: 'How many voices of their own one user of the app may keep. Each takes a speaker slot at the speech vendor.',
     updated: 'Last changed',
   },
   svc: {
+    slots: {
+      summary: 'Voice cloning slots: {total} bought, {used} in use, {free} free', spent: '{n} can be trained no more',
+      edit: 'Speaker slots', title: 'Speaker slots of “{name}”',
+      hint: 'Speaker ids bought from the vendor, one per line. A removed slot that holds a voice goes once the voice is deleted by its owner.',
+    },
     subtitle: 'Every outside service the platform calls: what is set up, whether it works, and what is missing. Keys are write-only.',
     subtitlePlatform: 'The platform default: used only by tenants that are allowed and have nothing of their own. The platform pays for it.',
     scope: 'Level', scopeTenant: 'This tenant', scopePlatform: 'Platform default', overview: 'What is missing', coverage: 'What the platform default covers',

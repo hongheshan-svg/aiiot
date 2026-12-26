@@ -33,6 +33,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/providercredential"
+	"github.com/hongheshan-svg/aiiot/internal/voiceclone"
 )
 
 const (
@@ -618,6 +619,11 @@ func credentialRoutes(rt *Routes, d *Deps, platform bool) {
 			}
 			if err := client.ProviderCredential.DeleteOneID(id).Where(level(platform)).Exec(ctx); err != nil {
 				return rest.Visible(err, credentialNotFound)
+			}
+			// Its speaker slots go with it, those that hold a voice once the
+			// voice has.
+			if err := voiceclone.SetSlots(ctx, d.Infra.Store, c.Tenant, id, nil); err != nil {
+				return err
 			}
 			return d.IAM.Audit(ctx, event(c, "credential.delete", "provider_credential", id, nil))
 		})

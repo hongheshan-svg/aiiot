@@ -512,6 +512,9 @@ type Voice struct {
 	// WakeRecordingsPerDevice how many of one device.
 	WakeRecordingRetention  time.Duration `yaml:"wake_recording_retention"`
 	WakeRecordingsPerDevice int           `yaml:"wake_recordings_per_device"`
+	// CloneRecordingRetention is how long the recording a voice is made of is
+	// kept at most; it is deleted as soon as the voice is ready or has failed.
+	CloneRecordingRetention time.Duration `yaml:"clone_recording_retention"`
 }
 
 func (v Voice) validate(fail func(format string, a ...any)) {
@@ -532,6 +535,7 @@ func (v Voice) validate(fail func(format string, a ...any)) {
 		{"settings_max_age", v.SettingsMaxAge, time.Second},
 		{"wake_follow_window", v.WakeFollowWindow, time.Second},
 		{"wake_recording_retention", v.WakeRecordingRetention, time.Hour},
+		{"clone_recording_retention", v.CloneRecordingRetention, time.Hour},
 	} {
 		if d.v < d.min { // a bare number would be nanoseconds
 			fail("voice.%s: %s is too short; use at least %s, with a unit", d.key, d.v, d.min)

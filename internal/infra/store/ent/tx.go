@@ -96,6 +96,8 @@ type Tx struct {
 	VoiceDeviceSetting *VoiceDeviceSettingClient
 	// VoiceProductSetting is the client for interacting with the VoiceProductSetting builders.
 	VoiceProductSetting *VoiceProductSettingClient
+	// VoiceSlot is the client for interacting with the VoiceSlot builders.
+	VoiceSlot *VoiceSlotClient
 	// WakeCheckConsent is the client for interacting with the WakeCheckConsent builders.
 	WakeCheckConsent *WakeCheckConsentClient
 	// WakeConsent is the client for interacting with the WakeConsent builders.
@@ -281,6 +283,7 @@ func (tx *Tx) init() {
 	tx.Voice = NewVoiceClient(tx.config)
 	tx.VoiceDeviceSetting = NewVoiceDeviceSettingClient(tx.config)
 	tx.VoiceProductSetting = NewVoiceProductSettingClient(tx.config)
+	tx.VoiceSlot = NewVoiceSlotClient(tx.config)
 	tx.WakeCheckConsent = NewWakeCheckConsentClient(tx.config)
 	tx.WakeConsent = NewWakeConsentClient(tx.config)
 	tx.WakeModel = NewWakeModelClient(tx.config)

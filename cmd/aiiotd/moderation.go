@@ -11,6 +11,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/credential"
 	"github.com/hongheshan-svg/aiiot/internal/capability/voice/moderation"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
 	"github.com/hongheshan-svg/aiiot/internal/infra/driver"
 	"github.com/hongheshan-svg/aiiot/internal/infra/service"
@@ -47,12 +48,17 @@ func appAPIOptions(inf *infra.Infra) ([]api.Option, error) {
 		return voice.Probe(ctx, kind, name, cfg, env, in)
 	}
 	trial := voice.NewTrial(inf)
-	return []api.Option{api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithSecrets(opener),
+	return []api.Option{api.WithProvided("voice_clone"), api.WithCloneVendors(openSecrets(inf), voice.CloneOpener(env)), api.WithSpeechProvider(voice.SpeechProvider(inf)), api.WithCredentialSealer(sealer), api.WithSecrets(opener),
 		api.WithProbe(probe, trial.Run), api.WithCredentialCheck(credentialCheck(inf.Sealer, env)),
 		api.WithModerator(func(ctx context.Context, text, language string) (bool, error) {
 			v, err := keywords.Check(ctx, moderation.Request{Direction: moderation.Heard, Text: text, Language: language, Child: true})
 			return v.Blocked, err
 		})}, nil
+}
+
+// cloneVendors opens the synthesisers that clone voices.
+func cloneVendors(inf *infra.Infra) core.CloneOpener {
+	return voice.CloneOpener(driver.Env{NodeID: inf.Config.Node.ID, DataDir: inf.Config.DataDir, Logger: inf.Log.With("component", "voiceclone")})
 }
 
 // openSecrets opens the sealed secrets of services, for the roles that call

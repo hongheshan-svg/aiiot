@@ -36,7 +36,9 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -88,6 +90,11 @@ type Config struct {
 	volc.Config
 	// Model is req_params.model, used only by cloned (model 2.0) voices.
 	Model string `json:"model,omitempty"`
+	// CloneResourceID is the resource that speaks with cloned voices, which is
+	// not the one of the vendor's own voices.
+	CloneResourceID string `json:"clone_resource_id,omitempty"`
+	// CloneURL is where voices are cloned.
+	CloneURL string `json:"clone_url,omitempty"`
 }
 
 func init() {
@@ -101,6 +108,22 @@ func init() {
 	})
 }
 
+func secureOrLoopback(u *url.URL) bool {
+	ip := net.ParseIP(u.Hostname())
+	return u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "localhost" || ip != nil && ip.IsLoopback())
+}
+
+// cloned reports whether a voice is one that was cloned.
+func cloned(opts tts.Options) bool { return opts.Cloned || strings.HasPrefix(opts.Voice, slotPrefix) }
+
+// resource is the resource that speaks with the voice.
+func (p *Provider) resource(opts tts.Options) string {
+	if cloned(opts) {
+		return p.cfg.CloneResourceID
+	}
+	return p.cfg.ResourceID
+}
+
 // Provider opens Doubao synthesis sessions.
 type Provider struct {
 	cfg Config
@@ -111,6 +134,18 @@ type Provider struct {
 func New(cfg Config, logger *slog.Logger) (*Provider, error) {
 	if err := cfg.Prepare(defaultResourceID, defaultEndpoint); err != nil {
 		return nil, err
+	}
+	if cfg.CloneResourceID == "" {
+		cfg.CloneResourceID = defaultCloneResourceID
+	}
+	if cfg.CloneURL == "" {
+		cfg.CloneURL = defaultCloneURL
+	}
+	if u, err := url.Parse(cfg.CloneURL); err != nil || u.Host == "" || u.User != nil || !secureOrLoopback(u) {
+		return nil, errors.New("doubao: clone_url must be an https URL, or http on the loopback interface")
+	}
+	if strings.ContainsAny(cfg.CloneResourceID, " \t\r\n") {
+		return nil, errors.New("doubao: clone_resource_id contains whitespace")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
@@ -173,6 +208,7 @@ var (
 // vendorLanguage maps a BCP 47 tag for the configured model and the voice. The
 // empty result sends no language: the vendor then reads Chinese and English.
 func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
+	opts := tts.Options{Voice: voice}
 	if tag == "" {
 		return "", nil
 	}
@@ -191,8 +227,10 @@ func (p *Provider) vendorLanguage(tag, voice string) (string, error) {
 	case base == "pt" && region == "PT":
 		v = "pt"
 	}
-	model1 := strings.HasPrefix(p.cfg.ResourceID, "seed-tts-1") || strings.HasPrefix(p.cfg.ResourceID, "seed-icl-1")
-	multilingual := strings.HasPrefix(voice, "zh_") && strings.HasSuffix(voice, "_uranus_bigtts")
+	resource := p.resource(opts)
+	model1 := strings.HasPrefix(resource, "seed-tts-1") || strings.HasPrefix(resource, "seed-icl-1")
+	// What a cloned voice speaks follows from its recording.
+	multilingual := cloned(opts) || strings.HasPrefix(voice, "zh_") && strings.HasSuffix(voice, "_uranus_bigtts")
 	if v == "" || (model1 && !slices.Contains(model1Languages, v)) || (!multilingual && slices.Contains(multilingualOnly, v)) {
 		return "", speech.UnsupportedLanguage(volc.Provider, tag)
 	}
@@ -228,7 +266,7 @@ func (p *Provider) startRequest(opts tts.Options) (request, error) {
 		}{opts.UserID}
 	}
 	additions := map[string]any{"disable_markdown_filter": true} // true: strip markdown
-	if strings.HasPrefix(p.cfg.ResourceID, "seed-tts-2") || strings.HasPrefix(p.cfg.ResourceID, "seed-icl-2") {
+	if r := p.resource(opts); strings.HasPrefix(r, "seed-tts-2") || strings.HasPrefix(r, "seed-icl-2") {
 		additions["section_id"] = uuid.NewString()
 	}
 	if language != "" {
@@ -240,11 +278,13 @@ func (p *Provider) startRequest(opts tts.Options) (request, error) {
 	}
 	req.ReqParams = reqParams{
 		Speaker: opts.Voice,
-		Model:   p.cfg.Model,
 		AudioParams: &audioParams{
 			Format: "pcm", SampleRate: opts.SampleRate, SpeechRate: speed, LoudnessRate: volume,
 		},
 		Additions: string(encoded),
+	}
+	if cloned(opts) {
+		req.ReqParams.Model = p.cfg.Model
 	}
 	return req, nil
 }
@@ -258,13 +298,17 @@ func (p *Provider) Open(ctx context.Context, opts tts.Options) (tts.Session, err
 	h := http.Header{}
 	h.Set("X-Api-Connect-Id", uuid.NewString())
 	h.Set("X-Control-Require-Usage-Tokens-Return", "*")
-	conn, logID, err := p.cfg.Dial(ctx, "X-Api-App-Id", h, limits(opts.SampleRate))
+	// The resource is named when connecting, so a session of a cloned voice
+	// has its own connection settings.
+	cfg := p.cfg
+	cfg.ResourceID = p.resource(opts)
+	conn, logID, err := cfg.Dial(ctx, "X-Api-App-Id", h, limits(opts.SampleRate))
 	if err != nil {
 		return nil, err
 	}
 	p.log.DebugContext(ctx, "doubao tts connected", "logid", logID)
 
-	s := &session{ctx: ctx, cfg: &p.cfg, conn: conn, logID: logID, start: start, wake: make(chan struct{}, 1)}
+	s := &session{ctx: ctx, cfg: &cfg, conn: conn, logID: logID, start: start, wake: make(chan struct{}, 1)}
 	// Cancelling ctx during the handshake closes the connection through ctx;
 	// the stream that handles it afterwards is created once that succeeded.
 	if err := s.connect(ctx); err != nil {

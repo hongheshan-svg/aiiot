@@ -58,6 +58,10 @@ var (
 	// tenant, for a tenant that may use them. Every query under it names the
 	// rows without a tenant.
 	ServiceDefaults = Reason{"service-defaults"}
+	// VoiceSlots reads and writes the speaker slots of speech vendors. Those of
+	// the platform's account have no tenant and are claimed by any tenant that
+	// may use it. Every query under it names the set-up or the voice.
+	VoiceSlots = Reason{"voice-slots"}
 )
 
 type ctxKey struct{}

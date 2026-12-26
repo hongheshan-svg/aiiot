@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/apitest"
+	ttsfake "github.com/hongheshan-svg/aiiot/internal/capability/voice/tts/fake"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
@@ -26,7 +27,7 @@ var resourceOperations = []string{
 	"GET /devices", "GET /devices/{device_id}", "GET /devices/{device_id}/services", "GET /devices/{device_id}/sessions",
 	"GET /devices/{device_id}/firmware", "POST /devices/{device_id}/firmware/upgrade",
 	"GET /devices/{device_id}/shadow", "GET /members", "GET /sessions/{session_id}",
-	"GET /sessions/{session_id}/messages", "GET /voices", "GET /voices/{voice_id}", "PATCH /agents/{agent_id}",
+	"GET /sessions/{session_id}/messages", "POST /voices/clone", "GET /voices", "GET /voices/{voice_id}", "PATCH /agents/{agent_id}",
 	"PATCH /devices/{device_id}", "PATCH /members/{member_id}", "POST /agents", "POST /devices/bind",
 	"POST /devices/{device_id}/services/{service_id}/invoke", "POST /members", "POST /uploads/images",
 	"PUT /devices/{device_id}/properties", "GET /alarms", "GET /devices/{device_id}/alarms",
@@ -42,6 +43,7 @@ var resourceOperations = []string{
 // any is found overloaded.
 var idempotentOperations = map[string]bool{
 	"POST /agents": true, "POST /devices/bind": true, "POST /members": true, "POST /uploads/images": true,
+	"POST /voices/clone": true,
 	"POST /devices/{device_id}/services/{service_id}/invoke": true, "POST /devices/{device_id}/firmware/upgrade": true,
 }
 
@@ -57,7 +59,7 @@ var listOperations = map[string]bool{
 
 func init() {
 	limited := map[string]bool{
-		"POST /devices/bind": true, "POST /uploads/images": true,
+		"POST /devices/bind": true, "POST /uploads/images": true, "POST /voices/clone": true,
 		"POST /devices/{device_id}/services/{service_id}/invoke": true,
 	}
 	for _, op := range resourceOperations {
@@ -112,6 +114,29 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	chatPath := "/sessions/" + chat.ID.String()
 	agentID := expect(t, a.do("POST", "/agents", body{"name": "x", "persona_prompt": "x"}), 201, "").String("id")
 	memberID := expect(t, a.do("POST", "/members", body{"name": "Ann", "role": "child"}), 201, "").String("id")
+
+	// Cloning a voice, and its refusals.
+	vendor := w.cloningVendor()
+	recorded, recordedType := cloneForm(t, speech(t, 12*time.Second), nil)
+	cloning := []string{"Content-Type", recordedType}
+	expect(t, a.do("POST", "/voices/clone", recorded, cloning...), 202, "")
+	expect(t, a.do("POST", "/voices/clone", "{"), 400, "request.malformed")
+	refused := func(audio []byte, fields map[string]string, status int, code string) {
+		b, contentType := cloneForm(t, audio, fields)
+		expect(t, a.do("POST", "/voices/clone", b, "Content-Type", contentType), status, code)
+	}
+	refused(speech(t, 12*time.Second), map[string]string{"consent": "false"}, 422, "request.validation_failed")
+	refused([]byte("text"), nil, 415, "upload.unsupported_type")
+	refused(make([]byte, 10_000_001), nil, 413, "upload.too_large")
+	require.NoError(t, w.f.brand(t, w.e).SetVoiceCloneLimit(0).Exec(w.f.ctx))
+	refused(speech(t, 12*time.Second), nil, 409, "voice.limit_reached")
+	require.NoError(t, w.f.brand(t, w.e).SetVoiceCloneLimit(20).Exec(w.f.ctx))
+	vendor.Set(ttsfake.CloneScript{Slots: true})
+	refused(speech(t, 12*time.Second), nil, 503, "voice.clone_unavailable")
+	vendor.Set(ttsfake.CloneScript{})
+	require.NoError(t, w.f.brand(t, w.e).SetFeatures([]string{"custom_agents", "voiceprint"}).Exec(w.f.ctx))
+	refused(speech(t, 12*time.Second), nil, 403, "app.feature_disabled")
+	require.NoError(t, w.f.brand(t, w.e).SetFeatures(everything).Exec(w.f.ctx))
 
 	// Successes.
 	for _, path := range []string{"/agents", "/agents/" + agentID, "/devices", devicePath, devicePath + "/services",
@@ -232,6 +257,7 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 		{invoke, body{"arguments": body{}}, nil, 200},
 		{devicePath + "/firmware/upgrade", nil, nil, 409},
 		{"/uploads/images", file, []string{"Content-Type", fileType}, 201},
+		{"/voices/clone", recorded, cloning, 202},
 	} {
 		header := append([]string{"Idempotency-Key", "contract-0001"}, q.header...)
 		release := w.e.KV.Hold()
@@ -273,6 +299,11 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	}
 	expect(t, last, 429, "request.rate_limited")
 
+	for range 11 {
+		last = a.do("POST", "/voices/clone", recorded, cloning...)
+	}
+	expect(t, last, 429, "request.rate_limited")
+
 	// Refused callers.
 	each := func(do func(method, path string), ops []string) {
 		for _, op := range ops {
@@ -305,6 +336,8 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 			switch {
 			case path == "/uploads/images":
 				in, header = file, []string{"Content-Type", fileType}
+			case path == "/voices/clone":
+				in, header = recorded, cloning
 			case path == "/devices/bind":
 				in = body{"activation_code": "000000"}
 			case method == "PUT":

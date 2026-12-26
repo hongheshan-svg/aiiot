@@ -1,5 +1,6 @@
 // Package voicelib is what app users see of the voices: the preset voices of the
-// tenant and their own cloned ones. Cloning itself is not built yet.
+// tenant and their own cloned ones. Making a cloned voice is the work of
+// package voiceclone; deleting one is here.
 //
 // Every method needs a context bound to the tenant.
 package voicelib
@@ -8,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
@@ -18,6 +21,8 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/agent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 )
 
 // ErrPreset: preset voices cannot be deleted.
@@ -27,6 +32,8 @@ var ErrPreset = errors.New("voicelib: a preset voice cannot be deleted")
 type Library struct {
 	Store *store.Store
 	Trash blobtrash.Bin
+	// Audit, if set, runs in the transaction that deletes a voice for its user.
+	Audit func(ctx context.Context, userID, voiceID uuid.UUID) error
 }
 
 // Filter narrows a list.
@@ -87,9 +94,10 @@ func (l Library) Presets(ctx context.Context, after uuid.UUID, limit int, f Filt
 	return q.Order(voice.ByID()).Limit(limit).All(ctx)
 }
 
-// Delete removes a cloned voice of the user. Characters that used it get the
-// default voice. There is no vendor backend yet; once there is, the voice held
-// by the provider has to be removed here too.
+// Delete removes a cloned voice of the user, in any state: with it go the
+// recording and the sample, and characters that used it get the default voice.
+// Its speaker slot is released: the vendor is asked to delete the voice in the
+// background, and the slot is not used again before.
 func (l Library) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	v, err := l.Get(ctx, userID, id)
 	if err != nil {
@@ -98,49 +106,73 @@ func (l Library) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	if v.Kind == voice.KindPreset {
 		return ErrPreset
 	}
-	keys, err := l.remove(ctx, []*ent.Voice{v})
+	var keys []string
+	err = l.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		var err error
+		if keys, err = l.remove(ctx, voice.ID(v.ID)); err != nil || l.Audit == nil {
+			return err
+		}
+		return l.Audit(ctx, userID, v.ID)
+	})
 	if err != nil {
-		return err
+		return fmt.Errorf("voicelib: delete: %w", err)
 	}
 	l.Trash.Empty(ctx, keys...)
 	return nil
 }
 
 // Forget deletes every cloned voice of a user, inside the caller's
-// transaction, and returns the object keys of their recordings, which it has
-// discarded: empty the trash of them once the transaction has been committed.
+// transaction, and returns the object keys of their recordings and samples,
+// which it has discarded: empty the trash of them once the transaction has been
+// committed.
 func (l Library) Forget(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	list, err := l.Store.Client(ctx).Voice.Query().
-		Where(voice.KindEQ(voice.KindCloned), voice.OwnerUserID(userID)).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("voicelib: list: %w", err)
-	}
-	return l.remove(ctx, list)
+	return l.remove(ctx, voice.And(voice.KindEQ(voice.KindCloned), voice.OwnerUserID(userID)))
 }
 
-func (l Library) remove(ctx context.Context, list []*ent.Voice) (keys []string, err error) {
-	if len(list) == 0 {
-		return nil, nil
-	}
-	ids := make([]uuid.UUID, len(list))
-	for i, v := range list {
-		ids[i] = v.ID
-		if v.SampleKey != "" {
-			keys = append(keys, v.SampleKey)
-		}
-	}
+func (l Library) remove(ctx context.Context, which predicate.Voice) (keys []string, err error) {
 	err = l.Store.WithTx(ctx, func(ctx context.Context, c *ent.Client) error {
+		keys = nil
+		// The write first: a worker that is finishing one of them then waits,
+		// and what is read below is its last state.
+		if err := c.Voice.Update().Where(which).SetUpdatedAt(time.Now()).Exec(ctx); err != nil {
+			return err
+		}
+		list, err := c.Voice.Query().Where(which).All(ctx)
+		if err != nil || len(list) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, len(list))
+		for i, v := range list {
+			ids[i] = v.ID
+			keys = append(keys, v.SampleKey, v.RecordingKey)
+			if err := releaseSlot(ctx, c, v); err != nil {
+				return err
+			}
+		}
+		keys = slices.DeleteFunc(keys, func(k string) bool { return k == "" })
 		if err := l.Trash.Discard(ctx, keys...); err != nil {
 			return err
 		}
 		if err := c.Agent.Update().Where(agent.VoiceIDIn(ids...)).ClearVoiceID().Exec(ctx); err != nil {
 			return err
 		}
-		_, err := c.Voice.Delete().Where(voice.IDIn(ids...)).Exec(ctx)
+		_, err = c.Voice.Delete().Where(voice.IDIn(ids...)).Exec(ctx)
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("voicelib: delete: %w", err)
+		return nil, fmt.Errorf("voicelib: remove: %w", err)
 	}
 	return keys, nil
+}
+
+// releaseSlot hands the speaker slot of a voice to the release job. A node
+// that may still be telling the vendor about the voice is waited for.
+func releaseSlot(ctx context.Context, c *ent.Client, v *ent.Voice) error {
+	at := time.Now().UTC()
+	if v.Status == voice.StatusTraining && v.LeaseUntil != nil && v.LeaseUntil.After(at) {
+		at = *v.LeaseUntil
+	}
+	ctx = tenancy.Bypass(ctx, tenancy.VoiceSlots)
+	return c.VoiceSlot.Update().Where(voiceslot.VoiceID(v.ID)).
+		SetState(voiceslot.StateReleasing).SetReleaseAt(at).Exec(ctx)
 }

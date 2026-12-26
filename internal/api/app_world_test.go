@@ -63,6 +63,9 @@ func newWorld(t *testing.T, s *store.Store, o apitest.Options, slug ...string) *
 	if o.Provided == nil {
 		o.Provided = []string{"voiceprint", "voice_clone"}
 	}
+	if o.OpenSecret == nil {
+		o.OpenSecret, o.CloneVendors = credentialOptions().OpenSecret, credentialOptions().CloneVendors
+	}
 	e := apitest.New(t, s, o)
 	w := &world{t: t, e: e, s: s, f: newTenant(t, e, append(slug, "acme")[0]), devices: device.New(s, e.KV, device.Options{Now: e.Clock.Now})}
 	w.anon = app{e: e, key: w.f.appKey}

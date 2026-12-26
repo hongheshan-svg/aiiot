@@ -5,7 +5,7 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.watch_limit' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large' | 'firmware.not_found' | 'firmware.campaign_not_found' | 'firmware.already_exists' | 'firmware.too_large' | 'firmware.wrong_status' | 'firmware.unsupported' | 'firmware.behind_gateway' | 'firmware.not_newer' | 'firmware.wrong_device' | 'firmware.nothing_to_upgrade' | 'firmware.upgrade_in_progress' | 'firmware.unavailable'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.watch_limit' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'credential.no_voice_slots' | 'credential.voice_slot_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large' | 'firmware.not_found' | 'firmware.campaign_not_found' | 'firmware.already_exists' | 'firmware.too_large' | 'firmware.wrong_status' | 'firmware.unsupported' | 'firmware.behind_gateway' | 'firmware.not_newer' | 'firmware.wrong_device' | 'firmware.nothing_to_upgrade' | 'firmware.upgrade_in_progress' | 'firmware.unavailable'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
@@ -115,9 +115,11 @@ export type Schemas = {
   TranscriptList: { items: Array<Schemas['Transcript']>; next_cursor: string }
   BrandText: { name?: string; activation_message?: string; terms_url?: string; privacy_url?: string; support_url?: string }
   Region: { code: string; name: string; api_base_url: string }
-  BrandSettings: { id: Schemas['Id']; app_key: string; logo_url: string; custom_domain: string | null; name: string; primary_color: string; secondary_color: string; dark_mode: 'system' | 'light' | 'dark'; activation_message: string; support_url: string; privacy_url: string; terms_url: string; terms_version: string; features: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods: Array<'sms' | 'email'>; default_locale: string; supported_locales: Array<string>; localized: Record<string, Schemas['BrandText']>; phone_calling_codes: Array<string>; regions: Array<Schemas['Region']>; updated_at: string }
+  VoiceSlots: { supported: boolean; speaker_ids: Array<string>; total: number; used: number; free: number; spent: number }
+  VoiceSlotList: { speaker_ids: Array<string> }
+  BrandSettings: { id: Schemas['Id']; app_key: string; logo_url: string; custom_domain: string | null; name: string; primary_color: string; secondary_color: string; dark_mode: 'system' | 'light' | 'dark'; activation_message: string; support_url: string; privacy_url: string; terms_url: string; terms_version: string; features: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods: Array<'sms' | 'email'>; default_locale: string; supported_locales: Array<string>; localized: Record<string, Schemas['BrandText']>; phone_calling_codes: Array<string>; regions: Array<Schemas['Region']>; voice_clone_limit: number; updated_at: string }
   BrandSettingsList: { items: Array<Schemas['BrandSettings']>; next_cursor: string }
-  BrandUpdate: { name?: string; primary_color?: string; secondary_color?: string; dark_mode?: 'system' | 'light' | 'dark'; activation_message?: string; support_url?: string; privacy_url?: string; terms_url?: string; terms_version?: string; features?: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods?: Array<'sms' | 'email'>; default_locale?: string; supported_locales?: Array<string>; localized?: Record<string, Schemas['BrandText']>; phone_calling_codes?: Array<string>; regions?: Array<Schemas['Region']> }
+  BrandUpdate: { name?: string; primary_color?: string; secondary_color?: string; dark_mode?: 'system' | 'light' | 'dark'; activation_message?: string; support_url?: string; privacy_url?: string; terms_url?: string; terms_version?: string; features?: Array<'blufi' | 'custom_agents' | 'voice_clone' | 'voiceprint'>; login_methods?: Array<'sms' | 'email'>; default_locale?: string; supported_locales?: Array<string>; localized?: Record<string, Schemas['BrandText']>; phone_calling_codes?: Array<string>; regions?: Array<Schemas['Region']>; voice_clone_limit?: number }
   Credential: { status: Schemas['CredentialStatus']; id: Schemas['Id']; kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider: string; name: string; enabled: boolean; is_default: boolean; languages: Array<string>; secret_set: boolean; config_fields: Array<string>; created_at: string; updated_at: string }
   CredentialList: { items: Array<Schemas['Credential']>; next_cursor: string }
   NewCredential: { kind: 'asr' | 'llm' | 'tts' | 'vision' | 'speaker' | 'sms' | 'email' | 'push'; provider: string; name: string; config?: Record<string, unknown>; secret?: string; enabled?: boolean; is_default?: boolean; languages?: Array<string> }
@@ -663,6 +665,26 @@ export type Operations = {
     body: never
     response: void
   }
+  'GET /provider-credentials/{credential_id}/voice-slots': {
+    query: never
+    body: never
+    response: Schemas['VoiceSlots']
+  }
+  'PUT /provider-credentials/{credential_id}/voice-slots': {
+    query: never
+    body: Schemas['VoiceSlotList']
+    response: Schemas['VoiceSlots']
+  }
+  'GET /platform/provider-credentials/{credential_id}/voice-slots': {
+    query: never
+    body: never
+    response: Schemas['VoiceSlots']
+  }
+  'PUT /platform/provider-credentials/{credential_id}/voice-slots': {
+    query: never
+    body: Schemas['VoiceSlotList']
+    response: Schemas['VoiceSlots']
+  }
   'GET /products/{product_id}/wake-words': {
     query: never
     body: never
@@ -897,6 +919,8 @@ export const errorCodes = [
   'brand.content_rejected',
   'credential.not_found',
   'credential.name_taken',
+  'credential.no_voice_slots',
+  'credential.voice_slot_taken',
   'agent.not_found',
   'agent.content_rejected',
   'agent.voice_unavailable',

@@ -47,6 +47,7 @@ type Provider struct {
 	mu       sync.Mutex
 	script   Script
 	sessions []*Session
+	account  *Account
 }
 
 // New returns a provider following script; the zero Script just speaks.
@@ -54,7 +55,7 @@ func New(script Script) *Provider {
 	if script.PerChar == 0 {
 		script.PerChar = DefaultPerChar
 	}
-	return &Provider{script: script}
+	return &Provider{script: script, account: &Account{voices: map[string]*fakeVoice{}}}
 }
 
 func init() {
@@ -64,6 +65,12 @@ func init() {
 			PerCharMS int `json:"per_char_ms"`
 			DelayMS   int `json:"delay_ms"`
 			JitterMS  int `json:"jitter_ms"`
+			// Cloning: the name of the account, how long a voice takes,
+			// and whether speaker ids have to be entered.
+			CloneAccount string `json:"clone_account"`
+			CloneMS      int    `json:"clone_ms"`
+			CloneSlots   bool   `json:"clone_slots"`
+			CloneFail    string `json:"clone_fail"`
 		}
 		if err := provider.DecodeSettings(c.Settings, &cfg); err != nil {
 			return nil, err
@@ -74,6 +81,11 @@ func init() {
 			Jitter:  time.Duration(cfg.JitterMS) * time.Millisecond,
 		})
 		p.forget = true
+		p.account = AccountNamed(cfg.CloneAccount)
+		if cfg.CloneMS > 0 || cfg.CloneSlots || cfg.CloneFail != "" {
+			p.account.Set(CloneScript{Training: time.Duration(cfg.CloneMS) * time.Millisecond,
+				Slots: cfg.CloneSlots, Fail: cfg.CloneFail})
+		}
 		return p, nil
 	})
 }

@@ -86,6 +86,13 @@ func (Voice) Fields() []ent.Field {
 		field.String("failure_code").Default("").Comment("Why a failed voice failed."),
 		field.String("sample_key").Default("").Comment("Object key of the sample of a cloned voice."),
 		field.Time("consented_at").Optional().Nillable(),
+		// What follows is of cloned voices only.
+		field.UUID("credential_id", uuid.UUID{}).Optional().Nillable().
+			Comment("The set-up of the vendor that made the voice. Not a foreign key: the set-up may go first."),
+		field.String("recording_key").Default("").Comment("Object key of the recording, while it is still needed."),
+		field.String("request_key").Default("").Comment("Hash of the Idempotency-Key of the request that made it."),
+		field.Time("submitted_at").Optional().Nillable().Comment("When the vendor accepted the recording."),
+		field.Time("lease_until").Optional().Nillable().Comment("Until when a worker has the voice to itself."),
 	}
 }
 
@@ -99,6 +106,7 @@ func (Voice) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields(tenantColumn, "provider", "provider_voice_id").Unique(),
 		index.Fields(tenantColumn, "owner_user_id", "id"),
+		index.Fields("status", "lease_until"),
 	}
 }
 

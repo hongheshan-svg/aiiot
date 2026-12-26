@@ -131,6 +131,11 @@ func TermsVersion(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldTermsVersion, v))
 }
 
+// VoiceCloneLimit applies equality check predicate on the "voice_clone_limit" field. It's identical to VoiceCloneLimitEQ.
+func VoiceCloneLimit(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldVoiceCloneLimit, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Brand {
 	return predicate.Brand(sql.FieldEQ(FieldCreatedAt, v))
@@ -1039,6 +1044,46 @@ func TermsVersionEqualFold(v string) predicate.Brand {
 // TermsVersionContainsFold applies the ContainsFold predicate on the "terms_version" field.
 func TermsVersionContainsFold(v string) predicate.Brand {
 	return predicate.Brand(sql.FieldContainsFold(FieldTermsVersion, v))
+}
+
+// VoiceCloneLimitEQ applies the EQ predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitEQ(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldEQ(FieldVoiceCloneLimit, v))
+}
+
+// VoiceCloneLimitNEQ applies the NEQ predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitNEQ(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldNEQ(FieldVoiceCloneLimit, v))
+}
+
+// VoiceCloneLimitIn applies the In predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitIn(vs ...int) predicate.Brand {
+	return predicate.Brand(sql.FieldIn(FieldVoiceCloneLimit, vs...))
+}
+
+// VoiceCloneLimitNotIn applies the NotIn predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitNotIn(vs ...int) predicate.Brand {
+	return predicate.Brand(sql.FieldNotIn(FieldVoiceCloneLimit, vs...))
+}
+
+// VoiceCloneLimitGT applies the GT predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitGT(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldGT(FieldVoiceCloneLimit, v))
+}
+
+// VoiceCloneLimitGTE applies the GTE predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitGTE(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldGTE(FieldVoiceCloneLimit, v))
+}
+
+// VoiceCloneLimitLT applies the LT predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitLT(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldLT(FieldVoiceCloneLimit, v))
+}
+
+// VoiceCloneLimitLTE applies the LTE predicate on the "voice_clone_limit" field.
+func VoiceCloneLimitLTE(v int) predicate.Brand {
+	return predicate.Brand(sql.FieldLTE(FieldVoiceCloneLimit, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

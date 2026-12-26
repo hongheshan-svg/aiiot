@@ -121,6 +121,31 @@ func ConsentedAt(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldConsentedAt, v))
 }
 
+// CredentialID applies equality check predicate on the "credential_id" field. It's identical to CredentialIDEQ.
+func CredentialID(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldCredentialID, v))
+}
+
+// RecordingKey applies equality check predicate on the "recording_key" field. It's identical to RecordingKeyEQ.
+func RecordingKey(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldRecordingKey, v))
+}
+
+// RequestKey applies equality check predicate on the "request_key" field. It's identical to RequestKeyEQ.
+func RequestKey(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldRequestKey, v))
+}
+
+// SubmittedAt applies equality check predicate on the "submitted_at" field. It's identical to SubmittedAtEQ.
+func SubmittedAt(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldSubmittedAt, v))
+}
+
+// LeaseUntil applies equality check predicate on the "lease_until" field. It's identical to LeaseUntilEQ.
+func LeaseUntil(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldLeaseUntil, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Voice {
 	return predicate.Voice(sql.FieldEQ(FieldCreatedAt, v))
@@ -824,6 +849,286 @@ func ConsentedAtIsNil() predicate.Voice {
 // ConsentedAtNotNil applies the NotNil predicate on the "consented_at" field.
 func ConsentedAtNotNil() predicate.Voice {
 	return predicate.Voice(sql.FieldNotNull(FieldConsentedAt))
+}
+
+// CredentialIDEQ applies the EQ predicate on the "credential_id" field.
+func CredentialIDEQ(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldCredentialID, v))
+}
+
+// CredentialIDNEQ applies the NEQ predicate on the "credential_id" field.
+func CredentialIDNEQ(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldCredentialID, v))
+}
+
+// CredentialIDIn applies the In predicate on the "credential_id" field.
+func CredentialIDIn(vs ...uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldCredentialID, vs...))
+}
+
+// CredentialIDNotIn applies the NotIn predicate on the "credential_id" field.
+func CredentialIDNotIn(vs ...uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldCredentialID, vs...))
+}
+
+// CredentialIDGT applies the GT predicate on the "credential_id" field.
+func CredentialIDGT(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldCredentialID, v))
+}
+
+// CredentialIDGTE applies the GTE predicate on the "credential_id" field.
+func CredentialIDGTE(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldCredentialID, v))
+}
+
+// CredentialIDLT applies the LT predicate on the "credential_id" field.
+func CredentialIDLT(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldCredentialID, v))
+}
+
+// CredentialIDLTE applies the LTE predicate on the "credential_id" field.
+func CredentialIDLTE(v uuid.UUID) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldCredentialID, v))
+}
+
+// CredentialIDIsNil applies the IsNil predicate on the "credential_id" field.
+func CredentialIDIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldCredentialID))
+}
+
+// CredentialIDNotNil applies the NotNil predicate on the "credential_id" field.
+func CredentialIDNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldCredentialID))
+}
+
+// RecordingKeyEQ applies the EQ predicate on the "recording_key" field.
+func RecordingKeyEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldRecordingKey, v))
+}
+
+// RecordingKeyNEQ applies the NEQ predicate on the "recording_key" field.
+func RecordingKeyNEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldRecordingKey, v))
+}
+
+// RecordingKeyIn applies the In predicate on the "recording_key" field.
+func RecordingKeyIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldRecordingKey, vs...))
+}
+
+// RecordingKeyNotIn applies the NotIn predicate on the "recording_key" field.
+func RecordingKeyNotIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldRecordingKey, vs...))
+}
+
+// RecordingKeyGT applies the GT predicate on the "recording_key" field.
+func RecordingKeyGT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldRecordingKey, v))
+}
+
+// RecordingKeyGTE applies the GTE predicate on the "recording_key" field.
+func RecordingKeyGTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldRecordingKey, v))
+}
+
+// RecordingKeyLT applies the LT predicate on the "recording_key" field.
+func RecordingKeyLT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldRecordingKey, v))
+}
+
+// RecordingKeyLTE applies the LTE predicate on the "recording_key" field.
+func RecordingKeyLTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldRecordingKey, v))
+}
+
+// RecordingKeyContains applies the Contains predicate on the "recording_key" field.
+func RecordingKeyContains(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContains(FieldRecordingKey, v))
+}
+
+// RecordingKeyHasPrefix applies the HasPrefix predicate on the "recording_key" field.
+func RecordingKeyHasPrefix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasPrefix(FieldRecordingKey, v))
+}
+
+// RecordingKeyHasSuffix applies the HasSuffix predicate on the "recording_key" field.
+func RecordingKeyHasSuffix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasSuffix(FieldRecordingKey, v))
+}
+
+// RecordingKeyEqualFold applies the EqualFold predicate on the "recording_key" field.
+func RecordingKeyEqualFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEqualFold(FieldRecordingKey, v))
+}
+
+// RecordingKeyContainsFold applies the ContainsFold predicate on the "recording_key" field.
+func RecordingKeyContainsFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContainsFold(FieldRecordingKey, v))
+}
+
+// RequestKeyEQ applies the EQ predicate on the "request_key" field.
+func RequestKeyEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldRequestKey, v))
+}
+
+// RequestKeyNEQ applies the NEQ predicate on the "request_key" field.
+func RequestKeyNEQ(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldRequestKey, v))
+}
+
+// RequestKeyIn applies the In predicate on the "request_key" field.
+func RequestKeyIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldRequestKey, vs...))
+}
+
+// RequestKeyNotIn applies the NotIn predicate on the "request_key" field.
+func RequestKeyNotIn(vs ...string) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldRequestKey, vs...))
+}
+
+// RequestKeyGT applies the GT predicate on the "request_key" field.
+func RequestKeyGT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldRequestKey, v))
+}
+
+// RequestKeyGTE applies the GTE predicate on the "request_key" field.
+func RequestKeyGTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldRequestKey, v))
+}
+
+// RequestKeyLT applies the LT predicate on the "request_key" field.
+func RequestKeyLT(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldRequestKey, v))
+}
+
+// RequestKeyLTE applies the LTE predicate on the "request_key" field.
+func RequestKeyLTE(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldRequestKey, v))
+}
+
+// RequestKeyContains applies the Contains predicate on the "request_key" field.
+func RequestKeyContains(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContains(FieldRequestKey, v))
+}
+
+// RequestKeyHasPrefix applies the HasPrefix predicate on the "request_key" field.
+func RequestKeyHasPrefix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasPrefix(FieldRequestKey, v))
+}
+
+// RequestKeyHasSuffix applies the HasSuffix predicate on the "request_key" field.
+func RequestKeyHasSuffix(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldHasSuffix(FieldRequestKey, v))
+}
+
+// RequestKeyEqualFold applies the EqualFold predicate on the "request_key" field.
+func RequestKeyEqualFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldEqualFold(FieldRequestKey, v))
+}
+
+// RequestKeyContainsFold applies the ContainsFold predicate on the "request_key" field.
+func RequestKeyContainsFold(v string) predicate.Voice {
+	return predicate.Voice(sql.FieldContainsFold(FieldRequestKey, v))
+}
+
+// SubmittedAtEQ applies the EQ predicate on the "submitted_at" field.
+func SubmittedAtEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldSubmittedAt, v))
+}
+
+// SubmittedAtNEQ applies the NEQ predicate on the "submitted_at" field.
+func SubmittedAtNEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldSubmittedAt, v))
+}
+
+// SubmittedAtIn applies the In predicate on the "submitted_at" field.
+func SubmittedAtIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldSubmittedAt, vs...))
+}
+
+// SubmittedAtNotIn applies the NotIn predicate on the "submitted_at" field.
+func SubmittedAtNotIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldSubmittedAt, vs...))
+}
+
+// SubmittedAtGT applies the GT predicate on the "submitted_at" field.
+func SubmittedAtGT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldSubmittedAt, v))
+}
+
+// SubmittedAtGTE applies the GTE predicate on the "submitted_at" field.
+func SubmittedAtGTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldSubmittedAt, v))
+}
+
+// SubmittedAtLT applies the LT predicate on the "submitted_at" field.
+func SubmittedAtLT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldSubmittedAt, v))
+}
+
+// SubmittedAtLTE applies the LTE predicate on the "submitted_at" field.
+func SubmittedAtLTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldSubmittedAt, v))
+}
+
+// SubmittedAtIsNil applies the IsNil predicate on the "submitted_at" field.
+func SubmittedAtIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldSubmittedAt))
+}
+
+// SubmittedAtNotNil applies the NotNil predicate on the "submitted_at" field.
+func SubmittedAtNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldSubmittedAt))
+}
+
+// LeaseUntilEQ applies the EQ predicate on the "lease_until" field.
+func LeaseUntilEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldEQ(FieldLeaseUntil, v))
+}
+
+// LeaseUntilNEQ applies the NEQ predicate on the "lease_until" field.
+func LeaseUntilNEQ(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNEQ(FieldLeaseUntil, v))
+}
+
+// LeaseUntilIn applies the In predicate on the "lease_until" field.
+func LeaseUntilIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldIn(FieldLeaseUntil, vs...))
+}
+
+// LeaseUntilNotIn applies the NotIn predicate on the "lease_until" field.
+func LeaseUntilNotIn(vs ...time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldNotIn(FieldLeaseUntil, vs...))
+}
+
+// LeaseUntilGT applies the GT predicate on the "lease_until" field.
+func LeaseUntilGT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGT(FieldLeaseUntil, v))
+}
+
+// LeaseUntilGTE applies the GTE predicate on the "lease_until" field.
+func LeaseUntilGTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldGTE(FieldLeaseUntil, v))
+}
+
+// LeaseUntilLT applies the LT predicate on the "lease_until" field.
+func LeaseUntilLT(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLT(FieldLeaseUntil, v))
+}
+
+// LeaseUntilLTE applies the LTE predicate on the "lease_until" field.
+func LeaseUntilLTE(v time.Time) predicate.Voice {
+	return predicate.Voice(sql.FieldLTE(FieldLeaseUntil, v))
+}
+
+// LeaseUntilIsNil applies the IsNil predicate on the "lease_until" field.
+func LeaseUntilIsNil() predicate.Voice {
+	return predicate.Voice(sql.FieldIsNull(FieldLeaseUntil))
+}
+
+// LeaseUntilNotNil applies the NotNil predicate on the "lease_until" field.
+func LeaseUntilNotNil() predicate.Voice {
+	return predicate.Voice(sql.FieldNotNull(FieldLeaseUntil))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

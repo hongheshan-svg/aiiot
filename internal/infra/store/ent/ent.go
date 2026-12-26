@@ -54,6 +54,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
@@ -162,6 +163,7 @@ func checkColumn(t, c string) error {
 			voice.Table:               voice.ValidColumn,
 			voicedevicesetting.Table:  voicedevicesetting.ValidColumn,
 			voiceproductsetting.Table: voiceproductsetting.ValidColumn,
+			voiceslot.Table:           voiceslot.ValidColumn,
 			wakecheckconsent.Table:    wakecheckconsent.ValidColumn,
 			wakeconsent.Table:         wakeconsent.ValidColumn,
 			wakemodel.Table:           wakemodel.ValidColumn,

@@ -51,6 +51,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voice"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceproductsetting"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voiceslot"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakecheckconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakeconsent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/wakemodel"
@@ -489,6 +490,12 @@ func init() {
 	brandDescTermsVersion := brandFields[18].Descriptor()
 	// brand.DefaultTermsVersion holds the default value on creation for the terms_version field.
 	brand.DefaultTermsVersion = brandDescTermsVersion.Default.(string)
+	// brandDescVoiceCloneLimit is the schema descriptor for voice_clone_limit field.
+	brandDescVoiceCloneLimit := brandFields[19].Descriptor()
+	// brand.DefaultVoiceCloneLimit holds the default value on creation for the voice_clone_limit field.
+	brand.DefaultVoiceCloneLimit = brandDescVoiceCloneLimit.Default.(int)
+	// brand.VoiceCloneLimitValidator is a validator for the "voice_clone_limit" field. It is called by the builders before save.
+	brand.VoiceCloneLimitValidator = brandDescVoiceCloneLimit.Validators[0].(func(int) error)
 	// brandDescID is the schema descriptor for id field.
 	brandDescID := brandMixinFields0[0].Descriptor()
 	// brand.DefaultID holds the default value on creation for the id field.
@@ -1802,6 +1809,14 @@ func init() {
 	voiceDescSampleKey := voiceFields[12].Descriptor()
 	// voice.DefaultSampleKey holds the default value on creation for the sample_key field.
 	voice.DefaultSampleKey = voiceDescSampleKey.Default.(string)
+	// voiceDescRecordingKey is the schema descriptor for recording_key field.
+	voiceDescRecordingKey := voiceFields[15].Descriptor()
+	// voice.DefaultRecordingKey holds the default value on creation for the recording_key field.
+	voice.DefaultRecordingKey = voiceDescRecordingKey.Default.(string)
+	// voiceDescRequestKey is the schema descriptor for request_key field.
+	voiceDescRequestKey := voiceFields[16].Descriptor()
+	// voice.DefaultRequestKey holds the default value on creation for the request_key field.
+	voice.DefaultRequestKey = voiceDescRequestKey.Default.(string)
 	// voiceDescID is the schema descriptor for id field.
 	voiceDescID := voiceMixinFields0[0].Descriptor()
 	// voice.DefaultID holds the default value on creation for the id field.
@@ -1856,6 +1871,51 @@ func init() {
 	voiceproductsettingDescID := voiceproductsettingMixinFields0[0].Descriptor()
 	// voiceproductsetting.DefaultID holds the default value on creation for the id field.
 	voiceproductsetting.DefaultID = voiceproductsettingDescID.Default.(func() uuid.UUID)
+	voiceslotMixin := schema.VoiceSlot{}.Mixin()
+	voiceslotMixinHooks1 := voiceslotMixin[1].Hooks()
+	voiceslot.Hooks[0] = voiceslotMixinHooks1[0]
+	voiceslotMixinInters1 := voiceslotMixin[1].Interceptors()
+	voiceslot.Interceptors[0] = voiceslotMixinInters1[0]
+	voiceslotMixinFields0 := voiceslotMixin[0].Fields()
+	_ = voiceslotMixinFields0
+	voiceslotFields := schema.VoiceSlot{}.Fields()
+	_ = voiceslotFields
+	// voiceslotDescCreatedAt is the schema descriptor for created_at field.
+	voiceslotDescCreatedAt := voiceslotMixinFields0[1].Descriptor()
+	// voiceslot.DefaultCreatedAt holds the default value on creation for the created_at field.
+	voiceslot.DefaultCreatedAt = voiceslotDescCreatedAt.Default.(func() time.Time)
+	// voiceslotDescUpdatedAt is the schema descriptor for updated_at field.
+	voiceslotDescUpdatedAt := voiceslotMixinFields0[2].Descriptor()
+	// voiceslot.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	voiceslot.DefaultUpdatedAt = voiceslotDescUpdatedAt.Default.(func() time.Time)
+	// voiceslot.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	voiceslot.UpdateDefaultUpdatedAt = voiceslotDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// voiceslotDescSpeakerID is the schema descriptor for speaker_id field.
+	voiceslotDescSpeakerID := voiceslotFields[1].Descriptor()
+	// voiceslot.SpeakerIDValidator is a validator for the "speaker_id" field. It is called by the builders before save.
+	voiceslot.SpeakerIDValidator = voiceslotDescSpeakerID.Validators[0].(func(string) error)
+	// voiceslotDescListed is the schema descriptor for listed field.
+	voiceslotDescListed := voiceslotFields[4].Descriptor()
+	// voiceslot.DefaultListed holds the default value on creation for the listed field.
+	voiceslot.DefaultListed = voiceslotDescListed.Default.(bool)
+	// voiceslotDescRetired is the schema descriptor for retired field.
+	voiceslotDescRetired := voiceslotFields[5].Descriptor()
+	// voiceslot.DefaultRetired holds the default value on creation for the retired field.
+	voiceslot.DefaultRetired = voiceslotDescRetired.Default.(bool)
+	// voiceslotDescTrainingsLeft is the schema descriptor for trainings_left field.
+	voiceslotDescTrainingsLeft := voiceslotFields[6].Descriptor()
+	// voiceslot.DefaultTrainingsLeft holds the default value on creation for the trainings_left field.
+	voiceslot.DefaultTrainingsLeft = voiceslotDescTrainingsLeft.Default.(int)
+	// voiceslotDescAttempts is the schema descriptor for attempts field.
+	voiceslotDescAttempts := voiceslotFields[9].Descriptor()
+	// voiceslot.DefaultAttempts holds the default value on creation for the attempts field.
+	voiceslot.DefaultAttempts = voiceslotDescAttempts.Default.(int)
+	// voiceslot.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	voiceslot.AttemptsValidator = voiceslotDescAttempts.Validators[0].(func(int) error)
+	// voiceslotDescID is the schema descriptor for id field.
+	voiceslotDescID := voiceslotMixinFields0[0].Descriptor()
+	// voiceslot.DefaultID holds the default value on creation for the id field.
+	voiceslot.DefaultID = voiceslotDescID.Default.(func() uuid.UUID)
 	wakecheckconsentMixin := schema.WakeCheckConsent{}.Mixin()
 	wakecheckconsentMixinHooks1 := wakecheckconsentMixin[1].Hooks()
 	wakecheckconsent.Hooks[0] = wakecheckconsentMixinHooks1[0]

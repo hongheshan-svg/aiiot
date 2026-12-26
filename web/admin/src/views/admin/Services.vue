@@ -16,6 +16,7 @@ import { useSession } from '@/stores/session'
 import SetupDialog from './services/SetupDialog.vue'
 import TestPanel from './services/TestPanel.vue'
 import TryPanel from './services/TryPanel.vue'
+import VoiceSlots from './services/VoiceSlots.vue'
 import '@/i18n/admin'
 
 const { t, locale } = useI18n()
@@ -146,6 +147,7 @@ async function remove(row: Credential) {
                   <span v-if="row.status.state === 'failing' && row.status.reason" class="tiny problem">{{ t(`adm.svc.reasons.${row.status.reason}`) }}</span>
                   <span v-else-if="row.status.tested_at" class="tiny muted">{{ t('adm.svc.testedAt', { time: fmt.dateTime(row.status.tested_at) }) }}</span>
                 </span>
+                <VoiceSlots v-if="row.kind === 'tts'" :key="`${row.id} ${row.updated_at}`" :credential="row" :platform="platform" :editable="mayManage" />
               </div>
               <div v-if="mayManage" class="row wrap actions">
                 <el-button v-if="testable(row)" size="small" @click="test(row)">{{ t('adm.svc.test') }}</el-button>

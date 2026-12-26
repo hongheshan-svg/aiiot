@@ -117,9 +117,15 @@ const zh = {
     features: '功能开关', featureNames: { blufi: '蓝牙配网', custom_agents: '自建角色', voice_clone: '声音复刻', voiceprint: '声纹识别' },
     logins: '登录方式', loginNames: { sms: '短信验证码', email: '邮箱' }, calling: '手机区号', regions: '服务区域',
     regionCode: '代码', regionName: '名称', regionUrl: '接口地址', addRegion: '添加区域', remove: '移除', unchanged: '没有需要保存的改动',
+    cloneLimit: '每个用户的复刻音色数', cloneLimitHint: '一个 App 用户最多保留几个自己的复刻音色。每个音色占用语音供应商的一个音色位。',
     updated: '最近修改',
   },
   svc: {
+    slots: {
+      summary: '声音复刻音色位：共 {total} 个，占用 {used} 个，空闲 {free} 个', spent: '{n} 个已没有可用的训练次数',
+      edit: '音色位', title: '“{name}”的音色位',
+      hint: '从供应商购买的音色 ID，每行一个。移除正在使用的音色位时，要等它的主人删除音色后才会真正移除。',
+    },
     subtitle: '平台调用的每一项外部服务：配了什么、能不能用、还缺什么。密钥只能写入，不会再显示。',
     subtitlePlatform: '平台默认服务：只有被允许的租户、并且自己没有配置时才会用到，费用由平台承担。',
     scope: '配置范围', scopeTenant: '本租户', scopePlatform: '平台默认', overview: '还缺什么', coverage: '平台默认能支持什么',

@@ -14,6 +14,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/character"
+	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
@@ -21,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/tenancy"
 	"github.com/hongheshan-svg/aiiot/internal/infra/tsdb"
+	"github.com/hongheshan-svg/aiiot/internal/serviceconf"
 )
 
 // Deps is what the handlers work with.
@@ -37,6 +39,10 @@ type Deps struct {
 	// Provided are the optional features of the contract that this server can
 	// provide, on top of those that need nothing: voiceprint and voice_clone.
 	Provided []string
+	// OpenSecret opens the sealed secret of a set-up, and CloneVendors the
+	// synthesisers that clone voices; without them no voice is cloned.
+	OpenSecret   serviceconf.Opener
+	CloneVendors core.CloneOpener
 	// CallTimeout bounds a service call of a device; zero for the default.
 	CallTimeout time.Duration
 

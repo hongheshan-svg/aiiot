@@ -75,6 +75,16 @@ type SettingsValue struct {
 	Voice string
 	// VoiceKey identifies the voice and the vendor account behind it.
 	VoiceKey string
+	// Cloned says that Voice is a parent's own, and Fallback is then the voice
+	// that speaks if it cannot.
+	Cloned   bool
+	Fallback *Speaker
+}
+
+// Speaker is a voice and the synthesiser that has it.
+type Speaker struct {
+	TTS             Vendor[tts.Provider]
+	Voice, VoiceKey string
 }
 
 // Settings finds the settings of a device.
@@ -146,6 +156,10 @@ func (s *settings) Load(ctx context.Context, ref core.DeviceRef, deviceLanguage 
 		v.NoInstantReply = !agent.InstantReply
 		v.Language = core.ParseLanguage(agent.Language)
 		preferred, profile = agent.Edges.Voice, agent.Edges.LlmProfile
+		// A cloned voice is only for the characters of its owner.
+		if preferred != nil && preferred.Kind == voice.KindCloned && !sameUser(agent.OwnerUserID, preferred.OwnerUserID) {
+			preferred = nil
+		}
 	}
 	v.Language = cmp.Or(v.Language, deviceLanguage, t.DefaultLocale)
 	if err := s.vendors(ctx, v, preferred, profile); err != nil {
@@ -172,16 +186,69 @@ func (s *settings) vendors(ctx context.Context, v *SettingsValue, preferred *ent
 	}
 	v.LLM = vendor(ctx, s, llm.Open, profile)
 
-	chosen, account, err := s.voice(ctx, preferred, credentials, v.Language)
+	chosen, account, err := s.voice(ctx, nil, credentials, v.Language)
+	if preferred != nil && preferred.Kind == voice.KindPreset {
+		chosen, account, err = s.voice(ctx, preferred, credentials, v.Language)
+	}
 	if err != nil {
 		return err
 	}
-	v.TTS = vendor(ctx, s, tts.Open, account)
-	if chosen != nil && account != nil {
-		v.Voice = chosen.ProviderVoiceID
-		v.VoiceKey = fingerprint(account) + "/" + chosen.ProviderVoiceID + "/" + v.Language
+	standard := s.speaker(ctx, chosen, account, v.Language)
+	v.TTS, v.Voice, v.VoiceKey = standard.TTS, standard.Voice, standard.VoiceKey
+
+	if preferred == nil || preferred.Kind != voice.KindCloned {
+		return nil
 	}
+	account, err = s.cloned(ctx, preferred, v.UserID, sets[service.TTS].Rows)
+	if err != nil || account == nil {
+		return err
+	}
+	own := s.speaker(ctx, preferred, account, v.Language)
+	if own.TTS.Err != nil {
+		return nil
+	}
+	// The row is part of the key: a speaker slot is used again for other people.
+	own.VoiceKey += "/" + preferred.ID.String()
+	v.TTS, v.Voice, v.VoiceKey = own.TTS, own.Voice, own.VoiceKey
+	v.Cloned, v.Fallback = true, &standard
 	return nil
+}
+
+func (s *settings) speaker(ctx context.Context, v *ent.Voice, account *ent.ProviderCredential, lang string) Speaker {
+	out := Speaker{TTS: vendor(ctx, s, tts.Open, account)}
+	if v != nil && account != nil {
+		out.Voice = v.ProviderVoiceID
+		out.VoiceKey = fingerprint(account) + "/" + v.ProviderVoiceID + "/" + lang
+	}
+	return out
+}
+
+func sameUser(a, b *uuid.UUID) bool { return a != nil && b != nil && *a == *b }
+
+// cloned returns the account of a cloned voice if the voice can speak on a
+// device of the user: it is theirs and ready, an app of the tenant has the feature, and
+// the set-up that made it still serves the tenant. Otherwise it returns nil.
+func (s *settings) cloned(ctx context.Context, v *ent.Voice, userID uuid.UUID, credentials []*ent.ProviderCredential) (*ent.ProviderCredential, error) {
+	if !v.Enabled || v.Status != voice.StatusReady || v.ProviderVoiceID == "" || v.CredentialID == nil ||
+		!sameUser(v.OwnerUserID, &userID) {
+		return nil, nil
+	}
+	i := slices.IndexFunc(credentials, func(c *ent.ProviderCredential) bool {
+		return c.ID == *v.CredentialID && c.Provider == v.Provider
+	})
+	if i < 0 {
+		return nil, nil
+	}
+	// Users belong to the tenant, not to one of its apps, so the feature is off
+	// only when no app of the tenant has it.
+	brands, err := s.store.Client(ctx).Brand.Query().All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voice: load brands: %w", err)
+	}
+	if !slices.ContainsFunc(brands, func(b *ent.Brand) bool { return slices.Contains(b.Features, "voice_clone") }) {
+		return nil, nil
+	}
+	return credentials[i], nil
 }
 
 func speechAccount(credentials []*ent.ProviderCredential, lang string) *ent.ProviderCredential {
@@ -256,9 +323,9 @@ func (s *settings) voice(ctx context.Context, preferred *ent.Voice, credentials 
 			return preferred, a, nil
 		}
 	}
-	// Once voices can belong to a user (M2), this must leave those out: nobody
-	// may end up with somebody else's cloned voice.
-	voices, err := s.store.Client(ctx).Voice.Query().Where(voice.Enabled(true)).Order(voice.ByID()).All(ctx)
+	// Only presets: nobody may end up with somebody else's cloned voice.
+	voices, err := s.store.Client(ctx).Voice.Query().
+		Where(voice.Enabled(true), voice.KindEQ(voice.KindPreset)).Order(voice.ByID()).All(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("voice: load voices: %w", err)
 	}

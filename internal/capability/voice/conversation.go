@@ -745,6 +745,7 @@ func (c *conversation) keepApology() {
 	if p == nil {
 		return
 	}
+	p = c.speaking(p)
 	k := phraseKey{voice: p.VoiceKey, rate: c.media.Down.SampleRate, text: phraseTrouble.say(p.Language)}
 	if !c.phrases.claim(k) {
 		return

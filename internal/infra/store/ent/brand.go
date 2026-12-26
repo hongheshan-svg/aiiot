@@ -65,6 +65,8 @@ type Brand struct {
 	Regions []core.Region `json:"regions,omitempty"`
 	// Version of the terms of service and privacy policy together; the app asks for consent again when it changes.
 	TermsVersion string `json:"terms_version,omitempty"`
+	// Cloned voices one account may have in training or ready, while voice_clone is on.
+	VoiceCloneLimit int `json:"voice_clone_limit,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the BrandQuery when eager-loading is set.
 	Edges        BrandEdges `json:"edges"`
@@ -98,6 +100,8 @@ func (*Brand) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case brand.FieldFeatures, brand.FieldSupportedLocales, brand.FieldLocalized, brand.FieldPhoneCountryCodes, brand.FieldLoginMethods, brand.FieldRegions:
 			values[i] = new([]byte)
+		case brand.FieldVoiceCloneLimit:
+			values[i] = new(sql.NullInt64)
 		case brand.FieldAppKey, brand.FieldName, brand.FieldLogoURL, brand.FieldPrimaryColor, brand.FieldSecondaryColor, brand.FieldDarkMode, brand.FieldActivationMessage, brand.FieldSupportURL, brand.FieldPrivacyURL, brand.FieldTermsURL, brand.FieldCustomDomain, brand.FieldDefaultLocale, brand.FieldTermsVersion:
 			values[i] = new(sql.NullString)
 		case brand.FieldCreatedAt, brand.FieldUpdatedAt:
@@ -270,6 +274,12 @@ func (_m *Brand) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.TermsVersion = value.String
 			}
+		case brand.FieldVoiceCloneLimit:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field voice_clone_limit", values[i])
+			} else if value.Valid {
+				_m.VoiceCloneLimit = int(value.Int64)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -378,6 +388,9 @@ func (_m *Brand) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("terms_version=")
 	builder.WriteString(_m.TermsVersion)
+	builder.WriteString(", ")
+	builder.WriteString("voice_clone_limit=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VoiceCloneLimit))
 	builder.WriteByte(')')
 	return builder.String()
 }

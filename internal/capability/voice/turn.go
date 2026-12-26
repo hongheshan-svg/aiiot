@@ -356,7 +356,7 @@ func (t *turn) synthesiser() *synthesiser {
 	key := func(s string) phraseKey {
 		k := phraseKey{rate: t.out.media.SampleRate, text: s}
 		if p := t.known(); p != nil {
-			k.voice = p.VoiceKey
+			k.voice = c.speaking(p).VoiceKey
 		}
 		return k
 	}
@@ -367,6 +367,7 @@ func (t *turn) synthesiser() *synthesiser {
 			if err != nil {
 				return nil, err
 			}
+			p = c.speaking(p)
 			l := t.line
 			t.line = nil
 			if s := l.take(ctx, p.VoiceKey); s != nil {
@@ -385,6 +386,19 @@ func (t *turn) synthesiser() *synthesiser {
 		},
 		first: func() { t.stage(stageFirstAudio, time.Now()) },
 		sorry: func() string { return phraseTrouble.say(t.language()) },
+		patience: func() time.Duration {
+			if p := t.known(); p != nil && c.speaking(p).Cloned {
+				return clonedPatience
+			}
+			return 0
+		},
+		fallback: func(err error) bool {
+			p := t.known()
+			if p == nil {
+				return false
+			}
+			return c.fallBack(c.speaking(p), err)
+		},
 	}
 }
 
@@ -627,7 +641,7 @@ func (c *conversation) openTTS(ctx context.Context, p *profile, rate int) (tts.S
 		return nil, errNotConfigured
 	}
 	return p.TTS.Provider.Open(ctx, tts.Options{
-		Voice: p.Voice, Language: p.Language, SampleRate: rate, UserID: c.s.Device().DeviceID.String(),
+		Voice: p.Voice, Cloned: p.Cloned, Language: p.Language, SampleRate: rate, UserID: c.s.Device().DeviceID.String(),
 	})
 }
 
@@ -647,6 +661,7 @@ func (c *conversation) prepare() {
 			l.err = err
 			return
 		}
+		p = c.speaking(p)
 		l.voice = p.VoiceKey
 		l.s, l.err = c.openTTS(l.ctx, p, rate)
 	})
