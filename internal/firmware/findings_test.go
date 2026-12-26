@@ -107,7 +107,7 @@ func TestReinstallNeedsProof(t *testing.T) {
 		p, err := e.s.Progress(e.ctx, k.ID)
 		require.NoError(t, err)
 		require.Zero(t, p.ByStatus["succeeded"])
-		require.Equal(t, p.Failed, p.Tried, "unverified is not tried")
+		require.Equal(t, p.Failed+1, p.Tried, "unverified is tried, and no failure")
 
 		// A device that reports is believed.
 		e.product = e.newProduct("push", "tell")

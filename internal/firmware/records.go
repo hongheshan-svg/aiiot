@@ -167,6 +167,9 @@ type probe struct {
 // quiet reports, reading only, that a decision would neither offer nor change
 // anything: the usual case, which is to cost no transaction.
 func (s *Service) quiet(ctx context.Context, deviceID uuid.UUID, p probe) (bool, error) {
+	if s.loud {
+		return false, nil
+	}
 	c := s.store.Client(ctx)
 	busy, err := c.OTARecord.Query().Where(otarecord.DeviceID(deviceID),
 		otarecord.Or(otarecord.Open(true), otarecord.Error(codeNoReturn))).Exist(ctx)
@@ -237,7 +240,8 @@ func (s *Service) quiet(ctx context.Context, deviceID uuid.UUID, p probe) (bool,
 				(sameVersion(version, r.ToVersion) || !r.Force && newer(version, r.ToVersion)) {
 				return false, nil
 			}
-			if p.restart && r.RestartedAt != nil && !dormant(r) {
+			// A link that is not enough is recorded even while a restart waits.
+			if p.restart && reason == "" && r.RestartedAt != nil && !dormant(r) {
 				continue
 			}
 		}
