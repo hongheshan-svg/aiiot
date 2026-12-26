@@ -14,6 +14,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	"github.com/hongheshan-svg/aiiot/internal/product"
@@ -60,6 +61,19 @@ var domainRefusals = []struct {
 	{device.ErrGroupNotEmpty, http.StatusConflict, "group.not_empty"},
 	{device.ErrGroupCycle, http.StatusConflict, "group.cycle"},
 	{device.ErrGroupTooDeep, http.StatusConflict, "group.too_deep"},
+	{firmware.ErrNotFound, http.StatusNotFound, firmwareNotFound},
+	{firmware.ErrCampaignNotFound, http.StatusNotFound, campaignNotFound},
+	{firmware.ErrExists, http.StatusConflict, "firmware.already_exists"},
+	{firmware.ErrTooLarge, http.StatusRequestEntityTooLarge, firmwareTooLarge},
+	{firmware.ErrState, http.StatusConflict, "firmware.wrong_status"},
+	{firmware.ErrUnsupported, http.StatusConflict, "firmware.unsupported"},
+	{firmware.ErrBehindGateway, http.StatusConflict, "firmware.behind_gateway"},
+	{firmware.ErrDisabled, http.StatusConflict, "device.disabled"},
+	{firmware.ErrUnknownDevice, http.StatusNotFound, deviceNotFound},
+	{firmware.ErrNothing, http.StatusConflict, "firmware.nothing_to_upgrade"},
+	{firmware.ErrInProgress, http.StatusConflict, "firmware.upgrade_in_progress"},
+	{firmware.ErrNotNewer, http.StatusConflict, "firmware.not_newer"},
+	{firmware.ErrMismatch, http.StatusConflict, "firmware.wrong_device"},
 	{wakeword.ErrNoProduct, http.StatusNotFound, productNotFound},
 	{wakeword.ErrNoVoice, http.StatusConflict, "wake_word.unsupported"},
 	{wakeword.ErrNoWord, http.StatusNotFound, "wake_word.not_found"},
@@ -82,6 +96,9 @@ func refuse(err error) error {
 		return rest.Refused(rest.FieldError{Field: e.Field, Code: e.Reason, Detail: clip(e.Error())})
 	}
 	if e, ok := errors.AsType[*telemetry.RuleError](err); ok {
+		return rest.Refused(rest.FieldError{Field: e.Field, Code: e.Reason, Detail: clip(e.Error())})
+	}
+	if e, ok := errors.AsType[*firmware.Invalid](err); ok {
 		return rest.Refused(rest.FieldError{Field: e.Field, Code: e.Reason, Detail: clip(e.Error())})
 	}
 	switch {

@@ -86,7 +86,7 @@ func Handler(a transport.Acceptor, o Options) http.Handler {
 			return
 		}
 		c.SetReadLimit(int64(o.MaxFrameBytes))
-		l := &link{c: c, encrypted: encrypted(r, o.TrustedProxies),
+		l := &link{c: c, encrypted: Encrypted(r, o.TrustedProxies),
 			forwardedIgnored: !fromTrusted(r.RemoteAddr, o.TrustedProxies) && len(r.Header.Values("X-Forwarded-Proto")) > 0}
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
@@ -95,12 +95,12 @@ func Handler(a transport.Acceptor, o Options) http.Handler {
 	})
 }
 
-// encrypted reports whether the device's side of the connection is encrypted.
+// Encrypted reports whether the device's side of the connection is encrypted.
 // A trusted proxy that says which scheme the device used is believed, also when
 // its own connection to us is encrypted and the device's is not. Each proxy
 // appends to the header, so the last entry is the one the nearest proxy wrote.
 // From any other address the header is ignored.
-func encrypted(r *http.Request, trusted []netip.Prefix) bool {
+func Encrypted(r *http.Request, trusted []netip.Prefix) bool {
 	if fromTrusted(r.RemoteAddr, trusted) {
 		if values := r.Header.Values("X-Forwarded-Proto"); len(values) > 0 {
 			entries := strings.Split(values[len(values)-1], ",")

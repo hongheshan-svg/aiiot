@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
@@ -29,6 +30,7 @@ type OTARecordQuery struct {
 	predicates   []predicate.OTARecord
 	withTenant   *TenantQuery
 	withCampaign *OTACampaignQuery
+	withFirmware *FirmwareQuery
 	withDevice   *DeviceQuery
 	modifiers    []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
@@ -104,6 +106,28 @@ func (_q *OTARecordQuery) QueryCampaign() *OTACampaignQuery {
 			sqlgraph.From(otarecord.Table, otarecord.FieldID, selector),
 			sqlgraph.To(otacampaign.Table, otacampaign.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, otarecord.CampaignTable, otarecord.CampaignColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryFirmware chains the current query on the "firmware" edge.
+func (_q *OTARecordQuery) QueryFirmware() *FirmwareQuery {
+	query := (&FirmwareClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(otarecord.Table, otarecord.FieldID, selector),
+			sqlgraph.To(firmware.Table, firmware.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, otarecord.FirmwareTable, otarecord.FirmwareColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -327,6 +351,7 @@ func (_q *OTARecordQuery) Clone() *OTARecordQuery {
 		predicates:   append([]predicate.OTARecord{}, _q.predicates...),
 		withTenant:   _q.withTenant.Clone(),
 		withCampaign: _q.withCampaign.Clone(),
+		withFirmware: _q.withFirmware.Clone(),
 		withDevice:   _q.withDevice.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -353,6 +378,17 @@ func (_q *OTARecordQuery) WithCampaign(opts ...func(*OTACampaignQuery)) *OTAReco
 		opt(query)
 	}
 	_q.withCampaign = query
+	return _q
+}
+
+// WithFirmware tells the query-builder to eager-load the nodes that are connected to
+// the "firmware" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *OTARecordQuery) WithFirmware(opts ...func(*FirmwareQuery)) *OTARecordQuery {
+	query := (&FirmwareClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withFirmware = query
 	return _q
 }
 
@@ -445,9 +481,10 @@ func (_q *OTARecordQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*OT
 	var (
 		nodes       = []*OTARecord{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [4]bool{
 			_q.withTenant != nil,
 			_q.withCampaign != nil,
+			_q.withFirmware != nil,
 			_q.withDevice != nil,
 		}
 	)
@@ -481,6 +518,12 @@ func (_q *OTARecordQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*OT
 	if query := _q.withCampaign; query != nil {
 		if err := _q.loadCampaign(ctx, query, nodes, nil,
 			func(n *OTARecord, e *OTACampaign) { n.Edges.Campaign = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withFirmware; query != nil {
+		if err := _q.loadFirmware(ctx, query, nodes, nil,
+			func(n *OTARecord, e *Firmware) { n.Edges.Firmware = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -526,7 +569,10 @@ func (_q *OTARecordQuery) loadCampaign(ctx context.Context, query *OTACampaignQu
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*OTARecord)
 	for i := range nodes {
-		fk := nodes[i].CampaignID
+		if nodes[i].CampaignID == nil {
+			continue
+		}
+		fk := *nodes[i].CampaignID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -544,6 +590,35 @@ func (_q *OTARecordQuery) loadCampaign(ctx context.Context, query *OTACampaignQu
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "campaign_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *OTARecordQuery) loadFirmware(ctx context.Context, query *FirmwareQuery, nodes []*OTARecord, init func(*OTARecord), assign func(*OTARecord, *Firmware)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*OTARecord)
+	for i := range nodes {
+		fk := nodes[i].FirmwareID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(firmware.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "firmware_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -614,6 +689,9 @@ func (_q *OTARecordQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withCampaign != nil {
 			_spec.Node.AddColumnOnce(otarecord.FieldCampaignID)
+		}
+		if _q.withFirmware != nil {
+			_spec.Node.AddColumnOnce(otarecord.FieldFirmwareID)
 		}
 		if _q.withDevice != nil {
 			_spec.Node.AddColumnOnce(otarecord.FieldDeviceID)

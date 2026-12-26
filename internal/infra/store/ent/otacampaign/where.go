@@ -76,9 +76,64 @@ func FirmwareID(v uuid.UUID) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldEQ(FieldFirmwareID, v))
 }
 
+// Name applies equality check predicate on the "name" field. It's identical to NameEQ.
+func Name(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldName, v))
+}
+
 // Percent applies equality check predicate on the "percent" field. It's identical to PercentEQ.
 func Percent(v int) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldEQ(FieldPercent, v))
+}
+
+// Reinstall applies equality check predicate on the "reinstall" field. It's identical to ReinstallEQ.
+func Reinstall(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldReinstall, v))
+}
+
+// Restart applies equality check predicate on the "restart" field. It's identical to RestartEQ.
+func Restart(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldRestart, v))
+}
+
+// WindowStart applies equality check predicate on the "window_start" field. It's identical to WindowStartEQ.
+func WindowStart(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldWindowStart, v))
+}
+
+// WindowEnd applies equality check predicate on the "window_end" field. It's identical to WindowEndEQ.
+func WindowEnd(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldWindowEnd, v))
+}
+
+// Timezone applies equality check predicate on the "timezone" field. It's identical to TimezoneEQ.
+func Timezone(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldTimezone, v))
+}
+
+// FailurePercent applies equality check predicate on the "failure_percent" field. It's identical to FailurePercentEQ.
+func FailurePercent(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFailurePercent, v))
+}
+
+// FailureMinimum applies equality check predicate on the "failure_minimum" field. It's identical to FailureMinimumEQ.
+func FailureMinimum(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFailureMinimum, v))
+}
+
+// PauseReason applies equality check predicate on the "pause_reason" field. It's identical to PauseReasonEQ.
+func PauseReason(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldPauseReason, v))
+}
+
+// StartedAt applies equality check predicate on the "started_at" field. It's identical to StartedAtEQ.
+func StartedAt(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldStartedAt, v))
+}
+
+// FinishedAt applies equality check predicate on the "finished_at" field. It's identical to FinishedAtEQ.
+func FinishedAt(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFinishedAt, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
@@ -201,6 +256,71 @@ func FirmwareIDNotIn(vs ...uuid.UUID) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldNotIn(FieldFirmwareID, vs...))
 }
 
+// NameEQ applies the EQ predicate on the "name" field.
+func NameEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldName, v))
+}
+
+// NameNEQ applies the NEQ predicate on the "name" field.
+func NameNEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldName, v))
+}
+
+// NameIn applies the In predicate on the "name" field.
+func NameIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldName, vs...))
+}
+
+// NameNotIn applies the NotIn predicate on the "name" field.
+func NameNotIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldName, vs...))
+}
+
+// NameGT applies the GT predicate on the "name" field.
+func NameGT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldName, v))
+}
+
+// NameGTE applies the GTE predicate on the "name" field.
+func NameGTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldName, v))
+}
+
+// NameLT applies the LT predicate on the "name" field.
+func NameLT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldName, v))
+}
+
+// NameLTE applies the LTE predicate on the "name" field.
+func NameLTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldName, v))
+}
+
+// NameContains applies the Contains predicate on the "name" field.
+func NameContains(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContains(FieldName, v))
+}
+
+// NameHasPrefix applies the HasPrefix predicate on the "name" field.
+func NameHasPrefix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasPrefix(FieldName, v))
+}
+
+// NameHasSuffix applies the HasSuffix predicate on the "name" field.
+func NameHasSuffix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasSuffix(FieldName, v))
+}
+
+// NameEqualFold applies the EqualFold predicate on the "name" field.
+func NameEqualFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEqualFold(FieldName, v))
+}
+
+// NameContainsFold applies the ContainsFold predicate on the "name" field.
+func NameContainsFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContainsFold(FieldName, v))
+}
+
 // TargetEQ applies the EQ predicate on the "target" field.
 func TargetEQ(v Target) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldEQ(FieldTarget, v))
@@ -261,6 +381,301 @@ func PercentLTE(v int) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldLTE(FieldPercent, v))
 }
 
+// ReinstallEQ applies the EQ predicate on the "reinstall" field.
+func ReinstallEQ(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldReinstall, v))
+}
+
+// ReinstallNEQ applies the NEQ predicate on the "reinstall" field.
+func ReinstallNEQ(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldReinstall, v))
+}
+
+// RestartEQ applies the EQ predicate on the "restart" field.
+func RestartEQ(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldRestart, v))
+}
+
+// RestartNEQ applies the NEQ predicate on the "restart" field.
+func RestartNEQ(v bool) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldRestart, v))
+}
+
+// WindowStartEQ applies the EQ predicate on the "window_start" field.
+func WindowStartEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldWindowStart, v))
+}
+
+// WindowStartNEQ applies the NEQ predicate on the "window_start" field.
+func WindowStartNEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldWindowStart, v))
+}
+
+// WindowStartIn applies the In predicate on the "window_start" field.
+func WindowStartIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldWindowStart, vs...))
+}
+
+// WindowStartNotIn applies the NotIn predicate on the "window_start" field.
+func WindowStartNotIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldWindowStart, vs...))
+}
+
+// WindowStartGT applies the GT predicate on the "window_start" field.
+func WindowStartGT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldWindowStart, v))
+}
+
+// WindowStartGTE applies the GTE predicate on the "window_start" field.
+func WindowStartGTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldWindowStart, v))
+}
+
+// WindowStartLT applies the LT predicate on the "window_start" field.
+func WindowStartLT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldWindowStart, v))
+}
+
+// WindowStartLTE applies the LTE predicate on the "window_start" field.
+func WindowStartLTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldWindowStart, v))
+}
+
+// WindowStartContains applies the Contains predicate on the "window_start" field.
+func WindowStartContains(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContains(FieldWindowStart, v))
+}
+
+// WindowStartHasPrefix applies the HasPrefix predicate on the "window_start" field.
+func WindowStartHasPrefix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasPrefix(FieldWindowStart, v))
+}
+
+// WindowStartHasSuffix applies the HasSuffix predicate on the "window_start" field.
+func WindowStartHasSuffix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasSuffix(FieldWindowStart, v))
+}
+
+// WindowStartEqualFold applies the EqualFold predicate on the "window_start" field.
+func WindowStartEqualFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEqualFold(FieldWindowStart, v))
+}
+
+// WindowStartContainsFold applies the ContainsFold predicate on the "window_start" field.
+func WindowStartContainsFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContainsFold(FieldWindowStart, v))
+}
+
+// WindowEndEQ applies the EQ predicate on the "window_end" field.
+func WindowEndEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldWindowEnd, v))
+}
+
+// WindowEndNEQ applies the NEQ predicate on the "window_end" field.
+func WindowEndNEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldWindowEnd, v))
+}
+
+// WindowEndIn applies the In predicate on the "window_end" field.
+func WindowEndIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldWindowEnd, vs...))
+}
+
+// WindowEndNotIn applies the NotIn predicate on the "window_end" field.
+func WindowEndNotIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldWindowEnd, vs...))
+}
+
+// WindowEndGT applies the GT predicate on the "window_end" field.
+func WindowEndGT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldWindowEnd, v))
+}
+
+// WindowEndGTE applies the GTE predicate on the "window_end" field.
+func WindowEndGTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldWindowEnd, v))
+}
+
+// WindowEndLT applies the LT predicate on the "window_end" field.
+func WindowEndLT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldWindowEnd, v))
+}
+
+// WindowEndLTE applies the LTE predicate on the "window_end" field.
+func WindowEndLTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldWindowEnd, v))
+}
+
+// WindowEndContains applies the Contains predicate on the "window_end" field.
+func WindowEndContains(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContains(FieldWindowEnd, v))
+}
+
+// WindowEndHasPrefix applies the HasPrefix predicate on the "window_end" field.
+func WindowEndHasPrefix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasPrefix(FieldWindowEnd, v))
+}
+
+// WindowEndHasSuffix applies the HasSuffix predicate on the "window_end" field.
+func WindowEndHasSuffix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasSuffix(FieldWindowEnd, v))
+}
+
+// WindowEndEqualFold applies the EqualFold predicate on the "window_end" field.
+func WindowEndEqualFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEqualFold(FieldWindowEnd, v))
+}
+
+// WindowEndContainsFold applies the ContainsFold predicate on the "window_end" field.
+func WindowEndContainsFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContainsFold(FieldWindowEnd, v))
+}
+
+// TimezoneEQ applies the EQ predicate on the "timezone" field.
+func TimezoneEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldTimezone, v))
+}
+
+// TimezoneNEQ applies the NEQ predicate on the "timezone" field.
+func TimezoneNEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldTimezone, v))
+}
+
+// TimezoneIn applies the In predicate on the "timezone" field.
+func TimezoneIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldTimezone, vs...))
+}
+
+// TimezoneNotIn applies the NotIn predicate on the "timezone" field.
+func TimezoneNotIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldTimezone, vs...))
+}
+
+// TimezoneGT applies the GT predicate on the "timezone" field.
+func TimezoneGT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldTimezone, v))
+}
+
+// TimezoneGTE applies the GTE predicate on the "timezone" field.
+func TimezoneGTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldTimezone, v))
+}
+
+// TimezoneLT applies the LT predicate on the "timezone" field.
+func TimezoneLT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldTimezone, v))
+}
+
+// TimezoneLTE applies the LTE predicate on the "timezone" field.
+func TimezoneLTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldTimezone, v))
+}
+
+// TimezoneContains applies the Contains predicate on the "timezone" field.
+func TimezoneContains(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContains(FieldTimezone, v))
+}
+
+// TimezoneHasPrefix applies the HasPrefix predicate on the "timezone" field.
+func TimezoneHasPrefix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasPrefix(FieldTimezone, v))
+}
+
+// TimezoneHasSuffix applies the HasSuffix predicate on the "timezone" field.
+func TimezoneHasSuffix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasSuffix(FieldTimezone, v))
+}
+
+// TimezoneEqualFold applies the EqualFold predicate on the "timezone" field.
+func TimezoneEqualFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEqualFold(FieldTimezone, v))
+}
+
+// TimezoneContainsFold applies the ContainsFold predicate on the "timezone" field.
+func TimezoneContainsFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContainsFold(FieldTimezone, v))
+}
+
+// FailurePercentEQ applies the EQ predicate on the "failure_percent" field.
+func FailurePercentEQ(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFailurePercent, v))
+}
+
+// FailurePercentNEQ applies the NEQ predicate on the "failure_percent" field.
+func FailurePercentNEQ(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldFailurePercent, v))
+}
+
+// FailurePercentIn applies the In predicate on the "failure_percent" field.
+func FailurePercentIn(vs ...int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldFailurePercent, vs...))
+}
+
+// FailurePercentNotIn applies the NotIn predicate on the "failure_percent" field.
+func FailurePercentNotIn(vs ...int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldFailurePercent, vs...))
+}
+
+// FailurePercentGT applies the GT predicate on the "failure_percent" field.
+func FailurePercentGT(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldFailurePercent, v))
+}
+
+// FailurePercentGTE applies the GTE predicate on the "failure_percent" field.
+func FailurePercentGTE(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldFailurePercent, v))
+}
+
+// FailurePercentLT applies the LT predicate on the "failure_percent" field.
+func FailurePercentLT(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldFailurePercent, v))
+}
+
+// FailurePercentLTE applies the LTE predicate on the "failure_percent" field.
+func FailurePercentLTE(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldFailurePercent, v))
+}
+
+// FailureMinimumEQ applies the EQ predicate on the "failure_minimum" field.
+func FailureMinimumEQ(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFailureMinimum, v))
+}
+
+// FailureMinimumNEQ applies the NEQ predicate on the "failure_minimum" field.
+func FailureMinimumNEQ(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldFailureMinimum, v))
+}
+
+// FailureMinimumIn applies the In predicate on the "failure_minimum" field.
+func FailureMinimumIn(vs ...int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldFailureMinimum, vs...))
+}
+
+// FailureMinimumNotIn applies the NotIn predicate on the "failure_minimum" field.
+func FailureMinimumNotIn(vs ...int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldFailureMinimum, vs...))
+}
+
+// FailureMinimumGT applies the GT predicate on the "failure_minimum" field.
+func FailureMinimumGT(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldFailureMinimum, v))
+}
+
+// FailureMinimumGTE applies the GTE predicate on the "failure_minimum" field.
+func FailureMinimumGTE(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldFailureMinimum, v))
+}
+
+// FailureMinimumLT applies the LT predicate on the "failure_minimum" field.
+func FailureMinimumLT(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldFailureMinimum, v))
+}
+
+// FailureMinimumLTE applies the LTE predicate on the "failure_minimum" field.
+func FailureMinimumLTE(v int) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldFailureMinimum, v))
+}
+
 // StatusEQ applies the EQ predicate on the "status" field.
 func StatusEQ(v Status) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldEQ(FieldStatus, v))
@@ -279,6 +694,171 @@ func StatusIn(vs ...Status) predicate.OTACampaign {
 // StatusNotIn applies the NotIn predicate on the "status" field.
 func StatusNotIn(vs ...Status) predicate.OTACampaign {
 	return predicate.OTACampaign(sql.FieldNotIn(FieldStatus, vs...))
+}
+
+// PauseReasonEQ applies the EQ predicate on the "pause_reason" field.
+func PauseReasonEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldPauseReason, v))
+}
+
+// PauseReasonNEQ applies the NEQ predicate on the "pause_reason" field.
+func PauseReasonNEQ(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldPauseReason, v))
+}
+
+// PauseReasonIn applies the In predicate on the "pause_reason" field.
+func PauseReasonIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldPauseReason, vs...))
+}
+
+// PauseReasonNotIn applies the NotIn predicate on the "pause_reason" field.
+func PauseReasonNotIn(vs ...string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldPauseReason, vs...))
+}
+
+// PauseReasonGT applies the GT predicate on the "pause_reason" field.
+func PauseReasonGT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldPauseReason, v))
+}
+
+// PauseReasonGTE applies the GTE predicate on the "pause_reason" field.
+func PauseReasonGTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldPauseReason, v))
+}
+
+// PauseReasonLT applies the LT predicate on the "pause_reason" field.
+func PauseReasonLT(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldPauseReason, v))
+}
+
+// PauseReasonLTE applies the LTE predicate on the "pause_reason" field.
+func PauseReasonLTE(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldPauseReason, v))
+}
+
+// PauseReasonContains applies the Contains predicate on the "pause_reason" field.
+func PauseReasonContains(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContains(FieldPauseReason, v))
+}
+
+// PauseReasonHasPrefix applies the HasPrefix predicate on the "pause_reason" field.
+func PauseReasonHasPrefix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasPrefix(FieldPauseReason, v))
+}
+
+// PauseReasonHasSuffix applies the HasSuffix predicate on the "pause_reason" field.
+func PauseReasonHasSuffix(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldHasSuffix(FieldPauseReason, v))
+}
+
+// PauseReasonEqualFold applies the EqualFold predicate on the "pause_reason" field.
+func PauseReasonEqualFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEqualFold(FieldPauseReason, v))
+}
+
+// PauseReasonContainsFold applies the ContainsFold predicate on the "pause_reason" field.
+func PauseReasonContainsFold(v string) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldContainsFold(FieldPauseReason, v))
+}
+
+// StartedAtEQ applies the EQ predicate on the "started_at" field.
+func StartedAtEQ(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldStartedAt, v))
+}
+
+// StartedAtNEQ applies the NEQ predicate on the "started_at" field.
+func StartedAtNEQ(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldStartedAt, v))
+}
+
+// StartedAtIn applies the In predicate on the "started_at" field.
+func StartedAtIn(vs ...time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldStartedAt, vs...))
+}
+
+// StartedAtNotIn applies the NotIn predicate on the "started_at" field.
+func StartedAtNotIn(vs ...time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldStartedAt, vs...))
+}
+
+// StartedAtGT applies the GT predicate on the "started_at" field.
+func StartedAtGT(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldStartedAt, v))
+}
+
+// StartedAtGTE applies the GTE predicate on the "started_at" field.
+func StartedAtGTE(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldStartedAt, v))
+}
+
+// StartedAtLT applies the LT predicate on the "started_at" field.
+func StartedAtLT(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldStartedAt, v))
+}
+
+// StartedAtLTE applies the LTE predicate on the "started_at" field.
+func StartedAtLTE(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldStartedAt, v))
+}
+
+// StartedAtIsNil applies the IsNil predicate on the "started_at" field.
+func StartedAtIsNil() predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIsNull(FieldStartedAt))
+}
+
+// StartedAtNotNil applies the NotNil predicate on the "started_at" field.
+func StartedAtNotNil() predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotNull(FieldStartedAt))
+}
+
+// FinishedAtEQ applies the EQ predicate on the "finished_at" field.
+func FinishedAtEQ(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldEQ(FieldFinishedAt, v))
+}
+
+// FinishedAtNEQ applies the NEQ predicate on the "finished_at" field.
+func FinishedAtNEQ(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNEQ(FieldFinishedAt, v))
+}
+
+// FinishedAtIn applies the In predicate on the "finished_at" field.
+func FinishedAtIn(vs ...time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIn(FieldFinishedAt, vs...))
+}
+
+// FinishedAtNotIn applies the NotIn predicate on the "finished_at" field.
+func FinishedAtNotIn(vs ...time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotIn(FieldFinishedAt, vs...))
+}
+
+// FinishedAtGT applies the GT predicate on the "finished_at" field.
+func FinishedAtGT(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGT(FieldFinishedAt, v))
+}
+
+// FinishedAtGTE applies the GTE predicate on the "finished_at" field.
+func FinishedAtGTE(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldGTE(FieldFinishedAt, v))
+}
+
+// FinishedAtLT applies the LT predicate on the "finished_at" field.
+func FinishedAtLT(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLT(FieldFinishedAt, v))
+}
+
+// FinishedAtLTE applies the LTE predicate on the "finished_at" field.
+func FinishedAtLTE(v time.Time) predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldLTE(FieldFinishedAt, v))
+}
+
+// FinishedAtIsNil applies the IsNil predicate on the "finished_at" field.
+func FinishedAtIsNil() predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldIsNull(FieldFinishedAt))
+}
+
+// FinishedAtNotNil applies the NotNil predicate on the "finished_at" field.
+func FinishedAtNotNil() predicate.OTACampaign {
+	return predicate.OTACampaign(sql.FieldNotNull(FieldFinishedAt))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

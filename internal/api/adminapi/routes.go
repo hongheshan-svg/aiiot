@@ -17,6 +17,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -65,6 +66,11 @@ type Deps struct {
 	PublicAddressesOnly bool
 	// Now is the clock of the API, nil for time.Now.
 	Now func() time.Time
+	// Upgrades says what the devices of a protocol can do about firmware.
+	// Without it nothing can be uploaded or upgraded.
+	Upgrades firmware.Lookup
+	// Firmware is set by the server that builds the API.
+	Firmware *firmware.Service
 }
 
 // Probe tests a set-up of a service. Its answer carries no secret.

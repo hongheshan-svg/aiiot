@@ -71,6 +71,7 @@ type Config struct {
 	Security Security `yaml:"security"`
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
 	DTU      DTU      `yaml:"dtu"`
+	Firmware Firmware `yaml:"firmware"`
 	Log      Log      `yaml:"log"`
 	API      API      `yaml:"api"`
 	SMS      Sender   `yaml:"sms"`
@@ -771,6 +772,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	c.API.validate(fail)
+	c.Firmware.validate(fail)
 
 	if c.Distributed() {
 		where := "in cluster mode"

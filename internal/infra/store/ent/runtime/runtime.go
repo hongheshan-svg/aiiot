@@ -671,37 +671,37 @@ func init() {
 	// device.DefaultFirmwareVersion holds the default value on creation for the firmware_version field.
 	device.DefaultFirmwareVersion = deviceDescFirmwareVersion.Default.(string)
 	// deviceDescBoardType is the schema descriptor for board_type field.
-	deviceDescBoardType := deviceFields[11].Descriptor()
+	deviceDescBoardType := deviceFields[12].Descriptor()
 	// device.DefaultBoardType holds the default value on creation for the board_type field.
 	device.DefaultBoardType = deviceDescBoardType.Default.(string)
 	// deviceDescIP is the schema descriptor for ip field.
-	deviceDescIP := deviceFields[12].Descriptor()
+	deviceDescIP := deviceFields[13].Descriptor()
 	// device.DefaultIP holds the default value on creation for the ip field.
 	device.DefaultIP = deviceDescIP.Default.(string)
 	// deviceDescAddress is the schema descriptor for address field.
-	deviceDescAddress := deviceFields[16].Descriptor()
+	deviceDescAddress := deviceFields[17].Descriptor()
 	// device.DefaultAddress holds the default value on creation for the address field.
 	device.DefaultAddress = deviceDescAddress.Default.(string)
 	// device.AddressValidator is a validator for the "address" field. It is called by the builders before save.
 	device.AddressValidator = deviceDescAddress.Validators[0].(func(string) error)
 	// deviceDescProtocolConfig is the schema descriptor for protocol_config field.
-	deviceDescProtocolConfig := deviceFields[20].Descriptor()
+	deviceDescProtocolConfig := deviceFields[21].Descriptor()
 	// device.DefaultProtocolConfig holds the default value on creation for the protocol_config field.
 	device.DefaultProtocolConfig = deviceDescProtocolConfig.Default.(jsontext.Value)
 	// deviceDescLanguage is the schema descriptor for language field.
-	deviceDescLanguage := deviceFields[21].Descriptor()
+	deviceDescLanguage := deviceFields[22].Descriptor()
 	// device.DefaultLanguage holds the default value on creation for the language field.
 	device.DefaultLanguage = deviceDescLanguage.Default.(string)
 	// device.LanguageValidator is a validator for the "language" field. It is called by the builders before save.
 	device.LanguageValidator = deviceDescLanguage.Validators[0].(func(string) error)
 	// deviceDescCredentialEpoch is the schema descriptor for credential_epoch field.
-	deviceDescCredentialEpoch := deviceFields[22].Descriptor()
+	deviceDescCredentialEpoch := deviceFields[23].Descriptor()
 	// device.DefaultCredentialEpoch holds the default value on creation for the credential_epoch field.
 	device.DefaultCredentialEpoch = deviceDescCredentialEpoch.Default.(int64)
 	// device.CredentialEpochValidator is a validator for the "credential_epoch" field. It is called by the builders before save.
 	device.CredentialEpochValidator = deviceDescCredentialEpoch.Validators[0].(func(int64) error)
 	// deviceDescMetadata is the schema descriptor for metadata field.
-	deviceDescMetadata := deviceFields[23].Descriptor()
+	deviceDescMetadata := deviceFields[24].Descriptor()
 	// device.DefaultMetadata holds the default value on creation for the metadata field.
 	device.DefaultMetadata = deviceDescMetadata.Default.(map[string]interface{})
 	// deviceDescID is the schema descriptor for id field.
@@ -947,26 +947,42 @@ func init() {
 	firmwareDescComponent := firmwareFields[3].Descriptor()
 	// firmware.DefaultComponent holds the default value on creation for the component field.
 	firmware.DefaultComponent = firmwareDescComponent.Default.(string)
+	// firmwareDescKind is the schema descriptor for kind field.
+	firmwareDescKind := firmwareFields[4].Descriptor()
+	// firmware.DefaultKind holds the default value on creation for the kind field.
+	firmware.DefaultKind = firmwareDescKind.Default.(string)
+	// firmware.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	firmware.KindValidator = firmwareDescKind.Validators[0].(func(string) error)
+	// firmwareDescChip is the schema descriptor for chip field.
+	firmwareDescChip := firmwareFields[5].Descriptor()
+	// firmware.DefaultChip holds the default value on creation for the chip field.
+	firmware.DefaultChip = firmwareDescChip.Default.(string)
+	// firmwareDescProjectName is the schema descriptor for project_name field.
+	firmwareDescProjectName := firmwareFields[6].Descriptor()
+	// firmware.DefaultProjectName holds the default value on creation for the project_name field.
+	firmware.DefaultProjectName = firmwareDescProjectName.Default.(string)
+	// firmwareDescMinVersion is the schema descriptor for min_version field.
+	firmwareDescMinVersion := firmwareFields[7].Descriptor()
+	// firmware.DefaultMinVersion holds the default value on creation for the min_version field.
+	firmware.DefaultMinVersion = firmwareDescMinVersion.Default.(string)
+	// firmware.MinVersionValidator is a validator for the "min_version" field. It is called by the builders before save.
+	firmware.MinVersionValidator = firmwareDescMinVersion.Validators[0].(func(string) error)
 	// firmwareDescBlobKey is the schema descriptor for blob_key field.
-	firmwareDescBlobKey := firmwareFields[4].Descriptor()
+	firmwareDescBlobKey := firmwareFields[8].Descriptor()
 	// firmware.BlobKeyValidator is a validator for the "blob_key" field. It is called by the builders before save.
 	firmware.BlobKeyValidator = firmwareDescBlobKey.Validators[0].(func(string) error)
 	// firmwareDescSize is the schema descriptor for size field.
-	firmwareDescSize := firmwareFields[5].Descriptor()
+	firmwareDescSize := firmwareFields[9].Descriptor()
 	// firmware.SizeValidator is a validator for the "size" field. It is called by the builders before save.
 	firmware.SizeValidator = firmwareDescSize.Validators[0].(func(int64) error)
 	// firmwareDescSha256 is the schema descriptor for sha256 field.
-	firmwareDescSha256 := firmwareFields[6].Descriptor()
+	firmwareDescSha256 := firmwareFields[10].Descriptor()
 	// firmware.Sha256Validator is a validator for the "sha256" field. It is called by the builders before save.
 	firmware.Sha256Validator = firmwareDescSha256.Validators[0].(func(string) error)
 	// firmwareDescReleaseNotes is the schema descriptor for release_notes field.
-	firmwareDescReleaseNotes := firmwareFields[7].Descriptor()
+	firmwareDescReleaseNotes := firmwareFields[11].Descriptor()
 	// firmware.DefaultReleaseNotes holds the default value on creation for the release_notes field.
-	firmware.DefaultReleaseNotes = firmwareDescReleaseNotes.Default.(string)
-	// firmwareDescForce is the schema descriptor for force field.
-	firmwareDescForce := firmwareFields[8].Descriptor()
-	// firmware.DefaultForce holds the default value on creation for the force field.
-	firmware.DefaultForce = firmwareDescForce.Default.(bool)
+	firmware.DefaultReleaseNotes = firmwareDescReleaseNotes.Default.(map[string]string)
 	// firmwareDescID is the schema descriptor for id field.
 	firmwareDescID := firmwareMixinFields0[0].Descriptor()
 	// firmware.DefaultID holds the default value on creation for the id field.
@@ -1017,16 +1033,58 @@ func init() {
 	otacampaign.DefaultUpdatedAt = otacampaignDescUpdatedAt.Default.(func() time.Time)
 	// otacampaign.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	otacampaign.UpdateDefaultUpdatedAt = otacampaignDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// otacampaignDescName is the schema descriptor for name field.
+	otacampaignDescName := otacampaignFields[1].Descriptor()
+	// otacampaign.DefaultName holds the default value on creation for the name field.
+	otacampaign.DefaultName = otacampaignDescName.Default.(string)
+	// otacampaign.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	otacampaign.NameValidator = otacampaignDescName.Validators[0].(func(string) error)
 	// otacampaignDescPercent is the schema descriptor for percent field.
-	otacampaignDescPercent := otacampaignFields[2].Descriptor()
+	otacampaignDescPercent := otacampaignFields[3].Descriptor()
 	// otacampaign.DefaultPercent holds the default value on creation for the percent field.
 	otacampaign.DefaultPercent = otacampaignDescPercent.Default.(int)
 	// otacampaign.PercentValidator is a validator for the "percent" field. It is called by the builders before save.
 	otacampaign.PercentValidator = otacampaignDescPercent.Validators[0].(func(int) error)
 	// otacampaignDescDeviceIds is the schema descriptor for device_ids field.
-	otacampaignDescDeviceIds := otacampaignFields[3].Descriptor()
+	otacampaignDescDeviceIds := otacampaignFields[4].Descriptor()
 	// otacampaign.DefaultDeviceIds holds the default value on creation for the device_ids field.
 	otacampaign.DefaultDeviceIds = otacampaignDescDeviceIds.Default.([]uuid.UUID)
+	// otacampaignDescReinstall is the schema descriptor for reinstall field.
+	otacampaignDescReinstall := otacampaignFields[5].Descriptor()
+	// otacampaign.DefaultReinstall holds the default value on creation for the reinstall field.
+	otacampaign.DefaultReinstall = otacampaignDescReinstall.Default.(bool)
+	// otacampaignDescRestart is the schema descriptor for restart field.
+	otacampaignDescRestart := otacampaignFields[6].Descriptor()
+	// otacampaign.DefaultRestart holds the default value on creation for the restart field.
+	otacampaign.DefaultRestart = otacampaignDescRestart.Default.(bool)
+	// otacampaignDescWindowStart is the schema descriptor for window_start field.
+	otacampaignDescWindowStart := otacampaignFields[7].Descriptor()
+	// otacampaign.DefaultWindowStart holds the default value on creation for the window_start field.
+	otacampaign.DefaultWindowStart = otacampaignDescWindowStart.Default.(string)
+	// otacampaignDescWindowEnd is the schema descriptor for window_end field.
+	otacampaignDescWindowEnd := otacampaignFields[8].Descriptor()
+	// otacampaign.DefaultWindowEnd holds the default value on creation for the window_end field.
+	otacampaign.DefaultWindowEnd = otacampaignDescWindowEnd.Default.(string)
+	// otacampaignDescTimezone is the schema descriptor for timezone field.
+	otacampaignDescTimezone := otacampaignFields[9].Descriptor()
+	// otacampaign.DefaultTimezone holds the default value on creation for the timezone field.
+	otacampaign.DefaultTimezone = otacampaignDescTimezone.Default.(string)
+	// otacampaignDescFailurePercent is the schema descriptor for failure_percent field.
+	otacampaignDescFailurePercent := otacampaignFields[10].Descriptor()
+	// otacampaign.DefaultFailurePercent holds the default value on creation for the failure_percent field.
+	otacampaign.DefaultFailurePercent = otacampaignDescFailurePercent.Default.(int)
+	// otacampaign.FailurePercentValidator is a validator for the "failure_percent" field. It is called by the builders before save.
+	otacampaign.FailurePercentValidator = otacampaignDescFailurePercent.Validators[0].(func(int) error)
+	// otacampaignDescFailureMinimum is the schema descriptor for failure_minimum field.
+	otacampaignDescFailureMinimum := otacampaignFields[11].Descriptor()
+	// otacampaign.DefaultFailureMinimum holds the default value on creation for the failure_minimum field.
+	otacampaign.DefaultFailureMinimum = otacampaignDescFailureMinimum.Default.(int)
+	// otacampaign.FailureMinimumValidator is a validator for the "failure_minimum" field. It is called by the builders before save.
+	otacampaign.FailureMinimumValidator = otacampaignDescFailureMinimum.Validators[0].(func(int) error)
+	// otacampaignDescPauseReason is the schema descriptor for pause_reason field.
+	otacampaignDescPauseReason := otacampaignFields[13].Descriptor()
+	// otacampaign.DefaultPauseReason holds the default value on creation for the pause_reason field.
+	otacampaign.DefaultPauseReason = otacampaignDescPauseReason.Default.(string)
 	// otacampaignDescID is the schema descriptor for id field.
 	otacampaignDescID := otacampaignMixinFields0[0].Descriptor()
 	// otacampaign.DefaultID holds the default value on creation for the id field.
@@ -1050,18 +1108,50 @@ func init() {
 	otarecord.DefaultUpdatedAt = otarecordDescUpdatedAt.Default.(func() time.Time)
 	// otarecord.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	otarecord.UpdateDefaultUpdatedAt = otarecordDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// otarecordDescComponent is the schema descriptor for component field.
+	otarecordDescComponent := otarecordFields[2].Descriptor()
+	// otarecord.DefaultComponent holds the default value on creation for the component field.
+	otarecord.DefaultComponent = otarecordDescComponent.Default.(string)
 	// otarecordDescFromVersion is the schema descriptor for from_version field.
-	otarecordDescFromVersion := otarecordFields[2].Descriptor()
+	otarecordDescFromVersion := otarecordFields[5].Descriptor()
 	// otarecord.DefaultFromVersion holds the default value on creation for the from_version field.
 	otarecord.DefaultFromVersion = otarecordDescFromVersion.Default.(string)
 	// otarecordDescToVersion is the schema descriptor for to_version field.
-	otarecordDescToVersion := otarecordFields[3].Descriptor()
+	otarecordDescToVersion := otarecordFields[6].Descriptor()
 	// otarecord.ToVersionValidator is a validator for the "to_version" field. It is called by the builders before save.
 	otarecord.ToVersionValidator = otarecordDescToVersion.Validators[0].(func(string) error)
+	// otarecordDescOpen is the schema descriptor for open field.
+	otarecordDescOpen := otarecordFields[8].Descriptor()
+	// otarecord.DefaultOpen holds the default value on creation for the open field.
+	otarecord.DefaultOpen = otarecordDescOpen.Default.(bool)
+	// otarecordDescForce is the schema descriptor for force field.
+	otarecordDescForce := otarecordFields[9].Descriptor()
+	// otarecord.DefaultForce holds the default value on creation for the force field.
+	otarecord.DefaultForce = otarecordDescForce.Default.(bool)
+	// otarecordDescAttempts is the schema descriptor for attempts field.
+	otarecordDescAttempts := otarecordFields[10].Descriptor()
+	// otarecord.DefaultAttempts holds the default value on creation for the attempts field.
+	otarecord.DefaultAttempts = otarecordDescAttempts.Default.(int)
+	// otarecord.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	otarecord.AttemptsValidator = otarecordDescAttempts.Validators[0].(func(int) error)
+	// otarecordDescFailures is the schema descriptor for failures field.
+	otarecordDescFailures := otarecordFields[11].Descriptor()
+	// otarecord.DefaultFailures holds the default value on creation for the failures field.
+	otarecord.DefaultFailures = otarecordDescFailures.Default.(int)
+	// otarecord.FailuresValidator is a validator for the "failures" field. It is called by the builders before save.
+	otarecord.FailuresValidator = otarecordDescFailures.Validators[0].(func(int) error)
 	// otarecordDescError is the schema descriptor for error field.
-	otarecordDescError := otarecordFields[5].Descriptor()
+	otarecordDescError := otarecordFields[12].Descriptor()
 	// otarecord.DefaultError holds the default value on creation for the error field.
 	otarecord.DefaultError = otarecordDescError.Default.(string)
+	// otarecordDescRequestedAt is the schema descriptor for requested_at field.
+	otarecordDescRequestedAt := otarecordFields[13].Descriptor()
+	// otarecord.DefaultRequestedAt holds the default value on creation for the requested_at field.
+	otarecord.DefaultRequestedAt = otarecordDescRequestedAt.Default.(func() time.Time)
+	// otarecordDescAwaitingRestart is the schema descriptor for awaiting_restart field.
+	otarecordDescAwaitingRestart := otarecordFields[17].Descriptor()
+	// otarecord.DefaultAwaitingRestart holds the default value on creation for the awaiting_restart field.
+	otarecord.DefaultAwaitingRestart = otarecordDescAwaitingRestart.Default.(bool)
 	// otarecordDescID is the schema descriptor for id field.
 	otarecordDescID := otarecordMixinFields0[0].Descriptor()
 	// otarecord.DefaultID holds the default value on creation for the id field.

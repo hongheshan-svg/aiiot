@@ -91,6 +91,26 @@ func Component(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldComponent, v))
 }
 
+// Kind applies equality check predicate on the "kind" field. It's identical to KindEQ.
+func Kind(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldKind, v))
+}
+
+// Chip applies equality check predicate on the "chip" field. It's identical to ChipEQ.
+func Chip(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldChip, v))
+}
+
+// ProjectName applies equality check predicate on the "project_name" field. It's identical to ProjectNameEQ.
+func ProjectName(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldProjectName, v))
+}
+
+// MinVersion applies equality check predicate on the "min_version" field. It's identical to MinVersionEQ.
+func MinVersion(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldMinVersion, v))
+}
+
 // BlobKey applies equality check predicate on the "blob_key" field. It's identical to BlobKeyEQ.
 func BlobKey(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldBlobKey, v))
@@ -106,14 +126,9 @@ func Sha256(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldSha256, v))
 }
 
-// ReleaseNotes applies equality check predicate on the "release_notes" field. It's identical to ReleaseNotesEQ.
-func ReleaseNotes(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldEQ(FieldReleaseNotes, v))
-}
-
-// Force applies equality check predicate on the "force" field. It's identical to ForceEQ.
-func Force(v bool) predicate.Firmware {
-	return predicate.Firmware(sql.FieldEQ(FieldForce, v))
+// ReleasedAt applies equality check predicate on the "released_at" field. It's identical to ReleasedAtEQ.
+func ReleasedAt(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldReleasedAt, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
@@ -431,6 +446,266 @@ func ComponentContainsFold(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldContainsFold(FieldComponent, v))
 }
 
+// KindEQ applies the EQ predicate on the "kind" field.
+func KindEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldKind, v))
+}
+
+// KindNEQ applies the NEQ predicate on the "kind" field.
+func KindNEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldKind, v))
+}
+
+// KindIn applies the In predicate on the "kind" field.
+func KindIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldKind, vs...))
+}
+
+// KindNotIn applies the NotIn predicate on the "kind" field.
+func KindNotIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldKind, vs...))
+}
+
+// KindGT applies the GT predicate on the "kind" field.
+func KindGT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldKind, v))
+}
+
+// KindGTE applies the GTE predicate on the "kind" field.
+func KindGTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldKind, v))
+}
+
+// KindLT applies the LT predicate on the "kind" field.
+func KindLT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldKind, v))
+}
+
+// KindLTE applies the LTE predicate on the "kind" field.
+func KindLTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldKind, v))
+}
+
+// KindContains applies the Contains predicate on the "kind" field.
+func KindContains(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContains(FieldKind, v))
+}
+
+// KindHasPrefix applies the HasPrefix predicate on the "kind" field.
+func KindHasPrefix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasPrefix(FieldKind, v))
+}
+
+// KindHasSuffix applies the HasSuffix predicate on the "kind" field.
+func KindHasSuffix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasSuffix(FieldKind, v))
+}
+
+// KindEqualFold applies the EqualFold predicate on the "kind" field.
+func KindEqualFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEqualFold(FieldKind, v))
+}
+
+// KindContainsFold applies the ContainsFold predicate on the "kind" field.
+func KindContainsFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContainsFold(FieldKind, v))
+}
+
+// ChipEQ applies the EQ predicate on the "chip" field.
+func ChipEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldChip, v))
+}
+
+// ChipNEQ applies the NEQ predicate on the "chip" field.
+func ChipNEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldChip, v))
+}
+
+// ChipIn applies the In predicate on the "chip" field.
+func ChipIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldChip, vs...))
+}
+
+// ChipNotIn applies the NotIn predicate on the "chip" field.
+func ChipNotIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldChip, vs...))
+}
+
+// ChipGT applies the GT predicate on the "chip" field.
+func ChipGT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldChip, v))
+}
+
+// ChipGTE applies the GTE predicate on the "chip" field.
+func ChipGTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldChip, v))
+}
+
+// ChipLT applies the LT predicate on the "chip" field.
+func ChipLT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldChip, v))
+}
+
+// ChipLTE applies the LTE predicate on the "chip" field.
+func ChipLTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldChip, v))
+}
+
+// ChipContains applies the Contains predicate on the "chip" field.
+func ChipContains(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContains(FieldChip, v))
+}
+
+// ChipHasPrefix applies the HasPrefix predicate on the "chip" field.
+func ChipHasPrefix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasPrefix(FieldChip, v))
+}
+
+// ChipHasSuffix applies the HasSuffix predicate on the "chip" field.
+func ChipHasSuffix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasSuffix(FieldChip, v))
+}
+
+// ChipEqualFold applies the EqualFold predicate on the "chip" field.
+func ChipEqualFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEqualFold(FieldChip, v))
+}
+
+// ChipContainsFold applies the ContainsFold predicate on the "chip" field.
+func ChipContainsFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContainsFold(FieldChip, v))
+}
+
+// ProjectNameEQ applies the EQ predicate on the "project_name" field.
+func ProjectNameEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldProjectName, v))
+}
+
+// ProjectNameNEQ applies the NEQ predicate on the "project_name" field.
+func ProjectNameNEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldProjectName, v))
+}
+
+// ProjectNameIn applies the In predicate on the "project_name" field.
+func ProjectNameIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldProjectName, vs...))
+}
+
+// ProjectNameNotIn applies the NotIn predicate on the "project_name" field.
+func ProjectNameNotIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldProjectName, vs...))
+}
+
+// ProjectNameGT applies the GT predicate on the "project_name" field.
+func ProjectNameGT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldProjectName, v))
+}
+
+// ProjectNameGTE applies the GTE predicate on the "project_name" field.
+func ProjectNameGTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldProjectName, v))
+}
+
+// ProjectNameLT applies the LT predicate on the "project_name" field.
+func ProjectNameLT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldProjectName, v))
+}
+
+// ProjectNameLTE applies the LTE predicate on the "project_name" field.
+func ProjectNameLTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldProjectName, v))
+}
+
+// ProjectNameContains applies the Contains predicate on the "project_name" field.
+func ProjectNameContains(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContains(FieldProjectName, v))
+}
+
+// ProjectNameHasPrefix applies the HasPrefix predicate on the "project_name" field.
+func ProjectNameHasPrefix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasPrefix(FieldProjectName, v))
+}
+
+// ProjectNameHasSuffix applies the HasSuffix predicate on the "project_name" field.
+func ProjectNameHasSuffix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasSuffix(FieldProjectName, v))
+}
+
+// ProjectNameEqualFold applies the EqualFold predicate on the "project_name" field.
+func ProjectNameEqualFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEqualFold(FieldProjectName, v))
+}
+
+// ProjectNameContainsFold applies the ContainsFold predicate on the "project_name" field.
+func ProjectNameContainsFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContainsFold(FieldProjectName, v))
+}
+
+// MinVersionEQ applies the EQ predicate on the "min_version" field.
+func MinVersionEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldMinVersion, v))
+}
+
+// MinVersionNEQ applies the NEQ predicate on the "min_version" field.
+func MinVersionNEQ(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldMinVersion, v))
+}
+
+// MinVersionIn applies the In predicate on the "min_version" field.
+func MinVersionIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldMinVersion, vs...))
+}
+
+// MinVersionNotIn applies the NotIn predicate on the "min_version" field.
+func MinVersionNotIn(vs ...string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldMinVersion, vs...))
+}
+
+// MinVersionGT applies the GT predicate on the "min_version" field.
+func MinVersionGT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldMinVersion, v))
+}
+
+// MinVersionGTE applies the GTE predicate on the "min_version" field.
+func MinVersionGTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldMinVersion, v))
+}
+
+// MinVersionLT applies the LT predicate on the "min_version" field.
+func MinVersionLT(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldMinVersion, v))
+}
+
+// MinVersionLTE applies the LTE predicate on the "min_version" field.
+func MinVersionLTE(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldMinVersion, v))
+}
+
+// MinVersionContains applies the Contains predicate on the "min_version" field.
+func MinVersionContains(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContains(FieldMinVersion, v))
+}
+
+// MinVersionHasPrefix applies the HasPrefix predicate on the "min_version" field.
+func MinVersionHasPrefix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasPrefix(FieldMinVersion, v))
+}
+
+// MinVersionHasSuffix applies the HasSuffix predicate on the "min_version" field.
+func MinVersionHasSuffix(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldHasSuffix(FieldMinVersion, v))
+}
+
+// MinVersionEqualFold applies the EqualFold predicate on the "min_version" field.
+func MinVersionEqualFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEqualFold(FieldMinVersion, v))
+}
+
+// MinVersionContainsFold applies the ContainsFold predicate on the "min_version" field.
+func MinVersionContainsFold(v string) predicate.Firmware {
+	return predicate.Firmware(sql.FieldContainsFold(FieldMinVersion, v))
+}
+
 // BlobKeyEQ applies the EQ predicate on the "blob_key" field.
 func BlobKeyEQ(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldBlobKey, v))
@@ -601,81 +876,6 @@ func Sha256ContainsFold(v string) predicate.Firmware {
 	return predicate.Firmware(sql.FieldContainsFold(FieldSha256, v))
 }
 
-// ReleaseNotesEQ applies the EQ predicate on the "release_notes" field.
-func ReleaseNotesEQ(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldEQ(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesNEQ applies the NEQ predicate on the "release_notes" field.
-func ReleaseNotesNEQ(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldNEQ(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesIn applies the In predicate on the "release_notes" field.
-func ReleaseNotesIn(vs ...string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldIn(FieldReleaseNotes, vs...))
-}
-
-// ReleaseNotesNotIn applies the NotIn predicate on the "release_notes" field.
-func ReleaseNotesNotIn(vs ...string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldNotIn(FieldReleaseNotes, vs...))
-}
-
-// ReleaseNotesGT applies the GT predicate on the "release_notes" field.
-func ReleaseNotesGT(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldGT(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesGTE applies the GTE predicate on the "release_notes" field.
-func ReleaseNotesGTE(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldGTE(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesLT applies the LT predicate on the "release_notes" field.
-func ReleaseNotesLT(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldLT(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesLTE applies the LTE predicate on the "release_notes" field.
-func ReleaseNotesLTE(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldLTE(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesContains applies the Contains predicate on the "release_notes" field.
-func ReleaseNotesContains(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldContains(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesHasPrefix applies the HasPrefix predicate on the "release_notes" field.
-func ReleaseNotesHasPrefix(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldHasPrefix(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesHasSuffix applies the HasSuffix predicate on the "release_notes" field.
-func ReleaseNotesHasSuffix(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldHasSuffix(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesEqualFold applies the EqualFold predicate on the "release_notes" field.
-func ReleaseNotesEqualFold(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldEqualFold(FieldReleaseNotes, v))
-}
-
-// ReleaseNotesContainsFold applies the ContainsFold predicate on the "release_notes" field.
-func ReleaseNotesContainsFold(v string) predicate.Firmware {
-	return predicate.Firmware(sql.FieldContainsFold(FieldReleaseNotes, v))
-}
-
-// ForceEQ applies the EQ predicate on the "force" field.
-func ForceEQ(v bool) predicate.Firmware {
-	return predicate.Firmware(sql.FieldEQ(FieldForce, v))
-}
-
-// ForceNEQ applies the NEQ predicate on the "force" field.
-func ForceNEQ(v bool) predicate.Firmware {
-	return predicate.Firmware(sql.FieldNEQ(FieldForce, v))
-}
-
 // StatusEQ applies the EQ predicate on the "status" field.
 func StatusEQ(v Status) predicate.Firmware {
 	return predicate.Firmware(sql.FieldEQ(FieldStatus, v))
@@ -694,6 +894,56 @@ func StatusIn(vs ...Status) predicate.Firmware {
 // StatusNotIn applies the NotIn predicate on the "status" field.
 func StatusNotIn(vs ...Status) predicate.Firmware {
 	return predicate.Firmware(sql.FieldNotIn(FieldStatus, vs...))
+}
+
+// ReleasedAtEQ applies the EQ predicate on the "released_at" field.
+func ReleasedAtEQ(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldEQ(FieldReleasedAt, v))
+}
+
+// ReleasedAtNEQ applies the NEQ predicate on the "released_at" field.
+func ReleasedAtNEQ(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNEQ(FieldReleasedAt, v))
+}
+
+// ReleasedAtIn applies the In predicate on the "released_at" field.
+func ReleasedAtIn(vs ...time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldIn(FieldReleasedAt, vs...))
+}
+
+// ReleasedAtNotIn applies the NotIn predicate on the "released_at" field.
+func ReleasedAtNotIn(vs ...time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotIn(FieldReleasedAt, vs...))
+}
+
+// ReleasedAtGT applies the GT predicate on the "released_at" field.
+func ReleasedAtGT(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGT(FieldReleasedAt, v))
+}
+
+// ReleasedAtGTE applies the GTE predicate on the "released_at" field.
+func ReleasedAtGTE(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldGTE(FieldReleasedAt, v))
+}
+
+// ReleasedAtLT applies the LT predicate on the "released_at" field.
+func ReleasedAtLT(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLT(FieldReleasedAt, v))
+}
+
+// ReleasedAtLTE applies the LTE predicate on the "released_at" field.
+func ReleasedAtLTE(v time.Time) predicate.Firmware {
+	return predicate.Firmware(sql.FieldLTE(FieldReleasedAt, v))
+}
+
+// ReleasedAtIsNil applies the IsNil predicate on the "released_at" field.
+func ReleasedAtIsNil() predicate.Firmware {
+	return predicate.Firmware(sql.FieldIsNull(FieldReleasedAt))
+}
+
+// ReleasedAtNotNil applies the NotNil predicate on the "released_at" field.
+func ReleasedAtNotNil() predicate.Firmware {
+	return predicate.Firmware(sql.FieldNotNull(FieldReleasedAt))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

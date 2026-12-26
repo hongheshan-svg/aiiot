@@ -3,7 +3,7 @@
 // ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
-part of 'wake_consent_request.dart';
+part of 'wake_check_consent_request.dart';
 
 // **************************************************************************
 // FreezedGenerator
@@ -13,45 +13,45 @@ part of 'wake_consent_request.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
-mixin _$WakeConsentRequest {
+mixin _$WakeCheckConsentRequest {
 
 
-/// Create a copy of WakeConsentRequest
+/// Create a copy of WakeCheckConsentRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$WakeConsentRequestCopyWith<WakeConsentRequest> get copyWith => _$WakeConsentRequestCopyWithImpl<WakeConsentRequest>(this as WakeConsentRequest, _$identity);
+$WakeCheckConsentRequestCopyWith<WakeCheckConsentRequest> get copyWith => _$WakeCheckConsentRequestCopyWithImpl<WakeCheckConsentRequest>(this as WakeCheckConsentRequest, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  final _this = this as WakeConsentRequest;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeConsentRequest&&(identical(other.version, _this.version) || other.version == _this.version));
+  final _this = this as WakeCheckConsentRequest;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeCheckConsentRequest&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.provider, _this.provider) || other.provider == _this.provider));
 }
 
 
 @override
 int get hashCode {
-  final _this = this as WakeConsentRequest;
-  return Object.hash(runtimeType,_this.version);
+  final _this = this as WakeCheckConsentRequest;
+  return Object.hash(runtimeType,_this.version,_this.provider);
 }
 
 @override
 String toString() {
-  final _this = this as WakeConsentRequest;
-  return 'WakeConsentRequest(version: ${_this.version})';
+  final _this = this as WakeCheckConsentRequest;
+  return 'WakeCheckConsentRequest(version: ${_this.version}, provider: ${_this.provider})';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $WakeConsentRequestCopyWith<$Res>  {
-  factory $WakeConsentRequestCopyWith(WakeConsentRequest value, $Res Function(WakeConsentRequest) _then) = _$WakeConsentRequestCopyWithImpl;
+abstract mixin class $WakeCheckConsentRequestCopyWith<$Res>  {
+  factory $WakeCheckConsentRequestCopyWith(WakeCheckConsentRequest value, $Res Function(WakeCheckConsentRequest) _then) = _$WakeCheckConsentRequestCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String version
+@JsonKey(required: true, disallowNullValue: true) String version,@JsonKey(required: true, disallowNullValue: true) String provider
 });
 
 
@@ -59,18 +59,19 @@ $Res call({
 
 }
 /// @nodoc
-class _$WakeConsentRequestCopyWithImpl<$Res>
-    implements $WakeConsentRequestCopyWith<$Res> {
-  _$WakeConsentRequestCopyWithImpl(this._self, this._then);
+class _$WakeCheckConsentRequestCopyWithImpl<$Res>
+    implements $WakeCheckConsentRequestCopyWith<$Res> {
+  _$WakeCheckConsentRequestCopyWithImpl(this._self, this._then);
 
-  final WakeConsentRequest _self;
-  final $Res Function(WakeConsentRequest) _then;
+  final WakeCheckConsentRequest _self;
+  final $Res Function(WakeCheckConsentRequest) _then;
 
-/// Create a copy of WakeConsentRequest
+/// Create a copy of WakeCheckConsentRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? version = null,}) {
-  return _then(WakeConsentRequest(
+@pragma('vm:prefer-inline') @override $Res call({Object? version = null,Object? provider = null,}) {
+  return _then(WakeCheckConsentRequest(
 version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as String,provider: null == provider ? _self.provider : provider // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -78,8 +79,8 @@ as String,
 }
 
 
-/// Adds pattern-matching-related methods to [WakeConsentRequest].
-extension WakeConsentRequestPatterns on WakeConsentRequest {
+/// Adds pattern-matching-related methods to [WakeCheckConsentRequest].
+extension WakeCheckConsentRequestPatterns on WakeCheckConsentRequest {
 /// A variant of `map` that fallback to returning `orElse`.
 ///
 /// It is equivalent to doing:

@@ -6,6 +6,7 @@ package sim
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -17,7 +18,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -35,6 +38,13 @@ type DTUConfig struct {
 	// prints it.
 	Key    []byte
 	Meters []*Meter
+	// Firmware, if set, makes the DTU one with firmware of its own that takes
+	// upgrades: its version, reported in the opening.
+	Firmware string
+	Board    string
+	// Upgrade is what it does with an offered firmware; see UpgradeInstall.
+	Upgrade    UpgradeBehavior
+	HTTPClient *http.Client
 	// TLS, if set, makes the DTU connect with TLS and verify the server as it
 	// says; see TLSConfig.
 	TLS *tls.Config
@@ -53,6 +63,9 @@ type DTU struct {
 	down     bool          // dropped and not to reconnect
 	resume   chan struct{} // closed by Resume
 	sessions int
+	version  string
+	upgrade  bool   // one is being worked on
+	report   []byte // to send after the next opening
 }
 
 // ErrRefused is wrapped by the errors of a refused opening.
@@ -69,17 +82,27 @@ func NewDTU(c DTUConfig) (*DTU, error) {
 	if c.Logf == nil {
 		c.Logf = func(string, ...any) {}
 	}
-	return &DTU{cfg: c, resume: make(chan struct{})}, nil
+	if c.HTTPClient == nil {
+		c.HTTPClient = http.DefaultClient
+	}
+	return &DTU{cfg: c, resume: make(chan struct{}), version: c.Firmware}, nil
 }
 
 // Opening is the first line of a DTU.
 func Opening(product, serial string, key []byte, at time.Time, nonce string) []byte {
+	return opening(product, serial, key, at, nonce, nil)
+}
+
+// opening adds to the first line what the MAC does not cover.
+func opening(product, serial string, key []byte, at time.Time, nonce string, more map[string]any) []byte {
 	ts := at.Unix()
 	m := hmac.New(sha256.New, key)
 	fmt.Fprintf(m, "aiiot-dtu-hello-v1\n%s\n%s\n%d\n%s", product, serial, ts, nonce)
-	b, err := json.Marshal(map[string]any{
+	line := map[string]any{
 		"dtu": 1, "product": product, "serial": serial, "ts": ts, "nonce": nonce, "mac": hex.EncodeToString(m.Sum(nil)),
-	})
+	}
+	maps.Copy(line, more)
+	b, err := json.Marshal(line)
 	if err != nil {
 		panic(err) // strings and numbers only
 	}
@@ -212,7 +235,11 @@ func (d *DTU) session(ctx context.Context) error {
 	if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		return err
 	}
-	if _, err := c.Write(Opening(d.cfg.Product, d.cfg.Serial, d.cfg.Key, time.Now(), nonce)); err != nil {
+	var more map[string]any
+	if version := d.Version(); version != "" {
+		more = map[string]any{"upgrade": 1, "fw": version, "board": d.cfg.Board}
+	}
+	if _, err := c.Write(opening(d.cfg.Product, d.cfg.Serial, d.cfg.Key, time.Now(), nonce, more)); err != nil {
 		return fmt.Errorf("sim: opening: %w", err)
 	}
 	r := bufio.NewReader(c)
@@ -249,6 +276,13 @@ func (d *DTU) session(ctx context.Context) error {
 	var background sync.WaitGroup
 	defer background.Wait()
 	defer cancel()
+	d.mu.Lock()
+	report := d.report
+	d.report = nil
+	d.mu.Unlock()
+	if report != nil {
+		send(report)
+	}
 	every := time.Duration(a.HeartbeatS) * time.Second
 	if every > 0 {
 		background.Go(func() {
@@ -274,6 +308,21 @@ func (d *DTU) session(ctx context.Context) error {
 		}
 		buf = append(buf, chunk[:n]...)
 		for {
+			if len(buf) > 0 && buf[0] == 0xFF { // a line of the platform, not a request
+				line, rest, whole := bytes.Cut(buf, []byte{'\n'})
+				if !whole {
+					break
+				}
+				if body, ok := bytes.CutPrefix(line, []byte("\xffUG ")); ok {
+					var u dtuUpgrade
+					if json.Unmarshal(body, &u) == nil && d.begin() {
+						// Not under the session: the restart ends that.
+						background.Go(func() { d.install(context.WithoutCancel(ctx), c, u, send) })
+					}
+				}
+				buf = bytes.Clone(rest)
+				continue
+			}
 			size, ok := requestSize(buf)
 			if !ok { // not a request: a serial bus would ignore it
 				buf = nil
@@ -327,4 +376,79 @@ func requestSize(b []byte) (int, bool) {
 		return 9 + int(b[6]), true
 	}
 	return 0, false
+}
+
+// dtuUpgrade is the platform's message of an upgrade.
+type dtuUpgrade struct {
+	Version   string `json:"version"`
+	Component string `json:"component,omitempty"`
+	URL       string `json:"url"`
+	Size      int64  `json:"size"`
+	SHA256    string `json:"sha256"`
+	Force     bool   `json:"force"`
+}
+
+// Version is the firmware the DTU runs, "" for a transparent one.
+func (d *DTU) Version() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.version
+}
+
+// begin claims the one upgrade a DTU works on at a time.
+func (d *DTU) begin() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.upgrade || d.version == "" || d.cfg.Upgrade == UpgradeSkip {
+		return false
+	}
+	d.upgrade = true
+	return true
+}
+
+func otaReport(version, state, reason string) []byte {
+	b, err := json.Marshal(struct {
+		Version string `json:"version"`
+		State   string `json:"state"`
+		Error   string `json:"error,omitempty"`
+	}{version, state, reason})
+	if err != nil {
+		panic(err) // strings only
+	}
+	return append(append([]byte("\xffOT "), b...), '\n')
+}
+
+// install plays one upgrade on the connection it came by.
+func (d *DTU) install(ctx context.Context, c net.Conn, u dtuUpgrade, send func([]byte)) {
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.upgrade = false
+	}()
+	behavior := d.cfg.Upgrade
+	send(otaReport(u.Version, "downloading", ""))
+	got, err := download(ctx, d.cfg.HTTPClient, u.URL, behavior == UpgradeBrokenDownload)
+	if err == nil && (got.Size != u.Size || got.SHA256 != u.SHA256) {
+		err = errors.New("sim: the image is not the one announced")
+	}
+	if err != nil {
+		d.cfg.Logf("dtu: %v", err)
+		send(otaReport(u.Version, "failed", "download"))
+		return
+	}
+	switch behavior {
+	case UpgradeVanish:
+		d.Drop()
+		return
+	case UpgradeInstall:
+		d.mu.Lock()
+		d.version = u.Version
+		d.mu.Unlock()
+	case UpgradeNoBoot:
+		d.mu.Lock()
+		d.report = otaReport(u.Version, "failed", "rolled back")
+		d.mu.Unlock()
+	}
+	d.cfg.Logf("dtu: restarting after %s", u.Version)
+	_ = c.Close()
 }

@@ -29,14 +29,36 @@ type OTACampaign struct {
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
 	// FirmwareID holds the value of the "firmware_id" field.
 	FirmwareID uuid.UUID `json:"firmware_id,omitempty"`
+	// Name holds the value of the "name" field.
+	Name string `json:"name,omitempty"`
 	// Target holds the value of the "target" field.
 	Target otacampaign.Target `json:"target,omitempty"`
 	// Percent holds the value of the "percent" field.
 	Percent int `json:"percent,omitempty"`
 	// Only a request: ownership is checked when an OTARecord is created per device.
 	DeviceIds []uuid.UUID `json:"device_ids,omitempty"`
+	// Also offers the version to devices that run it or a newer one.
+	Reinstall bool `json:"reinstall,omitempty"`
+	// Idle devices are told to restart and fetch it, within the window.
+	Restart bool `json:"restart,omitempty"`
+	// "HH:MM"; "" with window_end: any time.
+	WindowStart string `json:"window_start,omitempty"`
+	// WindowEnd holds the value of the "window_end" field.
+	WindowEnd string `json:"window_end,omitempty"`
+	// Of the window; "" is the tenant's.
+	Timezone string `json:"timezone,omitempty"`
+	// The campaign pauses when more than this share of the devices it tried has failed.
+	FailurePercent int `json:"failure_percent,omitempty"`
+	// Devices tried before the share counts.
+	FailureMinimum int `json:"failure_minimum,omitempty"`
 	// Status holds the value of the "status" field.
 	Status otacampaign.Status `json:"status,omitempty"`
+	// PauseReason holds the value of the "pause_reason" field.
+	PauseReason string `json:"pause_reason,omitempty"`
+	// StartedAt holds the value of the "started_at" field.
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	// FinishedAt holds the value of the "finished_at" field.
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the OTACampaignQuery when eager-loading is set.
 	Edges        OTACampaignEdges `json:"edges"`
@@ -94,11 +116,13 @@ func (*OTACampaign) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case otacampaign.FieldDeviceIds:
 			values[i] = new([]byte)
-		case otacampaign.FieldPercent:
+		case otacampaign.FieldReinstall, otacampaign.FieldRestart:
+			values[i] = new(sql.NullBool)
+		case otacampaign.FieldPercent, otacampaign.FieldFailurePercent, otacampaign.FieldFailureMinimum:
 			values[i] = new(sql.NullInt64)
-		case otacampaign.FieldTarget, otacampaign.FieldStatus:
+		case otacampaign.FieldName, otacampaign.FieldTarget, otacampaign.FieldWindowStart, otacampaign.FieldWindowEnd, otacampaign.FieldTimezone, otacampaign.FieldStatus, otacampaign.FieldPauseReason:
 			values[i] = new(sql.NullString)
-		case otacampaign.FieldCreatedAt, otacampaign.FieldUpdatedAt:
+		case otacampaign.FieldCreatedAt, otacampaign.FieldUpdatedAt, otacampaign.FieldStartedAt, otacampaign.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		case otacampaign.FieldID, otacampaign.FieldTenantID, otacampaign.FieldFirmwareID:
 			values[i] = new(uuid.UUID)
@@ -147,6 +171,12 @@ func (_m *OTACampaign) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.FirmwareID = *value
 			}
+		case otacampaign.FieldName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field name", values[i])
+			} else if value.Valid {
+				_m.Name = value.String
+			}
 		case otacampaign.FieldTarget:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field target", values[i])
@@ -167,11 +197,73 @@ func (_m *OTACampaign) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field device_ids: %w", err)
 				}
 			}
+		case otacampaign.FieldReinstall:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field reinstall", values[i])
+			} else if value.Valid {
+				_m.Reinstall = value.Bool
+			}
+		case otacampaign.FieldRestart:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field restart", values[i])
+			} else if value.Valid {
+				_m.Restart = value.Bool
+			}
+		case otacampaign.FieldWindowStart:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field window_start", values[i])
+			} else if value.Valid {
+				_m.WindowStart = value.String
+			}
+		case otacampaign.FieldWindowEnd:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field window_end", values[i])
+			} else if value.Valid {
+				_m.WindowEnd = value.String
+			}
+		case otacampaign.FieldTimezone:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field timezone", values[i])
+			} else if value.Valid {
+				_m.Timezone = value.String
+			}
+		case otacampaign.FieldFailurePercent:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field failure_percent", values[i])
+			} else if value.Valid {
+				_m.FailurePercent = int(value.Int64)
+			}
+		case otacampaign.FieldFailureMinimum:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field failure_minimum", values[i])
+			} else if value.Valid {
+				_m.FailureMinimum = int(value.Int64)
+			}
 		case otacampaign.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
 			} else if value.Valid {
 				_m.Status = otacampaign.Status(value.String)
+			}
+		case otacampaign.FieldPauseReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field pause_reason", values[i])
+			} else if value.Valid {
+				_m.PauseReason = value.String
+			}
+		case otacampaign.FieldStartedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field started_at", values[i])
+			} else if value.Valid {
+				_m.StartedAt = new(time.Time)
+				*_m.StartedAt = value.Time
+			}
+		case otacampaign.FieldFinishedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field finished_at", values[i])
+			} else if value.Valid {
+				_m.FinishedAt = new(time.Time)
+				*_m.FinishedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -236,6 +328,9 @@ func (_m *OTACampaign) String() string {
 	builder.WriteString("firmware_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.FirmwareID))
 	builder.WriteString(", ")
+	builder.WriteString("name=")
+	builder.WriteString(_m.Name)
+	builder.WriteString(", ")
 	builder.WriteString("target=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Target))
 	builder.WriteString(", ")
@@ -245,8 +340,42 @@ func (_m *OTACampaign) String() string {
 	builder.WriteString("device_ids=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DeviceIds))
 	builder.WriteString(", ")
+	builder.WriteString("reinstall=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Reinstall))
+	builder.WriteString(", ")
+	builder.WriteString("restart=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Restart))
+	builder.WriteString(", ")
+	builder.WriteString("window_start=")
+	builder.WriteString(_m.WindowStart)
+	builder.WriteString(", ")
+	builder.WriteString("window_end=")
+	builder.WriteString(_m.WindowEnd)
+	builder.WriteString(", ")
+	builder.WriteString("timezone=")
+	builder.WriteString(_m.Timezone)
+	builder.WriteString(", ")
+	builder.WriteString("failure_percent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FailurePercent))
+	builder.WriteString(", ")
+	builder.WriteString("failure_minimum=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FailureMinimum))
+	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("pause_reason=")
+	builder.WriteString(_m.PauseReason)
+	builder.WriteString(", ")
+	if v := _m.StartedAt; v != nil {
+		builder.WriteString("started_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.FinishedAt; v != nil {
+		builder.WriteString("finished_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

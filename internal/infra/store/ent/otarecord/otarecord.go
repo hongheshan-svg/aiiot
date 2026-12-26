@@ -23,22 +23,50 @@ const (
 	FieldUpdatedAt = "updated_at"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
-	// FieldCampaignID holds the string denoting the campaign_id field in the database.
-	FieldCampaignID = "campaign_id"
 	// FieldDeviceID holds the string denoting the device_id field in the database.
 	FieldDeviceID = "device_id"
+	// FieldFirmwareID holds the string denoting the firmware_id field in the database.
+	FieldFirmwareID = "firmware_id"
+	// FieldComponent holds the string denoting the component field in the database.
+	FieldComponent = "component"
+	// FieldCampaignID holds the string denoting the campaign_id field in the database.
+	FieldCampaignID = "campaign_id"
+	// FieldSource holds the string denoting the source field in the database.
+	FieldSource = "source"
 	// FieldFromVersion holds the string denoting the from_version field in the database.
 	FieldFromVersion = "from_version"
 	// FieldToVersion holds the string denoting the to_version field in the database.
 	FieldToVersion = "to_version"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldOpen holds the string denoting the open field in the database.
+	FieldOpen = "open"
+	// FieldForce holds the string denoting the force field in the database.
+	FieldForce = "force"
+	// FieldAttempts holds the string denoting the attempts field in the database.
+	FieldAttempts = "attempts"
+	// FieldFailures holds the string denoting the failures field in the database.
+	FieldFailures = "failures"
 	// FieldError holds the string denoting the error field in the database.
 	FieldError = "error"
+	// FieldRequestedAt holds the string denoting the requested_at field in the database.
+	FieldRequestedAt = "requested_at"
+	// FieldOfferedAt holds the string denoting the offered_at field in the database.
+	FieldOfferedAt = "offered_at"
+	// FieldFetchedAt holds the string denoting the fetched_at field in the database.
+	FieldFetchedAt = "fetched_at"
+	// FieldRestartedAt holds the string denoting the restarted_at field in the database.
+	FieldRestartedAt = "restarted_at"
+	// FieldAwaitingRestart holds the string denoting the awaiting_restart field in the database.
+	FieldAwaitingRestart = "awaiting_restart"
+	// FieldFinishedAt holds the string denoting the finished_at field in the database.
+	FieldFinishedAt = "finished_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeCampaign holds the string denoting the campaign edge name in mutations.
 	EdgeCampaign = "campaign"
+	// EdgeFirmware holds the string denoting the firmware edge name in mutations.
+	EdgeFirmware = "firmware"
 	// EdgeDevice holds the string denoting the device edge name in mutations.
 	EdgeDevice = "device"
 	// Table holds the table name of the otarecord in the database.
@@ -57,6 +85,13 @@ const (
 	CampaignInverseTable = "ota_campaigns"
 	// CampaignColumn is the table column denoting the campaign relation/edge.
 	CampaignColumn = "campaign_id"
+	// FirmwareTable is the table that holds the firmware relation/edge.
+	FirmwareTable = "ota_records"
+	// FirmwareInverseTable is the table name for the Firmware entity.
+	// It exists in this package in order to avoid circular dependency with the "firmware" package.
+	FirmwareInverseTable = "firmwares"
+	// FirmwareColumn is the table column denoting the firmware relation/edge.
+	FirmwareColumn = "firmware_id"
 	// DeviceTable is the table that holds the device relation/edge.
 	DeviceTable = "ota_records"
 	// DeviceInverseTable is the table name for the Device entity.
@@ -72,12 +107,25 @@ var Columns = []string{
 	FieldCreatedAt,
 	FieldUpdatedAt,
 	FieldTenantID,
-	FieldCampaignID,
 	FieldDeviceID,
+	FieldFirmwareID,
+	FieldComponent,
+	FieldCampaignID,
+	FieldSource,
 	FieldFromVersion,
 	FieldToVersion,
 	FieldStatus,
+	FieldOpen,
+	FieldForce,
+	FieldAttempts,
+	FieldFailures,
 	FieldError,
+	FieldRequestedAt,
+	FieldOfferedAt,
+	FieldFetchedAt,
+	FieldRestartedAt,
+	FieldAwaitingRestart,
+	FieldFinishedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -104,15 +152,57 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
+	// DefaultComponent holds the default value on creation for the "component" field.
+	DefaultComponent string
 	// DefaultFromVersion holds the default value on creation for the "from_version" field.
 	DefaultFromVersion string
 	// ToVersionValidator is a validator for the "to_version" field. It is called by the builders before save.
 	ToVersionValidator func(string) error
+	// DefaultOpen holds the default value on creation for the "open" field.
+	DefaultOpen bool
+	// DefaultForce holds the default value on creation for the "force" field.
+	DefaultForce bool
+	// DefaultAttempts holds the default value on creation for the "attempts" field.
+	DefaultAttempts int
+	// AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	AttemptsValidator func(int) error
+	// DefaultFailures holds the default value on creation for the "failures" field.
+	DefaultFailures int
+	// FailuresValidator is a validator for the "failures" field. It is called by the builders before save.
+	FailuresValidator func(int) error
 	// DefaultError holds the default value on creation for the "error" field.
 	DefaultError string
+	// DefaultRequestedAt holds the default value on creation for the "requested_at" field.
+	DefaultRequestedAt func() time.Time
+	// DefaultAwaitingRestart holds the default value on creation for the "awaiting_restart" field.
+	DefaultAwaitingRestart bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
+
+// Source defines the type for the "source" enum field.
+type Source string
+
+// Source values.
+const (
+	SourceCampaign Source = "campaign"
+	SourceOwner    Source = "owner"
+	SourceOperator Source = "operator"
+)
+
+func (s Source) String() string {
+	return string(s)
+}
+
+// SourceValidator is a validator for the "source" field enum values. It is called by the builders before save.
+func SourceValidator(s Source) error {
+	switch s {
+	case SourceCampaign, SourceOwner, SourceOperator:
+		return nil
+	default:
+		return fmt.Errorf("otarecord: invalid enum value for source field: %q", s)
+	}
+}
 
 // Status defines the type for the "status" enum field.
 type Status string
@@ -123,9 +213,12 @@ const DefaultStatus = StatusPending
 // Status values.
 const (
 	StatusPending     Status = "pending"
+	StatusOffered     Status = "offered"
 	StatusDownloading Status = "downloading"
 	StatusSucceeded   Status = "succeeded"
+	StatusUnverified  Status = "unverified"
 	StatusFailed      Status = "failed"
+	StatusCancelled   Status = "cancelled"
 )
 
 func (s Status) String() string {
@@ -135,7 +228,7 @@ func (s Status) String() string {
 // StatusValidator is a validator for the "status" field enum values. It is called by the builders before save.
 func StatusValidator(s Status) error {
 	switch s {
-	case StatusPending, StatusDownloading, StatusSucceeded, StatusFailed:
+	case StatusPending, StatusOffered, StatusDownloading, StatusSucceeded, StatusUnverified, StatusFailed, StatusCancelled:
 		return nil
 	default:
 		return fmt.Errorf("otarecord: invalid enum value for status field: %q", s)
@@ -165,14 +258,29 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
+// ByDeviceID orders the results by the device_id field.
+func ByDeviceID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeviceID, opts...).ToFunc()
+}
+
+// ByFirmwareID orders the results by the firmware_id field.
+func ByFirmwareID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFirmwareID, opts...).ToFunc()
+}
+
+// ByComponent orders the results by the component field.
+func ByComponent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldComponent, opts...).ToFunc()
+}
+
 // ByCampaignID orders the results by the campaign_id field.
 func ByCampaignID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCampaignID, opts...).ToFunc()
 }
 
-// ByDeviceID orders the results by the device_id field.
-func ByDeviceID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldDeviceID, opts...).ToFunc()
+// BySource orders the results by the source field.
+func BySource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSource, opts...).ToFunc()
 }
 
 // ByFromVersion orders the results by the from_version field.
@@ -190,9 +298,59 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
 }
 
+// ByOpen orders the results by the open field.
+func ByOpen(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOpen, opts...).ToFunc()
+}
+
+// ByForce orders the results by the force field.
+func ByForce(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldForce, opts...).ToFunc()
+}
+
+// ByAttempts orders the results by the attempts field.
+func ByAttempts(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAttempts, opts...).ToFunc()
+}
+
+// ByFailures orders the results by the failures field.
+func ByFailures(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFailures, opts...).ToFunc()
+}
+
 // ByError orders the results by the error field.
 func ByError(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldError, opts...).ToFunc()
+}
+
+// ByRequestedAt orders the results by the requested_at field.
+func ByRequestedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRequestedAt, opts...).ToFunc()
+}
+
+// ByOfferedAt orders the results by the offered_at field.
+func ByOfferedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOfferedAt, opts...).ToFunc()
+}
+
+// ByFetchedAt orders the results by the fetched_at field.
+func ByFetchedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFetchedAt, opts...).ToFunc()
+}
+
+// ByRestartedAt orders the results by the restarted_at field.
+func ByRestartedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRestartedAt, opts...).ToFunc()
+}
+
+// ByAwaitingRestart orders the results by the awaiting_restart field.
+func ByAwaitingRestart(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAwaitingRestart, opts...).ToFunc()
+}
+
+// ByFinishedAt orders the results by the finished_at field.
+func ByFinishedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFinishedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.
@@ -206,6 +364,13 @@ func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByCampaignField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newCampaignStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByFirmwareField orders the results by firmware field.
+func ByFirmwareField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newFirmwareStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -227,6 +392,13 @@ func newCampaignStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(CampaignInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, CampaignTable, CampaignColumn),
+	)
+}
+func newFirmwareStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(FirmwareInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, FirmwareTable, FirmwareColumn),
 	)
 }
 func newDeviceStep() *sqlgraph.Step {

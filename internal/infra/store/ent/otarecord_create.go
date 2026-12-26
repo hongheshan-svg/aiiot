@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/tenant"
@@ -58,15 +59,49 @@ func (_c *OTARecordCreate) SetTenantID(v uuid.UUID) *OTARecordCreate {
 	return _c
 }
 
+// SetDeviceID sets the "device_id" field.
+func (_c *OTARecordCreate) SetDeviceID(v uuid.UUID) *OTARecordCreate {
+	_c.mutation.SetDeviceID(v)
+	return _c
+}
+
+// SetFirmwareID sets the "firmware_id" field.
+func (_c *OTARecordCreate) SetFirmwareID(v uuid.UUID) *OTARecordCreate {
+	_c.mutation.SetFirmwareID(v)
+	return _c
+}
+
+// SetComponent sets the "component" field.
+func (_c *OTARecordCreate) SetComponent(v string) *OTARecordCreate {
+	_c.mutation.SetComponent(v)
+	return _c
+}
+
+// SetNillableComponent sets the "component" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableComponent(v *string) *OTARecordCreate {
+	if v != nil {
+		_c.SetComponent(*v)
+	}
+	return _c
+}
+
 // SetCampaignID sets the "campaign_id" field.
 func (_c *OTARecordCreate) SetCampaignID(v uuid.UUID) *OTARecordCreate {
 	_c.mutation.SetCampaignID(v)
 	return _c
 }
 
-// SetDeviceID sets the "device_id" field.
-func (_c *OTARecordCreate) SetDeviceID(v uuid.UUID) *OTARecordCreate {
-	_c.mutation.SetDeviceID(v)
+// SetNillableCampaignID sets the "campaign_id" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableCampaignID(v *uuid.UUID) *OTARecordCreate {
+	if v != nil {
+		_c.SetCampaignID(*v)
+	}
+	return _c
+}
+
+// SetSource sets the "source" field.
+func (_c *OTARecordCreate) SetSource(v otarecord.Source) *OTARecordCreate {
+	_c.mutation.SetSource(v)
 	return _c
 }
 
@@ -104,6 +139,62 @@ func (_c *OTARecordCreate) SetNillableStatus(v *otarecord.Status) *OTARecordCrea
 	return _c
 }
 
+// SetOpen sets the "open" field.
+func (_c *OTARecordCreate) SetOpen(v bool) *OTARecordCreate {
+	_c.mutation.SetOpen(v)
+	return _c
+}
+
+// SetNillableOpen sets the "open" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableOpen(v *bool) *OTARecordCreate {
+	if v != nil {
+		_c.SetOpen(*v)
+	}
+	return _c
+}
+
+// SetForce sets the "force" field.
+func (_c *OTARecordCreate) SetForce(v bool) *OTARecordCreate {
+	_c.mutation.SetForce(v)
+	return _c
+}
+
+// SetNillableForce sets the "force" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableForce(v *bool) *OTARecordCreate {
+	if v != nil {
+		_c.SetForce(*v)
+	}
+	return _c
+}
+
+// SetAttempts sets the "attempts" field.
+func (_c *OTARecordCreate) SetAttempts(v int) *OTARecordCreate {
+	_c.mutation.SetAttempts(v)
+	return _c
+}
+
+// SetNillableAttempts sets the "attempts" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableAttempts(v *int) *OTARecordCreate {
+	if v != nil {
+		_c.SetAttempts(*v)
+	}
+	return _c
+}
+
+// SetFailures sets the "failures" field.
+func (_c *OTARecordCreate) SetFailures(v int) *OTARecordCreate {
+	_c.mutation.SetFailures(v)
+	return _c
+}
+
+// SetNillableFailures sets the "failures" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableFailures(v *int) *OTARecordCreate {
+	if v != nil {
+		_c.SetFailures(*v)
+	}
+	return _c
+}
+
 // SetError sets the "error" field.
 func (_c *OTARecordCreate) SetError(v string) *OTARecordCreate {
 	_c.mutation.SetError(v)
@@ -114,6 +205,90 @@ func (_c *OTARecordCreate) SetError(v string) *OTARecordCreate {
 func (_c *OTARecordCreate) SetNillableError(v *string) *OTARecordCreate {
 	if v != nil {
 		_c.SetError(*v)
+	}
+	return _c
+}
+
+// SetRequestedAt sets the "requested_at" field.
+func (_c *OTARecordCreate) SetRequestedAt(v time.Time) *OTARecordCreate {
+	_c.mutation.SetRequestedAt(v)
+	return _c
+}
+
+// SetNillableRequestedAt sets the "requested_at" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableRequestedAt(v *time.Time) *OTARecordCreate {
+	if v != nil {
+		_c.SetRequestedAt(*v)
+	}
+	return _c
+}
+
+// SetOfferedAt sets the "offered_at" field.
+func (_c *OTARecordCreate) SetOfferedAt(v time.Time) *OTARecordCreate {
+	_c.mutation.SetOfferedAt(v)
+	return _c
+}
+
+// SetNillableOfferedAt sets the "offered_at" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableOfferedAt(v *time.Time) *OTARecordCreate {
+	if v != nil {
+		_c.SetOfferedAt(*v)
+	}
+	return _c
+}
+
+// SetFetchedAt sets the "fetched_at" field.
+func (_c *OTARecordCreate) SetFetchedAt(v time.Time) *OTARecordCreate {
+	_c.mutation.SetFetchedAt(v)
+	return _c
+}
+
+// SetNillableFetchedAt sets the "fetched_at" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableFetchedAt(v *time.Time) *OTARecordCreate {
+	if v != nil {
+		_c.SetFetchedAt(*v)
+	}
+	return _c
+}
+
+// SetRestartedAt sets the "restarted_at" field.
+func (_c *OTARecordCreate) SetRestartedAt(v time.Time) *OTARecordCreate {
+	_c.mutation.SetRestartedAt(v)
+	return _c
+}
+
+// SetNillableRestartedAt sets the "restarted_at" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableRestartedAt(v *time.Time) *OTARecordCreate {
+	if v != nil {
+		_c.SetRestartedAt(*v)
+	}
+	return _c
+}
+
+// SetAwaitingRestart sets the "awaiting_restart" field.
+func (_c *OTARecordCreate) SetAwaitingRestart(v bool) *OTARecordCreate {
+	_c.mutation.SetAwaitingRestart(v)
+	return _c
+}
+
+// SetNillableAwaitingRestart sets the "awaiting_restart" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableAwaitingRestart(v *bool) *OTARecordCreate {
+	if v != nil {
+		_c.SetAwaitingRestart(*v)
+	}
+	return _c
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_c *OTARecordCreate) SetFinishedAt(v time.Time) *OTARecordCreate {
+	_c.mutation.SetFinishedAt(v)
+	return _c
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_c *OTARecordCreate) SetNillableFinishedAt(v *time.Time) *OTARecordCreate {
+	if v != nil {
+		_c.SetFinishedAt(*v)
 	}
 	return _c
 }
@@ -140,6 +315,11 @@ func (_c *OTARecordCreate) SetTenant(v *Tenant) *OTARecordCreate {
 // SetCampaign sets the "campaign" edge to the OTACampaign entity.
 func (_c *OTARecordCreate) SetCampaign(v *OTACampaign) *OTARecordCreate {
 	return _c.SetCampaignID(v.ID)
+}
+
+// SetFirmware sets the "firmware" edge to the Firmware entity.
+func (_c *OTARecordCreate) SetFirmware(v *Firmware) *OTARecordCreate {
+	return _c.SetFirmwareID(v.ID)
 }
 
 // SetDevice sets the "device" edge to the Device entity.
@@ -198,6 +378,10 @@ func (_c *OTARecordCreate) defaults() error {
 		v := otarecord.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.Component(); !ok {
+		v := otarecord.DefaultComponent
+		_c.mutation.SetComponent(v)
+	}
 	if _, ok := _c.mutation.FromVersion(); !ok {
 		v := otarecord.DefaultFromVersion
 		_c.mutation.SetFromVersion(v)
@@ -206,9 +390,36 @@ func (_c *OTARecordCreate) defaults() error {
 		v := otarecord.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.Open(); !ok {
+		v := otarecord.DefaultOpen
+		_c.mutation.SetOpen(v)
+	}
+	if _, ok := _c.mutation.Force(); !ok {
+		v := otarecord.DefaultForce
+		_c.mutation.SetForce(v)
+	}
+	if _, ok := _c.mutation.Attempts(); !ok {
+		v := otarecord.DefaultAttempts
+		_c.mutation.SetAttempts(v)
+	}
+	if _, ok := _c.mutation.Failures(); !ok {
+		v := otarecord.DefaultFailures
+		_c.mutation.SetFailures(v)
+	}
 	if _, ok := _c.mutation.Error(); !ok {
 		v := otarecord.DefaultError
 		_c.mutation.SetError(v)
+	}
+	if _, ok := _c.mutation.RequestedAt(); !ok {
+		if otarecord.DefaultRequestedAt == nil {
+			return fmt.Errorf("ent: uninitialized otarecord.DefaultRequestedAt (forgotten import ent/runtime?)")
+		}
+		v := otarecord.DefaultRequestedAt()
+		_c.mutation.SetRequestedAt(v)
+	}
+	if _, ok := _c.mutation.AwaitingRestart(); !ok {
+		v := otarecord.DefaultAwaitingRestart
+		_c.mutation.SetAwaitingRestart(v)
 	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if otarecord.DefaultID == nil {
@@ -231,11 +442,22 @@ func (_c *OTARecordCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "OTARecord.tenant_id"`)}
 	}
-	if _, ok := _c.mutation.CampaignID(); !ok {
-		return &ValidationError{Name: "campaign_id", err: errors.New(`ent: missing required field "OTARecord.campaign_id"`)}
-	}
 	if _, ok := _c.mutation.DeviceID(); !ok {
 		return &ValidationError{Name: "device_id", err: errors.New(`ent: missing required field "OTARecord.device_id"`)}
+	}
+	if _, ok := _c.mutation.FirmwareID(); !ok {
+		return &ValidationError{Name: "firmware_id", err: errors.New(`ent: missing required field "OTARecord.firmware_id"`)}
+	}
+	if _, ok := _c.mutation.Component(); !ok {
+		return &ValidationError{Name: "component", err: errors.New(`ent: missing required field "OTARecord.component"`)}
+	}
+	if _, ok := _c.mutation.Source(); !ok {
+		return &ValidationError{Name: "source", err: errors.New(`ent: missing required field "OTARecord.source"`)}
+	}
+	if v, ok := _c.mutation.Source(); ok {
+		if err := otarecord.SourceValidator(v); err != nil {
+			return &ValidationError{Name: "source", err: fmt.Errorf(`ent: validator failed for field "OTARecord.source": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.FromVersion(); !ok {
 		return &ValidationError{Name: "from_version", err: errors.New(`ent: missing required field "OTARecord.from_version"`)}
@@ -256,14 +478,42 @@ func (_c *OTARecordCreate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OTARecord.status": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.Open(); !ok {
+		return &ValidationError{Name: "open", err: errors.New(`ent: missing required field "OTARecord.open"`)}
+	}
+	if _, ok := _c.mutation.Force(); !ok {
+		return &ValidationError{Name: "force", err: errors.New(`ent: missing required field "OTARecord.force"`)}
+	}
+	if _, ok := _c.mutation.Attempts(); !ok {
+		return &ValidationError{Name: "attempts", err: errors.New(`ent: missing required field "OTARecord.attempts"`)}
+	}
+	if v, ok := _c.mutation.Attempts(); ok {
+		if err := otarecord.AttemptsValidator(v); err != nil {
+			return &ValidationError{Name: "attempts", err: fmt.Errorf(`ent: validator failed for field "OTARecord.attempts": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Failures(); !ok {
+		return &ValidationError{Name: "failures", err: errors.New(`ent: missing required field "OTARecord.failures"`)}
+	}
+	if v, ok := _c.mutation.Failures(); ok {
+		if err := otarecord.FailuresValidator(v); err != nil {
+			return &ValidationError{Name: "failures", err: fmt.Errorf(`ent: validator failed for field "OTARecord.failures": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Error(); !ok {
 		return &ValidationError{Name: "error", err: errors.New(`ent: missing required field "OTARecord.error"`)}
+	}
+	if _, ok := _c.mutation.RequestedAt(); !ok {
+		return &ValidationError{Name: "requested_at", err: errors.New(`ent: missing required field "OTARecord.requested_at"`)}
+	}
+	if _, ok := _c.mutation.AwaitingRestart(); !ok {
+		return &ValidationError{Name: "awaiting_restart", err: errors.New(`ent: missing required field "OTARecord.awaiting_restart"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "OTARecord.tenant"`)}
 	}
-	if len(_c.mutation.CampaignIDs()) == 0 {
-		return &ValidationError{Name: "campaign", err: errors.New(`ent: missing required edge "OTARecord.campaign"`)}
+	if len(_c.mutation.FirmwareIDs()) == 0 {
+		return &ValidationError{Name: "firmware", err: errors.New(`ent: missing required edge "OTARecord.firmware"`)}
 	}
 	if len(_c.mutation.DeviceIDs()) == 0 {
 		return &ValidationError{Name: "device", err: errors.New(`ent: missing required edge "OTARecord.device"`)}
@@ -311,6 +561,14 @@ func (_c *OTARecordCreate) createSpec() (*OTARecord, *sqlgraph.CreateSpec) {
 		_spec.SetField(otarecord.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
 	}
+	if value, ok := _c.mutation.Component(); ok {
+		_spec.SetField(otarecord.FieldComponent, field.TypeString, value)
+		_node.Component = value
+	}
+	if value, ok := _c.mutation.Source(); ok {
+		_spec.SetField(otarecord.FieldSource, field.TypeEnum, value)
+		_node.Source = value
+	}
 	if value, ok := _c.mutation.FromVersion(); ok {
 		_spec.SetField(otarecord.FieldFromVersion, field.TypeString, value)
 		_node.FromVersion = value
@@ -323,9 +581,49 @@ func (_c *OTARecordCreate) createSpec() (*OTARecord, *sqlgraph.CreateSpec) {
 		_spec.SetField(otarecord.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
 	}
+	if value, ok := _c.mutation.Open(); ok {
+		_spec.SetField(otarecord.FieldOpen, field.TypeBool, value)
+		_node.Open = value
+	}
+	if value, ok := _c.mutation.Force(); ok {
+		_spec.SetField(otarecord.FieldForce, field.TypeBool, value)
+		_node.Force = value
+	}
+	if value, ok := _c.mutation.Attempts(); ok {
+		_spec.SetField(otarecord.FieldAttempts, field.TypeInt, value)
+		_node.Attempts = value
+	}
+	if value, ok := _c.mutation.Failures(); ok {
+		_spec.SetField(otarecord.FieldFailures, field.TypeInt, value)
+		_node.Failures = value
+	}
 	if value, ok := _c.mutation.Error(); ok {
 		_spec.SetField(otarecord.FieldError, field.TypeString, value)
 		_node.Error = value
+	}
+	if value, ok := _c.mutation.RequestedAt(); ok {
+		_spec.SetField(otarecord.FieldRequestedAt, field.TypeTime, value)
+		_node.RequestedAt = value
+	}
+	if value, ok := _c.mutation.OfferedAt(); ok {
+		_spec.SetField(otarecord.FieldOfferedAt, field.TypeTime, value)
+		_node.OfferedAt = &value
+	}
+	if value, ok := _c.mutation.FetchedAt(); ok {
+		_spec.SetField(otarecord.FieldFetchedAt, field.TypeTime, value)
+		_node.FetchedAt = &value
+	}
+	if value, ok := _c.mutation.RestartedAt(); ok {
+		_spec.SetField(otarecord.FieldRestartedAt, field.TypeTime, value)
+		_node.RestartedAt = &value
+	}
+	if value, ok := _c.mutation.AwaitingRestart(); ok {
+		_spec.SetField(otarecord.FieldAwaitingRestart, field.TypeBool, value)
+		_node.AwaitingRestart = value
+	}
+	if value, ok := _c.mutation.FinishedAt(); ok {
+		_spec.SetField(otarecord.FieldFinishedAt, field.TypeTime, value)
+		_node.FinishedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -358,7 +656,24 @@ func (_c *OTARecordCreate) createSpec() (*OTARecord, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.CampaignID = nodes[0]
+		_node.CampaignID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.FirmwareIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   otarecord.FirmwareTable,
+			Columns: []string{otarecord.FirmwareColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(firmware.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.FirmwareID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.DeviceIDs(); len(nodes) > 0 {

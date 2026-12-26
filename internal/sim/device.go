@@ -92,13 +92,16 @@ type Config struct {
 	// mqtt section, which the stock firmware would prefer.
 	IgnoreMQTT  bool
 	OTAAttempts int // consecutive OTA attempts; default 1 (the firmware makes 10)
-	ServerAEC   bool
-	Scenario    Scenario
-	Timeouts    Timeouts
-	Tools       []Tool // added after the built-in ones
-	HTTPClient  *http.Client
-	OnEvent     func(Event)
-	Logf        func(format string, args ...any)
+	// Upgrade is what the device does with an offered firmware, and after being
+	// told to restart. The zero value leaves both aside.
+	Upgrade    UpgradeBehavior
+	ServerAEC  bool
+	Scenario   Scenario
+	Timeouts   Timeouts
+	Tools      []Tool // added after the built-in ones
+	HTTPClient *http.Client
+	OnEvent    func(Event)
+	Logf       func(format string, args ...any)
 }
 
 // Device is one simulated device. Its methods must not be called concurrently,

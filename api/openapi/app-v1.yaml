@@ -1356,7 +1356,8 @@ paths:
         `upgradeDeviceFirmware`; while `upgrade_status` is `pending` or `downloading`, apps poll
         this operation to follow it.
 
-        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+        Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+        a gateway.
       responses:
         '200':
           description: Firmware versions.
@@ -1405,7 +1406,7 @@ paths:
       description: |
         Owner only. Starts an upgrade to the release that `getDeviceFirmware` reports as
         `available`; no other version can be chosen. An online device is told to restart and
-        fetch the firmware. An offline device takes it at its next start, and `upgrade_status`
+        fetch the firmware, at once or when its conversation ends. An offline device takes it at its next start, and `upgrade_status`
         stays `pending` until then. An upgrade that was started and never completes becomes
         `failed` after a time the server chooses, and can be started again.
 
@@ -1413,7 +1414,8 @@ paths:
         device, and with `firmware.upgrade_in_progress` while `upgrade_status` is `pending` or
         `downloading`.
 
-        Firmware upgrades are not built yet: a server answers `firmware.unavailable`.
+        Answered with `firmware.unavailable` for a device that cannot be upgraded, as one behind
+        a gateway.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -2521,7 +2523,7 @@ paths:
       tags: [devices]
       summary: "Agree to the second check of wake words"
       description: "Owner only, per device, off until this is called, and separate from the consent to recordings. When the toy wakes, the few seconds of audio with the wake word are sent to a speech provider to tell whether the word was said; the platform does not keep them, and only counts the answer. `version` names the text that was shown and must be the current one. Offered only while `second_check.available`. It ends with unbinding, reset, and disabling or deleting the device or the account."
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeConsentRequest"}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WakeCheckConsentRequest"}}}}
       responses:
         '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWakeWord"}}}}
         '400': {"$ref": "#/components/responses/BadRequest"}
@@ -2538,7 +2540,7 @@ paths:
         '401': [auth.token_invalid, auth.token_expired]
         '403': [app.unknown_key, app.suspended, app.tenant_mismatch, auth.account_disabled, device.owner_required]
         '404': [device.not_found]
-        '409': [wake_word.unsupported, wake_check.unavailable, wake_check.consent_outdated]
+        '409': [wake_word.unsupported, wake_check.unavailable, wake_check.consent_outdated, wake_check.provider_changed, wake_check.provider_changed]
         '422': [request.validation_failed]
         '429': [request.rate_limited]
         '500': [server.internal]
@@ -2906,6 +2908,7 @@ components:
         | `wake_recording.consent_outdated` | The consent text has changed; show the current one. |
         | `wake_check.unavailable` | The second check is not offered for this device. |
         | `wake_check.consent_outdated` | The consent text has changed; show the current one. |
+        | `wake_check.provider_changed` | The speech provider is not the one that was shown; load again and ask again. |
         | `app.unknown_key` | `X-App-Key` is missing or unknown. |
         | `app.suspended` | The tenant is suspended. |
         | `app.tenant_mismatch` | The token belongs to another tenant than the app key. |
@@ -3024,6 +3027,7 @@ components:
         - wake_recording.consent_outdated
         - wake_check.unavailable
         - wake_check.consent_outdated
+        - wake_check.provider_changed
 
     # ---- brand ----
     Brand:
@@ -3979,6 +3983,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/FirmwareUpgradeStatus'
             - type: 'null'
+        upgrade_reason:
+          type: [string, 'null']
+          description: >-
+            Why a `pending` upgrade is not offered to the device. `insecure_link`: the device
+            connects without encryption, and its product does not allow control over such a link.
+            `unusable_address`: the server has no HTTPS address it could give the device.
       examples:
         - current_version: 2.6.1
           available:
@@ -4442,9 +4452,9 @@ components:
         - items:
             - *message
           next_cursor: ''
-    WakeRecording: {"type": "object", "required": ["available", "version", "granted", "granted_at", "count", "earlier_count", "earlier_covered"], "properties": {"earlier_count": {"type": "integer", "minimum": 0, "description": "Recordings made under an earlier consent text."}, "earlier_covered": {"type": "boolean", "description": "The consent in force covers all of them. Unless it does, they are not used and are deleted when they expire or the consent is revoked."}, "available": {"type": "boolean"}, "version": {"type": ["string", "null"]}, "granted": {"type": "boolean"}, "granted_at": {"type": ["string", "null"], "format": "date-time"}, "count": {"type": "integer", "minimum": 0}}}
+    WakeRecording: {"type": "object", "required": ["available", "version", "granted", "granted_at", "state", "lapsed_reason", "count", "retention_days", "earlier_count", "earlier_covered"], "properties": {"state": {"type": "string", "enum": ["none", "given", "lapsed"], "description": "lapsed: agreed to, not withdrawn, and no longer counting. Shown to the owner only; others get none."}, "lapsed_reason": {"type": ["string", "null"], "enum": ["text_changed", "provider_changed", null], "description": "Set when lapsed."}, "retention_days": {"type": "integer", "minimum": 1, "description": "How long a recording is kept from when it is made, as configured now; part of a day counts as one."}, "earlier_count": {"type": "integer", "minimum": 0, "description": "Recordings made under an earlier consent text."}, "earlier_covered": {"type": "boolean", "description": "The consent in force covers all of them. Unless it does, they are not used and are deleted when they expire or the consent is revoked."}, "available": {"type": "boolean"}, "version": {"type": ["string", "null"]}, "granted": {"type": "boolean"}, "granted_at": {"type": ["string", "null"], "format": "date-time"}, "count": {"type": "integer", "minimum": 0}}}
     DeviceWakeWord: {"type": "object", "required": ["phrase", "language", "sensitivity", "chosen", "default", "applied_to_device", "recording", "second_check"], "properties": {"phrase": {"type": ["string", "null"], "description": "Of the model the product uses; null: the word built into the firmware."}, "language": {"type": ["string", "null"]}, "sensitivity": {"type": "string", "enum": ["low", "medium", "high"]}, "chosen": {"type": ["string", "null"], "enum": ["low", "medium", "high", null]}, "default": {"type": "string", "enum": ["low", "medium", "high"]}, "applied_to_device": {"type": "boolean"}, "recording": {"$ref": "#/components/schemas/WakeRecording"}, "second_check": {"$ref": "#/components/schemas/WakeCheck"}}}
     WakeSensitivityRequest: {"type": "object", "required": ["sensitivity"], "properties": {"sensitivity": {"type": ["string", "null"], "enum": ["low", "medium", "high", null]}}, "additionalProperties": false}
-    WakeConsentRequest: {"type": "object", "required": ["version"], "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 64}}, "additionalProperties": false}
     WakeRecordingConsentRequest: {"type": "object", "required": ["version"], "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 64}, "include_earlier": {"type": "boolean", "default": false, "description": "Also cover what was recorded under an earlier text. Without it, agreeing to a new text does not."}}, "additionalProperties": false}
-    WakeCheck: {"type": "object", "required": ["available", "version", "granted", "granted_at", "purpose", "sent_to", "provider_name", "kept_by_platform"], "properties": {"available": {"type": "boolean", "description": "The product has the check on and the server has a consent text."}, "version": {"type": ["string", "null"]}, "granted": {"type": "boolean", "description": "Shown to the owner only."}, "granted_at": {"type": ["string", "null"], "format": "date-time"}, "purpose": {"type": "string", "enum": ["wake_word_check"], "description": "To tell whether the wake word was said when the toy woke."}, "sent_to": {"type": "string", "enum": ["speech_provider"]}, "provider_name": {"type": ["string", "null"], "description": "The speech provider in use for this device; null: not known. A consent holds only for the provider in use when it was given."}, "kept_by_platform": {"type": "boolean", "description": "false: the platform does not store the audio. This says nothing about the provider."}}}
+    WakeCheckConsentRequest: {"type": "object", "required": ["version", "provider"], "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 64}, "provider": {"type": "string", "minLength": 1, "maxLength": 64, "description": "The provider_id that the parent was shown."}}, "additionalProperties": false}
+    WakeCheck: {"type": "object", "required": ["available", "version", "granted", "granted_at", "state", "lapsed_reason", "purpose", "sent_to", "provider_id", "provider_name", "kept_by_platform"], "properties": {"state": {"type": "string", "enum": ["none", "given", "lapsed"], "description": "lapsed: agreed to, not withdrawn, and no longer counting. Shown to the owner only; others get none."}, "lapsed_reason": {"type": ["string", "null"], "enum": ["text_changed", "provider_changed", null], "description": "Set when lapsed."}, "provider_id": {"type": ["string", "null"], "description": "Stable id of the speech provider in use for this device, which agreeing names; null: none."}, "available": {"type": "boolean", "description": "The product has the check on and the server has a consent text."}, "version": {"type": ["string", "null"]}, "granted": {"type": "boolean", "description": "Shown to the owner only."}, "granted_at": {"type": ["string", "null"], "format": "date-time"}, "purpose": {"type": "string", "enum": ["wake_word_check"], "description": "To tell whether the wake word was said when the toy woke."}, "sent_to": {"type": "string", "enum": ["speech_provider"]}, "provider_name": {"type": ["string", "null"], "description": "The speech provider in use for this device; null: not known. A consent holds only for the provider in use when it was given."}, "kept_by_platform": {"type": "boolean", "description": "false: the platform does not store the audio. This says nothing about the provider."}}}

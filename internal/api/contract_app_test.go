@@ -76,9 +76,8 @@ func init() {
 	}
 	// Acknowledging has no body and nothing else to refuse.
 	unreachable["POST /alarms/{alarm_id}/acknowledge"] = append(unreachable["POST /alarms/{alarm_id}/acknowledge"], 400, 422)
-	// Firmware upgrades are only refused yet, and there is no body to read.
-	unreachable["GET /devices/{device_id}/firmware"] = append(unreachable["GET /devices/{device_id}/firmware"], 200)
-	unreachable["POST /devices/{device_id}/firmware/upgrade"] = append(unreachable["POST /devices/{device_id}/firmware/upgrade"], 202, 400)
+	// Firmware has no body to read.
+	unreachable["POST /devices/{device_id}/firmware/upgrade"] = append(unreachable["POST /devices/{device_id}/firmware/upgrade"], 400)
 }
 
 type resources struct {
@@ -167,9 +166,9 @@ func provokeResources(t *testing.T, s *store.Store) resources {
 	expect(t, dad.do("PATCH", devicePath, body{"name": "x"}), 403, "device.owner_required")
 	expect(t, dad.do("DELETE", chatPath, nil), 403, "device.owner_required")
 
-	// What is not built yet.
-	expect(t, a.do("GET", devicePath+"/firmware", nil), 409, "firmware.unavailable")
-	expect(t, a.do("POST", devicePath+"/firmware/upgrade", nil), 409, "firmware.unavailable")
+	// Firmware: nothing is released for the toy.
+	expect(t, a.do("GET", devicePath+"/firmware", nil), 200, "")
+	expect(t, a.do("POST", devicePath+"/firmware/upgrade", nil), 409, "firmware.nothing_to_upgrade")
 	expect(t, dad.do("POST", devicePath+"/firmware/upgrade", nil), 403, "device.owner_required")
 	expect(t, a.do("POST", devicePath+"/firmware/upgrade", nil, "Idempotency-Key", "short"), 422, "request.validation_failed")
 

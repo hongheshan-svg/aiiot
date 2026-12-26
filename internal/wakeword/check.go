@@ -33,6 +33,25 @@ func (s *Service) CheckConsent(ctx context.Context, deviceID uuid.UUID, provider
 	return row, err
 }
 
+// CheckLapsed reports why the consent of a device to the second check no longer
+// counts while provider is the one in use. A new text is named before another
+// provider.
+func (s *Service) CheckLapsed(ctx context.Context, deviceID uuid.UUID, provider string) (Lapse, error) {
+	row, err := s.store.Client(ctx).WakeCheckConsent.Query().Where(wakecheckconsent.DeviceID(deviceID),
+		wakecheckconsent.RevokedAtIsNil()).Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return "", nil
+	case err != nil:
+		return "", err
+	case row.Version != s.opts.CheckConsentVersion:
+		return TextChanged, nil
+	case row.Provider != provider:
+		return ProviderChanged, nil
+	}
+	return "", nil
+}
+
 // MayCheck reports whether the audio of a wake word of the device may be sent
 // to the provider now: the product has the check on and the owner has agreed to
 // the text in force, for that provider. Ask right before sending.
@@ -51,10 +70,11 @@ func (s *Service) MayCheck(ctx context.Context, deviceID uuid.UUID, provider str
 }
 
 // GrantCheck records that the owner of a device agrees to the text of version
-// and to provider getting the audio. It is offered only while the product has
+// and to the provider that they were shown getting the audio; provider is the
+// one in use. It is offered only while the product has
 // the check on and a provider is in use. then runs in the same
 // transaction, if something was recorded.
-func (s *Service) GrantCheck(ctx context.Context, userID, deviceID uuid.UUID, version, provider string,
+func (s *Service) GrantCheck(ctx context.Context, userID, deviceID uuid.UUID, version, shown, provider string,
 	then func(context.Context) error) (out *ent.WakeCheckConsent, err error) {
 	if s.opts.CheckConsentVersion == "" || provider == "" {
 		return nil, ErrUnavailable
@@ -82,6 +102,8 @@ func (s *Service) GrantCheck(ctx context.Context, userID, deviceID uuid.UUID, ve
 				return ErrUnavailable
 			case version != s.opts.CheckConsentVersion:
 				return ErrOutdated
+			case shown != provider:
+				return ErrProviderChanged
 			}
 			row, err := c.WakeCheckConsent.Query().Where(wakecheckconsent.DeviceID(deviceID),
 				wakecheckconsent.RevokedAtIsNil()).Only(ctx)

@@ -25,14 +25,36 @@ const (
 	FieldTenantID = "tenant_id"
 	// FieldFirmwareID holds the string denoting the firmware_id field in the database.
 	FieldFirmwareID = "firmware_id"
+	// FieldName holds the string denoting the name field in the database.
+	FieldName = "name"
 	// FieldTarget holds the string denoting the target field in the database.
 	FieldTarget = "target"
 	// FieldPercent holds the string denoting the percent field in the database.
 	FieldPercent = "percent"
 	// FieldDeviceIds holds the string denoting the device_ids field in the database.
 	FieldDeviceIds = "device_ids"
+	// FieldReinstall holds the string denoting the reinstall field in the database.
+	FieldReinstall = "reinstall"
+	// FieldRestart holds the string denoting the restart field in the database.
+	FieldRestart = "restart"
+	// FieldWindowStart holds the string denoting the window_start field in the database.
+	FieldWindowStart = "window_start"
+	// FieldWindowEnd holds the string denoting the window_end field in the database.
+	FieldWindowEnd = "window_end"
+	// FieldTimezone holds the string denoting the timezone field in the database.
+	FieldTimezone = "timezone"
+	// FieldFailurePercent holds the string denoting the failure_percent field in the database.
+	FieldFailurePercent = "failure_percent"
+	// FieldFailureMinimum holds the string denoting the failure_minimum field in the database.
+	FieldFailureMinimum = "failure_minimum"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldPauseReason holds the string denoting the pause_reason field in the database.
+	FieldPauseReason = "pause_reason"
+	// FieldStartedAt holds the string denoting the started_at field in the database.
+	FieldStartedAt = "started_at"
+	// FieldFinishedAt holds the string denoting the finished_at field in the database.
+	FieldFinishedAt = "finished_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeFirmware holds the string denoting the firmware edge name in mutations.
@@ -71,10 +93,21 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldTenantID,
 	FieldFirmwareID,
+	FieldName,
 	FieldTarget,
 	FieldPercent,
 	FieldDeviceIds,
+	FieldReinstall,
+	FieldRestart,
+	FieldWindowStart,
+	FieldWindowEnd,
+	FieldTimezone,
+	FieldFailurePercent,
+	FieldFailureMinimum,
 	FieldStatus,
+	FieldPauseReason,
+	FieldStartedAt,
+	FieldFinishedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -101,12 +134,36 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
+	// DefaultName holds the default value on creation for the "name" field.
+	DefaultName string
+	// NameValidator is a validator for the "name" field. It is called by the builders before save.
+	NameValidator func(string) error
 	// DefaultPercent holds the default value on creation for the "percent" field.
 	DefaultPercent int
 	// PercentValidator is a validator for the "percent" field. It is called by the builders before save.
 	PercentValidator func(int) error
 	// DefaultDeviceIds holds the default value on creation for the "device_ids" field.
 	DefaultDeviceIds []uuid.UUID
+	// DefaultReinstall holds the default value on creation for the "reinstall" field.
+	DefaultReinstall bool
+	// DefaultRestart holds the default value on creation for the "restart" field.
+	DefaultRestart bool
+	// DefaultWindowStart holds the default value on creation for the "window_start" field.
+	DefaultWindowStart string
+	// DefaultWindowEnd holds the default value on creation for the "window_end" field.
+	DefaultWindowEnd string
+	// DefaultTimezone holds the default value on creation for the "timezone" field.
+	DefaultTimezone string
+	// DefaultFailurePercent holds the default value on creation for the "failure_percent" field.
+	DefaultFailurePercent int
+	// FailurePercentValidator is a validator for the "failure_percent" field. It is called by the builders before save.
+	FailurePercentValidator func(int) error
+	// DefaultFailureMinimum holds the default value on creation for the "failure_minimum" field.
+	DefaultFailureMinimum int
+	// FailureMinimumValidator is a validator for the "failure_minimum" field. It is called by the builders before save.
+	FailureMinimumValidator func(int) error
+	// DefaultPauseReason holds the default value on creation for the "pause_reason" field.
+	DefaultPauseReason string
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -191,6 +248,11 @@ func ByFirmwareID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldFirmwareID, opts...).ToFunc()
 }
 
+// ByName orders the results by the name field.
+func ByName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldName, opts...).ToFunc()
+}
+
 // ByTarget orders the results by the target field.
 func ByTarget(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTarget, opts...).ToFunc()
@@ -201,9 +263,59 @@ func ByPercent(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPercent, opts...).ToFunc()
 }
 
+// ByReinstall orders the results by the reinstall field.
+func ByReinstall(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReinstall, opts...).ToFunc()
+}
+
+// ByRestart orders the results by the restart field.
+func ByRestart(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRestart, opts...).ToFunc()
+}
+
+// ByWindowStart orders the results by the window_start field.
+func ByWindowStart(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWindowStart, opts...).ToFunc()
+}
+
+// ByWindowEnd orders the results by the window_end field.
+func ByWindowEnd(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWindowEnd, opts...).ToFunc()
+}
+
+// ByTimezone orders the results by the timezone field.
+func ByTimezone(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTimezone, opts...).ToFunc()
+}
+
+// ByFailurePercent orders the results by the failure_percent field.
+func ByFailurePercent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFailurePercent, opts...).ToFunc()
+}
+
+// ByFailureMinimum orders the results by the failure_minimum field.
+func ByFailureMinimum(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFailureMinimum, opts...).ToFunc()
+}
+
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByPauseReason orders the results by the pause_reason field.
+func ByPauseReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPauseReason, opts...).ToFunc()
+}
+
+// ByStartedAt orders the results by the started_at field.
+func ByStartedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldStartedAt, opts...).ToFunc()
+}
+
+// ByFinishedAt orders the results by the finished_at field.
+func ByFinishedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFinishedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

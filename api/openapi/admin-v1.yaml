@@ -77,6 +77,8 @@ tags:
     description: Vendor accounts.
   - name: agents
     description: Character templates and preset voices.
+  - name: firmware
+    description: The firmware library, upgrade campaigns and the upgrade of one device.
   - name: usage
     description: Metered usage.
   - name: wake-words
@@ -3614,6 +3616,606 @@ paths:
         '500': [server.internal]
         '503': [server.unavailable]
 
+  /firmware:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listFirmware
+      tags: [firmware]
+      summary: "The firmware library, oldest first"
+      description: "Requires `firmware.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "product_id", "in": "query", "description": "Only of this product.", "schema": {"type": "string", "format": "uuid"}}
+        - {"name": "status", "in": "query", "description": "Only of this status.", "schema": {"type": "string", "enum": ["draft", "released", "withdrawn"]}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: uploadFirmware
+      tags: [firmware]
+      summary: "Upload a firmware as a draft"
+      description: "Requires `firmware.manage`. The file is at most `firmware.max_size` of the server. For an ESP image, the header and application descriptor must agree with what is entered. There is one firmware for a product, component, board type and version. No `Idempotency-Key`: a repeated upload is refused with `firmware.already_exists`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/FirmwareUpload"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '413': {"description": "The file is too large.", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [firmware.already_exists, firmware.unsupported, firmware.unavailable]
+        '413': [firmware.too_large]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware/{firmware_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/FirmwareId'
+    get:
+      operationId: getFirmware
+      tags: [firmware]
+      summary: "One firmware"
+      description: "Requires `firmware.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateFirmware
+      tags: [firmware]
+      summary: "Change the release notes"
+      description: "Requires `firmware.manage`. The file of a firmware never changes."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    delete:
+      operationId: deleteFirmware
+      tags: [firmware]
+      summary: "Delete a draft"
+      description: "Requires `firmware.manage`. A released firmware is withdrawn instead."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware/{firmware_id}/release:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/FirmwareId'
+    post:
+      operationId: releaseFirmware
+      tags: [firmware]
+      summary: "Release a draft"
+      description: "Requires `firmware.manage`. Owners of fitting devices can then upgrade them."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware/{firmware_id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/FirmwareId'
+    post:
+      operationId: withdrawFirmware
+      tags: [firmware]
+      summary: "Withdraw a firmware"
+      description: "Requires `firmware.manage`. Stops every offer and download of it at once, cancels the upgrades under way and ends its campaigns. It cannot be released again."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listFirmwareCampaigns
+      tags: [firmware]
+      summary: "Upgrade campaigns, oldest first"
+      description: "Requires `firmware.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaignList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    post:
+      operationId: createFirmwareCampaign
+      tags: [firmware]
+      summary: "Create a campaign as a draft"
+      description: "Requires `firmware.manage`. A campaign upgrades devices without asking their owners."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewFirmwareCampaign"}}}}
+      responses:
+        '201': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found]
+        '409': [request.idempotency_conflict, firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      operationId: getFirmwareCampaign
+      tags: [firmware]
+      summary: "One campaign with its progress"
+      description: "Requires `firmware.read`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+    patch:
+      operationId: updateFirmwareCampaign
+      tags: [firmware]
+      summary: "Change a campaign that has not ended"
+      description: "Requires `firmware.manage`. Raising `percent` only adds devices."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaignUpdate"}}}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}/start:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      operationId: startFirmwareCampaign
+      tags: [firmware]
+      summary: "Start a draft"
+      description: "Requires `firmware.manage`."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}/pause:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      operationId: pauseFirmwareCampaign
+      tags: [firmware]
+      summary: "Pause"
+      description: "Requires `firmware.manage`. New offers stop at once; what was offered goes on."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}/resume:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      operationId: resumeFirmwareCampaign
+      tags: [firmware]
+      summary: "Resume a paused campaign"
+      description: "Requires `firmware.manage`. A campaign that paused by itself does so again at the next failure unless its thresholds are changed first."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '409': [firmware.wrong_status]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}/end:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      operationId: endFirmwareCampaign
+      tags: [firmware]
+      summary: "End for good"
+      description: "Requires `firmware.manage`. Cancels what of it is not yet on its way."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareCampaign"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /firmware-campaigns/{campaign_id}/devices:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      operationId: listFirmwareCampaignDevices
+      tags: [firmware]
+      summary: "The devices a campaign has reached"
+      description: "Requires `firmware.read`. A device appears once it was offered the firmware or told to restart for it."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/Limit"}
+        - {"$ref": "#/components/parameters/Cursor"}
+        - {"name": "status", "in": "query", "description": "Only of this status.", "schema": {"$ref": "#/components/schemas/FirmwareUpgradeState"}}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareUpgradeList"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, firmware.campaign_not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/firmware:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: getDeviceFirmwareState
+      tags: [firmware]
+      summary: "Versions and upgrades of one device"
+      description: "Requires `firmware.read`. The newest 50 upgrades."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '200': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceFirmwareState"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/firmware/upgrade:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: startDeviceFirmwareUpgrade
+      tags: [firmware]
+      summary: "Upgrade one device"
+      description: "Requires `firmware.manage`. Without `firmware_id`, to the newest release that is newer. `reinstall` allows a version that is not newer. A connected device that is idle is told at once, one in a conversation when that ends, another takes it at its next start or connection. A failed upgrade is started anew."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareUpgradeRequest"}}}}
+      responses:
+        '202': {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FirmwareUpgrade"}}}}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [request.idempotency_conflict, device.disabled, firmware.nothing_to_upgrade, firmware.upgrade_in_progress, firmware.not_newer, firmware.wrong_device, firmware.wrong_status, firmware.unsupported, firmware.behind_gateway]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
+  /devices/{device_id}/firmware/cancel:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: cancelDeviceFirmwareUpgrade
+      tags: [firmware]
+      summary: "Cancel the upgrades under way"
+      description: "Requires `firmware.manage`. A download that runs is cut off; a device that has the image already installs it."
+      parameters:
+        - {"$ref": "#/components/parameters/TenantHeader"}
+      responses:
+        '204': {"description": "Done."}
+        '400': {"$ref": "#/components/responses/BadRequest"}
+        '401': {"$ref": "#/components/responses/Unauthorized"}
+        '403': {"$ref": "#/components/responses/Forbidden"}
+        '404': {"$ref": "#/components/responses/NotFound"}
+        '409': {"$ref": "#/components/responses/Conflict"}
+        '422': {"$ref": "#/components/responses/UnprocessableContent"}
+        '429': {"$ref": "#/components/responses/TooManyRequests"}
+        '500': {"$ref": "#/components/responses/InternalError"}
+        '503': {"$ref": "#/components/responses/ServiceUnavailable"}
+      x-error-codes:
+        '400': [request.malformed, admin.tenant_required]
+        '401': [auth.token_invalid, auth.token_expired]
+        '403': [auth.account_disabled, tenant.suspended, admin.tenant_header_not_allowed, admin.permission_denied]
+        '404': [tenant.not_found, device.not_found]
+        '409': [firmware.nothing_to_upgrade]
+        '422': [request.validation_failed]
+        '429': [request.rate_limited]
+        '500': [server.internal]
+        '503': [server.unavailable]
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3696,6 +4298,18 @@ components:
 
     ProductId:
       name: product_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    FirmwareId:
+      name: firmware_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    CampaignId:
+      name: campaign_id
       in: path
       required: true
       schema:
@@ -4018,6 +4632,18 @@ components:
         | `agent.not_found` | No such character template. |
         | `agent.content_rejected` | A text did not pass moderation. |
         | `agent.voice_unavailable` | The voice cannot be used. |
+        | `firmware.not_found` | There is no such firmware. |
+        | `firmware.campaign_not_found` | There is no such campaign. |
+        | `firmware.already_exists` | The product has this version of the component for the board. |
+        | `firmware.too_large` | The file is larger than the server takes. |
+        | `firmware.wrong_status` | Not possible in the current status. |
+        | `firmware.unsupported` | The protocol of the product cannot upgrade, or not this kind of image. |
+        | `firmware.behind_gateway` | A device behind a gateway cannot be upgraded. |
+        | `firmware.not_newer` | The version is not newer and no reinstallation was asked for. |
+        | `firmware.wrong_device` | The firmware is not for this device. |
+        | `firmware.nothing_to_upgrade` | There is no newer release, or no upgrade to cancel. |
+        | `firmware.upgrade_in_progress` | An upgrade of the device is under way. |
+        | `firmware.unavailable` | This server cannot store or serve firmware. |
       enum:
         - request.malformed
         - request.validation_failed
@@ -4093,6 +4719,18 @@ components:
         - wake_model.not_deliverable
         - wake_recording.not_found
         - upload.too_large
+        - firmware.not_found
+        - firmware.campaign_not_found
+        - firmware.already_exists
+        - firmware.too_large
+        - firmware.wrong_status
+        - firmware.unsupported
+        - firmware.behind_gateway
+        - firmware.not_newer
+        - firmware.wrong_device
+        - firmware.nothing_to_upgrade
+        - firmware.upgrade_in_progress
+        - firmware.unavailable
 
     Role:
       type: string
@@ -4799,3 +5437,17 @@ components:
     WakeSample: {"type": "object", "required": ["id", "language", "model_version", "sensitivity", "duration_ms", "created_at", "expires_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "language": {"type": "string"}, "model_version": {"type": "string"}, "sensitivity": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "audio": {"type": "string", "contentEncoding": "base64", "description": "A WAV file; only when one recording is taken out."}}}
     WakeSampleList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/WakeSample"}}, "next_cursor": {"type": "string"}}}
     WakeDelivery: {"type": "object", "properties": {"ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 604800}, "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 10}}}
+    Firmware: {"type": "object", "required": ["id", "product_id", "version", "component", "board_type", "kind", "chip", "project_name", "min_version", "size", "sha256", "release_notes", "status", "released_at", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "product_id": {"$ref": "#/components/schemas/Id"}, "version": {"type": "string"}, "component": {"type": "string", "description": "Empty for the main firmware."}, "board_type": {"type": "string", "description": "Empty for every board."}, "kind": {"type": "string", "enum": ["esp", "binary"]}, "chip": {"type": "string"}, "project_name": {"type": "string"}, "min_version": {"type": "string", "description": "Only devices that run this version or a newer one are offered it; empty for all."}, "size": {"type": "integer"}, "sha256": {"type": "string"}, "release_notes": {"type": "object", "additionalProperties": {"type": "string"}}, "status": {"type": "string", "enum": ["draft", "released", "withdrawn"]}, "released_at": {"type": ["string", "null"], "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}}}
+    FirmwareList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Firmware"}}, "next_cursor": {"type": "string"}}}
+    FirmwareUpload: {"type": "object", "required": ["file", "product_id", "version"], "properties": {"file": {"type": "string", "format": "binary"}, "product_id": {"$ref": "#/components/schemas/Id"}, "version": {"type": "string", "description": "Dotted integers such as 2.6.1."}, "component": {"type": "string"}, "board_type": {"type": "string"}, "kind": {"type": "string", "enum": ["esp", "binary"], "description": "`esp` when absent."}, "chip": {"type": "string"}, "project_name": {"type": "string"}, "min_version": {"type": "string"}, "release_notes": {"type": "string", "description": "A JSON object of texts by BCP 47 language tag."}}, "additionalProperties": false}
+    FirmwareUpdate: {"type": "object", "required": ["release_notes"], "properties": {"release_notes": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 4000}, "maxProperties": 20, "description": "Texts by BCP 47 language tag."}}, "additionalProperties": false}
+    FirmwareCampaign: {"type": "object", "required": ["id", "name", "firmware", "target", "percent", "device_ids", "reinstall", "restart", "window_start", "window_end", "timezone", "failure_percent", "failure_minimum", "status", "pause_reason", "started_at", "finished_at", "created_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "name": {"type": "string"}, "firmware": {"$ref": "#/components/schemas/Firmware"}, "target": {"type": "string", "enum": ["all", "percent", "devices"]}, "percent": {"type": "integer"}, "device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}}, "reinstall": {"type": "boolean"}, "restart": {"type": "boolean"}, "window_start": {"type": "string"}, "window_end": {"type": "string"}, "timezone": {"type": "string"}, "failure_percent": {"type": "integer"}, "failure_minimum": {"type": "integer"}, "status": {"type": "string", "enum": ["draft", "running", "paused", "done"]}, "pause_reason": {"type": "string", "description": "`failure_rate` when it paused by itself, `withdrawn` when its firmware was."}, "started_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}, "progress": {"$ref": "#/components/schemas/FirmwareProgress"}}}
+    FirmwareProgress: {"type": "object", "required": ["pending", "offered", "downloading", "succeeded", "failed", "cancelled", "tried", "unsuccessful", "failures", "insecure_link", "unverified"], "properties": {"pending": {"type": "integer"}, "offered": {"type": "integer"}, "downloading": {"type": "integer"}, "succeeded": {"type": "integer"}, "failed": {"type": "integer"}, "cancelled": {"type": "integer"}, "tried": {"type": "integer", "description": "Devices of which a result is known."}, "unsuccessful": {"type": "integer", "description": "Those of them not upgraded, which count towards `failure_percent`."}, "unverified": {"type": "integer", "description": "Reinstallations fetched whole of which the device said nothing; neither tried nor failed."}, "insecure_link": {"type": "integer", "description": "Devices offered nothing because their link is not encrypted; neither tried nor failed."}, "failures": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "By the code of `FirmwareUpgrade.error`."}}}
+    FirmwareCampaignList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareCampaign"}}, "next_cursor": {"type": "string"}}}
+    NewFirmwareCampaign: {"type": "object", "required": ["firmware_id", "target"], "properties": {"name": {"type": "string", "maxLength": 200}, "firmware_id": {"$ref": "#/components/schemas/Id"}, "target": {"type": "string", "enum": ["all", "percent", "devices"]}, "percent": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Needed with `percent`. Which devices are in is fixed by a hash of campaign and device."}, "device_ids": {"type": "array", "items": {"$ref": "#/components/schemas/Id"}, "maxItems": 1000}, "reinstall": {"type": "boolean", "description": "Also devices that run this version or a newer one, once each."}, "restart": {"type": "boolean", "description": "Tell idle connected devices to restart and fetch it, within the window."}, "window_start": {"type": "string", "description": "HH:MM, with `window_end`; absent for any time."}, "window_end": {"type": "string"}, "timezone": {"type": "string", "description": "IANA name; the tenant's when absent."}, "failure_percent": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Pause when more than this share fails; 20 when absent."}, "failure_minimum": {"type": "integer", "minimum": 1, "description": "Devices tried before the share counts; 10 when absent."}}, "additionalProperties": false}
+    FirmwareCampaignUpdate: {"type": "object", "required": [], "properties": {"name": {"type": "string", "maxLength": 200}, "percent": {"type": "integer", "minimum": 0, "maximum": 100}, "failure_percent": {"type": "integer", "minimum": 0, "maximum": 100}, "failure_minimum": {"type": "integer", "minimum": 1}}, "additionalProperties": false, "minProperties": 1}
+    FirmwareUpgradeState: {"type": "string", "enum": ["pending", "offered", "downloading", "succeeded", "unverified", "failed", "cancelled"], "description": "`unverified`: a reinstallation that was fetched whole, with no word from the device on how it went."}
+    FirmwareUpgrade: {"type": "object", "required": ["id", "device_id", "firmware_id", "campaign_id", "component", "source", "from_version", "to_version", "status", "force", "attempts", "error", "requested_at", "restarted_at", "offered_at", "finished_at"], "properties": {"id": {"$ref": "#/components/schemas/Id"}, "device_id": {"$ref": "#/components/schemas/Id"}, "firmware_id": {"$ref": "#/components/schemas/Id"}, "campaign_id": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}, "component": {"type": "string"}, "source": {"type": "string", "enum": ["campaign", "owner", "operator"]}, "from_version": {"type": "string"}, "to_version": {"type": "string"}, "status": {"$ref": "#/components/schemas/FirmwareUpgradeState"}, "force": {"type": "boolean"}, "attempts": {"type": "integer"}, "error": {"type": "string", "description": "Why the last attempt failed or it was cancelled: `not_installed`, `not_downloaded`, `no_return`, `no_return_after_restart`, `expired`, `device_failed`, `insecure_link` (not offered: the link is not encrypted and the product does not allow control over it), `unusable_address` (not offered: there is no HTTPS address for the device to fetch from), `cancelled`, `superseded`, `withdrawn`, `campaign_ended`, `already_current`, `device_changed_hands`."}, "requested_at": {"type": "string", "format": "date-time"}, "restarted_at": {"type": ["string", "null"], "format": "date-time"}, "offered_at": {"type": ["string", "null"], "format": "date-time"}, "finished_at": {"type": ["string", "null"], "format": "date-time"}}}
+    FirmwareUpgradeList: {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareUpgrade"}}, "next_cursor": {"type": "string"}}}
+    DeviceFirmwareState: {"type": "object", "required": ["version", "board_type", "components", "upgrades"], "properties": {"version": {"type": "string"}, "board_type": {"type": "string"}, "components": {"type": "object", "additionalProperties": {"type": "string"}}, "upgrades": {"type": "array", "items": {"$ref": "#/components/schemas/FirmwareUpgrade"}}}}
+    FirmwareUpgradeRequest: {"type": "object", "required": [], "properties": {"firmware_id": {"$ref": "#/components/schemas/Id"}, "reinstall": {"type": "boolean"}}, "additionalProperties": false}

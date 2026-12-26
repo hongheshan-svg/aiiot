@@ -71,6 +71,7 @@ const _zh = {
   'wake_recording.consent_outdated': '说明更新了，请看过新的内容再决定',
   'wake_check.unavailable': '这台设备现在没有云端校验',
   'wake_check.consent_outdated': '说明更新了，请看过新的内容再决定',
+  'wake_check.provider_changed': '语音服务商换了，请看过后再决定',
   'device.activation_code_invalid': '没有找到对应的设备，请核对激活码',
   'device.activation_code_expired': '激活码已过期，请重启设备获取新的',
   'device.already_bound': '这台设备已经被别人绑定了',
@@ -149,6 +150,8 @@ const _en = {
       'The cloud check is not available for this device at the moment.',
   'wake_check.consent_outdated':
       'The text has changed. Read the new one before deciding.',
+  'wake_check.provider_changed':
+      'The speech provider has changed. Look again before deciding.',
   'device.activation_code_invalid': 'No device matches this code. Check it.',
   'device.activation_code_expired':
       'This code has expired. Restart the device to get a new one.',

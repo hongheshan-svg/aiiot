@@ -22,6 +22,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicebinding"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/devicemanifest"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/deviceshadow"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/pendingcommand"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/telemetrystate"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/voicedevicesetting"
@@ -299,6 +300,12 @@ func (r *Registry) endHolding(ctx context.Context, c *ent.Client, devices []uuid
 		if err := c.PendingCommand.Update().Where(pendingcommand.DeviceIDIn(ids...),
 			pendingcommand.StatusEQ(pendingcommand.StatusPending)).
 			SetStatus(pendingcommand.StatusCancelled).SetFinishedAt(r.now()).Exec(ctx); err != nil {
+			return nil, err
+		}
+		// An upgrade that the holder started is theirs; a campaign goes on.
+		if err := c.OTARecord.Update().Where(otarecord.DeviceIDIn(ids...), otarecord.Open(true),
+			otarecord.SourceEQ(otarecord.SourceOwner)).SetStatus(otarecord.StatusCancelled).SetOpen(false).
+			SetError("device_changed_hands").SetAwaitingRestart(false).SetFinishedAt(r.now()).Exec(ctx); err != nil {
 			return nil, err
 		}
 	}

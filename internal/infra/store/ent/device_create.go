@@ -199,6 +199,12 @@ func (_c *DeviceCreate) SetNillableFirmwareVersion(v *string) *DeviceCreate {
 	return _c
 }
 
+// SetComponentVersions sets the "component_versions" field.
+func (_c *DeviceCreate) SetComponentVersions(v map[string]string) *DeviceCreate {
+	_c.mutation.SetComponentVersions(v)
+	return _c
+}
+
 // SetBoardType sets the "board_type" field.
 func (_c *DeviceCreate) SetBoardType(v string) *DeviceCreate {
 	_c.mutation.SetBoardType(v)
@@ -729,6 +735,10 @@ func (_c *DeviceCreate) createSpec() (*Device, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.FirmwareVersion(); ok {
 		_spec.SetField(device.FieldFirmwareVersion, field.TypeString, value)
 		_node.FirmwareVersion = value
+	}
+	if value, ok := _c.mutation.ComponentVersions(); ok {
+		_spec.SetField(device.FieldComponentVersions, field.TypeJSON, value)
+		_node.ComponentVersions = value
 	}
 	if value, ok := _c.mutation.BoardType(); ok {
 		_spec.SetField(device.FieldBoardType, field.TypeString, value)

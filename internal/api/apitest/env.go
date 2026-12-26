@@ -24,6 +24,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/device"
 	"github.com/hongheshan-svg/aiiot/internal/device/devicetest"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/httpserver"
 	"github.com/hongheshan-svg/aiiot/internal/iam"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -276,6 +277,17 @@ type Env struct {
 	codes   map[string]bool
 }
 
+// upgrades is what the protocols of the tests can do about firmware.
+func upgrades(protocol string) (firmware.Support, bool) {
+	switch protocol {
+	case "xiaozhi":
+		return firmware.Support{Restart: true, Kinds: []string{firmware.KindESP, firmware.KindBinary}}, true
+	case "dtu":
+		return firmware.Support{Push: true, Kinds: []string{firmware.KindESP, firmware.KindBinary}}, true
+	}
+	return firmware.Support{}, false
+}
+
 // Options changes what New builds.
 type Options struct {
 	// NoSMS leaves the node without a way to send codes.
@@ -359,7 +371,7 @@ func New(t testing.TB, s *store.Store, o Options) *Env {
 	app, admin, accounts, err := api.BuildWithAccounts(inf, sender, e.Clock.Now, api.WithDevicePlugins(plugins),
 		api.WithCredentialSealer(seal), api.WithCredentialCheck(o.CheckCredential),
 		api.WithSecrets(open), api.WithProbe(o.Probe, o.Try),
-		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithCallTimeout(o.CallTimeout),
+		api.WithSpeechProvider(o.SpeechProvider), api.WithProvided(o.Provided...), api.WithUpgrades(upgrades), api.WithCallTimeout(o.CallTimeout),
 		api.WithPublicVendorAddressesOnly(!o.PrivateVendorAddresses),
 		api.WithModerator(func(_ context.Context, text, _ string) (bool, error) {
 			return strings.Contains(text, Refused), nil

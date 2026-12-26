@@ -8,14 +8,17 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/hongheshan-svg/aiiot/internal/gateway/transport/websocket"
 )
 
 // origin is where a request came from and how the device reached us, as far as
 // we can tell.
 type origin struct {
-	ip     netip.Addr // the device's, invalid when unknown
-	scheme string     // http or https
-	host   string     // host[:port]; empty when unusable
+	encrypted bool       // the device's side of the connection
+	ip        netip.Addr // the device's, invalid when unknown
+	scheme    string     // http or https
+	host      string     // host[:port]; empty when unusable
 }
 
 func (a *adapter) isTrusted(ip netip.Addr) bool {
@@ -56,7 +59,8 @@ func last(v []string) string {
 // origin believes forwarding headers only from configured proxies. Each proxy
 // appends to them, so they are read from the end.
 func (a *adapter) origin(r *http.Request) origin {
-	o := origin{scheme: "http", host: r.Host}
+	// Whether the link is encrypted is decided as for a connection.
+	o := origin{scheme: "http", host: r.Host, encrypted: websocket.Encrypted(r, a.trusted)}
 	if r.TLS != nil {
 		o.scheme = "https"
 	}
@@ -133,6 +137,19 @@ func (a *adapter) socketURL(o origin) (string, bool) {
 		scheme = "wss"
 	}
 	return scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/") + SocketPath, true
+}
+
+// downloadBase is what download links are below for a device, chosen as for
+// socketURL.
+func (a *adapter) downloadBase(o origin) (string, bool) {
+	u, err := url.Parse(a.publicURL)
+	if err != nil || u.Host == "" || isLocal(u.Hostname()) {
+		if o.host == "" {
+			return "", false
+		}
+		return o.scheme + "://" + o.host, true
+	}
+	return strings.TrimRight(a.publicURL, "/"), true
 }
 
 func isLocal(host string) bool {

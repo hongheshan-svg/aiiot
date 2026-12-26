@@ -27,20 +27,20 @@ $WakeCheckCopyWith<WakeCheck> get copyWith => _$WakeCheckCopyWithImpl<WakeCheck>
 @override
 bool operator ==(Object other) {
   final _this = this as WakeCheck;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeCheck&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.granted, _this.granted) || other.granted == _this.granted)&&(identical(other.grantedAt, _this.grantedAt) || other.grantedAt == _this.grantedAt)&&(identical(other.purpose, _this.purpose) || other.purpose == _this.purpose)&&(identical(other.sentTo, _this.sentTo) || other.sentTo == _this.sentTo)&&(identical(other.providerName, _this.providerName) || other.providerName == _this.providerName)&&(identical(other.keptByPlatform, _this.keptByPlatform) || other.keptByPlatform == _this.keptByPlatform)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeCheck&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.lapsedReason, _this.lapsedReason) || other.lapsedReason == _this.lapsedReason)&&(identical(other.providerId, _this.providerId) || other.providerId == _this.providerId)&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.granted, _this.granted) || other.granted == _this.granted)&&(identical(other.grantedAt, _this.grantedAt) || other.grantedAt == _this.grantedAt)&&(identical(other.purpose, _this.purpose) || other.purpose == _this.purpose)&&(identical(other.sentTo, _this.sentTo) || other.sentTo == _this.sentTo)&&(identical(other.providerName, _this.providerName) || other.providerName == _this.providerName)&&(identical(other.keptByPlatform, _this.keptByPlatform) || other.keptByPlatform == _this.keptByPlatform)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as WakeCheck;
-  return Object.hash(runtimeType,_this.available,_this.version,_this.granted,_this.grantedAt,_this.purpose,_this.sentTo,_this.providerName,_this.keptByPlatform,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.state,_this.lapsedReason,_this.providerId,_this.available,_this.version,_this.granted,_this.grantedAt,_this.purpose,_this.sentTo,_this.providerName,_this.keptByPlatform,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as WakeCheck;
-  return 'WakeCheck(available: ${_this.available}, version: ${_this.version}, granted: ${_this.granted}, grantedAt: ${_this.grantedAt}, purpose: ${_this.purpose}, sentTo: ${_this.sentTo}, providerName: ${_this.providerName}, keptByPlatform: ${_this.keptByPlatform}, additionalProperties: ${_this.additionalProperties})';
+  return 'WakeCheck(state: ${_this.state}, lapsedReason: ${_this.lapsedReason}, providerId: ${_this.providerId}, available: ${_this.available}, version: ${_this.version}, granted: ${_this.granted}, grantedAt: ${_this.grantedAt}, purpose: ${_this.purpose}, sentTo: ${_this.sentTo}, providerName: ${_this.providerName}, keptByPlatform: ${_this.keptByPlatform}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $WakeCheckCopyWith<$Res>  {
   factory $WakeCheckCopyWith(WakeCheck value, $Res Function(WakeCheck) _then) = _$WakeCheckCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) bool available,@JsonKey(required: true) String? version,@JsonKey(required: true, disallowNullValue: true) bool granted,@JsonKey(name: "granted_at", required: true, fromJson: WakeCheck._read_grantedAt, toJson: WakeCheck._write_grantedAt) DateTime? grantedAt,@JsonKey(required: true, disallowNullValue: true, fromJson: WakeCheck._read_purpose, toJson: WakeCheck._write_purpose) WakeCheckPurpose purpose,@JsonKey(name: "sent_to", required: true, disallowNullValue: true, fromJson: WakeCheck._read_sentTo, toJson: WakeCheck._write_sentTo) WakeCheckSentTo sentTo,@JsonKey(name: "provider_name", required: true) String? providerName,@JsonKey(name: "kept_by_platform", required: true, disallowNullValue: true) bool keptByPlatform,@JsonKey(readValue: WakeCheck._extras, fromJson: WakeCheck._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true, fromJson: WakeCheck._read_state, toJson: WakeCheck._write_state) WakeCheckState state,@JsonKey(name: "lapsed_reason", required: true, fromJson: WakeCheck._read_lapsedReason, toJson: WakeCheck._write_lapsedReason) WakeCheckLapsedReason? lapsedReason,@JsonKey(name: "provider_id", required: true) String? providerId,@JsonKey(required: true, disallowNullValue: true) bool available,@JsonKey(required: true) String? version,@JsonKey(required: true, disallowNullValue: true) bool granted,@JsonKey(name: "granted_at", required: true, fromJson: WakeCheck._read_grantedAt, toJson: WakeCheck._write_grantedAt) DateTime? grantedAt,@JsonKey(required: true, disallowNullValue: true, fromJson: WakeCheck._read_purpose, toJson: WakeCheck._write_purpose) WakeCheckPurpose purpose,@JsonKey(name: "sent_to", required: true, disallowNullValue: true, fromJson: WakeCheck._read_sentTo, toJson: WakeCheck._write_sentTo) WakeCheckSentTo sentTo,@JsonKey(name: "provider_name", required: true) String? providerName,@JsonKey(name: "kept_by_platform", required: true, disallowNullValue: true) bool keptByPlatform,@JsonKey(readValue: WakeCheck._extras, fromJson: WakeCheck._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,9 +68,12 @@ class _$WakeCheckCopyWithImpl<$Res>
 
 /// Create a copy of WakeCheck
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? available = null,Object? version = freezed,Object? granted = null,Object? grantedAt = freezed,Object? purpose = null,Object? sentTo = null,Object? providerName = freezed,Object? keptByPlatform = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? state = null,Object? lapsedReason = freezed,Object? providerId = freezed,Object? available = null,Object? version = freezed,Object? granted = null,Object? grantedAt = freezed,Object? purpose = null,Object? sentTo = null,Object? providerName = freezed,Object? keptByPlatform = null,Object? additionalProperties = null,}) {
   return _then(WakeCheck(
-available: null == available ? _self.available : available // ignore: cast_nullable_to_non_nullable
+state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+as WakeCheckState,lapsedReason: freezed == lapsedReason ? _self.lapsedReason : lapsedReason // ignore: cast_nullable_to_non_nullable
+as WakeCheckLapsedReason?,providerId: freezed == providerId ? _self.providerId : providerId // ignore: cast_nullable_to_non_nullable
+as String?,available: null == available ? _self.available : available // ignore: cast_nullable_to_non_nullable
 as bool,version: freezed == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as String?,granted: null == granted ? _self.granted : granted // ignore: cast_nullable_to_non_nullable
 as bool,grantedAt: freezed == grantedAt ? _self.grantedAt : grantedAt // ignore: cast_nullable_to_non_nullable

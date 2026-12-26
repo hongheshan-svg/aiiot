@@ -11,6 +11,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
+	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otacampaign"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/otarecord"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent/predicate"
 )
@@ -31,6 +33,40 @@ func (_u *OTARecordUpdate) Where(ps ...predicate.OTARecord) *OTARecordUpdate {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *OTARecordUpdate) SetUpdatedAt(v time.Time) *OTARecordUpdate {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetCampaignID sets the "campaign_id" field.
+func (_u *OTARecordUpdate) SetCampaignID(v uuid.UUID) *OTARecordUpdate {
+	_u.mutation.SetCampaignID(v)
+	return _u
+}
+
+// SetNillableCampaignID sets the "campaign_id" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableCampaignID(v *uuid.UUID) *OTARecordUpdate {
+	if v != nil {
+		_u.SetCampaignID(*v)
+	}
+	return _u
+}
+
+// ClearCampaignID clears the value of the "campaign_id" field.
+func (_u *OTARecordUpdate) ClearCampaignID() *OTARecordUpdate {
+	_u.mutation.ClearCampaignID()
+	return _u
+}
+
+// SetSource sets the "source" field.
+func (_u *OTARecordUpdate) SetSource(v otarecord.Source) *OTARecordUpdate {
+	_u.mutation.SetSource(v)
+	return _u
+}
+
+// SetNillableSource sets the "source" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableSource(v *otarecord.Source) *OTARecordUpdate {
+	if v != nil {
+		_u.SetSource(*v)
+	}
 	return _u
 }
 
@@ -62,6 +98,76 @@ func (_u *OTARecordUpdate) SetNillableStatus(v *otarecord.Status) *OTARecordUpda
 	return _u
 }
 
+// SetOpen sets the "open" field.
+func (_u *OTARecordUpdate) SetOpen(v bool) *OTARecordUpdate {
+	_u.mutation.SetOpen(v)
+	return _u
+}
+
+// SetNillableOpen sets the "open" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableOpen(v *bool) *OTARecordUpdate {
+	if v != nil {
+		_u.SetOpen(*v)
+	}
+	return _u
+}
+
+// SetForce sets the "force" field.
+func (_u *OTARecordUpdate) SetForce(v bool) *OTARecordUpdate {
+	_u.mutation.SetForce(v)
+	return _u
+}
+
+// SetNillableForce sets the "force" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableForce(v *bool) *OTARecordUpdate {
+	if v != nil {
+		_u.SetForce(*v)
+	}
+	return _u
+}
+
+// SetAttempts sets the "attempts" field.
+func (_u *OTARecordUpdate) SetAttempts(v int) *OTARecordUpdate {
+	_u.mutation.ResetAttempts()
+	_u.mutation.SetAttempts(v)
+	return _u
+}
+
+// SetNillableAttempts sets the "attempts" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableAttempts(v *int) *OTARecordUpdate {
+	if v != nil {
+		_u.SetAttempts(*v)
+	}
+	return _u
+}
+
+// AddAttempts adds value to the "attempts" field.
+func (_u *OTARecordUpdate) AddAttempts(v int) *OTARecordUpdate {
+	_u.mutation.AddAttempts(v)
+	return _u
+}
+
+// SetFailures sets the "failures" field.
+func (_u *OTARecordUpdate) SetFailures(v int) *OTARecordUpdate {
+	_u.mutation.ResetFailures()
+	_u.mutation.SetFailures(v)
+	return _u
+}
+
+// SetNillableFailures sets the "failures" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableFailures(v *int) *OTARecordUpdate {
+	if v != nil {
+		_u.SetFailures(*v)
+	}
+	return _u
+}
+
+// AddFailures adds value to the "failures" field.
+func (_u *OTARecordUpdate) AddFailures(v int) *OTARecordUpdate {
+	_u.mutation.AddFailures(v)
+	return _u
+}
+
 // SetError sets the "error" field.
 func (_u *OTARecordUpdate) SetError(v string) *OTARecordUpdate {
 	_u.mutation.SetError(v)
@@ -76,9 +182,128 @@ func (_u *OTARecordUpdate) SetNillableError(v *string) *OTARecordUpdate {
 	return _u
 }
 
+// SetRequestedAt sets the "requested_at" field.
+func (_u *OTARecordUpdate) SetRequestedAt(v time.Time) *OTARecordUpdate {
+	_u.mutation.SetRequestedAt(v)
+	return _u
+}
+
+// SetNillableRequestedAt sets the "requested_at" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableRequestedAt(v *time.Time) *OTARecordUpdate {
+	if v != nil {
+		_u.SetRequestedAt(*v)
+	}
+	return _u
+}
+
+// SetOfferedAt sets the "offered_at" field.
+func (_u *OTARecordUpdate) SetOfferedAt(v time.Time) *OTARecordUpdate {
+	_u.mutation.SetOfferedAt(v)
+	return _u
+}
+
+// SetNillableOfferedAt sets the "offered_at" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableOfferedAt(v *time.Time) *OTARecordUpdate {
+	if v != nil {
+		_u.SetOfferedAt(*v)
+	}
+	return _u
+}
+
+// ClearOfferedAt clears the value of the "offered_at" field.
+func (_u *OTARecordUpdate) ClearOfferedAt() *OTARecordUpdate {
+	_u.mutation.ClearOfferedAt()
+	return _u
+}
+
+// SetFetchedAt sets the "fetched_at" field.
+func (_u *OTARecordUpdate) SetFetchedAt(v time.Time) *OTARecordUpdate {
+	_u.mutation.SetFetchedAt(v)
+	return _u
+}
+
+// SetNillableFetchedAt sets the "fetched_at" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableFetchedAt(v *time.Time) *OTARecordUpdate {
+	if v != nil {
+		_u.SetFetchedAt(*v)
+	}
+	return _u
+}
+
+// ClearFetchedAt clears the value of the "fetched_at" field.
+func (_u *OTARecordUpdate) ClearFetchedAt() *OTARecordUpdate {
+	_u.mutation.ClearFetchedAt()
+	return _u
+}
+
+// SetRestartedAt sets the "restarted_at" field.
+func (_u *OTARecordUpdate) SetRestartedAt(v time.Time) *OTARecordUpdate {
+	_u.mutation.SetRestartedAt(v)
+	return _u
+}
+
+// SetNillableRestartedAt sets the "restarted_at" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableRestartedAt(v *time.Time) *OTARecordUpdate {
+	if v != nil {
+		_u.SetRestartedAt(*v)
+	}
+	return _u
+}
+
+// ClearRestartedAt clears the value of the "restarted_at" field.
+func (_u *OTARecordUpdate) ClearRestartedAt() *OTARecordUpdate {
+	_u.mutation.ClearRestartedAt()
+	return _u
+}
+
+// SetAwaitingRestart sets the "awaiting_restart" field.
+func (_u *OTARecordUpdate) SetAwaitingRestart(v bool) *OTARecordUpdate {
+	_u.mutation.SetAwaitingRestart(v)
+	return _u
+}
+
+// SetNillableAwaitingRestart sets the "awaiting_restart" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableAwaitingRestart(v *bool) *OTARecordUpdate {
+	if v != nil {
+		_u.SetAwaitingRestart(*v)
+	}
+	return _u
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_u *OTARecordUpdate) SetFinishedAt(v time.Time) *OTARecordUpdate {
+	_u.mutation.SetFinishedAt(v)
+	return _u
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_u *OTARecordUpdate) SetNillableFinishedAt(v *time.Time) *OTARecordUpdate {
+	if v != nil {
+		_u.SetFinishedAt(*v)
+	}
+	return _u
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (_u *OTARecordUpdate) ClearFinishedAt() *OTARecordUpdate {
+	_u.mutation.ClearFinishedAt()
+	return _u
+}
+
+// SetCampaign sets the "campaign" edge to the OTACampaign entity.
+func (_u *OTARecordUpdate) SetCampaign(v *OTACampaign) *OTARecordUpdate {
+	return _u.SetCampaignID(v.ID)
+}
+
 // Mutation returns the OTARecordMutation object of the builder.
 func (_u *OTARecordUpdate) Mutation() *OTARecordMutation {
 	return _u.mutation
+}
+
+// ClearCampaign clears the "campaign" edge to the OTACampaign entity.
+func (_u *OTARecordUpdate) ClearCampaign() *OTARecordUpdate {
+	_u.mutation.ClearCampaign()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -125,16 +350,31 @@ func (_u *OTARecordUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *OTARecordUpdate) check() error {
+	if v, ok := _u.mutation.Source(); ok {
+		if err := otarecord.SourceValidator(v); err != nil {
+			return &ValidationError{Name: "source", err: fmt.Errorf(`ent: validator failed for field "OTARecord.source": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := otarecord.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OTARecord.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Attempts(); ok {
+		if err := otarecord.AttemptsValidator(v); err != nil {
+			return &ValidationError{Name: "attempts", err: fmt.Errorf(`ent: validator failed for field "OTARecord.attempts": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Failures(); ok {
+		if err := otarecord.FailuresValidator(v); err != nil {
+			return &ValidationError{Name: "failures", err: fmt.Errorf(`ent: validator failed for field "OTARecord.failures": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OTARecord.tenant"`)
 	}
-	if _u.mutation.CampaignCleared() && len(_u.mutation.CampaignIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "OTARecord.campaign"`)
+	if _u.mutation.FirmwareCleared() && len(_u.mutation.FirmwareIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "OTARecord.firmware"`)
 	}
 	if _u.mutation.DeviceCleared() && len(_u.mutation.DeviceIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OTARecord.device"`)
@@ -157,14 +397,94 @@ func (_u *OTARecordUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(otarecord.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.Source(); ok {
+		_spec.SetField(otarecord.FieldSource, field.TypeEnum, value)
+	}
 	if value, ok := _u.mutation.FromVersion(); ok {
 		_spec.SetField(otarecord.FieldFromVersion, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(otarecord.FieldStatus, field.TypeEnum, value)
 	}
+	if value, ok := _u.mutation.Open(); ok {
+		_spec.SetField(otarecord.FieldOpen, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Force(); ok {
+		_spec.SetField(otarecord.FieldForce, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Attempts(); ok {
+		_spec.SetField(otarecord.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedAttempts(); ok {
+		_spec.AddField(otarecord.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.Failures(); ok {
+		_spec.SetField(otarecord.FieldFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFailures(); ok {
+		_spec.AddField(otarecord.FieldFailures, field.TypeInt, value)
+	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(otarecord.FieldError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequestedAt(); ok {
+		_spec.SetField(otarecord.FieldRequestedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.OfferedAt(); ok {
+		_spec.SetField(otarecord.FieldOfferedAt, field.TypeTime, value)
+	}
+	if _u.mutation.OfferedAtCleared() {
+		_spec.ClearField(otarecord.FieldOfferedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FetchedAt(); ok {
+		_spec.SetField(otarecord.FieldFetchedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FetchedAtCleared() {
+		_spec.ClearField(otarecord.FieldFetchedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RestartedAt(); ok {
+		_spec.SetField(otarecord.FieldRestartedAt, field.TypeTime, value)
+	}
+	if _u.mutation.RestartedAtCleared() {
+		_spec.ClearField(otarecord.FieldRestartedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.AwaitingRestart(); ok {
+		_spec.SetField(otarecord.FieldAwaitingRestart, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.FinishedAt(); ok {
+		_spec.SetField(otarecord.FieldFinishedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FinishedAtCleared() {
+		_spec.ClearField(otarecord.FieldFinishedAt, field.TypeTime)
+	}
+	if _u.mutation.CampaignCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   otarecord.CampaignTable,
+			Columns: []string{otarecord.CampaignColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(otacampaign.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CampaignIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   otarecord.CampaignTable,
+			Columns: []string{otarecord.CampaignColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(otacampaign.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -189,6 +509,40 @@ type OTARecordUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *OTARecordUpdateOne) SetUpdatedAt(v time.Time) *OTARecordUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetCampaignID sets the "campaign_id" field.
+func (_u *OTARecordUpdateOne) SetCampaignID(v uuid.UUID) *OTARecordUpdateOne {
+	_u.mutation.SetCampaignID(v)
+	return _u
+}
+
+// SetNillableCampaignID sets the "campaign_id" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableCampaignID(v *uuid.UUID) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetCampaignID(*v)
+	}
+	return _u
+}
+
+// ClearCampaignID clears the value of the "campaign_id" field.
+func (_u *OTARecordUpdateOne) ClearCampaignID() *OTARecordUpdateOne {
+	_u.mutation.ClearCampaignID()
+	return _u
+}
+
+// SetSource sets the "source" field.
+func (_u *OTARecordUpdateOne) SetSource(v otarecord.Source) *OTARecordUpdateOne {
+	_u.mutation.SetSource(v)
+	return _u
+}
+
+// SetNillableSource sets the "source" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableSource(v *otarecord.Source) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetSource(*v)
+	}
 	return _u
 }
 
@@ -220,6 +574,76 @@ func (_u *OTARecordUpdateOne) SetNillableStatus(v *otarecord.Status) *OTARecordU
 	return _u
 }
 
+// SetOpen sets the "open" field.
+func (_u *OTARecordUpdateOne) SetOpen(v bool) *OTARecordUpdateOne {
+	_u.mutation.SetOpen(v)
+	return _u
+}
+
+// SetNillableOpen sets the "open" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableOpen(v *bool) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetOpen(*v)
+	}
+	return _u
+}
+
+// SetForce sets the "force" field.
+func (_u *OTARecordUpdateOne) SetForce(v bool) *OTARecordUpdateOne {
+	_u.mutation.SetForce(v)
+	return _u
+}
+
+// SetNillableForce sets the "force" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableForce(v *bool) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetForce(*v)
+	}
+	return _u
+}
+
+// SetAttempts sets the "attempts" field.
+func (_u *OTARecordUpdateOne) SetAttempts(v int) *OTARecordUpdateOne {
+	_u.mutation.ResetAttempts()
+	_u.mutation.SetAttempts(v)
+	return _u
+}
+
+// SetNillableAttempts sets the "attempts" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableAttempts(v *int) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetAttempts(*v)
+	}
+	return _u
+}
+
+// AddAttempts adds value to the "attempts" field.
+func (_u *OTARecordUpdateOne) AddAttempts(v int) *OTARecordUpdateOne {
+	_u.mutation.AddAttempts(v)
+	return _u
+}
+
+// SetFailures sets the "failures" field.
+func (_u *OTARecordUpdateOne) SetFailures(v int) *OTARecordUpdateOne {
+	_u.mutation.ResetFailures()
+	_u.mutation.SetFailures(v)
+	return _u
+}
+
+// SetNillableFailures sets the "failures" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableFailures(v *int) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetFailures(*v)
+	}
+	return _u
+}
+
+// AddFailures adds value to the "failures" field.
+func (_u *OTARecordUpdateOne) AddFailures(v int) *OTARecordUpdateOne {
+	_u.mutation.AddFailures(v)
+	return _u
+}
+
 // SetError sets the "error" field.
 func (_u *OTARecordUpdateOne) SetError(v string) *OTARecordUpdateOne {
 	_u.mutation.SetError(v)
@@ -234,9 +658,128 @@ func (_u *OTARecordUpdateOne) SetNillableError(v *string) *OTARecordUpdateOne {
 	return _u
 }
 
+// SetRequestedAt sets the "requested_at" field.
+func (_u *OTARecordUpdateOne) SetRequestedAt(v time.Time) *OTARecordUpdateOne {
+	_u.mutation.SetRequestedAt(v)
+	return _u
+}
+
+// SetNillableRequestedAt sets the "requested_at" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableRequestedAt(v *time.Time) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetRequestedAt(*v)
+	}
+	return _u
+}
+
+// SetOfferedAt sets the "offered_at" field.
+func (_u *OTARecordUpdateOne) SetOfferedAt(v time.Time) *OTARecordUpdateOne {
+	_u.mutation.SetOfferedAt(v)
+	return _u
+}
+
+// SetNillableOfferedAt sets the "offered_at" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableOfferedAt(v *time.Time) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetOfferedAt(*v)
+	}
+	return _u
+}
+
+// ClearOfferedAt clears the value of the "offered_at" field.
+func (_u *OTARecordUpdateOne) ClearOfferedAt() *OTARecordUpdateOne {
+	_u.mutation.ClearOfferedAt()
+	return _u
+}
+
+// SetFetchedAt sets the "fetched_at" field.
+func (_u *OTARecordUpdateOne) SetFetchedAt(v time.Time) *OTARecordUpdateOne {
+	_u.mutation.SetFetchedAt(v)
+	return _u
+}
+
+// SetNillableFetchedAt sets the "fetched_at" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableFetchedAt(v *time.Time) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetFetchedAt(*v)
+	}
+	return _u
+}
+
+// ClearFetchedAt clears the value of the "fetched_at" field.
+func (_u *OTARecordUpdateOne) ClearFetchedAt() *OTARecordUpdateOne {
+	_u.mutation.ClearFetchedAt()
+	return _u
+}
+
+// SetRestartedAt sets the "restarted_at" field.
+func (_u *OTARecordUpdateOne) SetRestartedAt(v time.Time) *OTARecordUpdateOne {
+	_u.mutation.SetRestartedAt(v)
+	return _u
+}
+
+// SetNillableRestartedAt sets the "restarted_at" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableRestartedAt(v *time.Time) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetRestartedAt(*v)
+	}
+	return _u
+}
+
+// ClearRestartedAt clears the value of the "restarted_at" field.
+func (_u *OTARecordUpdateOne) ClearRestartedAt() *OTARecordUpdateOne {
+	_u.mutation.ClearRestartedAt()
+	return _u
+}
+
+// SetAwaitingRestart sets the "awaiting_restart" field.
+func (_u *OTARecordUpdateOne) SetAwaitingRestart(v bool) *OTARecordUpdateOne {
+	_u.mutation.SetAwaitingRestart(v)
+	return _u
+}
+
+// SetNillableAwaitingRestart sets the "awaiting_restart" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableAwaitingRestart(v *bool) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetAwaitingRestart(*v)
+	}
+	return _u
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_u *OTARecordUpdateOne) SetFinishedAt(v time.Time) *OTARecordUpdateOne {
+	_u.mutation.SetFinishedAt(v)
+	return _u
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_u *OTARecordUpdateOne) SetNillableFinishedAt(v *time.Time) *OTARecordUpdateOne {
+	if v != nil {
+		_u.SetFinishedAt(*v)
+	}
+	return _u
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (_u *OTARecordUpdateOne) ClearFinishedAt() *OTARecordUpdateOne {
+	_u.mutation.ClearFinishedAt()
+	return _u
+}
+
+// SetCampaign sets the "campaign" edge to the OTACampaign entity.
+func (_u *OTARecordUpdateOne) SetCampaign(v *OTACampaign) *OTARecordUpdateOne {
+	return _u.SetCampaignID(v.ID)
+}
+
 // Mutation returns the OTARecordMutation object of the builder.
 func (_u *OTARecordUpdateOne) Mutation() *OTARecordMutation {
 	return _u.mutation
+}
+
+// ClearCampaign clears the "campaign" edge to the OTACampaign entity.
+func (_u *OTARecordUpdateOne) ClearCampaign() *OTARecordUpdateOne {
+	_u.mutation.ClearCampaign()
+	return _u
 }
 
 // Where appends a list predicates to the OTARecordUpdate builder.
@@ -296,16 +839,31 @@ func (_u *OTARecordUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *OTARecordUpdateOne) check() error {
+	if v, ok := _u.mutation.Source(); ok {
+		if err := otarecord.SourceValidator(v); err != nil {
+			return &ValidationError{Name: "source", err: fmt.Errorf(`ent: validator failed for field "OTARecord.source": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := otarecord.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OTARecord.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Attempts(); ok {
+		if err := otarecord.AttemptsValidator(v); err != nil {
+			return &ValidationError{Name: "attempts", err: fmt.Errorf(`ent: validator failed for field "OTARecord.attempts": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Failures(); ok {
+		if err := otarecord.FailuresValidator(v); err != nil {
+			return &ValidationError{Name: "failures", err: fmt.Errorf(`ent: validator failed for field "OTARecord.failures": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OTARecord.tenant"`)
 	}
-	if _u.mutation.CampaignCleared() && len(_u.mutation.CampaignIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "OTARecord.campaign"`)
+	if _u.mutation.FirmwareCleared() && len(_u.mutation.FirmwareIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "OTARecord.firmware"`)
 	}
 	if _u.mutation.DeviceCleared() && len(_u.mutation.DeviceIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OTARecord.device"`)
@@ -345,14 +903,94 @@ func (_u *OTARecordUpdateOne) sqlSave(ctx context.Context) (_node *OTARecord, er
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(otarecord.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.Source(); ok {
+		_spec.SetField(otarecord.FieldSource, field.TypeEnum, value)
+	}
 	if value, ok := _u.mutation.FromVersion(); ok {
 		_spec.SetField(otarecord.FieldFromVersion, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(otarecord.FieldStatus, field.TypeEnum, value)
 	}
+	if value, ok := _u.mutation.Open(); ok {
+		_spec.SetField(otarecord.FieldOpen, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Force(); ok {
+		_spec.SetField(otarecord.FieldForce, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Attempts(); ok {
+		_spec.SetField(otarecord.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedAttempts(); ok {
+		_spec.AddField(otarecord.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.Failures(); ok {
+		_spec.SetField(otarecord.FieldFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFailures(); ok {
+		_spec.AddField(otarecord.FieldFailures, field.TypeInt, value)
+	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(otarecord.FieldError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequestedAt(); ok {
+		_spec.SetField(otarecord.FieldRequestedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.OfferedAt(); ok {
+		_spec.SetField(otarecord.FieldOfferedAt, field.TypeTime, value)
+	}
+	if _u.mutation.OfferedAtCleared() {
+		_spec.ClearField(otarecord.FieldOfferedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FetchedAt(); ok {
+		_spec.SetField(otarecord.FieldFetchedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FetchedAtCleared() {
+		_spec.ClearField(otarecord.FieldFetchedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RestartedAt(); ok {
+		_spec.SetField(otarecord.FieldRestartedAt, field.TypeTime, value)
+	}
+	if _u.mutation.RestartedAtCleared() {
+		_spec.ClearField(otarecord.FieldRestartedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.AwaitingRestart(); ok {
+		_spec.SetField(otarecord.FieldAwaitingRestart, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.FinishedAt(); ok {
+		_spec.SetField(otarecord.FieldFinishedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FinishedAtCleared() {
+		_spec.ClearField(otarecord.FieldFinishedAt, field.TypeTime)
+	}
+	if _u.mutation.CampaignCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   otarecord.CampaignTable,
+			Columns: []string{otarecord.CampaignColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(otacampaign.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CampaignIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   otarecord.CampaignTable,
+			Columns: []string{otarecord.CampaignColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(otacampaign.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &OTARecord{config: _u.config}
 	_spec.Assign = _node.assignValues

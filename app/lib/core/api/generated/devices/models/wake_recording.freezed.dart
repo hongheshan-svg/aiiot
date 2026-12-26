@@ -27,20 +27,20 @@ $WakeRecordingCopyWith<WakeRecording> get copyWith => _$WakeRecordingCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as WakeRecording;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeRecording&&(identical(other.earlierCount, _this.earlierCount) || other.earlierCount == _this.earlierCount)&&(identical(other.earlierCovered, _this.earlierCovered) || other.earlierCovered == _this.earlierCovered)&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.granted, _this.granted) || other.granted == _this.granted)&&(identical(other.grantedAt, _this.grantedAt) || other.grantedAt == _this.grantedAt)&&(identical(other.count, _this.count) || other.count == _this.count)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WakeRecording&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.lapsedReason, _this.lapsedReason) || other.lapsedReason == _this.lapsedReason)&&(identical(other.retentionDays, _this.retentionDays) || other.retentionDays == _this.retentionDays)&&(identical(other.earlierCount, _this.earlierCount) || other.earlierCount == _this.earlierCount)&&(identical(other.earlierCovered, _this.earlierCovered) || other.earlierCovered == _this.earlierCovered)&&(identical(other.available, _this.available) || other.available == _this.available)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.granted, _this.granted) || other.granted == _this.granted)&&(identical(other.grantedAt, _this.grantedAt) || other.grantedAt == _this.grantedAt)&&(identical(other.count, _this.count) || other.count == _this.count)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as WakeRecording;
-  return Object.hash(runtimeType,_this.earlierCount,_this.earlierCovered,_this.available,_this.version,_this.granted,_this.grantedAt,_this.count,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.state,_this.lapsedReason,_this.retentionDays,_this.earlierCount,_this.earlierCovered,_this.available,_this.version,_this.granted,_this.grantedAt,_this.count,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as WakeRecording;
-  return 'WakeRecording(earlierCount: ${_this.earlierCount}, earlierCovered: ${_this.earlierCovered}, available: ${_this.available}, version: ${_this.version}, granted: ${_this.granted}, grantedAt: ${_this.grantedAt}, count: ${_this.count}, additionalProperties: ${_this.additionalProperties})';
+  return 'WakeRecording(state: ${_this.state}, lapsedReason: ${_this.lapsedReason}, retentionDays: ${_this.retentionDays}, earlierCount: ${_this.earlierCount}, earlierCovered: ${_this.earlierCovered}, available: ${_this.available}, version: ${_this.version}, granted: ${_this.granted}, grantedAt: ${_this.grantedAt}, count: ${_this.count}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $WakeRecordingCopyWith<$Res>  {
   factory $WakeRecordingCopyWith(WakeRecording value, $Res Function(WakeRecording) _then) = _$WakeRecordingCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "earlier_count", required: true, disallowNullValue: true, fromJson: WakeRecording._read_earlierCount, toJson: WakeRecording._write_earlierCount) int earlierCount,@JsonKey(name: "earlier_covered", required: true, disallowNullValue: true) bool earlierCovered,@JsonKey(required: true, disallowNullValue: true) bool available,@JsonKey(required: true) String? version,@JsonKey(required: true, disallowNullValue: true) bool granted,@JsonKey(name: "granted_at", required: true, fromJson: WakeRecording._read_grantedAt, toJson: WakeRecording._write_grantedAt) DateTime? grantedAt,@JsonKey(required: true, disallowNullValue: true, fromJson: WakeRecording._read_count, toJson: WakeRecording._write_count) int count,@JsonKey(readValue: WakeRecording._extras, fromJson: WakeRecording._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true, fromJson: WakeRecording._read_state, toJson: WakeRecording._write_state) WakeRecordingState state,@JsonKey(name: "lapsed_reason", required: true, fromJson: WakeRecording._read_lapsedReason, toJson: WakeRecording._write_lapsedReason) WakeRecordingLapsedReason? lapsedReason,@JsonKey(name: "retention_days", required: true, disallowNullValue: true, fromJson: WakeRecording._read_retentionDays, toJson: WakeRecording._write_retentionDays) int retentionDays,@JsonKey(name: "earlier_count", required: true, disallowNullValue: true, fromJson: WakeRecording._read_earlierCount, toJson: WakeRecording._write_earlierCount) int earlierCount,@JsonKey(name: "earlier_covered", required: true, disallowNullValue: true) bool earlierCovered,@JsonKey(required: true, disallowNullValue: true) bool available,@JsonKey(required: true) String? version,@JsonKey(required: true, disallowNullValue: true) bool granted,@JsonKey(name: "granted_at", required: true, fromJson: WakeRecording._read_grantedAt, toJson: WakeRecording._write_grantedAt) DateTime? grantedAt,@JsonKey(required: true, disallowNullValue: true, fromJson: WakeRecording._read_count, toJson: WakeRecording._write_count) int count,@JsonKey(readValue: WakeRecording._extras, fromJson: WakeRecording._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,9 +68,12 @@ class _$WakeRecordingCopyWithImpl<$Res>
 
 /// Create a copy of WakeRecording
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? earlierCount = null,Object? earlierCovered = null,Object? available = null,Object? version = freezed,Object? granted = null,Object? grantedAt = freezed,Object? count = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? state = null,Object? lapsedReason = freezed,Object? retentionDays = null,Object? earlierCount = null,Object? earlierCovered = null,Object? available = null,Object? version = freezed,Object? granted = null,Object? grantedAt = freezed,Object? count = null,Object? additionalProperties = null,}) {
   return _then(WakeRecording(
-earlierCount: null == earlierCount ? _self.earlierCount : earlierCount // ignore: cast_nullable_to_non_nullable
+state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+as WakeRecordingState,lapsedReason: freezed == lapsedReason ? _self.lapsedReason : lapsedReason // ignore: cast_nullable_to_non_nullable
+as WakeRecordingLapsedReason?,retentionDays: null == retentionDays ? _self.retentionDays : retentionDays // ignore: cast_nullable_to_non_nullable
+as int,earlierCount: null == earlierCount ? _self.earlierCount : earlierCount // ignore: cast_nullable_to_non_nullable
 as int,earlierCovered: null == earlierCovered ? _self.earlierCovered : earlierCovered // ignore: cast_nullable_to_non_nullable
 as bool,available: null == available ? _self.available : available // ignore: cast_nullable_to_non_nullable
 as bool,version: freezed == version ? _self.version : version // ignore: cast_nullable_to_non_nullable

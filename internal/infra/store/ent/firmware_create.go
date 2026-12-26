@@ -97,6 +97,62 @@ func (_c *FirmwareCreate) SetNillableComponent(v *string) *FirmwareCreate {
 	return _c
 }
 
+// SetKind sets the "kind" field.
+func (_c *FirmwareCreate) SetKind(v string) *FirmwareCreate {
+	_c.mutation.SetKind(v)
+	return _c
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableKind(v *string) *FirmwareCreate {
+	if v != nil {
+		_c.SetKind(*v)
+	}
+	return _c
+}
+
+// SetChip sets the "chip" field.
+func (_c *FirmwareCreate) SetChip(v string) *FirmwareCreate {
+	_c.mutation.SetChip(v)
+	return _c
+}
+
+// SetNillableChip sets the "chip" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableChip(v *string) *FirmwareCreate {
+	if v != nil {
+		_c.SetChip(*v)
+	}
+	return _c
+}
+
+// SetProjectName sets the "project_name" field.
+func (_c *FirmwareCreate) SetProjectName(v string) *FirmwareCreate {
+	_c.mutation.SetProjectName(v)
+	return _c
+}
+
+// SetNillableProjectName sets the "project_name" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableProjectName(v *string) *FirmwareCreate {
+	if v != nil {
+		_c.SetProjectName(*v)
+	}
+	return _c
+}
+
+// SetMinVersion sets the "min_version" field.
+func (_c *FirmwareCreate) SetMinVersion(v string) *FirmwareCreate {
+	_c.mutation.SetMinVersion(v)
+	return _c
+}
+
+// SetNillableMinVersion sets the "min_version" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableMinVersion(v *string) *FirmwareCreate {
+	if v != nil {
+		_c.SetMinVersion(*v)
+	}
+	return _c
+}
+
 // SetBlobKey sets the "blob_key" field.
 func (_c *FirmwareCreate) SetBlobKey(v string) *FirmwareCreate {
 	_c.mutation.SetBlobKey(v)
@@ -116,30 +172,8 @@ func (_c *FirmwareCreate) SetSha256(v string) *FirmwareCreate {
 }
 
 // SetReleaseNotes sets the "release_notes" field.
-func (_c *FirmwareCreate) SetReleaseNotes(v string) *FirmwareCreate {
+func (_c *FirmwareCreate) SetReleaseNotes(v map[string]string) *FirmwareCreate {
 	_c.mutation.SetReleaseNotes(v)
-	return _c
-}
-
-// SetNillableReleaseNotes sets the "release_notes" field if the given value is not nil.
-func (_c *FirmwareCreate) SetNillableReleaseNotes(v *string) *FirmwareCreate {
-	if v != nil {
-		_c.SetReleaseNotes(*v)
-	}
-	return _c
-}
-
-// SetForce sets the "force" field.
-func (_c *FirmwareCreate) SetForce(v bool) *FirmwareCreate {
-	_c.mutation.SetForce(v)
-	return _c
-}
-
-// SetNillableForce sets the "force" field if the given value is not nil.
-func (_c *FirmwareCreate) SetNillableForce(v *bool) *FirmwareCreate {
-	if v != nil {
-		_c.SetForce(*v)
-	}
 	return _c
 }
 
@@ -153,6 +187,20 @@ func (_c *FirmwareCreate) SetStatus(v firmware.Status) *FirmwareCreate {
 func (_c *FirmwareCreate) SetNillableStatus(v *firmware.Status) *FirmwareCreate {
 	if v != nil {
 		_c.SetStatus(*v)
+	}
+	return _c
+}
+
+// SetReleasedAt sets the "released_at" field.
+func (_c *FirmwareCreate) SetReleasedAt(v time.Time) *FirmwareCreate {
+	_c.mutation.SetReleasedAt(v)
+	return _c
+}
+
+// SetNillableReleasedAt sets the "released_at" field if the given value is not nil.
+func (_c *FirmwareCreate) SetNillableReleasedAt(v *time.Time) *FirmwareCreate {
+	if v != nil {
+		_c.SetReleasedAt(*v)
 	}
 	return _c
 }
@@ -240,13 +288,25 @@ func (_c *FirmwareCreate) defaults() error {
 		v := firmware.DefaultComponent
 		_c.mutation.SetComponent(v)
 	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		v := firmware.DefaultKind
+		_c.mutation.SetKind(v)
+	}
+	if _, ok := _c.mutation.Chip(); !ok {
+		v := firmware.DefaultChip
+		_c.mutation.SetChip(v)
+	}
+	if _, ok := _c.mutation.ProjectName(); !ok {
+		v := firmware.DefaultProjectName
+		_c.mutation.SetProjectName(v)
+	}
+	if _, ok := _c.mutation.MinVersion(); !ok {
+		v := firmware.DefaultMinVersion
+		_c.mutation.SetMinVersion(v)
+	}
 	if _, ok := _c.mutation.ReleaseNotes(); !ok {
 		v := firmware.DefaultReleaseNotes
 		_c.mutation.SetReleaseNotes(v)
-	}
-	if _, ok := _c.mutation.Force(); !ok {
-		v := firmware.DefaultForce
-		_c.mutation.SetForce(v)
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		v := firmware.DefaultStatus
@@ -290,6 +350,28 @@ func (_c *FirmwareCreate) check() error {
 	if _, ok := _c.mutation.Component(); !ok {
 		return &ValidationError{Name: "component", err: errors.New(`ent: missing required field "Firmware.component"`)}
 	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "Firmware.kind"`)}
+	}
+	if v, ok := _c.mutation.Kind(); ok {
+		if err := firmware.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "Firmware.kind": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Chip(); !ok {
+		return &ValidationError{Name: "chip", err: errors.New(`ent: missing required field "Firmware.chip"`)}
+	}
+	if _, ok := _c.mutation.ProjectName(); !ok {
+		return &ValidationError{Name: "project_name", err: errors.New(`ent: missing required field "Firmware.project_name"`)}
+	}
+	if _, ok := _c.mutation.MinVersion(); !ok {
+		return &ValidationError{Name: "min_version", err: errors.New(`ent: missing required field "Firmware.min_version"`)}
+	}
+	if v, ok := _c.mutation.MinVersion(); ok {
+		if err := firmware.MinVersionValidator(v); err != nil {
+			return &ValidationError{Name: "min_version", err: fmt.Errorf(`ent: validator failed for field "Firmware.min_version": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.BlobKey(); !ok {
 		return &ValidationError{Name: "blob_key", err: errors.New(`ent: missing required field "Firmware.blob_key"`)}
 	}
@@ -316,9 +398,6 @@ func (_c *FirmwareCreate) check() error {
 	}
 	if _, ok := _c.mutation.ReleaseNotes(); !ok {
 		return &ValidationError{Name: "release_notes", err: errors.New(`ent: missing required field "Firmware.release_notes"`)}
-	}
-	if _, ok := _c.mutation.Force(); !ok {
-		return &ValidationError{Name: "force", err: errors.New(`ent: missing required field "Firmware.force"`)}
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "Firmware.status"`)}
@@ -389,6 +468,22 @@ func (_c *FirmwareCreate) createSpec() (*Firmware, *sqlgraph.CreateSpec) {
 		_spec.SetField(firmware.FieldComponent, field.TypeString, value)
 		_node.Component = value
 	}
+	if value, ok := _c.mutation.Kind(); ok {
+		_spec.SetField(firmware.FieldKind, field.TypeString, value)
+		_node.Kind = value
+	}
+	if value, ok := _c.mutation.Chip(); ok {
+		_spec.SetField(firmware.FieldChip, field.TypeString, value)
+		_node.Chip = value
+	}
+	if value, ok := _c.mutation.ProjectName(); ok {
+		_spec.SetField(firmware.FieldProjectName, field.TypeString, value)
+		_node.ProjectName = value
+	}
+	if value, ok := _c.mutation.MinVersion(); ok {
+		_spec.SetField(firmware.FieldMinVersion, field.TypeString, value)
+		_node.MinVersion = value
+	}
 	if value, ok := _c.mutation.BlobKey(); ok {
 		_spec.SetField(firmware.FieldBlobKey, field.TypeString, value)
 		_node.BlobKey = value
@@ -402,16 +497,16 @@ func (_c *FirmwareCreate) createSpec() (*Firmware, *sqlgraph.CreateSpec) {
 		_node.Sha256 = value
 	}
 	if value, ok := _c.mutation.ReleaseNotes(); ok {
-		_spec.SetField(firmware.FieldReleaseNotes, field.TypeString, value)
+		_spec.SetField(firmware.FieldReleaseNotes, field.TypeJSON, value)
 		_node.ReleaseNotes = value
-	}
-	if value, ok := _c.mutation.Force(); ok {
-		_spec.SetField(firmware.FieldForce, field.TypeBool, value)
-		_node.Force = value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(firmware.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.ReleasedAt(); ok {
+		_spec.SetField(firmware.FieldReleasedAt, field.TypeTime, value)
+		_node.ReleasedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

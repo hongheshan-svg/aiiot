@@ -48,6 +48,12 @@ type hello struct {
 	Time    int64  `json:"ts"`
 	Nonce   string `json:"nonce"`
 	MAC     string `json:"mac"`
+	// What a DTU with firmware of its own says about it; see upgrade.go. The
+	// MAC does not cover these.
+	Upgrade    int               `json:"upgrade,omitempty"`
+	Firmware   string            `json:"fw,omitempty"`
+	Board      string            `json:"board,omitempty"`
+	Components map[string]string `json:"components,omitempty"`
 }
 
 // challenge is what the MAC of the opening covers. Neither a product key nor a
@@ -72,6 +78,8 @@ func parseHello(line []byte) (hello, error) {
 		return hello{}, errors.New("dtu: nonce")
 	case len(h.MAC) != 2*sha256.Size:
 		return hello{}, errors.New("dtu: mac")
+	case !h.validFirmware():
+		return hello{}, errors.New("dtu: firmware")
 	}
 	return h, nil
 }
@@ -94,12 +102,25 @@ func (h hello) header() http.Header {
 	out.Set("Dtu-Timestamp", strconv.FormatInt(h.Time, 10))
 	out.Set("Dtu-Nonce", h.Nonce)
 	out.Set("Dtu-Mac", h.MAC)
+	out.Set("Dtu-Upgrade", strconv.Itoa(h.Upgrade))
+	out.Set("Dtu-Firmware", h.Firmware)
+	out.Set("Dtu-Board", h.Board)
+	if len(h.Components) > 0 {
+		b, err := json.Marshal(h.Components)
+		if err == nil {
+			out.Set("Dtu-Components", string(b))
+		}
+	}
 	return out
 }
 
 func helloFromHeader(header http.Header) hello {
 	ts, _ := strconv.ParseInt(header.Get("Dtu-Timestamp"), 10, 64)
+	upgrade, _ := strconv.Atoi(header.Get("Dtu-Upgrade"))
+	var components map[string]string
+	_ = json.Unmarshal([]byte(header.Get("Dtu-Components")), &components) // absent: none
 	return hello{
+		Upgrade: upgrade, Firmware: header.Get("Dtu-Firmware"), Board: header.Get("Dtu-Board"), Components: components,
 		Version: wireVersion, Product: header.Get("Dtu-Product"), Serial: header.Get("Dtu-Serial"),
 		Time: ts, Nonce: header.Get("Dtu-Nonce"), MAC: header.Get("Dtu-Mac"),
 	}

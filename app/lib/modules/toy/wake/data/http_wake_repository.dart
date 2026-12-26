@@ -29,12 +29,16 @@ class HttpWakeRepository implements WakeRepository {
     String deviceId,
     WakeConsentKind kind, {
     required String version,
+    String? provider,
     bool includeEarlier = false,
   }) => httpCall(
     () => switch (kind) {
       WakeConsentKind.check => _devices.grantWakeCheckConsent(
         deviceId: deviceId,
-        body: WakeConsentRequest(version: version),
+        body: WakeCheckConsentRequest(
+          version: version,
+          provider: provider ?? '',
+        ),
       ),
       WakeConsentKind.recording => _devices.grantWakeRecordingConsent(
         deviceId: deviceId,

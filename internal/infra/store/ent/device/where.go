@@ -781,6 +781,16 @@ func FirmwareVersionContainsFold(v string) predicate.Device {
 	return predicate.Device(sql.FieldContainsFold(FieldFirmwareVersion, v))
 }
 
+// ComponentVersionsIsNil applies the IsNil predicate on the "component_versions" field.
+func ComponentVersionsIsNil() predicate.Device {
+	return predicate.Device(sql.FieldIsNull(FieldComponentVersions))
+}
+
+// ComponentVersionsNotNil applies the NotNil predicate on the "component_versions" field.
+func ComponentVersionsNotNil() predicate.Device {
+	return predicate.Device(sql.FieldNotNull(FieldComponentVersions))
+}
+
 // BoardTypeEQ applies the EQ predicate on the "board_type" field.
 func BoardTypeEQ(v string) predicate.Device {
 	return predicate.Device(sql.FieldEQ(FieldBoardType, v))

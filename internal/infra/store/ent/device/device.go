@@ -46,6 +46,8 @@ const (
 	FieldLastSeenAt = "last_seen_at"
 	// FieldFirmwareVersion holds the string denoting the firmware_version field in the database.
 	FieldFirmwareVersion = "firmware_version"
+	// FieldComponentVersions holds the string denoting the component_versions field in the database.
+	FieldComponentVersions = "component_versions"
 	// FieldBoardType holds the string denoting the board_type field in the database.
 	FieldBoardType = "board_type"
 	// FieldIP holds the string denoting the ip field in the database.
@@ -150,6 +152,7 @@ var Columns = []string{
 	FieldLinkEncrypted,
 	FieldLastSeenAt,
 	FieldFirmwareVersion,
+	FieldComponentVersions,
 	FieldBoardType,
 	FieldIP,
 	FieldActivatedAt,

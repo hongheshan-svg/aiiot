@@ -14008,6 +14008,7 @@ type DeviceMutation struct {
 	link_encrypted        *bool
 	last_seen_at          *time.Time
 	firmware_version      *string
+	component_versions    *map[string]string
 	board_type            *string
 	ip                    *string
 	activated_at          *time.Time
@@ -14675,6 +14676,55 @@ func (m *DeviceMutation) OldFirmwareVersion(ctx context.Context) (v string, err 
 // ResetFirmwareVersion resets all changes to the "firmware_version" field.
 func (m *DeviceMutation) ResetFirmwareVersion() {
 	m.firmware_version = nil
+}
+
+// SetComponentVersions sets the "component_versions" field.
+func (m *DeviceMutation) SetComponentVersions(value map[string]string) {
+	m.component_versions = &value
+}
+
+// ComponentVersions returns the value of the "component_versions" field in the mutation.
+func (m *DeviceMutation) ComponentVersions() (r map[string]string, exists bool) {
+	v := m.component_versions
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComponentVersions returns the old "component_versions" field's value of the Device entity.
+// If the Device object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceMutation) OldComponentVersions(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComponentVersions is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComponentVersions requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComponentVersions: %w", err)
+	}
+	return oldValue.ComponentVersions, nil
+}
+
+// ClearComponentVersions clears the value of the "component_versions" field.
+func (m *DeviceMutation) ClearComponentVersions() {
+	m.component_versions = nil
+	m.clearedFields[device.FieldComponentVersions] = struct{}{}
+}
+
+// ComponentVersionsCleared returns if the "component_versions" field was cleared in this mutation.
+func (m *DeviceMutation) ComponentVersionsCleared() bool {
+	_, ok := m.clearedFields[device.FieldComponentVersions]
+	return ok
+}
+
+// ResetComponentVersions resets all changes to the "component_versions" field.
+func (m *DeviceMutation) ResetComponentVersions() {
+	m.component_versions = nil
+	delete(m.clearedFields, device.FieldComponentVersions)
 }
 
 // SetBoardType sets the "board_type" field.
@@ -15547,7 +15597,7 @@ func (m *DeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceMutation) Fields() []string {
-	fields := make([]string, 0, 27)
+	fields := make([]string, 0, 28)
 	if m.created_at != nil {
 		fields = append(fields, device.FieldCreatedAt)
 	}
@@ -15589,6 +15639,9 @@ func (m *DeviceMutation) Fields() []string {
 	}
 	if m.firmware_version != nil {
 		fields = append(fields, device.FieldFirmwareVersion)
+	}
+	if m.component_versions != nil {
+		fields = append(fields, device.FieldComponentVersions)
 	}
 	if m.board_type != nil {
 		fields = append(fields, device.FieldBoardType)
@@ -15665,6 +15718,8 @@ func (m *DeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.LastSeenAt()
 	case device.FieldFirmwareVersion:
 		return m.FirmwareVersion()
+	case device.FieldComponentVersions:
+		return m.ComponentVersions()
 	case device.FieldBoardType:
 		return m.BoardType()
 	case device.FieldIP:
@@ -15728,6 +15783,8 @@ func (m *DeviceMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldLastSeenAt(ctx)
 	case device.FieldFirmwareVersion:
 		return m.OldFirmwareVersion(ctx)
+	case device.FieldComponentVersions:
+		return m.OldComponentVersions(ctx)
 	case device.FieldBoardType:
 		return m.OldBoardType(ctx)
 	case device.FieldIP:
@@ -15860,6 +15917,13 @@ func (m *DeviceMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetFirmwareVersion(v)
+		return nil
+	case device.FieldComponentVersions:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComponentVersions(v)
 		return nil
 	case device.FieldBoardType:
 		v, ok := value.(string)
@@ -16003,6 +16067,9 @@ func (m *DeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(device.FieldLastSeenAt) {
 		fields = append(fields, device.FieldLastSeenAt)
 	}
+	if m.FieldCleared(device.FieldComponentVersions) {
+		fields = append(fields, device.FieldComponentVersions)
+	}
 	if m.FieldCleared(device.FieldActivatedAt) {
 		fields = append(fields, device.FieldActivatedAt)
 	}
@@ -16040,6 +16107,9 @@ func (m *DeviceMutation) ClearField(name string) error {
 		return nil
 	case device.FieldLastSeenAt:
 		m.ClearLastSeenAt()
+		return nil
+	case device.FieldComponentVersions:
+		m.ClearComponentVersions()
 		return nil
 	case device.FieldActivatedAt:
 		m.ClearActivatedAt()
@@ -16108,6 +16178,9 @@ func (m *DeviceMutation) ResetField(name string) error {
 		return nil
 	case device.FieldFirmwareVersion:
 		m.ResetFirmwareVersion()
+		return nil
+	case device.FieldComponentVersions:
+		m.ResetComponentVersions()
 		return nil
 	case device.FieldBoardType:
 		m.ResetBoardType()
@@ -21470,13 +21543,17 @@ type FirmwareMutation struct {
 	version        *string
 	board_type     *string
 	component      *string
+	kind           *string
+	chip           *string
+	project_name   *string
+	min_version    *string
 	blob_key       *string
 	size           *int64
 	addsize        *int64
 	sha256         *string
-	release_notes  *string
-	force          *bool
+	release_notes  *map[string]string
 	status         *firmware.Status
+	released_at    *time.Time
 	clearedFields  map[string]struct{}
 	tenant         *uuid.UUID
 	clearedtenant  bool
@@ -21843,6 +21920,150 @@ func (m *FirmwareMutation) ResetComponent() {
 	m.component = nil
 }
 
+// SetKind sets the "kind" field.
+func (m *FirmwareMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *FirmwareMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *FirmwareMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetChip sets the "chip" field.
+func (m *FirmwareMutation) SetChip(s string) {
+	m.chip = &s
+}
+
+// Chip returns the value of the "chip" field in the mutation.
+func (m *FirmwareMutation) Chip() (r string, exists bool) {
+	v := m.chip
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChip returns the old "chip" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldChip(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChip is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChip requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChip: %w", err)
+	}
+	return oldValue.Chip, nil
+}
+
+// ResetChip resets all changes to the "chip" field.
+func (m *FirmwareMutation) ResetChip() {
+	m.chip = nil
+}
+
+// SetProjectName sets the "project_name" field.
+func (m *FirmwareMutation) SetProjectName(s string) {
+	m.project_name = &s
+}
+
+// ProjectName returns the value of the "project_name" field in the mutation.
+func (m *FirmwareMutation) ProjectName() (r string, exists bool) {
+	v := m.project_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProjectName returns the old "project_name" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldProjectName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProjectName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProjectName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProjectName: %w", err)
+	}
+	return oldValue.ProjectName, nil
+}
+
+// ResetProjectName resets all changes to the "project_name" field.
+func (m *FirmwareMutation) ResetProjectName() {
+	m.project_name = nil
+}
+
+// SetMinVersion sets the "min_version" field.
+func (m *FirmwareMutation) SetMinVersion(s string) {
+	m.min_version = &s
+}
+
+// MinVersion returns the value of the "min_version" field in the mutation.
+func (m *FirmwareMutation) MinVersion() (r string, exists bool) {
+	v := m.min_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMinVersion returns the old "min_version" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldMinVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMinVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMinVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMinVersion: %w", err)
+	}
+	return oldValue.MinVersion, nil
+}
+
+// ResetMinVersion resets all changes to the "min_version" field.
+func (m *FirmwareMutation) ResetMinVersion() {
+	m.min_version = nil
+}
+
 // SetBlobKey sets the "blob_key" field.
 func (m *FirmwareMutation) SetBlobKey(s string) {
 	m.blob_key = &s
@@ -21972,12 +22193,12 @@ func (m *FirmwareMutation) ResetSha256() {
 }
 
 // SetReleaseNotes sets the "release_notes" field.
-func (m *FirmwareMutation) SetReleaseNotes(s string) {
-	m.release_notes = &s
+func (m *FirmwareMutation) SetReleaseNotes(value map[string]string) {
+	m.release_notes = &value
 }
 
 // ReleaseNotes returns the value of the "release_notes" field in the mutation.
-func (m *FirmwareMutation) ReleaseNotes() (r string, exists bool) {
+func (m *FirmwareMutation) ReleaseNotes() (r map[string]string, exists bool) {
 	v := m.release_notes
 	if v == nil {
 		return
@@ -21988,7 +22209,7 @@ func (m *FirmwareMutation) ReleaseNotes() (r string, exists bool) {
 // OldReleaseNotes returns the old "release_notes" field's value of the Firmware entity.
 // If the Firmware object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *FirmwareMutation) OldReleaseNotes(ctx context.Context) (v string, err error) {
+func (m *FirmwareMutation) OldReleaseNotes(ctx context.Context) (v map[string]string, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldReleaseNotes is only allowed on UpdateOne operations")
 	}
@@ -22005,42 +22226,6 @@ func (m *FirmwareMutation) OldReleaseNotes(ctx context.Context) (v string, err e
 // ResetReleaseNotes resets all changes to the "release_notes" field.
 func (m *FirmwareMutation) ResetReleaseNotes() {
 	m.release_notes = nil
-}
-
-// SetForce sets the "force" field.
-func (m *FirmwareMutation) SetForce(b bool) {
-	m.force = &b
-}
-
-// Force returns the value of the "force" field in the mutation.
-func (m *FirmwareMutation) Force() (r bool, exists bool) {
-	v := m.force
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldForce returns the old "force" field's value of the Firmware entity.
-// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *FirmwareMutation) OldForce(ctx context.Context) (v bool, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldForce is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldForce requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldForce: %w", err)
-	}
-	return oldValue.Force, nil
-}
-
-// ResetForce resets all changes to the "force" field.
-func (m *FirmwareMutation) ResetForce() {
-	m.force = nil
 }
 
 // SetStatus sets the "status" field.
@@ -22077,6 +22262,55 @@ func (m *FirmwareMutation) OldStatus(ctx context.Context) (v firmware.Status, er
 // ResetStatus resets all changes to the "status" field.
 func (m *FirmwareMutation) ResetStatus() {
 	m.status = nil
+}
+
+// SetReleasedAt sets the "released_at" field.
+func (m *FirmwareMutation) SetReleasedAt(t time.Time) {
+	m.released_at = &t
+}
+
+// ReleasedAt returns the value of the "released_at" field in the mutation.
+func (m *FirmwareMutation) ReleasedAt() (r time.Time, exists bool) {
+	v := m.released_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReleasedAt returns the old "released_at" field's value of the Firmware entity.
+// If the Firmware object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FirmwareMutation) OldReleasedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReleasedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReleasedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReleasedAt: %w", err)
+	}
+	return oldValue.ReleasedAt, nil
+}
+
+// ClearReleasedAt clears the value of the "released_at" field.
+func (m *FirmwareMutation) ClearReleasedAt() {
+	m.released_at = nil
+	m.clearedFields[firmware.FieldReleasedAt] = struct{}{}
+}
+
+// ReleasedAtCleared returns if the "released_at" field was cleared in this mutation.
+func (m *FirmwareMutation) ReleasedAtCleared() bool {
+	_, ok := m.clearedFields[firmware.FieldReleasedAt]
+	return ok
+}
+
+// ResetReleasedAt resets all changes to the "released_at" field.
+func (m *FirmwareMutation) ResetReleasedAt() {
+	m.released_at = nil
+	delete(m.clearedFields, firmware.FieldReleasedAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -22167,7 +22401,7 @@ func (m *FirmwareMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *FirmwareMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 17)
 	if m.created_at != nil {
 		fields = append(fields, firmware.FieldCreatedAt)
 	}
@@ -22189,6 +22423,18 @@ func (m *FirmwareMutation) Fields() []string {
 	if m.component != nil {
 		fields = append(fields, firmware.FieldComponent)
 	}
+	if m.kind != nil {
+		fields = append(fields, firmware.FieldKind)
+	}
+	if m.chip != nil {
+		fields = append(fields, firmware.FieldChip)
+	}
+	if m.project_name != nil {
+		fields = append(fields, firmware.FieldProjectName)
+	}
+	if m.min_version != nil {
+		fields = append(fields, firmware.FieldMinVersion)
+	}
 	if m.blob_key != nil {
 		fields = append(fields, firmware.FieldBlobKey)
 	}
@@ -22201,11 +22447,11 @@ func (m *FirmwareMutation) Fields() []string {
 	if m.release_notes != nil {
 		fields = append(fields, firmware.FieldReleaseNotes)
 	}
-	if m.force != nil {
-		fields = append(fields, firmware.FieldForce)
-	}
 	if m.status != nil {
 		fields = append(fields, firmware.FieldStatus)
+	}
+	if m.released_at != nil {
+		fields = append(fields, firmware.FieldReleasedAt)
 	}
 	return fields
 }
@@ -22229,6 +22475,14 @@ func (m *FirmwareMutation) Field(name string) (ent.Value, bool) {
 		return m.BoardType()
 	case firmware.FieldComponent:
 		return m.Component()
+	case firmware.FieldKind:
+		return m.Kind()
+	case firmware.FieldChip:
+		return m.Chip()
+	case firmware.FieldProjectName:
+		return m.ProjectName()
+	case firmware.FieldMinVersion:
+		return m.MinVersion()
 	case firmware.FieldBlobKey:
 		return m.BlobKey()
 	case firmware.FieldSize:
@@ -22237,10 +22491,10 @@ func (m *FirmwareMutation) Field(name string) (ent.Value, bool) {
 		return m.Sha256()
 	case firmware.FieldReleaseNotes:
 		return m.ReleaseNotes()
-	case firmware.FieldForce:
-		return m.Force()
 	case firmware.FieldStatus:
 		return m.Status()
+	case firmware.FieldReleasedAt:
+		return m.ReleasedAt()
 	}
 	return nil, false
 }
@@ -22264,6 +22518,14 @@ func (m *FirmwareMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldBoardType(ctx)
 	case firmware.FieldComponent:
 		return m.OldComponent(ctx)
+	case firmware.FieldKind:
+		return m.OldKind(ctx)
+	case firmware.FieldChip:
+		return m.OldChip(ctx)
+	case firmware.FieldProjectName:
+		return m.OldProjectName(ctx)
+	case firmware.FieldMinVersion:
+		return m.OldMinVersion(ctx)
 	case firmware.FieldBlobKey:
 		return m.OldBlobKey(ctx)
 	case firmware.FieldSize:
@@ -22272,10 +22534,10 @@ func (m *FirmwareMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldSha256(ctx)
 	case firmware.FieldReleaseNotes:
 		return m.OldReleaseNotes(ctx)
-	case firmware.FieldForce:
-		return m.OldForce(ctx)
 	case firmware.FieldStatus:
 		return m.OldStatus(ctx)
+	case firmware.FieldReleasedAt:
+		return m.OldReleasedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown Firmware field %s", name)
 }
@@ -22334,6 +22596,34 @@ func (m *FirmwareMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetComponent(v)
 		return nil
+	case firmware.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case firmware.FieldChip:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChip(v)
+		return nil
+	case firmware.FieldProjectName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProjectName(v)
+		return nil
+	case firmware.FieldMinVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMinVersion(v)
+		return nil
 	case firmware.FieldBlobKey:
 		v, ok := value.(string)
 		if !ok {
@@ -22356,18 +22646,11 @@ func (m *FirmwareMutation) SetField(name string, value ent.Value) error {
 		m.SetSha256(v)
 		return nil
 	case firmware.FieldReleaseNotes:
-		v, ok := value.(string)
+		v, ok := value.(map[string]string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetReleaseNotes(v)
-		return nil
-	case firmware.FieldForce:
-		v, ok := value.(bool)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetForce(v)
 		return nil
 	case firmware.FieldStatus:
 		v, ok := value.(firmware.Status)
@@ -22375,6 +22658,13 @@ func (m *FirmwareMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case firmware.FieldReleasedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReleasedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Firmware field %s", name)
@@ -22420,7 +22710,11 @@ func (m *FirmwareMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *FirmwareMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(firmware.FieldReleasedAt) {
+		fields = append(fields, firmware.FieldReleasedAt)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -22433,6 +22727,11 @@ func (m *FirmwareMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *FirmwareMutation) ClearField(name string) error {
+	switch name {
+	case firmware.FieldReleasedAt:
+		m.ClearReleasedAt()
+		return nil
+	}
 	return fmt.Errorf("unknown Firmware nullable field %s", name)
 }
 
@@ -22461,6 +22760,18 @@ func (m *FirmwareMutation) ResetField(name string) error {
 	case firmware.FieldComponent:
 		m.ResetComponent()
 		return nil
+	case firmware.FieldKind:
+		m.ResetKind()
+		return nil
+	case firmware.FieldChip:
+		m.ResetChip()
+		return nil
+	case firmware.FieldProjectName:
+		m.ResetProjectName()
+		return nil
+	case firmware.FieldMinVersion:
+		m.ResetMinVersion()
+		return nil
 	case firmware.FieldBlobKey:
 		m.ResetBlobKey()
 		return nil
@@ -22473,11 +22784,11 @@ func (m *FirmwareMutation) ResetField(name string) error {
 	case firmware.FieldReleaseNotes:
 		m.ResetReleaseNotes()
 		return nil
-	case firmware.FieldForce:
-		m.ResetForce()
-		return nil
 	case firmware.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case firmware.FieldReleasedAt:
+		m.ResetReleasedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Firmware field %s", name)
@@ -23226,28 +23537,41 @@ func (m *ImageUploadMutation) ResetEdge(name string) error {
 // OTACampaignMutation represents an operation that mutates the OTACampaign nodes in the graph.
 type OTACampaignMutation struct {
 	config
-	op               Op
-	typ              string
-	id               *uuid.UUID
-	created_at       *time.Time
-	updated_at       *time.Time
-	target           *otacampaign.Target
-	percent          *int
-	addpercent       *int
-	device_ids       *[]uuid.UUID
-	appenddevice_ids []uuid.UUID
-	status           *otacampaign.Status
-	clearedFields    map[string]struct{}
-	tenant           *uuid.UUID
-	clearedtenant    bool
-	firmware         *uuid.UUID
-	clearedfirmware  bool
-	records          map[uuid.UUID]struct{}
-	removedrecords   map[uuid.UUID]struct{}
-	clearedrecords   bool
-	done             bool
-	oldValue         func(context.Context) (*OTACampaign, error)
-	predicates       []predicate.OTACampaign
+	op                 Op
+	typ                string
+	id                 *uuid.UUID
+	created_at         *time.Time
+	updated_at         *time.Time
+	name               *string
+	target             *otacampaign.Target
+	percent            *int
+	addpercent         *int
+	device_ids         *[]uuid.UUID
+	appenddevice_ids   []uuid.UUID
+	reinstall          *bool
+	restart            *bool
+	window_start       *string
+	window_end         *string
+	timezone           *string
+	failure_percent    *int
+	addfailure_percent *int
+	failure_minimum    *int
+	addfailure_minimum *int
+	status             *otacampaign.Status
+	pause_reason       *string
+	started_at         *time.Time
+	finished_at        *time.Time
+	clearedFields      map[string]struct{}
+	tenant             *uuid.UUID
+	clearedtenant      bool
+	firmware           *uuid.UUID
+	clearedfirmware    bool
+	records            map[uuid.UUID]struct{}
+	removedrecords     map[uuid.UUID]struct{}
+	clearedrecords     bool
+	done               bool
+	oldValue           func(context.Context) (*OTACampaign, error)
+	predicates         []predicate.OTACampaign
 }
 
 var _ ent.Mutation = (*OTACampaignMutation)(nil)
@@ -23498,6 +23822,42 @@ func (m *OTACampaignMutation) ResetFirmwareID() {
 	m.firmware = nil
 }
 
+// SetName sets the "name" field.
+func (m *OTACampaignMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *OTACampaignMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *OTACampaignMutation) ResetName() {
+	m.name = nil
+}
+
 // SetTarget sets the "target" field.
 func (m *OTACampaignMutation) SetTarget(o otacampaign.Target) {
 	m.target = &o
@@ -23641,6 +24001,298 @@ func (m *OTACampaignMutation) ResetDeviceIds() {
 	m.appenddevice_ids = nil
 }
 
+// SetReinstall sets the "reinstall" field.
+func (m *OTACampaignMutation) SetReinstall(b bool) {
+	m.reinstall = &b
+}
+
+// Reinstall returns the value of the "reinstall" field in the mutation.
+func (m *OTACampaignMutation) Reinstall() (r bool, exists bool) {
+	v := m.reinstall
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReinstall returns the old "reinstall" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldReinstall(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReinstall is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReinstall requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReinstall: %w", err)
+	}
+	return oldValue.Reinstall, nil
+}
+
+// ResetReinstall resets all changes to the "reinstall" field.
+func (m *OTACampaignMutation) ResetReinstall() {
+	m.reinstall = nil
+}
+
+// SetRestart sets the "restart" field.
+func (m *OTACampaignMutation) SetRestart(b bool) {
+	m.restart = &b
+}
+
+// Restart returns the value of the "restart" field in the mutation.
+func (m *OTACampaignMutation) Restart() (r bool, exists bool) {
+	v := m.restart
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRestart returns the old "restart" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldRestart(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRestart is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRestart requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRestart: %w", err)
+	}
+	return oldValue.Restart, nil
+}
+
+// ResetRestart resets all changes to the "restart" field.
+func (m *OTACampaignMutation) ResetRestart() {
+	m.restart = nil
+}
+
+// SetWindowStart sets the "window_start" field.
+func (m *OTACampaignMutation) SetWindowStart(s string) {
+	m.window_start = &s
+}
+
+// WindowStart returns the value of the "window_start" field in the mutation.
+func (m *OTACampaignMutation) WindowStart() (r string, exists bool) {
+	v := m.window_start
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWindowStart returns the old "window_start" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldWindowStart(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWindowStart is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWindowStart requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWindowStart: %w", err)
+	}
+	return oldValue.WindowStart, nil
+}
+
+// ResetWindowStart resets all changes to the "window_start" field.
+func (m *OTACampaignMutation) ResetWindowStart() {
+	m.window_start = nil
+}
+
+// SetWindowEnd sets the "window_end" field.
+func (m *OTACampaignMutation) SetWindowEnd(s string) {
+	m.window_end = &s
+}
+
+// WindowEnd returns the value of the "window_end" field in the mutation.
+func (m *OTACampaignMutation) WindowEnd() (r string, exists bool) {
+	v := m.window_end
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWindowEnd returns the old "window_end" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldWindowEnd(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWindowEnd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWindowEnd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWindowEnd: %w", err)
+	}
+	return oldValue.WindowEnd, nil
+}
+
+// ResetWindowEnd resets all changes to the "window_end" field.
+func (m *OTACampaignMutation) ResetWindowEnd() {
+	m.window_end = nil
+}
+
+// SetTimezone sets the "timezone" field.
+func (m *OTACampaignMutation) SetTimezone(s string) {
+	m.timezone = &s
+}
+
+// Timezone returns the value of the "timezone" field in the mutation.
+func (m *OTACampaignMutation) Timezone() (r string, exists bool) {
+	v := m.timezone
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTimezone returns the old "timezone" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldTimezone(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTimezone is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTimezone requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTimezone: %w", err)
+	}
+	return oldValue.Timezone, nil
+}
+
+// ResetTimezone resets all changes to the "timezone" field.
+func (m *OTACampaignMutation) ResetTimezone() {
+	m.timezone = nil
+}
+
+// SetFailurePercent sets the "failure_percent" field.
+func (m *OTACampaignMutation) SetFailurePercent(i int) {
+	m.failure_percent = &i
+	m.addfailure_percent = nil
+}
+
+// FailurePercent returns the value of the "failure_percent" field in the mutation.
+func (m *OTACampaignMutation) FailurePercent() (r int, exists bool) {
+	v := m.failure_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailurePercent returns the old "failure_percent" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldFailurePercent(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailurePercent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailurePercent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailurePercent: %w", err)
+	}
+	return oldValue.FailurePercent, nil
+}
+
+// AddFailurePercent adds i to the "failure_percent" field.
+func (m *OTACampaignMutation) AddFailurePercent(i int) {
+	if m.addfailure_percent != nil {
+		*m.addfailure_percent += i
+	} else {
+		m.addfailure_percent = &i
+	}
+}
+
+// AddedFailurePercent returns the value that was added to the "failure_percent" field in this mutation.
+func (m *OTACampaignMutation) AddedFailurePercent() (r int, exists bool) {
+	v := m.addfailure_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFailurePercent resets all changes to the "failure_percent" field.
+func (m *OTACampaignMutation) ResetFailurePercent() {
+	m.failure_percent = nil
+	m.addfailure_percent = nil
+}
+
+// SetFailureMinimum sets the "failure_minimum" field.
+func (m *OTACampaignMutation) SetFailureMinimum(i int) {
+	m.failure_minimum = &i
+	m.addfailure_minimum = nil
+}
+
+// FailureMinimum returns the value of the "failure_minimum" field in the mutation.
+func (m *OTACampaignMutation) FailureMinimum() (r int, exists bool) {
+	v := m.failure_minimum
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailureMinimum returns the old "failure_minimum" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldFailureMinimum(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailureMinimum is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailureMinimum requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailureMinimum: %w", err)
+	}
+	return oldValue.FailureMinimum, nil
+}
+
+// AddFailureMinimum adds i to the "failure_minimum" field.
+func (m *OTACampaignMutation) AddFailureMinimum(i int) {
+	if m.addfailure_minimum != nil {
+		*m.addfailure_minimum += i
+	} else {
+		m.addfailure_minimum = &i
+	}
+}
+
+// AddedFailureMinimum returns the value that was added to the "failure_minimum" field in this mutation.
+func (m *OTACampaignMutation) AddedFailureMinimum() (r int, exists bool) {
+	v := m.addfailure_minimum
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFailureMinimum resets all changes to the "failure_minimum" field.
+func (m *OTACampaignMutation) ResetFailureMinimum() {
+	m.failure_minimum = nil
+	m.addfailure_minimum = nil
+}
+
 // SetStatus sets the "status" field.
 func (m *OTACampaignMutation) SetStatus(o otacampaign.Status) {
 	m.status = &o
@@ -23675,6 +24327,140 @@ func (m *OTACampaignMutation) OldStatus(ctx context.Context) (v otacampaign.Stat
 // ResetStatus resets all changes to the "status" field.
 func (m *OTACampaignMutation) ResetStatus() {
 	m.status = nil
+}
+
+// SetPauseReason sets the "pause_reason" field.
+func (m *OTACampaignMutation) SetPauseReason(s string) {
+	m.pause_reason = &s
+}
+
+// PauseReason returns the value of the "pause_reason" field in the mutation.
+func (m *OTACampaignMutation) PauseReason() (r string, exists bool) {
+	v := m.pause_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPauseReason returns the old "pause_reason" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldPauseReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPauseReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPauseReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPauseReason: %w", err)
+	}
+	return oldValue.PauseReason, nil
+}
+
+// ResetPauseReason resets all changes to the "pause_reason" field.
+func (m *OTACampaignMutation) ResetPauseReason() {
+	m.pause_reason = nil
+}
+
+// SetStartedAt sets the "started_at" field.
+func (m *OTACampaignMutation) SetStartedAt(t time.Time) {
+	m.started_at = &t
+}
+
+// StartedAt returns the value of the "started_at" field in the mutation.
+func (m *OTACampaignMutation) StartedAt() (r time.Time, exists bool) {
+	v := m.started_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStartedAt returns the old "started_at" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldStartedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStartedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStartedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStartedAt: %w", err)
+	}
+	return oldValue.StartedAt, nil
+}
+
+// ClearStartedAt clears the value of the "started_at" field.
+func (m *OTACampaignMutation) ClearStartedAt() {
+	m.started_at = nil
+	m.clearedFields[otacampaign.FieldStartedAt] = struct{}{}
+}
+
+// StartedAtCleared returns if the "started_at" field was cleared in this mutation.
+func (m *OTACampaignMutation) StartedAtCleared() bool {
+	_, ok := m.clearedFields[otacampaign.FieldStartedAt]
+	return ok
+}
+
+// ResetStartedAt resets all changes to the "started_at" field.
+func (m *OTACampaignMutation) ResetStartedAt() {
+	m.started_at = nil
+	delete(m.clearedFields, otacampaign.FieldStartedAt)
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (m *OTACampaignMutation) SetFinishedAt(t time.Time) {
+	m.finished_at = &t
+}
+
+// FinishedAt returns the value of the "finished_at" field in the mutation.
+func (m *OTACampaignMutation) FinishedAt() (r time.Time, exists bool) {
+	v := m.finished_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFinishedAt returns the old "finished_at" field's value of the OTACampaign entity.
+// If the OTACampaign object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTACampaignMutation) OldFinishedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFinishedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFinishedAt: %w", err)
+	}
+	return oldValue.FinishedAt, nil
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (m *OTACampaignMutation) ClearFinishedAt() {
+	m.finished_at = nil
+	m.clearedFields[otacampaign.FieldFinishedAt] = struct{}{}
+}
+
+// FinishedAtCleared returns if the "finished_at" field was cleared in this mutation.
+func (m *OTACampaignMutation) FinishedAtCleared() bool {
+	_, ok := m.clearedFields[otacampaign.FieldFinishedAt]
+	return ok
+}
+
+// ResetFinishedAt resets all changes to the "finished_at" field.
+func (m *OTACampaignMutation) ResetFinishedAt() {
+	m.finished_at = nil
+	delete(m.clearedFields, otacampaign.FieldFinishedAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -23819,7 +24605,7 @@ func (m *OTACampaignMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OTACampaignMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 19)
 	if m.created_at != nil {
 		fields = append(fields, otacampaign.FieldCreatedAt)
 	}
@@ -23832,6 +24618,9 @@ func (m *OTACampaignMutation) Fields() []string {
 	if m.firmware != nil {
 		fields = append(fields, otacampaign.FieldFirmwareID)
 	}
+	if m.name != nil {
+		fields = append(fields, otacampaign.FieldName)
+	}
 	if m.target != nil {
 		fields = append(fields, otacampaign.FieldTarget)
 	}
@@ -23841,8 +24630,38 @@ func (m *OTACampaignMutation) Fields() []string {
 	if m.device_ids != nil {
 		fields = append(fields, otacampaign.FieldDeviceIds)
 	}
+	if m.reinstall != nil {
+		fields = append(fields, otacampaign.FieldReinstall)
+	}
+	if m.restart != nil {
+		fields = append(fields, otacampaign.FieldRestart)
+	}
+	if m.window_start != nil {
+		fields = append(fields, otacampaign.FieldWindowStart)
+	}
+	if m.window_end != nil {
+		fields = append(fields, otacampaign.FieldWindowEnd)
+	}
+	if m.timezone != nil {
+		fields = append(fields, otacampaign.FieldTimezone)
+	}
+	if m.failure_percent != nil {
+		fields = append(fields, otacampaign.FieldFailurePercent)
+	}
+	if m.failure_minimum != nil {
+		fields = append(fields, otacampaign.FieldFailureMinimum)
+	}
 	if m.status != nil {
 		fields = append(fields, otacampaign.FieldStatus)
+	}
+	if m.pause_reason != nil {
+		fields = append(fields, otacampaign.FieldPauseReason)
+	}
+	if m.started_at != nil {
+		fields = append(fields, otacampaign.FieldStartedAt)
+	}
+	if m.finished_at != nil {
+		fields = append(fields, otacampaign.FieldFinishedAt)
 	}
 	return fields
 }
@@ -23860,14 +24679,36 @@ func (m *OTACampaignMutation) Field(name string) (ent.Value, bool) {
 		return m.TenantID()
 	case otacampaign.FieldFirmwareID:
 		return m.FirmwareID()
+	case otacampaign.FieldName:
+		return m.Name()
 	case otacampaign.FieldTarget:
 		return m.Target()
 	case otacampaign.FieldPercent:
 		return m.Percent()
 	case otacampaign.FieldDeviceIds:
 		return m.DeviceIds()
+	case otacampaign.FieldReinstall:
+		return m.Reinstall()
+	case otacampaign.FieldRestart:
+		return m.Restart()
+	case otacampaign.FieldWindowStart:
+		return m.WindowStart()
+	case otacampaign.FieldWindowEnd:
+		return m.WindowEnd()
+	case otacampaign.FieldTimezone:
+		return m.Timezone()
+	case otacampaign.FieldFailurePercent:
+		return m.FailurePercent()
+	case otacampaign.FieldFailureMinimum:
+		return m.FailureMinimum()
 	case otacampaign.FieldStatus:
 		return m.Status()
+	case otacampaign.FieldPauseReason:
+		return m.PauseReason()
+	case otacampaign.FieldStartedAt:
+		return m.StartedAt()
+	case otacampaign.FieldFinishedAt:
+		return m.FinishedAt()
 	}
 	return nil, false
 }
@@ -23885,14 +24726,36 @@ func (m *OTACampaignMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldTenantID(ctx)
 	case otacampaign.FieldFirmwareID:
 		return m.OldFirmwareID(ctx)
+	case otacampaign.FieldName:
+		return m.OldName(ctx)
 	case otacampaign.FieldTarget:
 		return m.OldTarget(ctx)
 	case otacampaign.FieldPercent:
 		return m.OldPercent(ctx)
 	case otacampaign.FieldDeviceIds:
 		return m.OldDeviceIds(ctx)
+	case otacampaign.FieldReinstall:
+		return m.OldReinstall(ctx)
+	case otacampaign.FieldRestart:
+		return m.OldRestart(ctx)
+	case otacampaign.FieldWindowStart:
+		return m.OldWindowStart(ctx)
+	case otacampaign.FieldWindowEnd:
+		return m.OldWindowEnd(ctx)
+	case otacampaign.FieldTimezone:
+		return m.OldTimezone(ctx)
+	case otacampaign.FieldFailurePercent:
+		return m.OldFailurePercent(ctx)
+	case otacampaign.FieldFailureMinimum:
+		return m.OldFailureMinimum(ctx)
 	case otacampaign.FieldStatus:
 		return m.OldStatus(ctx)
+	case otacampaign.FieldPauseReason:
+		return m.OldPauseReason(ctx)
+	case otacampaign.FieldStartedAt:
+		return m.OldStartedAt(ctx)
+	case otacampaign.FieldFinishedAt:
+		return m.OldFinishedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown OTACampaign field %s", name)
 }
@@ -23930,6 +24793,13 @@ func (m *OTACampaignMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetFirmwareID(v)
 		return nil
+	case otacampaign.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
 	case otacampaign.FieldTarget:
 		v, ok := value.(otacampaign.Target)
 		if !ok {
@@ -23951,12 +24821,82 @@ func (m *OTACampaignMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetDeviceIds(v)
 		return nil
+	case otacampaign.FieldReinstall:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReinstall(v)
+		return nil
+	case otacampaign.FieldRestart:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRestart(v)
+		return nil
+	case otacampaign.FieldWindowStart:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWindowStart(v)
+		return nil
+	case otacampaign.FieldWindowEnd:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWindowEnd(v)
+		return nil
+	case otacampaign.FieldTimezone:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTimezone(v)
+		return nil
+	case otacampaign.FieldFailurePercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailurePercent(v)
+		return nil
+	case otacampaign.FieldFailureMinimum:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailureMinimum(v)
+		return nil
 	case otacampaign.FieldStatus:
 		v, ok := value.(otacampaign.Status)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case otacampaign.FieldPauseReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPauseReason(v)
+		return nil
+	case otacampaign.FieldStartedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStartedAt(v)
+		return nil
+	case otacampaign.FieldFinishedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFinishedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown OTACampaign field %s", name)
@@ -23969,6 +24909,12 @@ func (m *OTACampaignMutation) AddedFields() []string {
 	if m.addpercent != nil {
 		fields = append(fields, otacampaign.FieldPercent)
 	}
+	if m.addfailure_percent != nil {
+		fields = append(fields, otacampaign.FieldFailurePercent)
+	}
+	if m.addfailure_minimum != nil {
+		fields = append(fields, otacampaign.FieldFailureMinimum)
+	}
 	return fields
 }
 
@@ -23979,6 +24925,10 @@ func (m *OTACampaignMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case otacampaign.FieldPercent:
 		return m.AddedPercent()
+	case otacampaign.FieldFailurePercent:
+		return m.AddedFailurePercent()
+	case otacampaign.FieldFailureMinimum:
+		return m.AddedFailureMinimum()
 	}
 	return nil, false
 }
@@ -23995,6 +24945,20 @@ func (m *OTACampaignMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddPercent(v)
 		return nil
+	case otacampaign.FieldFailurePercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFailurePercent(v)
+		return nil
+	case otacampaign.FieldFailureMinimum:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFailureMinimum(v)
+		return nil
 	}
 	return fmt.Errorf("unknown OTACampaign numeric field %s", name)
 }
@@ -24002,7 +24966,14 @@ func (m *OTACampaignMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *OTACampaignMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(otacampaign.FieldStartedAt) {
+		fields = append(fields, otacampaign.FieldStartedAt)
+	}
+	if m.FieldCleared(otacampaign.FieldFinishedAt) {
+		fields = append(fields, otacampaign.FieldFinishedAt)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -24015,6 +24986,14 @@ func (m *OTACampaignMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *OTACampaignMutation) ClearField(name string) error {
+	switch name {
+	case otacampaign.FieldStartedAt:
+		m.ClearStartedAt()
+		return nil
+	case otacampaign.FieldFinishedAt:
+		m.ClearFinishedAt()
+		return nil
+	}
 	return fmt.Errorf("unknown OTACampaign nullable field %s", name)
 }
 
@@ -24034,6 +25013,9 @@ func (m *OTACampaignMutation) ResetField(name string) error {
 	case otacampaign.FieldFirmwareID:
 		m.ResetFirmwareID()
 		return nil
+	case otacampaign.FieldName:
+		m.ResetName()
+		return nil
 	case otacampaign.FieldTarget:
 		m.ResetTarget()
 		return nil
@@ -24043,8 +25025,38 @@ func (m *OTACampaignMutation) ResetField(name string) error {
 	case otacampaign.FieldDeviceIds:
 		m.ResetDeviceIds()
 		return nil
+	case otacampaign.FieldReinstall:
+		m.ResetReinstall()
+		return nil
+	case otacampaign.FieldRestart:
+		m.ResetRestart()
+		return nil
+	case otacampaign.FieldWindowStart:
+		m.ResetWindowStart()
+		return nil
+	case otacampaign.FieldWindowEnd:
+		m.ResetWindowEnd()
+		return nil
+	case otacampaign.FieldTimezone:
+		m.ResetTimezone()
+		return nil
+	case otacampaign.FieldFailurePercent:
+		m.ResetFailurePercent()
+		return nil
+	case otacampaign.FieldFailureMinimum:
+		m.ResetFailureMinimum()
+		return nil
 	case otacampaign.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case otacampaign.FieldPauseReason:
+		m.ResetPauseReason()
+		return nil
+	case otacampaign.FieldStartedAt:
+		m.ResetStartedAt()
+		return nil
+	case otacampaign.FieldFinishedAt:
+		m.ResetFinishedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown OTACampaign field %s", name)
@@ -24173,25 +25185,41 @@ func (m *OTACampaignMutation) ResetEdge(name string) error {
 // OTARecordMutation represents an operation that mutates the OTARecord nodes in the graph.
 type OTARecordMutation struct {
 	config
-	op              Op
-	typ             string
-	id              *uuid.UUID
-	created_at      *time.Time
-	updated_at      *time.Time
-	from_version    *string
-	to_version      *string
-	status          *otarecord.Status
-	error           *string
-	clearedFields   map[string]struct{}
-	tenant          *uuid.UUID
-	clearedtenant   bool
-	campaign        *uuid.UUID
-	clearedcampaign bool
-	device          *uuid.UUID
-	cleareddevice   bool
-	done            bool
-	oldValue        func(context.Context) (*OTARecord, error)
-	predicates      []predicate.OTARecord
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	component        *string
+	source           *otarecord.Source
+	from_version     *string
+	to_version       *string
+	status           *otarecord.Status
+	open             *bool
+	force            *bool
+	attempts         *int
+	addattempts      *int
+	failures         *int
+	addfailures      *int
+	error            *string
+	requested_at     *time.Time
+	offered_at       *time.Time
+	fetched_at       *time.Time
+	restarted_at     *time.Time
+	awaiting_restart *bool
+	finished_at      *time.Time
+	clearedFields    map[string]struct{}
+	tenant           *uuid.UUID
+	clearedtenant    bool
+	campaign         *uuid.UUID
+	clearedcampaign  bool
+	firmware         *uuid.UUID
+	clearedfirmware  bool
+	device           *uuid.UUID
+	cleareddevice    bool
+	done             bool
+	oldValue         func(context.Context) (*OTARecord, error)
+	predicates       []predicate.OTARecord
 }
 
 var _ ent.Mutation = (*OTARecordMutation)(nil)
@@ -24406,42 +25434,6 @@ func (m *OTARecordMutation) ResetTenantID() {
 	m.tenant = nil
 }
 
-// SetCampaignID sets the "campaign_id" field.
-func (m *OTARecordMutation) SetCampaignID(u uuid.UUID) {
-	m.campaign = &u
-}
-
-// CampaignID returns the value of the "campaign_id" field in the mutation.
-func (m *OTARecordMutation) CampaignID() (r uuid.UUID, exists bool) {
-	v := m.campaign
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCampaignID returns the old "campaign_id" field's value of the OTARecord entity.
-// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *OTARecordMutation) OldCampaignID(ctx context.Context) (v uuid.UUID, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCampaignID is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCampaignID requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCampaignID: %w", err)
-	}
-	return oldValue.CampaignID, nil
-}
-
-// ResetCampaignID resets all changes to the "campaign_id" field.
-func (m *OTARecordMutation) ResetCampaignID() {
-	m.campaign = nil
-}
-
 // SetDeviceID sets the "device_id" field.
 func (m *OTARecordMutation) SetDeviceID(u uuid.UUID) {
 	m.device = &u
@@ -24476,6 +25468,163 @@ func (m *OTARecordMutation) OldDeviceID(ctx context.Context) (v uuid.UUID, err e
 // ResetDeviceID resets all changes to the "device_id" field.
 func (m *OTARecordMutation) ResetDeviceID() {
 	m.device = nil
+}
+
+// SetFirmwareID sets the "firmware_id" field.
+func (m *OTARecordMutation) SetFirmwareID(u uuid.UUID) {
+	m.firmware = &u
+}
+
+// FirmwareID returns the value of the "firmware_id" field in the mutation.
+func (m *OTARecordMutation) FirmwareID() (r uuid.UUID, exists bool) {
+	v := m.firmware
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirmwareID returns the old "firmware_id" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldFirmwareID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirmwareID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirmwareID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirmwareID: %w", err)
+	}
+	return oldValue.FirmwareID, nil
+}
+
+// ResetFirmwareID resets all changes to the "firmware_id" field.
+func (m *OTARecordMutation) ResetFirmwareID() {
+	m.firmware = nil
+}
+
+// SetComponent sets the "component" field.
+func (m *OTARecordMutation) SetComponent(s string) {
+	m.component = &s
+}
+
+// Component returns the value of the "component" field in the mutation.
+func (m *OTARecordMutation) Component() (r string, exists bool) {
+	v := m.component
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComponent returns the old "component" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldComponent(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComponent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComponent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComponent: %w", err)
+	}
+	return oldValue.Component, nil
+}
+
+// ResetComponent resets all changes to the "component" field.
+func (m *OTARecordMutation) ResetComponent() {
+	m.component = nil
+}
+
+// SetCampaignID sets the "campaign_id" field.
+func (m *OTARecordMutation) SetCampaignID(u uuid.UUID) {
+	m.campaign = &u
+}
+
+// CampaignID returns the value of the "campaign_id" field in the mutation.
+func (m *OTARecordMutation) CampaignID() (r uuid.UUID, exists bool) {
+	v := m.campaign
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCampaignID returns the old "campaign_id" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldCampaignID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCampaignID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCampaignID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCampaignID: %w", err)
+	}
+	return oldValue.CampaignID, nil
+}
+
+// ClearCampaignID clears the value of the "campaign_id" field.
+func (m *OTARecordMutation) ClearCampaignID() {
+	m.campaign = nil
+	m.clearedFields[otarecord.FieldCampaignID] = struct{}{}
+}
+
+// CampaignIDCleared returns if the "campaign_id" field was cleared in this mutation.
+func (m *OTARecordMutation) CampaignIDCleared() bool {
+	_, ok := m.clearedFields[otarecord.FieldCampaignID]
+	return ok
+}
+
+// ResetCampaignID resets all changes to the "campaign_id" field.
+func (m *OTARecordMutation) ResetCampaignID() {
+	m.campaign = nil
+	delete(m.clearedFields, otarecord.FieldCampaignID)
+}
+
+// SetSource sets the "source" field.
+func (m *OTARecordMutation) SetSource(o otarecord.Source) {
+	m.source = &o
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *OTARecordMutation) Source() (r otarecord.Source, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldSource(ctx context.Context) (v otarecord.Source, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *OTARecordMutation) ResetSource() {
+	m.source = nil
 }
 
 // SetFromVersion sets the "from_version" field.
@@ -24586,6 +25735,190 @@ func (m *OTARecordMutation) ResetStatus() {
 	m.status = nil
 }
 
+// SetOpen sets the "open" field.
+func (m *OTARecordMutation) SetOpen(b bool) {
+	m.open = &b
+}
+
+// Open returns the value of the "open" field in the mutation.
+func (m *OTARecordMutation) Open() (r bool, exists bool) {
+	v := m.open
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOpen returns the old "open" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldOpen(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOpen is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOpen requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOpen: %w", err)
+	}
+	return oldValue.Open, nil
+}
+
+// ResetOpen resets all changes to the "open" field.
+func (m *OTARecordMutation) ResetOpen() {
+	m.open = nil
+}
+
+// SetForce sets the "force" field.
+func (m *OTARecordMutation) SetForce(b bool) {
+	m.force = &b
+}
+
+// Force returns the value of the "force" field in the mutation.
+func (m *OTARecordMutation) Force() (r bool, exists bool) {
+	v := m.force
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldForce returns the old "force" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldForce(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldForce is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldForce requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldForce: %w", err)
+	}
+	return oldValue.Force, nil
+}
+
+// ResetForce resets all changes to the "force" field.
+func (m *OTARecordMutation) ResetForce() {
+	m.force = nil
+}
+
+// SetAttempts sets the "attempts" field.
+func (m *OTARecordMutation) SetAttempts(i int) {
+	m.attempts = &i
+	m.addattempts = nil
+}
+
+// Attempts returns the value of the "attempts" field in the mutation.
+func (m *OTARecordMutation) Attempts() (r int, exists bool) {
+	v := m.attempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAttempts returns the old "attempts" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldAttempts(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAttempts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAttempts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAttempts: %w", err)
+	}
+	return oldValue.Attempts, nil
+}
+
+// AddAttempts adds i to the "attempts" field.
+func (m *OTARecordMutation) AddAttempts(i int) {
+	if m.addattempts != nil {
+		*m.addattempts += i
+	} else {
+		m.addattempts = &i
+	}
+}
+
+// AddedAttempts returns the value that was added to the "attempts" field in this mutation.
+func (m *OTARecordMutation) AddedAttempts() (r int, exists bool) {
+	v := m.addattempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAttempts resets all changes to the "attempts" field.
+func (m *OTARecordMutation) ResetAttempts() {
+	m.attempts = nil
+	m.addattempts = nil
+}
+
+// SetFailures sets the "failures" field.
+func (m *OTARecordMutation) SetFailures(i int) {
+	m.failures = &i
+	m.addfailures = nil
+}
+
+// Failures returns the value of the "failures" field in the mutation.
+func (m *OTARecordMutation) Failures() (r int, exists bool) {
+	v := m.failures
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailures returns the old "failures" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldFailures(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailures is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailures requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailures: %w", err)
+	}
+	return oldValue.Failures, nil
+}
+
+// AddFailures adds i to the "failures" field.
+func (m *OTARecordMutation) AddFailures(i int) {
+	if m.addfailures != nil {
+		*m.addfailures += i
+	} else {
+		m.addfailures = &i
+	}
+}
+
+// AddedFailures returns the value that was added to the "failures" field in this mutation.
+func (m *OTARecordMutation) AddedFailures() (r int, exists bool) {
+	v := m.addfailures
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFailures resets all changes to the "failures" field.
+func (m *OTARecordMutation) ResetFailures() {
+	m.failures = nil
+	m.addfailures = nil
+}
+
 // SetError sets the "error" field.
 func (m *OTARecordMutation) SetError(s string) {
 	m.error = &s
@@ -24620,6 +25953,274 @@ func (m *OTARecordMutation) OldError(ctx context.Context) (v string, err error) 
 // ResetError resets all changes to the "error" field.
 func (m *OTARecordMutation) ResetError() {
 	m.error = nil
+}
+
+// SetRequestedAt sets the "requested_at" field.
+func (m *OTARecordMutation) SetRequestedAt(t time.Time) {
+	m.requested_at = &t
+}
+
+// RequestedAt returns the value of the "requested_at" field in the mutation.
+func (m *OTARecordMutation) RequestedAt() (r time.Time, exists bool) {
+	v := m.requested_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequestedAt returns the old "requested_at" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldRequestedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequestedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequestedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequestedAt: %w", err)
+	}
+	return oldValue.RequestedAt, nil
+}
+
+// ResetRequestedAt resets all changes to the "requested_at" field.
+func (m *OTARecordMutation) ResetRequestedAt() {
+	m.requested_at = nil
+}
+
+// SetOfferedAt sets the "offered_at" field.
+func (m *OTARecordMutation) SetOfferedAt(t time.Time) {
+	m.offered_at = &t
+}
+
+// OfferedAt returns the value of the "offered_at" field in the mutation.
+func (m *OTARecordMutation) OfferedAt() (r time.Time, exists bool) {
+	v := m.offered_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOfferedAt returns the old "offered_at" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldOfferedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOfferedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOfferedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOfferedAt: %w", err)
+	}
+	return oldValue.OfferedAt, nil
+}
+
+// ClearOfferedAt clears the value of the "offered_at" field.
+func (m *OTARecordMutation) ClearOfferedAt() {
+	m.offered_at = nil
+	m.clearedFields[otarecord.FieldOfferedAt] = struct{}{}
+}
+
+// OfferedAtCleared returns if the "offered_at" field was cleared in this mutation.
+func (m *OTARecordMutation) OfferedAtCleared() bool {
+	_, ok := m.clearedFields[otarecord.FieldOfferedAt]
+	return ok
+}
+
+// ResetOfferedAt resets all changes to the "offered_at" field.
+func (m *OTARecordMutation) ResetOfferedAt() {
+	m.offered_at = nil
+	delete(m.clearedFields, otarecord.FieldOfferedAt)
+}
+
+// SetFetchedAt sets the "fetched_at" field.
+func (m *OTARecordMutation) SetFetchedAt(t time.Time) {
+	m.fetched_at = &t
+}
+
+// FetchedAt returns the value of the "fetched_at" field in the mutation.
+func (m *OTARecordMutation) FetchedAt() (r time.Time, exists bool) {
+	v := m.fetched_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFetchedAt returns the old "fetched_at" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldFetchedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFetchedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFetchedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFetchedAt: %w", err)
+	}
+	return oldValue.FetchedAt, nil
+}
+
+// ClearFetchedAt clears the value of the "fetched_at" field.
+func (m *OTARecordMutation) ClearFetchedAt() {
+	m.fetched_at = nil
+	m.clearedFields[otarecord.FieldFetchedAt] = struct{}{}
+}
+
+// FetchedAtCleared returns if the "fetched_at" field was cleared in this mutation.
+func (m *OTARecordMutation) FetchedAtCleared() bool {
+	_, ok := m.clearedFields[otarecord.FieldFetchedAt]
+	return ok
+}
+
+// ResetFetchedAt resets all changes to the "fetched_at" field.
+func (m *OTARecordMutation) ResetFetchedAt() {
+	m.fetched_at = nil
+	delete(m.clearedFields, otarecord.FieldFetchedAt)
+}
+
+// SetRestartedAt sets the "restarted_at" field.
+func (m *OTARecordMutation) SetRestartedAt(t time.Time) {
+	m.restarted_at = &t
+}
+
+// RestartedAt returns the value of the "restarted_at" field in the mutation.
+func (m *OTARecordMutation) RestartedAt() (r time.Time, exists bool) {
+	v := m.restarted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRestartedAt returns the old "restarted_at" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldRestartedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRestartedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRestartedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRestartedAt: %w", err)
+	}
+	return oldValue.RestartedAt, nil
+}
+
+// ClearRestartedAt clears the value of the "restarted_at" field.
+func (m *OTARecordMutation) ClearRestartedAt() {
+	m.restarted_at = nil
+	m.clearedFields[otarecord.FieldRestartedAt] = struct{}{}
+}
+
+// RestartedAtCleared returns if the "restarted_at" field was cleared in this mutation.
+func (m *OTARecordMutation) RestartedAtCleared() bool {
+	_, ok := m.clearedFields[otarecord.FieldRestartedAt]
+	return ok
+}
+
+// ResetRestartedAt resets all changes to the "restarted_at" field.
+func (m *OTARecordMutation) ResetRestartedAt() {
+	m.restarted_at = nil
+	delete(m.clearedFields, otarecord.FieldRestartedAt)
+}
+
+// SetAwaitingRestart sets the "awaiting_restart" field.
+func (m *OTARecordMutation) SetAwaitingRestart(b bool) {
+	m.awaiting_restart = &b
+}
+
+// AwaitingRestart returns the value of the "awaiting_restart" field in the mutation.
+func (m *OTARecordMutation) AwaitingRestart() (r bool, exists bool) {
+	v := m.awaiting_restart
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAwaitingRestart returns the old "awaiting_restart" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldAwaitingRestart(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAwaitingRestart is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAwaitingRestart requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAwaitingRestart: %w", err)
+	}
+	return oldValue.AwaitingRestart, nil
+}
+
+// ResetAwaitingRestart resets all changes to the "awaiting_restart" field.
+func (m *OTARecordMutation) ResetAwaitingRestart() {
+	m.awaiting_restart = nil
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (m *OTARecordMutation) SetFinishedAt(t time.Time) {
+	m.finished_at = &t
+}
+
+// FinishedAt returns the value of the "finished_at" field in the mutation.
+func (m *OTARecordMutation) FinishedAt() (r time.Time, exists bool) {
+	v := m.finished_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFinishedAt returns the old "finished_at" field's value of the OTARecord entity.
+// If the OTARecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OTARecordMutation) OldFinishedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFinishedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFinishedAt: %w", err)
+	}
+	return oldValue.FinishedAt, nil
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (m *OTARecordMutation) ClearFinishedAt() {
+	m.finished_at = nil
+	m.clearedFields[otarecord.FieldFinishedAt] = struct{}{}
+}
+
+// FinishedAtCleared returns if the "finished_at" field was cleared in this mutation.
+func (m *OTARecordMutation) FinishedAtCleared() bool {
+	_, ok := m.clearedFields[otarecord.FieldFinishedAt]
+	return ok
+}
+
+// ResetFinishedAt resets all changes to the "finished_at" field.
+func (m *OTARecordMutation) ResetFinishedAt() {
+	m.finished_at = nil
+	delete(m.clearedFields, otarecord.FieldFinishedAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -24657,7 +26258,7 @@ func (m *OTARecordMutation) ClearCampaign() {
 
 // CampaignCleared reports if the "campaign" edge to the OTACampaign entity was cleared.
 func (m *OTARecordMutation) CampaignCleared() bool {
-	return m.clearedcampaign
+	return m.CampaignIDCleared() || m.clearedcampaign
 }
 
 // CampaignIDs returns the "campaign" edge IDs in the mutation.
@@ -24674,6 +26275,33 @@ func (m *OTARecordMutation) CampaignIDs() (ids []uuid.UUID) {
 func (m *OTARecordMutation) ResetCampaign() {
 	m.campaign = nil
 	m.clearedcampaign = false
+}
+
+// ClearFirmware clears the "firmware" edge to the Firmware entity.
+func (m *OTARecordMutation) ClearFirmware() {
+	m.clearedfirmware = true
+	m.clearedFields[otarecord.FieldFirmwareID] = struct{}{}
+}
+
+// FirmwareCleared reports if the "firmware" edge to the Firmware entity was cleared.
+func (m *OTARecordMutation) FirmwareCleared() bool {
+	return m.clearedfirmware
+}
+
+// FirmwareIDs returns the "firmware" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// FirmwareID instead. It exists only for internal usage by the builders.
+func (m *OTARecordMutation) FirmwareIDs() (ids []uuid.UUID) {
+	if id := m.firmware; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetFirmware resets all changes to the "firmware" edge.
+func (m *OTARecordMutation) ResetFirmware() {
+	m.firmware = nil
+	m.clearedfirmware = false
 }
 
 // ClearDevice clears the "device" edge to the Device entity.
@@ -24737,7 +26365,7 @@ func (m *OTARecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OTARecordMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 22)
 	if m.created_at != nil {
 		fields = append(fields, otarecord.FieldCreatedAt)
 	}
@@ -24747,11 +26375,20 @@ func (m *OTARecordMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, otarecord.FieldTenantID)
 	}
+	if m.device != nil {
+		fields = append(fields, otarecord.FieldDeviceID)
+	}
+	if m.firmware != nil {
+		fields = append(fields, otarecord.FieldFirmwareID)
+	}
+	if m.component != nil {
+		fields = append(fields, otarecord.FieldComponent)
+	}
 	if m.campaign != nil {
 		fields = append(fields, otarecord.FieldCampaignID)
 	}
-	if m.device != nil {
-		fields = append(fields, otarecord.FieldDeviceID)
+	if m.source != nil {
+		fields = append(fields, otarecord.FieldSource)
 	}
 	if m.from_version != nil {
 		fields = append(fields, otarecord.FieldFromVersion)
@@ -24762,8 +26399,38 @@ func (m *OTARecordMutation) Fields() []string {
 	if m.status != nil {
 		fields = append(fields, otarecord.FieldStatus)
 	}
+	if m.open != nil {
+		fields = append(fields, otarecord.FieldOpen)
+	}
+	if m.force != nil {
+		fields = append(fields, otarecord.FieldForce)
+	}
+	if m.attempts != nil {
+		fields = append(fields, otarecord.FieldAttempts)
+	}
+	if m.failures != nil {
+		fields = append(fields, otarecord.FieldFailures)
+	}
 	if m.error != nil {
 		fields = append(fields, otarecord.FieldError)
+	}
+	if m.requested_at != nil {
+		fields = append(fields, otarecord.FieldRequestedAt)
+	}
+	if m.offered_at != nil {
+		fields = append(fields, otarecord.FieldOfferedAt)
+	}
+	if m.fetched_at != nil {
+		fields = append(fields, otarecord.FieldFetchedAt)
+	}
+	if m.restarted_at != nil {
+		fields = append(fields, otarecord.FieldRestartedAt)
+	}
+	if m.awaiting_restart != nil {
+		fields = append(fields, otarecord.FieldAwaitingRestart)
+	}
+	if m.finished_at != nil {
+		fields = append(fields, otarecord.FieldFinishedAt)
 	}
 	return fields
 }
@@ -24779,18 +26446,44 @@ func (m *OTARecordMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case otarecord.FieldTenantID:
 		return m.TenantID()
-	case otarecord.FieldCampaignID:
-		return m.CampaignID()
 	case otarecord.FieldDeviceID:
 		return m.DeviceID()
+	case otarecord.FieldFirmwareID:
+		return m.FirmwareID()
+	case otarecord.FieldComponent:
+		return m.Component()
+	case otarecord.FieldCampaignID:
+		return m.CampaignID()
+	case otarecord.FieldSource:
+		return m.Source()
 	case otarecord.FieldFromVersion:
 		return m.FromVersion()
 	case otarecord.FieldToVersion:
 		return m.ToVersion()
 	case otarecord.FieldStatus:
 		return m.Status()
+	case otarecord.FieldOpen:
+		return m.Open()
+	case otarecord.FieldForce:
+		return m.Force()
+	case otarecord.FieldAttempts:
+		return m.Attempts()
+	case otarecord.FieldFailures:
+		return m.Failures()
 	case otarecord.FieldError:
 		return m.Error()
+	case otarecord.FieldRequestedAt:
+		return m.RequestedAt()
+	case otarecord.FieldOfferedAt:
+		return m.OfferedAt()
+	case otarecord.FieldFetchedAt:
+		return m.FetchedAt()
+	case otarecord.FieldRestartedAt:
+		return m.RestartedAt()
+	case otarecord.FieldAwaitingRestart:
+		return m.AwaitingRestart()
+	case otarecord.FieldFinishedAt:
+		return m.FinishedAt()
 	}
 	return nil, false
 }
@@ -24806,18 +26499,44 @@ func (m *OTARecordMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldUpdatedAt(ctx)
 	case otarecord.FieldTenantID:
 		return m.OldTenantID(ctx)
-	case otarecord.FieldCampaignID:
-		return m.OldCampaignID(ctx)
 	case otarecord.FieldDeviceID:
 		return m.OldDeviceID(ctx)
+	case otarecord.FieldFirmwareID:
+		return m.OldFirmwareID(ctx)
+	case otarecord.FieldComponent:
+		return m.OldComponent(ctx)
+	case otarecord.FieldCampaignID:
+		return m.OldCampaignID(ctx)
+	case otarecord.FieldSource:
+		return m.OldSource(ctx)
 	case otarecord.FieldFromVersion:
 		return m.OldFromVersion(ctx)
 	case otarecord.FieldToVersion:
 		return m.OldToVersion(ctx)
 	case otarecord.FieldStatus:
 		return m.OldStatus(ctx)
+	case otarecord.FieldOpen:
+		return m.OldOpen(ctx)
+	case otarecord.FieldForce:
+		return m.OldForce(ctx)
+	case otarecord.FieldAttempts:
+		return m.OldAttempts(ctx)
+	case otarecord.FieldFailures:
+		return m.OldFailures(ctx)
 	case otarecord.FieldError:
 		return m.OldError(ctx)
+	case otarecord.FieldRequestedAt:
+		return m.OldRequestedAt(ctx)
+	case otarecord.FieldOfferedAt:
+		return m.OldOfferedAt(ctx)
+	case otarecord.FieldFetchedAt:
+		return m.OldFetchedAt(ctx)
+	case otarecord.FieldRestartedAt:
+		return m.OldRestartedAt(ctx)
+	case otarecord.FieldAwaitingRestart:
+		return m.OldAwaitingRestart(ctx)
+	case otarecord.FieldFinishedAt:
+		return m.OldFinishedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown OTARecord field %s", name)
 }
@@ -24848,6 +26567,27 @@ func (m *OTARecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetTenantID(v)
 		return nil
+	case otarecord.FieldDeviceID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceID(v)
+		return nil
+	case otarecord.FieldFirmwareID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirmwareID(v)
+		return nil
+	case otarecord.FieldComponent:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComponent(v)
+		return nil
 	case otarecord.FieldCampaignID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -24855,12 +26595,12 @@ func (m *OTARecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCampaignID(v)
 		return nil
-	case otarecord.FieldDeviceID:
-		v, ok := value.(uuid.UUID)
+	case otarecord.FieldSource:
+		v, ok := value.(otarecord.Source)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetDeviceID(v)
+		m.SetSource(v)
 		return nil
 	case otarecord.FieldFromVersion:
 		v, ok := value.(string)
@@ -24883,12 +26623,82 @@ func (m *OTARecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetStatus(v)
 		return nil
+	case otarecord.FieldOpen:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOpen(v)
+		return nil
+	case otarecord.FieldForce:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetForce(v)
+		return nil
+	case otarecord.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAttempts(v)
+		return nil
+	case otarecord.FieldFailures:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailures(v)
+		return nil
 	case otarecord.FieldError:
 		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetError(v)
+		return nil
+	case otarecord.FieldRequestedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequestedAt(v)
+		return nil
+	case otarecord.FieldOfferedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOfferedAt(v)
+		return nil
+	case otarecord.FieldFetchedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFetchedAt(v)
+		return nil
+	case otarecord.FieldRestartedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRestartedAt(v)
+		return nil
+	case otarecord.FieldAwaitingRestart:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAwaitingRestart(v)
+		return nil
+	case otarecord.FieldFinishedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFinishedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown OTARecord field %s", name)
@@ -24897,13 +26707,26 @@ func (m *OTARecordMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *OTARecordMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addattempts != nil {
+		fields = append(fields, otarecord.FieldAttempts)
+	}
+	if m.addfailures != nil {
+		fields = append(fields, otarecord.FieldFailures)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *OTARecordMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case otarecord.FieldAttempts:
+		return m.AddedAttempts()
+	case otarecord.FieldFailures:
+		return m.AddedFailures()
+	}
 	return nil, false
 }
 
@@ -24912,6 +26735,20 @@ func (m *OTARecordMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *OTARecordMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case otarecord.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAttempts(v)
+		return nil
+	case otarecord.FieldFailures:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFailures(v)
+		return nil
 	}
 	return fmt.Errorf("unknown OTARecord numeric field %s", name)
 }
@@ -24919,7 +26756,23 @@ func (m *OTARecordMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *OTARecordMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(otarecord.FieldCampaignID) {
+		fields = append(fields, otarecord.FieldCampaignID)
+	}
+	if m.FieldCleared(otarecord.FieldOfferedAt) {
+		fields = append(fields, otarecord.FieldOfferedAt)
+	}
+	if m.FieldCleared(otarecord.FieldFetchedAt) {
+		fields = append(fields, otarecord.FieldFetchedAt)
+	}
+	if m.FieldCleared(otarecord.FieldRestartedAt) {
+		fields = append(fields, otarecord.FieldRestartedAt)
+	}
+	if m.FieldCleared(otarecord.FieldFinishedAt) {
+		fields = append(fields, otarecord.FieldFinishedAt)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -24932,6 +26785,23 @@ func (m *OTARecordMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *OTARecordMutation) ClearField(name string) error {
+	switch name {
+	case otarecord.FieldCampaignID:
+		m.ClearCampaignID()
+		return nil
+	case otarecord.FieldOfferedAt:
+		m.ClearOfferedAt()
+		return nil
+	case otarecord.FieldFetchedAt:
+		m.ClearFetchedAt()
+		return nil
+	case otarecord.FieldRestartedAt:
+		m.ClearRestartedAt()
+		return nil
+	case otarecord.FieldFinishedAt:
+		m.ClearFinishedAt()
+		return nil
+	}
 	return fmt.Errorf("unknown OTARecord nullable field %s", name)
 }
 
@@ -24948,11 +26818,20 @@ func (m *OTARecordMutation) ResetField(name string) error {
 	case otarecord.FieldTenantID:
 		m.ResetTenantID()
 		return nil
+	case otarecord.FieldDeviceID:
+		m.ResetDeviceID()
+		return nil
+	case otarecord.FieldFirmwareID:
+		m.ResetFirmwareID()
+		return nil
+	case otarecord.FieldComponent:
+		m.ResetComponent()
+		return nil
 	case otarecord.FieldCampaignID:
 		m.ResetCampaignID()
 		return nil
-	case otarecord.FieldDeviceID:
-		m.ResetDeviceID()
+	case otarecord.FieldSource:
+		m.ResetSource()
 		return nil
 	case otarecord.FieldFromVersion:
 		m.ResetFromVersion()
@@ -24963,8 +26842,38 @@ func (m *OTARecordMutation) ResetField(name string) error {
 	case otarecord.FieldStatus:
 		m.ResetStatus()
 		return nil
+	case otarecord.FieldOpen:
+		m.ResetOpen()
+		return nil
+	case otarecord.FieldForce:
+		m.ResetForce()
+		return nil
+	case otarecord.FieldAttempts:
+		m.ResetAttempts()
+		return nil
+	case otarecord.FieldFailures:
+		m.ResetFailures()
+		return nil
 	case otarecord.FieldError:
 		m.ResetError()
+		return nil
+	case otarecord.FieldRequestedAt:
+		m.ResetRequestedAt()
+		return nil
+	case otarecord.FieldOfferedAt:
+		m.ResetOfferedAt()
+		return nil
+	case otarecord.FieldFetchedAt:
+		m.ResetFetchedAt()
+		return nil
+	case otarecord.FieldRestartedAt:
+		m.ResetRestartedAt()
+		return nil
+	case otarecord.FieldAwaitingRestart:
+		m.ResetAwaitingRestart()
+		return nil
+	case otarecord.FieldFinishedAt:
+		m.ResetFinishedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown OTARecord field %s", name)
@@ -24972,12 +26881,15 @@ func (m *OTARecordMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *OTARecordMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.tenant != nil {
 		edges = append(edges, otarecord.EdgeTenant)
 	}
 	if m.campaign != nil {
 		edges = append(edges, otarecord.EdgeCampaign)
+	}
+	if m.firmware != nil {
+		edges = append(edges, otarecord.EdgeFirmware)
 	}
 	if m.device != nil {
 		edges = append(edges, otarecord.EdgeDevice)
@@ -24997,6 +26909,10 @@ func (m *OTARecordMutation) AddedIDs(name string) []ent.Value {
 		if id := m.campaign; id != nil {
 			return []ent.Value{*id}
 		}
+	case otarecord.EdgeFirmware:
+		if id := m.firmware; id != nil {
+			return []ent.Value{*id}
+		}
 	case otarecord.EdgeDevice:
 		if id := m.device; id != nil {
 			return []ent.Value{*id}
@@ -25007,7 +26923,7 @@ func (m *OTARecordMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *OTARecordMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	return edges
 }
 
@@ -25019,12 +26935,15 @@ func (m *OTARecordMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *OTARecordMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedtenant {
 		edges = append(edges, otarecord.EdgeTenant)
 	}
 	if m.clearedcampaign {
 		edges = append(edges, otarecord.EdgeCampaign)
+	}
+	if m.clearedfirmware {
+		edges = append(edges, otarecord.EdgeFirmware)
 	}
 	if m.cleareddevice {
 		edges = append(edges, otarecord.EdgeDevice)
@@ -25040,6 +26959,8 @@ func (m *OTARecordMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case otarecord.EdgeCampaign:
 		return m.clearedcampaign
+	case otarecord.EdgeFirmware:
+		return m.clearedfirmware
 	case otarecord.EdgeDevice:
 		return m.cleareddevice
 	}
@@ -25055,6 +26976,9 @@ func (m *OTARecordMutation) ClearEdge(name string) error {
 		return nil
 	case otarecord.EdgeCampaign:
 		m.ClearCampaign()
+		return nil
+	case otarecord.EdgeFirmware:
+		m.ClearFirmware()
 		return nil
 	case otarecord.EdgeDevice:
 		m.ClearDevice()
@@ -25072,6 +26996,9 @@ func (m *OTARecordMutation) ResetEdge(name string) error {
 		return nil
 	case otarecord.EdgeCampaign:
 		m.ResetCampaign()
+		return nil
+	case otarecord.EdgeFirmware:
+		m.ResetFirmware()
 		return nil
 	case otarecord.EdgeDevice:
 		m.ResetDevice()

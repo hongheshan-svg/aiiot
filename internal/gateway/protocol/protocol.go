@@ -15,6 +15,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/core/plugin"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra"
@@ -213,6 +214,22 @@ type Env struct {
 	Tokens  *token.Signer
 	Log     *slog.Logger
 	Metrics prometheus.Registerer
+	// Firmware decides what a device is to install. It may be nil, as for
+	// operator commands: nothing is offered then.
+	Firmware *firmware.Service
+}
+
+// Upgrader is an optional interface of an Adapter whose devices can have their
+// firmware upgraded. Such an adapter encodes core.FirmwareCheck if it says
+// Restart, and core.FirmwareUpgrade if it says Push.
+type Upgrader interface {
+	Upgrades() firmware.Support
+}
+
+// UpgradeSession is an optional interface of a Session of a Push adapter whose
+// devices differ: false keeps the device from being offered anything.
+type UpgradeSession interface {
+	TakesUpgrades() bool
 }
 
 // Factory builds an adapter.

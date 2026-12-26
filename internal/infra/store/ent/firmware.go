@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -34,18 +35,26 @@ type Firmware struct {
 	BoardType string `json:"board_type,omitempty"`
 	// The part the image is for, such as an application; "" is the main firmware.
 	Component string `json:"component,omitempty"`
+	// How the image was checked, such as "esp".
+	Kind string `json:"kind,omitempty"`
+	// Chip holds the value of the "chip" field.
+	Chip string `json:"chip,omitempty"`
+	// ProjectName holds the value of the "project_name" field.
+	ProjectName string `json:"project_name,omitempty"`
+	// Only devices that run at least this version are offered the image.
+	MinVersion string `json:"min_version,omitempty"`
 	// BlobKey holds the value of the "blob_key" field.
 	BlobKey string `json:"blob_key,omitempty"`
 	// Size holds the value of the "size" field.
 	Size int64 `json:"size,omitempty"`
 	// Sha256 holds the value of the "sha256" field.
 	Sha256 string `json:"sha256,omitempty"`
-	// ReleaseNotes holds the value of the "release_notes" field.
-	ReleaseNotes string `json:"release_notes,omitempty"`
-	// Force holds the value of the "force" field.
-	Force bool `json:"force,omitempty"`
+	// By BCP 47 tag.
+	ReleaseNotes map[string]string `json:"release_notes,omitempty"`
 	// Status holds the value of the "status" field.
 	Status firmware.Status `json:"status,omitempty"`
+	// ReleasedAt holds the value of the "released_at" field.
+	ReleasedAt *time.Time `json:"released_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the FirmwareQuery when eager-loading is set.
 	Edges        FirmwareEdges `json:"edges"`
@@ -90,13 +99,13 @@ func (*Firmware) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case firmware.FieldForce:
-			values[i] = new(sql.NullBool)
+		case firmware.FieldReleaseNotes:
+			values[i] = new([]byte)
 		case firmware.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case firmware.FieldVersion, firmware.FieldBoardType, firmware.FieldComponent, firmware.FieldBlobKey, firmware.FieldSha256, firmware.FieldReleaseNotes, firmware.FieldStatus:
+		case firmware.FieldVersion, firmware.FieldBoardType, firmware.FieldComponent, firmware.FieldKind, firmware.FieldChip, firmware.FieldProjectName, firmware.FieldMinVersion, firmware.FieldBlobKey, firmware.FieldSha256, firmware.FieldStatus:
 			values[i] = new(sql.NullString)
-		case firmware.FieldCreatedAt, firmware.FieldUpdatedAt:
+		case firmware.FieldCreatedAt, firmware.FieldUpdatedAt, firmware.FieldReleasedAt:
 			values[i] = new(sql.NullTime)
 		case firmware.FieldID, firmware.FieldTenantID, firmware.FieldProductID:
 			values[i] = new(uuid.UUID)
@@ -163,6 +172,30 @@ func (_m *Firmware) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Component = value.String
 			}
+		case firmware.FieldKind:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field kind", values[i])
+			} else if value.Valid {
+				_m.Kind = value.String
+			}
+		case firmware.FieldChip:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field chip", values[i])
+			} else if value.Valid {
+				_m.Chip = value.String
+			}
+		case firmware.FieldProjectName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field project_name", values[i])
+			} else if value.Valid {
+				_m.ProjectName = value.String
+			}
+		case firmware.FieldMinVersion:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field min_version", values[i])
+			} else if value.Valid {
+				_m.MinVersion = value.String
+			}
 		case firmware.FieldBlobKey:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field blob_key", values[i])
@@ -182,22 +215,25 @@ func (_m *Firmware) assignValues(columns []string, values []any) error {
 				_m.Sha256 = value.String
 			}
 		case firmware.FieldReleaseNotes:
-			if value, ok := values[i].(*sql.NullString); !ok {
+			if value, ok := values[i].(*[]byte); !ok {
 				return fmt.Errorf("unexpected type %T for field release_notes", values[i])
-			} else if value.Valid {
-				_m.ReleaseNotes = value.String
-			}
-		case firmware.FieldForce:
-			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field force", values[i])
-			} else if value.Valid {
-				_m.Force = value.Bool
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ReleaseNotes); err != nil {
+					return fmt.Errorf("unmarshal field release_notes: %w", err)
+				}
 			}
 		case firmware.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
 			} else if value.Valid {
 				_m.Status = firmware.Status(value.String)
+			}
+		case firmware.FieldReleasedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field released_at", values[i])
+			} else if value.Valid {
+				_m.ReleasedAt = new(time.Time)
+				*_m.ReleasedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -266,6 +302,18 @@ func (_m *Firmware) String() string {
 	builder.WriteString("component=")
 	builder.WriteString(_m.Component)
 	builder.WriteString(", ")
+	builder.WriteString("kind=")
+	builder.WriteString(_m.Kind)
+	builder.WriteString(", ")
+	builder.WriteString("chip=")
+	builder.WriteString(_m.Chip)
+	builder.WriteString(", ")
+	builder.WriteString("project_name=")
+	builder.WriteString(_m.ProjectName)
+	builder.WriteString(", ")
+	builder.WriteString("min_version=")
+	builder.WriteString(_m.MinVersion)
+	builder.WriteString(", ")
 	builder.WriteString("blob_key=")
 	builder.WriteString(_m.BlobKey)
 	builder.WriteString(", ")
@@ -276,13 +324,15 @@ func (_m *Firmware) String() string {
 	builder.WriteString(_m.Sha256)
 	builder.WriteString(", ")
 	builder.WriteString("release_notes=")
-	builder.WriteString(_m.ReleaseNotes)
-	builder.WriteString(", ")
-	builder.WriteString("force=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Force))
+	builder.WriteString(fmt.Sprintf("%v", _m.ReleaseNotes))
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	if v := _m.ReleasedAt; v != nil {
+		builder.WriteString("released_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

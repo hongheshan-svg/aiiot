@@ -12,6 +12,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/blobtrash"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/downlink"
 	"github.com/hongheshan-svg/aiiot/internal/infra/blob"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
@@ -40,6 +41,8 @@ type role struct {
 	every     time.Duration // between two removals
 	removed   prometheus.Counter
 
+	upgrades *firmware.Service // nil without a database and a configuration
+
 	stop context.CancelFunc
 	jobs sync.WaitGroup
 }
@@ -53,6 +56,12 @@ func New(h app.Host) (app.Component, error) {
 	}
 	if h.Infra.Config != nil {
 		r.retention = h.Infra.Config.TSDB.Retention
+		if c := h.Infra.Config.Firmware; r.store != nil {
+			// Sweeping needs no link secret and serves no file.
+			r.upgrades = firmware.New(r.store, h.Infra.KV, h.Infra.Blob, firmware.Options{
+				AttemptTimeout: c.AttemptTimeout, PendingTimeout: c.PendingTimeout, Log: r.log,
+			})
+		}
 	}
 	if h.Metrics != nil {
 		if err := h.Metrics.Register(r.removed); err != nil {
@@ -75,6 +84,9 @@ func (r *role) Start(context.Context) error {
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.empty) })
 		r.jobs.Go(func() { repeat(ctx, r.interval, r.expireRecordings) })
 	}
+	if r.upgrades != nil {
+		r.jobs.Go(func() { repeat(ctx, r.upgrades.SweepInterval(r.interval), r.overdue) })
+	}
 	if r.samples != nil && r.retention > 0 {
 		// On its own: the first removal after the retention is set may take long.
 		r.jobs.Go(func() { repeat(ctx, r.every, r.expire) })
@@ -93,6 +105,17 @@ func repeat(ctx context.Context, interval time.Duration, job func(context.Contex
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// overdue fails the firmware upgrades that have run out of time.
+func (r *role) overdue(ctx context.Context) {
+	n, err := r.upgrades.Sweep(tenancy.Bypass(ctx, tenancy.Background))
+	if n > 0 {
+		r.log.Info("failed overdue firmware upgrades", "count", n)
+	}
+	if err != nil && ctx.Err() == nil {
+		r.log.Warn("could not sweep the firmware upgrades", "error", err)
 	}
 }
 

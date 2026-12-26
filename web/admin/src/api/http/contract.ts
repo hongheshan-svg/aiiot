@@ -5,7 +5,7 @@ export type Schemas = {
   Id: string
   Problem: { type: string; title: string; status: number; detail?: string | null; code: Schemas['ErrorCode']; request_id?: string | null; errors?: Array<Schemas['FieldError']> }
   FieldError: { field: string; code: string; message?: string | null; detail?: string }
-  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large'
+  ErrorCode: 'request.malformed' | 'request.validation_failed' | 'request.rate_limited' | 'request.idempotency_conflict' | 'request.unknown_route' | 'request.method_not_allowed' | 'server.internal' | 'server.unavailable' | 'auth.token_invalid' | 'auth.token_expired' | 'auth.refresh_token_invalid' | 'auth.account_disabled' | 'auth.invalid_credentials' | 'auth.too_many_attempts' | 'admin.permission_denied' | 'admin.tenant_required' | 'admin.tenant_header_not_allowed' | 'tenant.suspended' | 'tenant.not_found' | 'tenant.already_exists' | 'account.not_found' | 'account.username_taken' | 'account.email_taken' | 'account.role_not_allowed' | 'account.self_change_not_allowed' | 'account.last_platform_admin' | 'category.not_found' | 'category.key_taken' | 'category.in_use' | 'category.limit_reached' | 'product.not_found' | 'product.key_taken' | 'product.not_preregistered' | 'device.not_found' | 'device.already_exists' | 'device.bound' | 'device.has_devices_behind' | 'device.disabled' | 'device.nested_parent' | 'device.has_children' | 'device.address_taken' | 'device.protocol_mismatch' | 'device.not_behind_gateway' | 'device.already_bound' | 'device.behind_gateway' | 'device.service_not_found' | 'group.not_found' | 'group.not_empty' | 'group.cycle' | 'group.too_deep' | 'alarm.not_found' | 'alarm_rule.not_found' | 'command.not_found' | 'command.not_cancellable' | 'app_user.not_found' | 'chat.session_not_found' | 'brand.not_found' | 'brand.content_rejected' | 'credential.not_found' | 'credential.name_taken' | 'agent.not_found' | 'agent.content_rejected' | 'agent.voice_unavailable' | 'wake_word.not_found' | 'wake_word.exists' | 'wake_word.unsupported' | 'wake_model.not_found' | 'wake_model.exists' | 'wake_model.wrong_state' | 'wake_model.no_file' | 'wake_model.in_use' | 'wake_model.not_deliverable' | 'wake_recording.not_found' | 'upload.too_large' | 'firmware.not_found' | 'firmware.campaign_not_found' | 'firmware.already_exists' | 'firmware.too_large' | 'firmware.wrong_status' | 'firmware.unsupported' | 'firmware.behind_gateway' | 'firmware.not_newer' | 'firmware.wrong_device' | 'firmware.nothing_to_upgrade' | 'firmware.upgrade_in_progress' | 'firmware.unavailable'
   Role: 'platform_admin' | 'tenant_admin' | 'operator' | 'viewer'
   Password: string
   Username: string
@@ -166,6 +166,20 @@ export type Schemas = {
   WakeSample: { id: Schemas['Id']; language: string; model_version: string; sensitivity: string; duration_ms: number; created_at: string; expires_at: string; audio?: string }
   WakeSampleList: { items: Array<Schemas['WakeSample']>; next_cursor: string }
   WakeDelivery: { ttl_seconds?: number; wait_seconds?: number }
+  Firmware: { id: Schemas['Id']; product_id: Schemas['Id']; version: string; component: string; board_type: string; kind: 'esp' | 'binary'; chip: string; project_name: string; min_version: string; size: number; sha256: string; release_notes: Record<string, string>; status: 'draft' | 'released' | 'withdrawn'; released_at: string | null; created_at: string }
+  FirmwareList: { items: Array<Schemas['Firmware']>; next_cursor: string }
+  FirmwareUpload: { file: string; product_id: Schemas['Id']; version: string; component?: string; board_type?: string; kind?: 'esp' | 'binary'; chip?: string; project_name?: string; min_version?: string; release_notes?: string }
+  FirmwareUpdate: { release_notes: Record<string, string> }
+  FirmwareCampaign: { id: Schemas['Id']; name: string; firmware: Schemas['Firmware']; target: 'all' | 'percent' | 'devices'; percent: number; device_ids: Array<Schemas['Id']>; reinstall: boolean; restart: boolean; window_start: string; window_end: string; timezone: string; failure_percent: number; failure_minimum: number; status: 'draft' | 'running' | 'paused' | 'done'; pause_reason: string; started_at: string | null; finished_at: string | null; created_at: string; progress?: Schemas['FirmwareProgress'] }
+  FirmwareProgress: { pending: number; offered: number; downloading: number; succeeded: number; failed: number; cancelled: number; tried: number; unsuccessful: number; unverified: number; insecure_link: number; failures: Record<string, number> }
+  FirmwareCampaignList: { items: Array<Schemas['FirmwareCampaign']>; next_cursor: string }
+  NewFirmwareCampaign: { name?: string; firmware_id: Schemas['Id']; target: 'all' | 'percent' | 'devices'; percent?: number; device_ids?: Array<Schemas['Id']>; reinstall?: boolean; restart?: boolean; window_start?: string; window_end?: string; timezone?: string; failure_percent?: number; failure_minimum?: number }
+  FirmwareCampaignUpdate: { name?: string; percent?: number; failure_percent?: number; failure_minimum?: number }
+  FirmwareUpgradeState: 'pending' | 'offered' | 'downloading' | 'succeeded' | 'unverified' | 'failed' | 'cancelled'
+  FirmwareUpgrade: { id: Schemas['Id']; device_id: Schemas['Id']; firmware_id: Schemas['Id']; campaign_id: Schemas['Id'] | null; component: string; source: 'campaign' | 'owner' | 'operator'; from_version: string; to_version: string; status: Schemas['FirmwareUpgradeState']; force: boolean; attempts: number; error: string; requested_at: string; restarted_at: string | null; offered_at: string | null; finished_at: string | null }
+  FirmwareUpgradeList: { items: Array<Schemas['FirmwareUpgrade']>; next_cursor: string }
+  DeviceFirmwareState: { version: string; board_type: string; components: Record<string, string>; upgrades: Array<Schemas['FirmwareUpgrade']> }
+  FirmwareUpgradeRequest: { firmware_id?: Schemas['Id']; reinstall?: boolean }
 }
 
 export type Operations = {
@@ -699,6 +713,101 @@ export type Operations = {
     body: Schemas['WakeDelivery']
     response: Schemas['Command']
   }
+  'GET /firmware': {
+    query: { limit?: number; cursor?: string; product_id?: string; status?: 'draft' | 'released' | 'withdrawn' }
+    body: never
+    response: Schemas['FirmwareList']
+  }
+  'POST /firmware': {
+    query: never
+    body: Schemas['FirmwareUpload']
+    response: Schemas['Firmware']
+  }
+  'GET /firmware/{firmware_id}': {
+    query: never
+    body: never
+    response: Schemas['Firmware']
+  }
+  'PATCH /firmware/{firmware_id}': {
+    query: never
+    body: Schemas['FirmwareUpdate']
+    response: Schemas['Firmware']
+  }
+  'DELETE /firmware/{firmware_id}': {
+    query: never
+    body: never
+    response: void
+  }
+  'POST /firmware/{firmware_id}/release': {
+    query: never
+    body: never
+    response: Schemas['Firmware']
+  }
+  'POST /firmware/{firmware_id}/withdraw': {
+    query: never
+    body: never
+    response: Schemas['Firmware']
+  }
+  'GET /firmware-campaigns': {
+    query: { limit?: number; cursor?: string }
+    body: never
+    response: Schemas['FirmwareCampaignList']
+  }
+  'POST /firmware-campaigns': {
+    query: never
+    body: Schemas['NewFirmwareCampaign']
+    response: Schemas['FirmwareCampaign']
+  }
+  'GET /firmware-campaigns/{campaign_id}': {
+    query: never
+    body: never
+    response: Schemas['FirmwareCampaign']
+  }
+  'PATCH /firmware-campaigns/{campaign_id}': {
+    query: never
+    body: Schemas['FirmwareCampaignUpdate']
+    response: Schemas['FirmwareCampaign']
+  }
+  'POST /firmware-campaigns/{campaign_id}/start': {
+    query: never
+    body: never
+    response: Schemas['FirmwareCampaign']
+  }
+  'POST /firmware-campaigns/{campaign_id}/pause': {
+    query: never
+    body: never
+    response: Schemas['FirmwareCampaign']
+  }
+  'POST /firmware-campaigns/{campaign_id}/resume': {
+    query: never
+    body: never
+    response: Schemas['FirmwareCampaign']
+  }
+  'POST /firmware-campaigns/{campaign_id}/end': {
+    query: never
+    body: never
+    response: Schemas['FirmwareCampaign']
+  }
+  'GET /firmware-campaigns/{campaign_id}/devices': {
+    query: { limit?: number; cursor?: string; status?: Schemas['FirmwareUpgradeState'] }
+    body: never
+    response: Schemas['FirmwareUpgradeList']
+  }
+  'GET /devices/{device_id}/firmware': {
+    query: never
+    body: never
+    response: Schemas['DeviceFirmwareState']
+  }
+  'POST /devices/{device_id}/firmware/upgrade': {
+    query: never
+    body: Schemas['FirmwareUpgradeRequest']
+    response: Schemas['FirmwareUpgrade']
+  }
+  'POST /devices/{device_id}/firmware/cancel': {
+    query: never
+    body: never
+    response: void
+  }
 }
 
 export const errorCodes = [
@@ -776,4 +885,16 @@ export const errorCodes = [
   'wake_model.not_deliverable',
   'wake_recording.not_found',
   'upload.too_large',
+  'firmware.not_found',
+  'firmware.campaign_not_found',
+  'firmware.already_exists',
+  'firmware.too_large',
+  'firmware.wrong_status',
+  'firmware.unsupported',
+  'firmware.behind_gateway',
+  'firmware.not_newer',
+  'firmware.wrong_device',
+  'firmware.nothing_to_upgrade',
+  'firmware.upgrade_in_progress',
+  'firmware.unavailable',
 ] as const

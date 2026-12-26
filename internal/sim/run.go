@@ -34,6 +34,14 @@ func (r *Result) Audio() []int16 {
 func (d *Device) Run(ctx context.Context) *Result {
 	r := &Result{Device: d.cfg.Identity.MAC}
 	r.Err = d.run(ctx, r)
+	// Told to restart for an upgrade: it boots again and plays the scenario.
+	for range maxInstalls {
+		if !errors.Is(r.Err, ErrRebootRequested) || d.cfg.Upgrade == UpgradeSkip {
+			break
+		}
+		r.Turns = nil
+		r.Err = d.run(ctx, r)
+	}
 	ev := Event{Dir: DirLocal, Type: "result", State: "ok"}
 	if r.Err != nil {
 		ev.State, ev.Error = "failed", r.Err.Error()

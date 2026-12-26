@@ -71,14 +71,24 @@ func TenantID(v uuid.UUID) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldTenantID, v))
 }
 
-// CampaignID applies equality check predicate on the "campaign_id" field. It's identical to CampaignIDEQ.
-func CampaignID(v uuid.UUID) predicate.OTARecord {
-	return predicate.OTARecord(sql.FieldEQ(FieldCampaignID, v))
-}
-
 // DeviceID applies equality check predicate on the "device_id" field. It's identical to DeviceIDEQ.
 func DeviceID(v uuid.UUID) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldDeviceID, v))
+}
+
+// FirmwareID applies equality check predicate on the "firmware_id" field. It's identical to FirmwareIDEQ.
+func FirmwareID(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFirmwareID, v))
+}
+
+// Component applies equality check predicate on the "component" field. It's identical to ComponentEQ.
+func Component(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldComponent, v))
+}
+
+// CampaignID applies equality check predicate on the "campaign_id" field. It's identical to CampaignIDEQ.
+func CampaignID(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldCampaignID, v))
 }
 
 // FromVersion applies equality check predicate on the "from_version" field. It's identical to FromVersionEQ.
@@ -91,9 +101,59 @@ func ToVersion(v string) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldToVersion, v))
 }
 
+// Open applies equality check predicate on the "open" field. It's identical to OpenEQ.
+func Open(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldOpen, v))
+}
+
+// Force applies equality check predicate on the "force" field. It's identical to ForceEQ.
+func Force(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldForce, v))
+}
+
+// Attempts applies equality check predicate on the "attempts" field. It's identical to AttemptsEQ.
+func Attempts(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldAttempts, v))
+}
+
+// Failures applies equality check predicate on the "failures" field. It's identical to FailuresEQ.
+func Failures(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFailures, v))
+}
+
 // Error applies equality check predicate on the "error" field. It's identical to ErrorEQ.
 func Error(v string) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldError, v))
+}
+
+// RequestedAt applies equality check predicate on the "requested_at" field. It's identical to RequestedAtEQ.
+func RequestedAt(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldRequestedAt, v))
+}
+
+// OfferedAt applies equality check predicate on the "offered_at" field. It's identical to OfferedAtEQ.
+func OfferedAt(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldOfferedAt, v))
+}
+
+// FetchedAt applies equality check predicate on the "fetched_at" field. It's identical to FetchedAtEQ.
+func FetchedAt(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFetchedAt, v))
+}
+
+// RestartedAt applies equality check predicate on the "restarted_at" field. It's identical to RestartedAtEQ.
+func RestartedAt(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldRestartedAt, v))
+}
+
+// AwaitingRestart applies equality check predicate on the "awaiting_restart" field. It's identical to AwaitingRestartEQ.
+func AwaitingRestart(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldAwaitingRestart, v))
+}
+
+// FinishedAt applies equality check predicate on the "finished_at" field. It's identical to FinishedAtEQ.
+func FinishedAt(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFinishedAt, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
@@ -196,6 +256,111 @@ func TenantIDNotIn(vs ...uuid.UUID) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldNotIn(FieldTenantID, vs...))
 }
 
+// DeviceIDEQ applies the EQ predicate on the "device_id" field.
+func DeviceIDEQ(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldDeviceID, v))
+}
+
+// DeviceIDNEQ applies the NEQ predicate on the "device_id" field.
+func DeviceIDNEQ(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldDeviceID, v))
+}
+
+// DeviceIDIn applies the In predicate on the "device_id" field.
+func DeviceIDIn(vs ...uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldDeviceID, vs...))
+}
+
+// DeviceIDNotIn applies the NotIn predicate on the "device_id" field.
+func DeviceIDNotIn(vs ...uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldDeviceID, vs...))
+}
+
+// FirmwareIDEQ applies the EQ predicate on the "firmware_id" field.
+func FirmwareIDEQ(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFirmwareID, v))
+}
+
+// FirmwareIDNEQ applies the NEQ predicate on the "firmware_id" field.
+func FirmwareIDNEQ(v uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldFirmwareID, v))
+}
+
+// FirmwareIDIn applies the In predicate on the "firmware_id" field.
+func FirmwareIDIn(vs ...uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldFirmwareID, vs...))
+}
+
+// FirmwareIDNotIn applies the NotIn predicate on the "firmware_id" field.
+func FirmwareIDNotIn(vs ...uuid.UUID) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldFirmwareID, vs...))
+}
+
+// ComponentEQ applies the EQ predicate on the "component" field.
+func ComponentEQ(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldComponent, v))
+}
+
+// ComponentNEQ applies the NEQ predicate on the "component" field.
+func ComponentNEQ(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldComponent, v))
+}
+
+// ComponentIn applies the In predicate on the "component" field.
+func ComponentIn(vs ...string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldComponent, vs...))
+}
+
+// ComponentNotIn applies the NotIn predicate on the "component" field.
+func ComponentNotIn(vs ...string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldComponent, vs...))
+}
+
+// ComponentGT applies the GT predicate on the "component" field.
+func ComponentGT(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldComponent, v))
+}
+
+// ComponentGTE applies the GTE predicate on the "component" field.
+func ComponentGTE(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldComponent, v))
+}
+
+// ComponentLT applies the LT predicate on the "component" field.
+func ComponentLT(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldComponent, v))
+}
+
+// ComponentLTE applies the LTE predicate on the "component" field.
+func ComponentLTE(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldComponent, v))
+}
+
+// ComponentContains applies the Contains predicate on the "component" field.
+func ComponentContains(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldContains(FieldComponent, v))
+}
+
+// ComponentHasPrefix applies the HasPrefix predicate on the "component" field.
+func ComponentHasPrefix(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldHasPrefix(FieldComponent, v))
+}
+
+// ComponentHasSuffix applies the HasSuffix predicate on the "component" field.
+func ComponentHasSuffix(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldHasSuffix(FieldComponent, v))
+}
+
+// ComponentEqualFold applies the EqualFold predicate on the "component" field.
+func ComponentEqualFold(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEqualFold(FieldComponent, v))
+}
+
+// ComponentContainsFold applies the ContainsFold predicate on the "component" field.
+func ComponentContainsFold(v string) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldContainsFold(FieldComponent, v))
+}
+
 // CampaignIDEQ applies the EQ predicate on the "campaign_id" field.
 func CampaignIDEQ(v uuid.UUID) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldCampaignID, v))
@@ -216,24 +381,34 @@ func CampaignIDNotIn(vs ...uuid.UUID) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldNotIn(FieldCampaignID, vs...))
 }
 
-// DeviceIDEQ applies the EQ predicate on the "device_id" field.
-func DeviceIDEQ(v uuid.UUID) predicate.OTARecord {
-	return predicate.OTARecord(sql.FieldEQ(FieldDeviceID, v))
+// CampaignIDIsNil applies the IsNil predicate on the "campaign_id" field.
+func CampaignIDIsNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIsNull(FieldCampaignID))
 }
 
-// DeviceIDNEQ applies the NEQ predicate on the "device_id" field.
-func DeviceIDNEQ(v uuid.UUID) predicate.OTARecord {
-	return predicate.OTARecord(sql.FieldNEQ(FieldDeviceID, v))
+// CampaignIDNotNil applies the NotNil predicate on the "campaign_id" field.
+func CampaignIDNotNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotNull(FieldCampaignID))
 }
 
-// DeviceIDIn applies the In predicate on the "device_id" field.
-func DeviceIDIn(vs ...uuid.UUID) predicate.OTARecord {
-	return predicate.OTARecord(sql.FieldIn(FieldDeviceID, vs...))
+// SourceEQ applies the EQ predicate on the "source" field.
+func SourceEQ(v Source) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldSource, v))
 }
 
-// DeviceIDNotIn applies the NotIn predicate on the "device_id" field.
-func DeviceIDNotIn(vs ...uuid.UUID) predicate.OTARecord {
-	return predicate.OTARecord(sql.FieldNotIn(FieldDeviceID, vs...))
+// SourceNEQ applies the NEQ predicate on the "source" field.
+func SourceNEQ(v Source) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldSource, v))
+}
+
+// SourceIn applies the In predicate on the "source" field.
+func SourceIn(vs ...Source) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldSource, vs...))
+}
+
+// SourceNotIn applies the NotIn predicate on the "source" field.
+func SourceNotIn(vs ...Source) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldSource, vs...))
 }
 
 // FromVersionEQ applies the EQ predicate on the "from_version" field.
@@ -386,6 +561,106 @@ func StatusNotIn(vs ...Status) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldNotIn(FieldStatus, vs...))
 }
 
+// OpenEQ applies the EQ predicate on the "open" field.
+func OpenEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldOpen, v))
+}
+
+// OpenNEQ applies the NEQ predicate on the "open" field.
+func OpenNEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldOpen, v))
+}
+
+// ForceEQ applies the EQ predicate on the "force" field.
+func ForceEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldForce, v))
+}
+
+// ForceNEQ applies the NEQ predicate on the "force" field.
+func ForceNEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldForce, v))
+}
+
+// AttemptsEQ applies the EQ predicate on the "attempts" field.
+func AttemptsEQ(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldAttempts, v))
+}
+
+// AttemptsNEQ applies the NEQ predicate on the "attempts" field.
+func AttemptsNEQ(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldAttempts, v))
+}
+
+// AttemptsIn applies the In predicate on the "attempts" field.
+func AttemptsIn(vs ...int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldAttempts, vs...))
+}
+
+// AttemptsNotIn applies the NotIn predicate on the "attempts" field.
+func AttemptsNotIn(vs ...int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldAttempts, vs...))
+}
+
+// AttemptsGT applies the GT predicate on the "attempts" field.
+func AttemptsGT(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldAttempts, v))
+}
+
+// AttemptsGTE applies the GTE predicate on the "attempts" field.
+func AttemptsGTE(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldAttempts, v))
+}
+
+// AttemptsLT applies the LT predicate on the "attempts" field.
+func AttemptsLT(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldAttempts, v))
+}
+
+// AttemptsLTE applies the LTE predicate on the "attempts" field.
+func AttemptsLTE(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldAttempts, v))
+}
+
+// FailuresEQ applies the EQ predicate on the "failures" field.
+func FailuresEQ(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFailures, v))
+}
+
+// FailuresNEQ applies the NEQ predicate on the "failures" field.
+func FailuresNEQ(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldFailures, v))
+}
+
+// FailuresIn applies the In predicate on the "failures" field.
+func FailuresIn(vs ...int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldFailures, vs...))
+}
+
+// FailuresNotIn applies the NotIn predicate on the "failures" field.
+func FailuresNotIn(vs ...int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldFailures, vs...))
+}
+
+// FailuresGT applies the GT predicate on the "failures" field.
+func FailuresGT(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldFailures, v))
+}
+
+// FailuresGTE applies the GTE predicate on the "failures" field.
+func FailuresGTE(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldFailures, v))
+}
+
+// FailuresLT applies the LT predicate on the "failures" field.
+func FailuresLT(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldFailures, v))
+}
+
+// FailuresLTE applies the LTE predicate on the "failures" field.
+func FailuresLTE(v int) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldFailures, v))
+}
+
 // ErrorEQ applies the EQ predicate on the "error" field.
 func ErrorEQ(v string) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldEQ(FieldError, v))
@@ -451,6 +726,256 @@ func ErrorContainsFold(v string) predicate.OTARecord {
 	return predicate.OTARecord(sql.FieldContainsFold(FieldError, v))
 }
 
+// RequestedAtEQ applies the EQ predicate on the "requested_at" field.
+func RequestedAtEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldRequestedAt, v))
+}
+
+// RequestedAtNEQ applies the NEQ predicate on the "requested_at" field.
+func RequestedAtNEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldRequestedAt, v))
+}
+
+// RequestedAtIn applies the In predicate on the "requested_at" field.
+func RequestedAtIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldRequestedAt, vs...))
+}
+
+// RequestedAtNotIn applies the NotIn predicate on the "requested_at" field.
+func RequestedAtNotIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldRequestedAt, vs...))
+}
+
+// RequestedAtGT applies the GT predicate on the "requested_at" field.
+func RequestedAtGT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldRequestedAt, v))
+}
+
+// RequestedAtGTE applies the GTE predicate on the "requested_at" field.
+func RequestedAtGTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldRequestedAt, v))
+}
+
+// RequestedAtLT applies the LT predicate on the "requested_at" field.
+func RequestedAtLT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldRequestedAt, v))
+}
+
+// RequestedAtLTE applies the LTE predicate on the "requested_at" field.
+func RequestedAtLTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldRequestedAt, v))
+}
+
+// OfferedAtEQ applies the EQ predicate on the "offered_at" field.
+func OfferedAtEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldOfferedAt, v))
+}
+
+// OfferedAtNEQ applies the NEQ predicate on the "offered_at" field.
+func OfferedAtNEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldOfferedAt, v))
+}
+
+// OfferedAtIn applies the In predicate on the "offered_at" field.
+func OfferedAtIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldOfferedAt, vs...))
+}
+
+// OfferedAtNotIn applies the NotIn predicate on the "offered_at" field.
+func OfferedAtNotIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldOfferedAt, vs...))
+}
+
+// OfferedAtGT applies the GT predicate on the "offered_at" field.
+func OfferedAtGT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldOfferedAt, v))
+}
+
+// OfferedAtGTE applies the GTE predicate on the "offered_at" field.
+func OfferedAtGTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldOfferedAt, v))
+}
+
+// OfferedAtLT applies the LT predicate on the "offered_at" field.
+func OfferedAtLT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldOfferedAt, v))
+}
+
+// OfferedAtLTE applies the LTE predicate on the "offered_at" field.
+func OfferedAtLTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldOfferedAt, v))
+}
+
+// OfferedAtIsNil applies the IsNil predicate on the "offered_at" field.
+func OfferedAtIsNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIsNull(FieldOfferedAt))
+}
+
+// OfferedAtNotNil applies the NotNil predicate on the "offered_at" field.
+func OfferedAtNotNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotNull(FieldOfferedAt))
+}
+
+// FetchedAtEQ applies the EQ predicate on the "fetched_at" field.
+func FetchedAtEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFetchedAt, v))
+}
+
+// FetchedAtNEQ applies the NEQ predicate on the "fetched_at" field.
+func FetchedAtNEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldFetchedAt, v))
+}
+
+// FetchedAtIn applies the In predicate on the "fetched_at" field.
+func FetchedAtIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldFetchedAt, vs...))
+}
+
+// FetchedAtNotIn applies the NotIn predicate on the "fetched_at" field.
+func FetchedAtNotIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldFetchedAt, vs...))
+}
+
+// FetchedAtGT applies the GT predicate on the "fetched_at" field.
+func FetchedAtGT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldFetchedAt, v))
+}
+
+// FetchedAtGTE applies the GTE predicate on the "fetched_at" field.
+func FetchedAtGTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldFetchedAt, v))
+}
+
+// FetchedAtLT applies the LT predicate on the "fetched_at" field.
+func FetchedAtLT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldFetchedAt, v))
+}
+
+// FetchedAtLTE applies the LTE predicate on the "fetched_at" field.
+func FetchedAtLTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldFetchedAt, v))
+}
+
+// FetchedAtIsNil applies the IsNil predicate on the "fetched_at" field.
+func FetchedAtIsNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIsNull(FieldFetchedAt))
+}
+
+// FetchedAtNotNil applies the NotNil predicate on the "fetched_at" field.
+func FetchedAtNotNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotNull(FieldFetchedAt))
+}
+
+// RestartedAtEQ applies the EQ predicate on the "restarted_at" field.
+func RestartedAtEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldRestartedAt, v))
+}
+
+// RestartedAtNEQ applies the NEQ predicate on the "restarted_at" field.
+func RestartedAtNEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldRestartedAt, v))
+}
+
+// RestartedAtIn applies the In predicate on the "restarted_at" field.
+func RestartedAtIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldRestartedAt, vs...))
+}
+
+// RestartedAtNotIn applies the NotIn predicate on the "restarted_at" field.
+func RestartedAtNotIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldRestartedAt, vs...))
+}
+
+// RestartedAtGT applies the GT predicate on the "restarted_at" field.
+func RestartedAtGT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldRestartedAt, v))
+}
+
+// RestartedAtGTE applies the GTE predicate on the "restarted_at" field.
+func RestartedAtGTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldRestartedAt, v))
+}
+
+// RestartedAtLT applies the LT predicate on the "restarted_at" field.
+func RestartedAtLT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldRestartedAt, v))
+}
+
+// RestartedAtLTE applies the LTE predicate on the "restarted_at" field.
+func RestartedAtLTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldRestartedAt, v))
+}
+
+// RestartedAtIsNil applies the IsNil predicate on the "restarted_at" field.
+func RestartedAtIsNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIsNull(FieldRestartedAt))
+}
+
+// RestartedAtNotNil applies the NotNil predicate on the "restarted_at" field.
+func RestartedAtNotNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotNull(FieldRestartedAt))
+}
+
+// AwaitingRestartEQ applies the EQ predicate on the "awaiting_restart" field.
+func AwaitingRestartEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldAwaitingRestart, v))
+}
+
+// AwaitingRestartNEQ applies the NEQ predicate on the "awaiting_restart" field.
+func AwaitingRestartNEQ(v bool) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldAwaitingRestart, v))
+}
+
+// FinishedAtEQ applies the EQ predicate on the "finished_at" field.
+func FinishedAtEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldEQ(FieldFinishedAt, v))
+}
+
+// FinishedAtNEQ applies the NEQ predicate on the "finished_at" field.
+func FinishedAtNEQ(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNEQ(FieldFinishedAt, v))
+}
+
+// FinishedAtIn applies the In predicate on the "finished_at" field.
+func FinishedAtIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIn(FieldFinishedAt, vs...))
+}
+
+// FinishedAtNotIn applies the NotIn predicate on the "finished_at" field.
+func FinishedAtNotIn(vs ...time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotIn(FieldFinishedAt, vs...))
+}
+
+// FinishedAtGT applies the GT predicate on the "finished_at" field.
+func FinishedAtGT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGT(FieldFinishedAt, v))
+}
+
+// FinishedAtGTE applies the GTE predicate on the "finished_at" field.
+func FinishedAtGTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldGTE(FieldFinishedAt, v))
+}
+
+// FinishedAtLT applies the LT predicate on the "finished_at" field.
+func FinishedAtLT(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLT(FieldFinishedAt, v))
+}
+
+// FinishedAtLTE applies the LTE predicate on the "finished_at" field.
+func FinishedAtLTE(v time.Time) predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldLTE(FieldFinishedAt, v))
+}
+
+// FinishedAtIsNil applies the IsNil predicate on the "finished_at" field.
+func FinishedAtIsNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldIsNull(FieldFinishedAt))
+}
+
+// FinishedAtNotNil applies the NotNil predicate on the "finished_at" field.
+func FinishedAtNotNil() predicate.OTARecord {
+	return predicate.OTARecord(sql.FieldNotNull(FieldFinishedAt))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.OTARecord {
 	return predicate.OTARecord(func(s *sql.Selector) {
@@ -489,6 +1014,29 @@ func HasCampaign() predicate.OTARecord {
 func HasCampaignWith(preds ...predicate.OTACampaign) predicate.OTARecord {
 	return predicate.OTARecord(func(s *sql.Selector) {
 		step := newCampaignStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasFirmware applies the HasEdge predicate on the "firmware" edge.
+func HasFirmware() predicate.OTARecord {
+	return predicate.OTARecord(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, FirmwareTable, FirmwareColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasFirmwareWith applies the HasEdge predicate on the "firmware" edge with a given conditions (other predicates).
+func HasFirmwareWith(preds ...predicate.Firmware) predicate.OTARecord {
+	return predicate.OTARecord(func(s *sql.Selector) {
+		step := newFirmwareStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

@@ -32,6 +32,7 @@ import (
 	"github.com/hongheshan-svg/aiiot/internal/capability"
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/infra/bus"
@@ -70,17 +71,21 @@ type Deps struct {
 	// Capabilities that products can name. A product may list others; those are
 	// skipped with a warning.
 	Capabilities []capability.Capability
+	// Firmware upgrades connected devices of adapters that are a
+	// protocol.Upgrader. Nil turns that off.
+	Firmware *firmware.Service
 }
 
 // Runtime runs the sessions of one node.
 type Runtime struct {
-	store   *store.Store
-	devices *device.Registry
-	bus     bus.Bus
-	log     *slog.Logger
-	limits  Limits
-	caps    map[string]capability.Capability
-	metrics *metrics
+	store    *store.Store
+	devices  *device.Registry
+	bus      bus.Bus
+	log      *slog.Logger
+	limits   Limits
+	caps     map[string]capability.Capability
+	upgrades *firmware.Service
+	metrics  *metrics
 
 	mu       sync.Mutex
 	draining bool
@@ -98,8 +103,9 @@ func New(d Deps) (*Runtime, error) {
 	r := &Runtime{
 		store: d.Store,
 		// What the runtime asks of the registry needs no key-value store.
-		devices: device.New(d.Store, nil, device.Options{}),
-		bus:     d.Bus, log: d.Log, limits: d.Limits,
+		devices:  device.New(d.Store, nil, device.Options{}),
+		upgrades: d.Firmware,
+		bus:      d.Bus, log: d.Log, limits: d.Limits,
 		caps: map[string]capability.Capability{}, metrics: m,
 		sessions: map[*session]struct{}{}, empty: make(chan struct{}),
 	}

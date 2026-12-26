@@ -311,12 +311,31 @@ const (
 	OTAFailed      OTAState = "failed"
 )
 
+// FirmwareUpgrade tells a connected device to install a version of its
+// firmware. Down. Only adapters whose devices are told, not asked, send it.
+type FirmwareUpgrade struct {
+	Version   string `json:"version"`
+	Component string `json:"component,omitempty"`
+	URL       string `json:"url"`
+	Size      int64  `json:"size"`
+	SHA256    string `json:"sha256"`
+	Force     bool   `json:"force,omitempty"`
+}
+
+// FirmwareCheck tells a connected device to look for its upgrade now, as by
+// restarting, when its protocol only lets it ask. Down. Sent over the downlink
+// it asks the session to see whether something is due, which it does when the
+// device is idle.
+type FirmwareCheck struct{}
+
 // OTAStatus reports the progress of a firmware upgrade. Up.
 type OTAStatus struct {
-	Version string   `json:"version"`
-	State   OTAState `json:"state"`
-	Percent int      `json:"percent,omitempty"`
-	Error   string   `json:"error,omitempty"`
+	Version string `json:"version"`
+	// Component is the part of the firmware, "" for the main one.
+	Component string   `json:"component,omitempty"`
+	State     OTAState `json:"state"`
+	Percent   int      `json:"percent,omitempty"`
+	Error     string   `json:"error,omitempty"`
 }
 
 func (PropertyReport) MessageType() string { return "property.report" }
@@ -335,7 +354,11 @@ func (MCP) MessageType() string            { return "mcp" }
 func (Native) MessageType() string         { return "native" }
 func (Presence) MessageType() string       { return "presence" }
 func (OTAStatus) MessageType() string      { return "ota.status" }
-func (Attachment) MessageType() string     { return "attachment" }
+func (FirmwareUpgrade) MessageType() string {
+	return "firmware.upgrade"
+}
+func (FirmwareCheck) MessageType() string { return "firmware.check" }
+func (Attachment) MessageType() string    { return "attachment" }
 
 // SubOf returns the address of the device behind the connected one that m
 // concerns, or "" when m is about the connected device.
@@ -384,6 +407,8 @@ func init() {
 	decodable[Native]()
 	decodable[Presence]()
 	decodable[OTAStatus]()
+	decodable[FirmwareUpgrade]()
+	decodable[FirmwareCheck]()
 	decodable[Attachment]()
 }
 

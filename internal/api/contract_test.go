@@ -192,6 +192,26 @@ var adminUnreachable = map[string][]int{
 	"GET /products/{product_id}/wake-samples":    {429, 503},
 	"GET /wake-samples/{sample_id}":              {422, 429, 503},
 	"POST /devices/{device_id}/wake-model":       {429},
+	// Firmware. No upload is kept from running twice by a key.
+	"GET /firmware":                                 {429, 503},
+	"POST /firmware":                                {429, 503},
+	"GET /firmware/{firmware_id}":                   {422, 429, 503},
+	"PATCH /firmware/{firmware_id}":                 {429, 503},
+	"DELETE /firmware/{firmware_id}":                {422, 429, 503},
+	"POST /firmware/{firmware_id}/release":          {422, 429, 503},
+	"POST /firmware/{firmware_id}/withdraw":         {422, 429, 503},
+	"GET /firmware-campaigns":                       {429, 503},
+	"POST /firmware-campaigns":                      {429},
+	"GET /firmware-campaigns/{campaign_id}":         {422, 429, 503},
+	"PATCH /firmware-campaigns/{campaign_id}":       {429, 503},
+	"POST /firmware-campaigns/{campaign_id}/start":  {422, 429, 503},
+	"POST /firmware-campaigns/{campaign_id}/pause":  {422, 429, 503},
+	"POST /firmware-campaigns/{campaign_id}/resume": {422, 429, 503},
+	"POST /firmware-campaigns/{campaign_id}/end":    {422, 429, 503},
+	"GET /firmware-campaigns/{campaign_id}/devices": {429, 503},
+	"GET /devices/{device_id}/firmware":             {422, 429, 503},
+	"POST /devices/{device_id}/firmware/upgrade":    {429},
+	"POST /devices/{device_id}/firmware/cancel":     {422, 429, 503},
 }
 
 // inAcme2 is a platform administrator, signed in anew, acting in the first

@@ -50,6 +50,7 @@ type options struct {
 	serial          string
 	hmacKey         string
 	mode, expect    string
+	upgrade         string
 	devices         int
 	jsonOut, quiet  bool
 	noAbortReason   bool
@@ -73,6 +74,8 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 	fs.BoolVar(&c.ServerAEC, "server-aec", false, "advertise the aec feature")
 	fs.IntVar(&c.OTAAttempts, "ota-attempts", 1, "consecutive OTA attempts (the firmware makes 10)")
 
+	fs.StringVar(&o.upgrade, "upgrade", "", "what to do with an offered firmware: install, broken-download, "+
+		"no-boot, old-version or vanish; empty leaves it aside")
 	fs.StringVar(&o.mac, "mac", sim.DefaultBaseMAC, "MAC address of the first device")
 	fs.StringVar(&o.clientID, "client-id", "", "Client-Id UUID (single device; default derived from the MAC)")
 	fs.StringVar(&o.board, "board", sim.DefaultBoard, "board name")
@@ -128,6 +131,11 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 	case o.protocolVersion < 0 || o.protocolVersion > 3:
 		return fail("-protocol-version must be 0 to 3")
 	}
+	upgrade, err := sim.ParseUpgradeBehavior(o.upgrade)
+	if err != nil {
+		return fail("-upgrade %q is not one of its values", o.upgrade)
+	}
+	c.Upgrade = upgrade
 	c.ProtocolVersion = o.protocolVersion
 	c.Tools = sim.FillerTools(o.extraTools)
 	sc.Mode = sim.ListenMode(o.mode)

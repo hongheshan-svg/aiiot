@@ -18,6 +18,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	upgrade "github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/token"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
@@ -41,6 +42,8 @@ const (
 func init() { protocol.Register(Name, New) }
 
 type adapter struct {
+	upgrades *upgrade.Service
+
 	cfg       config.Xiaozhi
 	publicURL string
 	trusted   []netip.Prefix
@@ -77,8 +80,8 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 		}
 	}
 	return &adapter{
-		foreign: foreign,
-		cfg:     c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
+		foreign: foreign, upgrades: env.Firmware,
+		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
 		devices: device.New(env.Infra.Store, env.Infra.KV, device.Options{
 			CodeTTL: c.Xiaozhi.ActivationCodeTTL, RegistrationsPerHour: c.Xiaozhi.RegistrationsPerHour,
@@ -107,6 +110,12 @@ func (a *adapter) Mount(r chi.Router, e protocol.Endpoints) {
 	}
 	r.Method(http.MethodGet, SocketPath, e.WebSocket)
 	r.Method(http.MethodGet, strings.TrimSuffix(SocketPath, "/"), e.WebSocket)
+}
+
+// Upgrades implements protocol.Upgrader: the firmware asks when it starts,
+// installs ESP images, and restarts when told to.
+func (a *adapter) Upgrades() upgrade.Support {
+	return upgrade.Support{Restart: true, Kinds: []string{upgrade.KindESP}}
 }
 
 // NormalizeDeviceKey implements protocol.KeyNormalizer.

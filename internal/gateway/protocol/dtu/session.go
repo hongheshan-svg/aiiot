@@ -10,6 +10,7 @@ import (
 
 	"github.com/hongheshan-svg/aiiot/internal/core"
 	"github.com/hongheshan-svg/aiiot/internal/device"
+	"github.com/hongheshan-svg/aiiot/internal/firmware"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/protocol"
 	"github.com/hongheshan-svg/aiiot/internal/gateway/transport"
 	"github.com/hongheshan-svg/aiiot/internal/modbus"
@@ -31,6 +32,9 @@ type session struct {
 	writes chan write
 	gone   chan struct{} // closed when the connection has ended
 	err    error         // why, set before gone is closed
+
+	upgradable bool   // the DTU takes upgrades
+	lastReport string // used by the poller
 }
 
 type write struct {
@@ -73,8 +77,17 @@ func (a *adapter) Open(ctx context.Context, c *transport.Conn, p protocol.Peer) 
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
+	if a.upgrades != nil && h.Firmware != "" {
+		// Before the session offers anything: what was offered is settled.
+		err := a.upgrades.Connected(ctx, p.Device.DeviceID,
+			firmware.Seen{Version: h.Firmware, Board: h.Board, Components: h.Components})
+		if err != nil {
+			log.Warn("could not record the firmware version", "error", err)
+		}
+	}
 	s := &session{
-		c: c, lang: p.Device.Language, cancel: cancel,
+		upgradable: h.Upgrade == 1 && h.Firmware != "",
+		c:          c, lang: p.Device.Language, cancel: cancel,
 		msgs: make(chan core.Message, 16), writes: make(chan write, maxWrites), gone: make(chan struct{}),
 	}
 	s.bus = newStream(func(b []byte) error {
@@ -84,7 +97,7 @@ func (a *adapter) Open(ctx context.Context, c *transport.Conn, p protocol.Peer) 
 		a: a, s: s, gateway: p.Device.DeviceID, log: log, link: link, meters: map[string]*meter{},
 		client: modbus.NewClient(s.bus, modbus.Options{
 			Timeout: link.responseTimeout, Quiet: link.quietTime, Gap: link.requestGap,
-			MaxDrain: max(10*time.Second, 3*link.quietTime), Interjection: interjection, Observer: a.metrics,
+			MaxDrain: max(10*time.Second, 3*link.quietTime), Interjection: s.interjection(ctx), Observer: a.metrics,
 		}),
 	}
 	go s.receive()
@@ -123,9 +136,12 @@ func (s *session) Recv() (core.Message, error) {
 	}
 }
 
-// Send implements protocol.Session. Only properties of the meters can be
-// written; the answer comes through Recv.
+// Send implements protocol.Session. Properties of the meters can be written,
+// with the answer through Recv, and the DTU can be told to upgrade.
 func (s *session) Send(m core.Message) error {
+	if u, ok := m.(core.FirmwareUpgrade); ok {
+		return s.sendUpgrade(u)
+	}
 	set, ok := m.(core.PropertySet)
 	if !ok {
 		return core.ErrUnsupported
