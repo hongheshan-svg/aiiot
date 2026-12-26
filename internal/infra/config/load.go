@@ -27,6 +27,8 @@ func defaults() map[string]any {
 		"data_dir":                             "./data",
 		"http.listen":                          ":8080",
 		"http.public_url":                      "http://127.0.0.1:8080",
+		"console.enabled":                      true,
+		"console.path":                         DefaultConsolePath,
 		"ops.listen":                           "127.0.0.1:9090",
 		"store.driver":                         "",
 		"store.dsn":                            "",

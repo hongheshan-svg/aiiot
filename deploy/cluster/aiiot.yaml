@@ -22,6 +22,12 @@ http:
   listen: ":8080"
   public_url: "https://iot.example.com"   # the load balancer
 
+# The web console, served by the api role on the public listener; `make build`
+# puts it into the binary. "/" leads to it.
+console:
+  enabled: true
+  path: /admin/
+
 # Metrics, health details and node info, WITHOUT authentication. It listens on
 # all interfaces so that Prometheus can scrape it: the port must only be
 # reachable from a private network, never through the public load balancer.

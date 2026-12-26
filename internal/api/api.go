@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hongheshan-svg/aiiot/internal/api/adminapi"
 	"github.com/hongheshan-svg/aiiot/internal/api/appapi"
+	"github.com/hongheshan-svg/aiiot/internal/api/console"
 	"github.com/hongheshan-svg/aiiot/internal/api/rest"
 	"github.com/hongheshan-svg/aiiot/internal/app"
 	"github.com/hongheshan-svg/aiiot/internal/device"
@@ -131,7 +134,31 @@ func newRole(h app.Host, opts ...Option) (app.Component, error) {
 	}
 	h.Router.Mount(AppPath, appHandler)
 	h.Router.Mount(AdminPath, adminHandler)
+	if c := inf.Config.Console; c.Enabled {
+		console.Mount(h.Router, console.Options{Path: c.Path, Files: console.Embedded(), Origins: storageOrigins(inf.Config)})
+	}
 	return &role{log: inf.Log, admin: adminHandler}, nil
+}
+
+// storageOrigins are where stored files are fetched from, which need not be the
+// address the console is opened at.
+func storageOrigins(c *config.Config) []string {
+	address := c.HTTP.PublicURL
+	if c.Blob.Driver == config.BlobS3 {
+		address = c.Blob.S3.PublicEndpoint
+		if address == "" {
+			scheme := "http"
+			if c.Blob.S3.UseSSL {
+				scheme = "https"
+			}
+			address = scheme + "://" + c.Blob.S3.Endpoint
+		}
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || strings.ContainsAny(u.Host, " ;,'\"") {
+		return nil
+	}
+	return []string{u.Scheme + "://" + u.Host}
 }
 
 // Server is one of the two APIs.

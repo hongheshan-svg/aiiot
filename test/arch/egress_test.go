@@ -106,6 +106,7 @@ var servers = map[string]string{
 	"internal/api/adminapi": "serves; validates addresses",
 	"internal/api/apitest":  "test helper with an in-process server",
 	"internal/api/appapi":   "serves",
+	"internal/api/console":  "serves the console's files",
 	"internal/api/rest":     "serves",
 	"internal/app":          "signals",
 	"internal/audio/opus":   "cgo binding to libopus",

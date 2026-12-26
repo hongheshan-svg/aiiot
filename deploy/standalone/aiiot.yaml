@@ -18,6 +18,12 @@ http:
   # reach, such as http://192.0.2.10:8080.
   public_url: "http://127.0.0.1:8080"
 
+# The web console, served by the api role on the public listener; `make build`
+# puts it into the binary. "/" leads to it.
+console:
+  enabled: true
+  path: /admin/
+
 # Metrics, health details and node info, without authentication. Keep it off
 # public networks. listen: "" disables it (only possible here in the file).
 ops:

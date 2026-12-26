@@ -60,6 +60,7 @@ type Config struct {
 	DataDir  string   `yaml:"data_dir"`
 	HTTP     HTTP     `yaml:"http"`
 	Ops      Ops      `yaml:"ops"`
+	Console  Console  `yaml:"console"`
 	Store    Store    `yaml:"store"`
 	Bus      Bus      `yaml:"bus"`
 	KV       KV       `yaml:"kv"`
@@ -94,6 +95,23 @@ type HTTP struct {
 	// PublicURL is the base of every URL handed to devices and apps.
 	PublicURL string `yaml:"public_url"`
 }
+
+// Console configures the web console that the api role serves.
+type Console struct {
+	Enabled bool `yaml:"enabled"`
+	// Path is where on the public listener, ending with "/".
+	Path string `yaml:"path"`
+}
+
+// DefaultConsolePath is where the console is served if nothing is said.
+const DefaultConsolePath = "/admin/"
+
+// consolePath is one or more plain segments.
+var consolePath = regexp.MustCompile(`^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$`)
+
+// takenPaths begin what the server serves itself: the APIs, the health checks,
+// devices and stored files.
+var takenPaths = []string{"api", "healthz", "readyz", "d", "xiaozhi", "blobs", "files"}
 
 // Ops configures the listener for metrics, health and node details. It has no
 // authentication and must not be reachable from outside.
@@ -574,6 +592,10 @@ func (c *Config) normalize() {
 			*p = v
 		}
 	}
+	def(&c.Console.Path, DefaultConsolePath)
+	if !strings.HasSuffix(c.Console.Path, "/") {
+		c.Console.Path += "/"
+	}
 	def(&c.TSDB.Driver, TSDBStore)
 	if c.Mode == ModeCluster {
 		def(&c.Store.Driver, StorePostgres)
@@ -649,6 +671,12 @@ func (c *Config) Validate() error {
 	}
 	if _, _, err := net.SplitHostPort(c.HTTP.Listen); err != nil {
 		fail("http.listen: %q is not host:port", c.HTTP.Listen)
+	}
+	if c.Console.Enabled {
+		first, _, _ := strings.Cut(strings.TrimPrefix(c.Console.Path, "/"), "/")
+		if !consolePath.MatchString(c.Console.Path) || slices.Contains(takenPaths, first) {
+			fail("console.path: %q must be a path such as /admin/ that the server does not serve otherwise", c.Console.Path)
+		}
 	}
 	if c.Ops.Listen != "" {
 		if _, _, err := net.SplitHostPort(c.Ops.Listen); err != nil {
