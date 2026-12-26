@@ -92,6 +92,7 @@ type Runtime struct {
 	places   int // admitted connections
 	sessions map[*session]struct{}
 	empty    chan struct{} // closed when draining and the last place is free
+	batching bool          // renewBatches is running
 }
 
 // New returns a Runtime.

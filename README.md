@@ -23,7 +23,7 @@ bin/aiiotd version
 bin/aiiotd config check --config deploy/standalone/aiiot.yaml   # 校验并打印脱敏后的配置
 ```
 
-配置示例：[单机](deploy/standalone/aiiot.yaml)、[集群](deploy/cluster/aiiot.yaml)。任何配置项都能用环境变量覆盖，例如 `AIIOT_STORE__DSN`。
+配置示例：[单机](deploy/standalone/aiiot.yaml)、[集群](deploy/cluster/aiiot.yaml)。玩具用 MQTT+UDP 见 [docs/protocol-xiaozhi-mqtt.md](docs/protocol-xiaozhi-mqtt.md)。任何配置项都能用环境变量覆盖，例如 `AIIOT_STORE__DSN`。
 
 ## 监听端口
 

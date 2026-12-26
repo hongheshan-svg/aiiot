@@ -24,19 +24,29 @@ import (
 
 func TestWakeAndResetSQLite(t *testing.T) {
 	parallel(t)
-	wakeAndReset(t, config.Store{Driver: config.StoreSQLite})
+	wakeAndReset(t, config.Store{Driver: config.StoreSQLite}, "")
+}
+
+func TestMQTTWakeAndResetSQLite(t *testing.T) {
+	parallel(t)
+	wakeAndReset(t, config.Store{Driver: config.StoreSQLite}, sim.TransportMQTT)
 }
 
 func TestWakeAndResetPostgres(t *testing.T) {
 	parallel(t)
-	wakeAndReset(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
+	wakeAndReset(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, "")
+}
+
+func TestMQTTWakeAndResetPostgres(t *testing.T) {
+	parallel(t)
+	wakeAndReset(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, sim.TransportMQTT)
 }
 
 // wakeWord is what the firmware's Chinese builds listen for; here it is only
 // the text of listen/detect.
 const wakeWord = "hi there"
 
-func wakeAndReset(t *testing.T, db config.Store) {
+func wakeAndReset(t *testing.T, db config.Store, transport string) {
 	if testing.Short() {
 		t.Skip("builds and runs the server")
 	}
@@ -60,11 +70,13 @@ func wakeAndReset(t *testing.T, db config.Store) {
 	} else {
 		db.DSN = config.DSN(filepath.Join(data, "aiiot.db"))
 	}
+	s.over(t, transport)
 	var setup struct {
 		ProductKey string `json:"product_key"`
 		CheckInURL string `json:"check_in_url"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(s.must(t, "setup", "--json", "--locale", "en-US", "--app-key", "e2e-app")), &setup))
+	s.choose(t, setup.ProductKey)
 	s.start(t, addr)
 	settings, err := json.Marshal(map[string]any{"base_url": vendor.URL, "model": "test-model"})
 	require.NoError(t, err)
@@ -86,7 +98,7 @@ func wakeAndReset(t *testing.T, db config.Store) {
 		scenario.Speech, scenario.WakeAudio, scenario.WakeWord = tone(), tone()[:8000], wakeWord
 		var events []sim.Event
 		codes := 0
-		d, err := sim.NewDevice(sim.Config{Identity: id, OTAURL: setup.CheckInURL, Scenario: scenario,
+		d, err := sim.NewDevice(sim.Config{Identity: id, OTAURL: setup.CheckInURL, Transport: transport, Scenario: scenario,
 			Timeouts: sim.Timeouts{Activation: 20 * time.Second, ActivationPending: 100 * time.Millisecond,
 				ActivationFailed: 100 * time.Millisecond, Reply: 15 * time.Second, ReplyTotal: 30 * time.Second},
 			OnEvent: func(e sim.Event) {

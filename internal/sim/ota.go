@@ -333,6 +333,11 @@ func (d *Device) CheckIn(ctx context.Context) (*OTAResponse, error) {
 	for k, v := range r.WebSocket {
 		d.websocket[k] = v
 	}
+	if d.mqtt != nil {
+		for k, v := range r.MQTT {
+			d.mqttSettings[k] = v
+		}
+	}
 	return r, nil
 }
 

@@ -129,6 +129,24 @@ dtu:                    # transparent DTUs, see docs/protocol-dtu.md
   connections_per_source: 256
   max_opening: 1024     # connections that have not yet proven who they are
 
+mqtt:                   # MQTT with UDP for toys, see docs/protocol-xiaozhi-mqtt.md
+  # Off unless one of the two listeners is set. A product uses it with
+  # protocol_config {"transport": "mqtt"}.
+  listen: ""            # without TLS, such as ":1883"; control is refused over it
+  public_address: ""    # host:port devices are told; empty: derived
+  tls:                  # recommended; on port 8883 the firmware is expected to use TLS
+    listen: ""          # such as ":8883"; empty: off
+    public_address: ""
+    cert_file: ""       # PEM, both required with listen; read at start
+    key_file: ""
+  udp:
+    listen: ":8884"     # open this UDP port in the firewall
+    public_address: ""  # host:port devices send to; empty: node.advertise_host or derived
+  credential_ttl: 168h  # the firmware fetches a credential only when it boots
+  connections_per_source: 256  # raise it where many devices share one address
+  max_opening: 1024     # connections that have not logged in yet
+  trusted_proxies: []   # balancers that send the PROXY protocol header
+
 security:
   # Empty: generated on first start and kept in <data_dir>/secrets.json. Back
   # that file up: without the master key, stored credentials are unreadable.

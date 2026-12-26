@@ -54,7 +54,20 @@ func (d *Device) Run(ctx context.Context) *Result {
 }
 
 func (d *Device) run(ctx context.Context, r *Result) (err error) {
-	if d.cfg.WebSocketURL == "" {
+	if d.mqtt != nil {
+		if _, err := d.Boot(ctx); err != nil {
+			return err
+		}
+		// What it is told to restart for stays with the connection that told it.
+		d.mqtt.restarted()
+		if len(d.mqttSettings) == 0 {
+			return errors.New("sim: the OTA response has no mqtt section, so the firmware would use websocket")
+		}
+		if err := d.ConnectBroker(ctx); err != nil {
+			return err
+		}
+		defer d.Disconnect()
+	} else if d.cfg.WebSocketURL == "" {
 		ota, err := d.Boot(ctx)
 		if err != nil {
 			return err
@@ -76,6 +89,14 @@ func (d *Device) run(ctx context.Context, r *Result) (err error) {
 	}()
 	r.HelloMS, r.SampleRate = s.HelloMS, s.hello.SampleRate
 	sc := d.cfg.Scenario
+	if sc.Idle != 0 {
+		defer func() {
+			if err == nil {
+				_ = s.Close()
+				err = d.Idle(ctx, sc.Idle)
+			}
+		}()
+	}
 	if sc.WakeWord != "" {
 		ack, err := s.Wake(ctx)
 		r.Ack = ack

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -38,6 +39,7 @@ import (
 	_ "github.com/hongheshan-svg/aiiot/internal/infra/bus/natsbus"
 	"github.com/hongheshan-svg/aiiot/internal/infra/config"
 	"github.com/hongheshan-svg/aiiot/internal/infra/infratest"
+	"github.com/hongheshan-svg/aiiot/internal/infra/kv"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store"
 	"github.com/hongheshan-svg/aiiot/internal/infra/store/ent"
 	entdevice "github.com/hongheshan-svg/aiiot/internal/infra/store/ent/device"
@@ -78,6 +80,9 @@ type server struct {
 	tokens  *token.Signer
 	logs    *logBuffer
 	stub    *stub
+	kv      kv.Store
+	bus     bus.Bus
+	stop    func(context.Context) error // the gateway part, not the check-in
 
 	secretMu sync.Mutex
 	secrets  []string // what must not show up in the logs
@@ -90,6 +95,8 @@ var impatient = []string{"AIIOT_XIAOZHI__REQUESTS_PER_MINUTE=100000", "AIIOT_XIA
 type options struct {
 	env    []string
 	limits func(*session.Limits)
+	// peer makes the server a second node beside this one.
+	peer *server
 }
 
 func random(t *testing.T) []byte {
@@ -101,22 +108,31 @@ func random(t *testing.T) []byte {
 
 func newServer(t *testing.T, s *store.Store, o options) *server {
 	t.Helper()
-	srv := &server{t: t, store: s, master: random(t), jwt: random(t), logs: &logBuffer{}, ctx: storetest.Tenant(t, s),
-		metrics: prometheus.NewRegistry()}
+	srv := &server{t: t, store: s, master: random(t), jwt: random(t), logs: &logBuffer{}, metrics: prometheus.NewRegistry()}
+	if o.peer != nil {
+		srv.master, srv.jwt, srv.ctx = o.peer.master, o.peer.jwt, o.peer.ctx
+	} else {
+		srv.ctx = storetest.Tenant(t, s)
+	}
 	cfg, err := config.Load("", config.WithEnviron(append([]string{
 		"AIIOT_SECURITY__MASTER_KEY=" + base64.StdEncoding.EncodeToString(srv.master),
 		"AIIOT_SECURITY__JWT_SECRET=" + base64.StdEncoding.EncodeToString(srv.jwt),
 	}, o.env...)))
 	require.NoError(t, err)
 	srv.cfg = cfg
-	srv.product = srv.addProduct(srv.ctx, "xiaozhi")
-	kvs := infratest.NewKV()
-	srv.devices = device.New(s, kvs, devicetest.Options())
 	log := slog.New(slog.NewTextHandler(srv.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	b, err := bus.Open(t.Context(), config.Bus{Driver: config.BusEmbedded}, bus.Env{NodeID: "test", DataDir: t.TempDir()})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, b.Close()) })
-
+	if o.peer != nil {
+		srv.product, srv.kv, srv.bus = o.peer.product, o.peer.kv, o.peer.bus
+	} else {
+		srv.product = srv.addProduct(srv.ctx, "xiaozhi")
+		srv.kv = infratest.NewKV()
+		b, err := bus.Open(t.Context(), config.Bus{Driver: config.BusEmbedded}, bus.Env{NodeID: "test", DataDir: t.TempDir()})
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, b.Close()) })
+		srv.bus = b
+	}
+	kvs, b := srv.kv, srv.bus
+	srv.devices = device.New(s, kvs, devicetest.Options())
 	srv.tokens, err = token.NewSigner(srv.jwt)
 	require.NoError(t, err)
 	adapter, err := xiaozhi.New(protocol.Env{
@@ -142,12 +158,17 @@ func newServer(t *testing.T, s *store.Store, o options) *server {
 	acc := runtime.Acceptor(adapter)
 	adapter.Mount(router, protocol.Endpoints{Acceptor: acc, WebSocket: wstransport.Handler(acc,
 		wstransport.Options{MaxFrameBytes: limits.MaxFrameBytes, PingInterval: 30 * time.Second, Log: log})})
+	runner := adapter.(protocol.Runner)
+	require.NoError(t, runner.Start(t.Context()))
+	srv.stop = func(ctx context.Context) error {
+		return errors.Join(runner.Stop(ctx), runtime.Drain(ctx))
+	}
 	hs := httptest.NewServer(router)
 	srv.url = hs.URL
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*wait)
 		defer cancel()
-		require.NoError(t, runtime.Drain(ctx))
+		require.NoError(t, srv.stop(ctx))
 		hs.Close()
 		logs := srv.logs.String()
 		for _, secret := range srv.secrets {
@@ -199,8 +220,10 @@ type simulator struct {
 }
 
 type simOptions struct {
-	identity sim.Identity
-	scenario sim.Scenario
+	transport string
+	udp       sim.Impairment
+	identity  sim.Identity
+	scenario  sim.Scenario
 	// on replaces the default reaction, which confirms each new code.
 	on func(sim.Event)
 }
@@ -224,7 +247,7 @@ func (s *server) simulator(o simOptions) *simulator {
 		o.scenario.Speech = make([]int16, 16000*3/10) // five 60 ms frames
 	}
 	dev, err := sim.NewDevice(sim.Config{
-		Identity: o.identity, OTAURL: s.otaURL(), Scenario: o.scenario,
+		Identity: o.identity, OTAURL: s.otaURL(), Scenario: o.scenario, Transport: o.transport, UDP: o.udp,
 		Timeouts: sim.Timeouts{Activation: 3 * time.Second, ActivationPending: 20 * time.Millisecond,
 			ActivationFailed: 20 * time.Millisecond, Reply: wait, ReplyTotal: wait,
 			AbortGrace: 300 * time.Millisecond, AbortQuiet: 500 * time.Millisecond},
@@ -354,7 +377,9 @@ func (s *stub) capability() capability.Capability {
 				}
 				t.mode, t.frames, t.replied = m.Mode, 0, false
 			case core.MediaClose:
-				answer()
+				if !m.End {
+					answer()
+				}
 			case core.MediaAbort:
 				if t.cancel != nil {
 					t.cancel()

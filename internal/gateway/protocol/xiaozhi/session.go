@@ -99,6 +99,9 @@ func uplink(p *audioParams) (core.AudioParams, error) {
 // Open implements protocol.Adapter: the device says hello first and waits for
 // ours. The runtime bounds how long this may take.
 func (a *adapter) Open(_ context.Context, c *transport.Conn, p protocol.Peer) (protocol.Session, error) {
+	if c.Kind() == transport.KindMQTT {
+		return a.openMQTT(c, p) // says hello with each conversation
+	}
 	f, err := c.Recv()
 	if err != nil {
 		return nil, err

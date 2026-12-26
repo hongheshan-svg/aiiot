@@ -34,12 +34,22 @@ import (
 
 func TestDeviceToolsSQLite(t *testing.T) {
 	parallel(t)
-	deviceTools(t, config.Store{Driver: config.StoreSQLite})
+	deviceTools(t, config.Store{Driver: config.StoreSQLite}, "")
+}
+
+func TestMQTTDeviceToolsSQLite(t *testing.T) {
+	parallel(t)
+	deviceTools(t, config.Store{Driver: config.StoreSQLite}, sim.TransportMQTT)
 }
 
 func TestDeviceToolsPostgres(t *testing.T) {
 	parallel(t)
-	deviceTools(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
+	deviceTools(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, "")
+}
+
+func TestMQTTDeviceToolsPostgres(t *testing.T) {
+	parallel(t)
+	deviceTools(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, sim.TransportMQTT)
 }
 
 // toolModel is an OpenAI-compatible server that turns the volume to 20 with the
@@ -126,7 +136,7 @@ func (p *parent) call(want int, method, path string, in any) map[string]any {
 	return out
 }
 
-func deviceTools(t *testing.T, db config.Store) {
+func deviceTools(t *testing.T, db config.Store, transport string) {
 	if testing.Short() {
 		t.Skip("builds and runs the server")
 	}
@@ -150,11 +160,13 @@ func deviceTools(t *testing.T, db config.Store) {
 	} else {
 		db.DSN = config.DSN(filepath.Join(data, "aiiot.db"))
 	}
+	s.over(t, transport)
 	var setup struct {
 		ProductKey string `json:"product_key"`
 		CheckInURL string `json:"check_in_url"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(s.must(t, "setup", "--json", "--locale", "en-US", "--app-key", "e2e-app")), &setup))
+	s.choose(t, setup.ProductKey)
 	s.start(t, addr)
 	settings, err := json.Marshal(map[string]any{"base_url": vendor.URL, "model": "test-model"})
 	require.NoError(t, err)
@@ -178,7 +190,7 @@ func deviceTools(t *testing.T, db config.Store) {
 	connect := func(scenario sim.Scenario) (d *sim.Device, done chan *sim.Result, stop func()) {
 		t.Helper()
 		scenario.Speech = tone()
-		d, err := sim.NewDevice(sim.Config{Identity: identity(t, 0), OTAURL: setup.CheckInURL, Scenario: scenario, Tools: extra,
+		d, err := sim.NewDevice(sim.Config{Identity: identity(t, 0), OTAURL: setup.CheckInURL, Transport: transport, Scenario: scenario, Tools: extra,
 			Timeouts: sim.Timeouts{Activation: 20 * time.Second, ActivationPending: 100 * time.Millisecond,
 				ActivationFailed: 100 * time.Millisecond, Reply: 15 * time.Second, ReplyTotal: 30 * time.Second},
 			OnEvent: func(e sim.Event) {

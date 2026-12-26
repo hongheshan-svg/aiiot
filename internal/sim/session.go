@@ -96,6 +96,7 @@ type Session struct {
 	turns       int
 	playbackEnd time.Time
 	failure     error
+	closed      bool
 
 	// HelloMS is the time from dialling to the server hello.
 	HelloMS float64
@@ -175,6 +176,10 @@ func (s *Session) ServerHello() ServerHello { return s.hello }
 
 // Close closes the audio channel.
 func (s *Session) Close() error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
 	err := s.ch.Close()
 	s.cancel()
 	_ = s.enc.Close()
@@ -348,6 +353,10 @@ func (s *Session) handleText(ctx context.Context, r received) {
 	s.d.emit(ev)
 
 	switch typ {
+	case "goodbye":
+		if id := str("session_id"); id == "" || id == s.hello.SessionID {
+			s.fail(fmt.Errorf("%w: goodbye", ErrConnectionClosed))
+		}
 	case "tts", "stt", "llm", "hello", "notify", "custom":
 	case "mcp":
 		payload := member(o, "payload")

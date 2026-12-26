@@ -71,6 +71,7 @@ type Config struct {
 	Security Security `yaml:"security"`
 	Xiaozhi  Xiaozhi  `yaml:"xiaozhi"`
 	DTU      DTU      `yaml:"dtu"`
+	MQTT     MQTT     `yaml:"mqtt"`
 	Firmware Firmware `yaml:"firmware"`
 	Log      Log      `yaml:"log"`
 	API      API      `yaml:"api"`
@@ -769,6 +770,13 @@ func (c *Config) Validate() error {
 		if l.address != "" && (sameListener(c.HTTP.Listen, l.address) ||
 			(c.Ops.Listen != "" && sameListener(c.Ops.Listen, l.address))) {
 			fail("%s: %q collides with http.listen or ops.listen; use another port", l.key, l.address)
+		}
+	}
+	c.MQTT.validate(fail)
+	for _, l := range []struct{ key, address string }{{"mqtt.listen", c.MQTT.Listen}, {"mqtt.tls.listen", c.MQTT.TLS.Listen}} {
+		if l.address != "" && (sameListener(c.HTTP.Listen, l.address) || sameListener(c.DTU.Listen, l.address) ||
+			sameListener(c.DTU.TLS.Listen, l.address) || (c.Ops.Listen != "" && sameListener(c.Ops.Listen, l.address))) {
+			fail("%s: %q collides with another listener; use another port", l.key, l.address)
 		}
 	}
 	c.API.validate(fail)

@@ -20,17 +20,27 @@ import (
 
 func TestWakeStatisticsSQLite(t *testing.T) {
 	parallel(t)
-	wakeStatistics(t, config.Store{Driver: config.StoreSQLite})
+	wakeStatistics(t, config.Store{Driver: config.StoreSQLite}, "")
+}
+
+func TestMQTTWakeStatisticsSQLite(t *testing.T) {
+	parallel(t)
+	wakeStatistics(t, config.Store{Driver: config.StoreSQLite}, sim.TransportMQTT)
 }
 
 func TestWakeStatisticsPostgres(t *testing.T) {
 	parallel(t)
-	wakeStatistics(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
+	wakeStatistics(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, "")
+}
+
+func TestMQTTWakeStatisticsPostgres(t *testing.T) {
+	parallel(t)
+	wakeStatistics(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, sim.TransportMQTT)
 }
 
 // wakeStatistics follows a wake-up of a simulated toy to what the operator and
 // the parent are told about it.
-func wakeStatistics(t *testing.T, db config.Store) {
+func wakeStatistics(t *testing.T, db config.Store, transport string) {
 	if testing.Short() {
 		t.Skip("builds and runs the server")
 	}
@@ -55,11 +65,13 @@ func wakeStatistics(t *testing.T, db config.Store) {
 	} else {
 		s.env = append(s.env, "AIIOT_STORE__DSN="+filepath.Join(data, "aiiot.db"))
 	}
+	s.over(t, transport)
 	var setup struct {
 		ProductKey string `json:"product_key"`
 		CheckInURL string `json:"check_in_url"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(s.must(t, "setup", "--json", "--locale", "en-US", "--app-key", "e2e-app")), &setup))
+	s.choose(t, setup.ProductKey)
 	s.start(t, addr)
 	settings, err := json.Marshal(map[string]any{"base_url": vendor.URL, "model": "test-model"})
 	require.NoError(t, err)
@@ -89,7 +101,7 @@ func wakeStatistics(t *testing.T, db config.Store) {
 	deviceID := ""
 	play := func() {
 		t.Helper()
-		d, err := sim.NewDevice(sim.Config{Identity: toy, OTAURL: setup.CheckInURL,
+		d, err := sim.NewDevice(sim.Config{Identity: toy, OTAURL: setup.CheckInURL, Transport: transport,
 			Scenario: sim.Scenario{Mode: sim.ModeAuto, Turns: 1, AwaitAck: true, Speech: tone(), WakeAudio: tone()[:8000],
 				WakeWord: wakeWord, Expect: []string{sim.ExpectSTT, sim.ExpectTTS, sim.ExpectAudio}},
 			Timeouts: sim.Timeouts{Activation: 20 * time.Second, ActivationPending: 100 * time.Millisecond,

@@ -45,6 +45,7 @@ type options struct {
 	cfg             sim.Config
 	wav, out        string
 	mac, clientID   string
+	mqttCA          string
 	board, version  string
 	language        string
 	serial          string
@@ -68,7 +69,14 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 	fs.StringVar(&c.OTAURL, "ota-url", "http://127.0.0.1:8080/xiaozhi/ota/", "OTA check-in URL")
 	fs.StringVar(&c.WebSocketURL, "ws-url", "", "connect to this websocket URL and skip the OTA check-in")
 	fs.StringVar(&c.Token, "token", "", "access token, overriding the OTA response")
-	fs.StringVar(&c.Transport, "transport", sim.TransportWebSocket, "ws or webrtc (not implemented yet)")
+	fs.StringVar(&c.Transport, "transport", sim.TransportWebSocket, "ws, mqtt (MQTT with UDP) or webrtc (not implemented yet)")
+	fs.StringVar(&o.mqttCA, "mqtt-ca", "", "with -transport mqtt, connect with TLS and verify the broker against this PEM file")
+	fs.Float64Var(&c.UDP.Loss, "udp-loss", 0, "with -transport mqtt, the share of datagrams lost, each way")
+	fs.Float64Var(&c.UDP.Duplicate, "udp-duplicate", 0, "the share of datagrams delivered twice")
+	fs.Float64Var(&c.UDP.Reorder, "udp-reorder", 0, "the share of datagrams overtaken by the next")
+	fs.IntVar(&c.UDP.RebindAfter, "udp-rebind-after", 0, "change the local UDP port after this many audio packets")
+	fs.DurationVar(&sc.Idle, "idle", 0, "with -transport mqtt, stay connected after the conversation, "+
+		"serving tool calls; negative until interrupted")
 	fs.IntVar(&o.protocolVersion, "protocol-version", 0, "binary framing 1, 2 or 3; 0 takes the OTA response, else 1")
 	fs.BoolVar(&c.IgnoreMQTT, "ignore-mqtt", false, "use websocket although the OTA response has an mqtt section")
 	fs.BoolVar(&c.ServerAEC, "server-aec", false, "advertise the aec feature")
@@ -136,6 +144,19 @@ func parse(args []string, getenv func(string) string, stderr io.Writer) (*option
 		return fail("-upgrade %q is not one of its values", o.upgrade)
 	}
 	c.Upgrade = upgrade
+	for _, p := range []float64{c.UDP.Loss, c.UDP.Duplicate, c.UDP.Reorder} {
+		if p < 0 || p > 1 {
+			return fail("the -udp- shares are from 0 to 1")
+		}
+	}
+	if o.mqttCA != "" {
+		if c.MQTTTLS, err = sim.TLSConfig(o.mqttCA); err != nil {
+			return fail("%v", err)
+		}
+	}
+	if sc.Idle != 0 && c.Transport != sim.TransportMQTT {
+		return fail("-idle needs -transport mqtt")
+	}
 	c.ProtocolVersion = o.protocolVersion
 	c.Tools = sim.FillerTools(o.extraTools)
 	sc.Mode = sim.ListenMode(o.mode)

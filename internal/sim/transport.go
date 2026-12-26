@@ -11,6 +11,9 @@ import (
 const (
 	TransportWebSocket = "ws"
 	TransportWebRTC    = "webrtc"
+	// TransportMQTT is MQTT for control and UDP for audio. It is a property of
+	// a Device, see NewDevice.
+	TransportMQTT = "mqtt"
 )
 
 // ErrNotImplemented marks a transport that does not exist yet.

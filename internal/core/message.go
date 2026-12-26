@@ -212,6 +212,10 @@ type MediaOpen struct {
 type MediaClose struct {
 	Direction Direction `json:"direction"`
 	Track     Track     `json:"track,omitempty"`
+	// End, up, says that the conversation is over altogether, on a connection
+	// that stays open for another one. What belongs to the conversation is to be
+	// forgotten.
+	End bool `json:"end,omitempty"`
 }
 
 // MediaAbort is the device interrupting the platform: stop speaking at once,

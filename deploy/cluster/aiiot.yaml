@@ -160,6 +160,26 @@ dtu:                    # transparent DTUs, see docs/protocol-dtu.md
   connections_per_source: 256
   max_opening: 1024     # connections that have not yet proven who they are
 
+mqtt:                   # MQTT with UDP for toys, see docs/protocol-xiaozhi-mqtt.md
+  listen: ""            # without TLS, such as ":1883"
+  public_address: ""
+  tls:
+    listen: ""          # such as ":8883"
+    public_address: ""  # host:port of the TCP balancer, such as mqtt.example.com:8883
+    cert_file: ""
+    key_file: ""
+  udp:
+    listen: ":8884"     # UDP does not pass the balancer: each node is reached directly
+    # This node's own public host:port; set it per node, such as with
+    # AIIOT_MQTT__UDP__PUBLIC_ADDRESS.
+    public_address: ""
+  credential_ttl: 168h
+  connections_per_source: 256
+  max_opening: 1024
+  # The balancer's addresses, if it sends the PROXY protocol header; without it
+  # every device counts as coming from the balancer.
+  trusted_proxies: []
+
 api:                    # the REST API for the app and the console
   # Reverse proxies whose X-Forwarded-For is believed, as addresses or CIDR
   # ranges. Behind a proxy, list it: otherwise the limits per client address

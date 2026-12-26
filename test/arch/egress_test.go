@@ -95,6 +95,7 @@ var dialers = map[string]string{
 	"internal/infra/store/internal/migrategen":   "developer tool: runs programs and connects to a scratch database",
 	"internal/infra/store/storetest":             "test helper that connects to a test database",
 	"internal/sim":                               "the device simulator connects to a server",
+	"internal/sim/mqttclient":                    "MQTT client of the device simulator",
 	"tool/egresscheck":                           "developer tool: resolves vendor hosts",
 }
 
@@ -118,6 +119,8 @@ var servers = map[string]string{
 	"internal/gateway/protocol/xiaozhi":           "serves devices",
 	"internal/gateway/transport":                  "serves devices",
 	"internal/gateway/transport/websocket":        "accepts device connections",
+	"internal/gateway/transport/mqtt":             "serves devices with an embedded broker",
+	"internal/gateway/transport/udp":              "serves the audio of devices",
 	"internal/httpserver":                         "serves",
 	"internal/infra/blob":                         "serves signed downloads",
 	"internal/infra/blob/localblob":               "serves signed downloads",
@@ -136,6 +139,8 @@ var harmless = []string{
 	"github.com/prometheus/client_golang/prometheus$", "github.com/prometheus/client_golang/prometheus/collectors", "github.com/prometheus/client_golang/prometheus/promhttp",
 	"github.com/santhosh-tekuri/jsonschema/", "github.com/spf13/cobra", "github.com/stretchr/testify/",
 	"go.yaml.in/yaml/", "golang.org/x/crypto/argon2", "golang.org/x/image/", "modernc.org/sqlite",
+	// An MQTT broker and its packet codec: neither has a way to dial.
+	"github.com/mochi-mqtt/server/v2$", "github.com/mochi-mqtt/server/v2/packets$",
 }
 
 // canConnect reports whether importing path gives a way to open a connection.

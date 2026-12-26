@@ -1,6 +1,6 @@
 // Package xiaozhi is the protocol adapter for devices with the xiaozhi-esp32
 // firmware: the OTA check-in and activation over HTTP, and the conversation
-// over a WebSocket. The wire format follows docs/reference/xiaozhi-esp32.
+// over a WebSocket or MQTT with UDP. The wire format follows docs/reference/xiaozhi-esp32.
 package xiaozhi
 
 import (
@@ -43,6 +43,7 @@ func init() { protocol.Register(Name, New) }
 
 type adapter struct {
 	upgrades *upgrade.Service
+	mqtt     *broker
 
 	cfg       config.Xiaozhi
 	publicURL string
@@ -79,7 +80,12 @@ func New(env protocol.Env) (protocol.Adapter, error) {
 			return nil, fmt.Errorf("xiaozhi: %w", err)
 		}
 	}
+	mq, err := newBroker(c)
+	if err != nil {
+		return nil, err
+	}
 	return &adapter{
+		mqtt:    mq,
 		foreign: foreign, upgrades: env.Firmware,
 		cfg: c.Xiaozhi, publicURL: c.HTTP.PublicURL, trusted: c.Xiaozhi.TrustedPrefixes(), masterKey: master,
 		store: env.Infra.Store, kv: env.Infra.KV, tokens: env.Tokens, log: env.Log,
@@ -96,7 +102,7 @@ var _ protocol.Describer = (*adapter)(nil)
 
 // Traits implements protocol.Describer.
 func (a *adapter) Traits() protocol.Traits {
-	return protocol.Traits{Transports: []string{"http", "websocket"}, ConfigKind: protocol.ConfigNone}
+	return protocol.Traits{Transports: []string{"http", "websocket", "mqtt", "udp"}, ConfigKind: protocol.ConfigNone}
 }
 
 // Mount implements protocol.Adapter.
@@ -108,6 +114,7 @@ func (a *adapter) Mount(r chi.Router, e protocol.Endpoints) {
 		r.Post(base+"/", a.checkIn)
 		r.Post(base+"/activate", a.activate)
 	}
+	a.mqtt.acceptor = e.Acceptor
 	r.Method(http.MethodGet, SocketPath, e.WebSocket)
 	r.Method(http.MethodGet, strings.TrimSuffix(SocketPath, "/"), e.WebSocket)
 }
@@ -137,8 +144,11 @@ func (a *adapter) DescribeConnection(p *core.Product) []protocol.ConnectionInfo 
 }
 
 // Authenticate implements protocol.Adapter: a bearer token from the check-in,
-// presented with the identity it was issued to.
+// presented with the identity it was issued to, or the credential of MQTT.
 func (a *adapter) Authenticate(_ context.Context, h transport.Handshake) (core.DeviceRef, error) {
+	if h.Kind == transport.KindMQTT {
+		return a.authenticateMQTT(h)
+	}
 	refuse := func(why string) (core.DeviceRef, error) {
 		return core.DeviceRef{}, fmt.Errorf("%w: %s", transport.ErrUnauthenticated, why)
 	}

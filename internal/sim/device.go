@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
@@ -72,6 +73,9 @@ type Scenario struct {
 	SpeakOverAck bool
 	// Linger keeps the channel open after the last turn, serving MCP.
 	Linger time.Duration
+	// Idle stays connected that long after the conversation has been closed,
+	// which only an mqtt device can; negative means until the context ends.
+	Idle time.Duration
 	// Expect lists what every turn must receive; nil means tts and audio.
 	Expect []string
 }
@@ -87,7 +91,12 @@ type Config struct {
 	Token        string // overrides the OTA token
 	// ProtocolVersion overrides the framing version of the OTA response.
 	ProtocolVersion int
-	Transport       string // "ws" (default) or "webrtc"
+	Transport       string // "ws" (default), "mqtt" or "webrtc"
+	// MQTTTLS, if set, makes the MQTT connection one over TLS with these
+	// settings. Without it, TLS is used on port 8883.
+	MQTTTLS *tls.Config
+	// UDP is what happens to the datagrams of the mqtt transport.
+	UDP Impairment
 	// IgnoreMQTT uses the websocket section although the response also has an
 	// mqtt section, which the stock firmware would prefer.
 	IgnoreMQTT  bool
@@ -110,16 +119,24 @@ type Device struct {
 	cfg       Config
 	transport Transport
 	websocket Settings // persisted websocket settings
-	status    statusStore
-	mcp       mcpServer
-	created   time.Time
+	mqtt      *mqttLink
+	// persisted mqtt settings
+	mqttSettings Settings
+	status       statusStore
+	mcp          mcpServer
+	created      time.Time
 }
 
 // NewDevice validates cfg and returns a device.
 func NewDevice(cfg Config) (*Device, error) {
-	transport, err := NewTransport(cfg.Transport)
-	if err != nil {
-		return nil, err
+	var transport Transport
+	var err error
+	if cfg.Transport != TransportMQTT {
+		if transport, err = NewTransport(cfg.Transport); err != nil {
+			return nil, err
+		}
+	} else if cfg.OTAURL == "" {
+		return nil, errors.New("sim: the mqtt transport takes its settings from the OTA check-in")
 	}
 	if cfg.Identity.MAC == "" {
 		if cfg.Identity, err = NewIdentity("", 0); err != nil {
@@ -149,6 +166,10 @@ func NewDevice(cfg Config) (*Device, error) {
 		cfg.HTTPClient = http.DefaultClient
 	}
 	d := &Device{cfg: cfg, transport: transport, websocket: Settings{}, created: time.Now()}
+	if cfg.Transport == TransportMQTT {
+		d.mqtt = newMQTTLink(d)
+		d.transport, d.mqttSettings = d.mqtt, Settings{}
+	}
 	d.status.s = DeviceStatus{Volume: 70, Brightness: 75, Theme: "light"}
 	d.mcp = mcpServer{
 		name:    cfg.Identity.Board,

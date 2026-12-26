@@ -175,6 +175,9 @@ func (c *Capability) Name() string { return Name }
 // Attach implements capability.Capability. It starts reading the settings but
 // does not wait for them.
 func (c *Capability) Attach(ctx context.Context, s capability.Session) (capability.Handler, error) {
+	if p, ok := s.(capability.PersistentSession); ok && p.Persistent() {
+		return &persistent{c: c, s: s}, nil
+	}
 	return newConversation(ctx, c, s), nil
 }
 

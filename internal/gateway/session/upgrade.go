@@ -67,6 +67,11 @@ func (s *session) observe(m core.Message) {
 	switch m := m.(type) {
 	case core.MediaOpen, core.WakeWord:
 		s.conversing.Store(true)
+	case core.MediaClose:
+		if m.End {
+			s.conversing.Store(false)
+			s.upgrade(false, true)
+		}
 	case core.OTAStatus:
 		if s.r.upgrades == nil {
 			return

@@ -27,12 +27,14 @@ const (
 	maxActivateBody = 4 << 10
 )
 
-// otaResponse is what the firmware reads (main/ota.cc). There must never be an
-// mqtt member: even an empty one makes the device ignore websocket.
+// otaResponse is what the firmware reads (main/ota.cc). There must be an mqtt
+// member only for a device that is to use MQTT, without websocket: even an empty
+// one makes the device ignore that.
 type otaResponse struct {
 	ServerTime serverTime      `json:"server_time"`
 	Firmware   firmware        `json:"firmware"`
-	WebSocket  socketSettings  `json:"websocket"`
+	WebSocket  *socketSettings `json:"websocket,omitempty"`
+	MQTT       *mqttSettings   `json:"mqtt,omitempty"`
 	Activation *activationBody `json:"activation,omitempty"`
 }
 
@@ -157,6 +159,11 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 		Board struct {
 			Type string `json:"type"`
 		} `json:"board"`
+		Protocol struct {
+			Features struct {
+				MCP *bool `json:"mcp"`
+			} `json:"features"`
+		} `json:"protocol"`
 	}
 	if !readJSON(w, r, maxCheckInBody, &body) {
 		return
@@ -211,16 +218,26 @@ func (a *adapter) checkIn(w http.ResponseWriter, r *http.Request) {
 		ServerTime: serverTime{Timestamp: now.UnixMilli(), TimezoneOffset: offset(c.target.timezone, now)},
 		// What the caller runs, never what is recorded: it may not be the device.
 		Firmware:  firmware{Version: version},
-		WebSocket: socketSettings{URL: url, Version: a.cfg.ProtocolVersion},
+		WebSocket: &socketSettings{URL: url, Version: a.cfg.ProtocolVersion},
 	}
 	switch st.State {
 	case device.StateActive:
 		res.Firmware = a.upgrade(c, st.Device.ID, version, board)
-		res.WebSocket.Token, err = a.tokens.Issue(Name, core.DeviceRef{
+		ref := core.DeviceRef{
 			TenantID: c.target.product.TenantID, ProductID: c.target.product.ID, DeviceID: st.Device.ID,
 			DeviceKey: st.Device.DeviceKey, ClientID: c.clientID, Language: st.Device.Language,
 			Epoch: core.Epoch(st.Device.CredentialEpoch),
-		}, a.cfg.TokenTTL)
+		}
+		mcp := body.Protocol.Features.MCP
+		if res.MQTT, err = a.mqttFor(c, ref, mcp == nil || *mcp); err != nil {
+			a.fail(w, "could not issue an MQTT credential", err)
+			return
+		}
+		if res.MQTT != nil {
+			res.WebSocket = nil
+			break
+		}
+		res.WebSocket.Token, err = a.tokens.Issue(Name, ref, a.cfg.TokenTTL)
 		if err != nil {
 			a.fail(w, "could not issue a device token", err)
 			return

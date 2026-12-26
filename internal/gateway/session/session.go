@@ -71,10 +71,12 @@ type session struct {
 	children   *children
 	dropLogged time.Time // used by pump
 
-	queued   chan struct{} // capacity 1: commands may be waiting
-	nudge    chan struct{} // capacity 1: from Runtime.DeliverWaiting
-	flushing atomic.Bool
-	flushes  sync.WaitGroup
+	queued chan struct{} // capacity 1: commands may be waiting
+	nudge  chan struct{} // capacity 1: from Runtime.DeliverWaiting
+	// checkUpgrade, capacity 1: the batched renewal found an upgrade to look at.
+	checkUpgrade chan struct{}
+	flushing     atomic.Bool
+	flushes      sync.WaitGroup
 
 	mu      sync.Mutex
 	proto   protocol.Session // nil until open
@@ -136,7 +138,8 @@ func newSession(t *ticket, l transport.Link) *session {
 		up: make(chan core.Message), handled: make(chan struct{}), beside: make(chan arrival, inboxSize),
 		attached: map[string]capability.Handler{}, failed: map[string]int{}, unfit: map[string]bool{}, late: make(chan lateAttach),
 		pumped: make(chan struct{}), queued: make(chan struct{}, 1), nudge: make(chan struct{}, 1),
-		children: newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id, l.Encrypted()),
+		checkUpgrade: make(chan struct{}, 1),
+		children:     newChildren(t.r.store, t.r.devices, t.peer.Device.DeviceID, id, l.Encrypted()),
 	}
 	s.children.log = s.log
 	s.ctx, s.cancel = context.WithCancelCause(tenancy.WithTenant(context.Background(), t.peer.Device.TenantID))
@@ -182,6 +185,9 @@ func (s *session) Send(m core.Message) error {
 }
 
 func (s *session) Close(reason core.CloseReason) {
+	if s.endConversation(reason) {
+		return
+	}
 	// The hub hangs up: the conversation is over, and the device can be told
 	// to fetch what waited for that.
 	if (reason == core.ReasonFinished || reason == core.ReasonIdle) && s.conversing.Load() {
@@ -386,6 +392,7 @@ func (s *session) run() {
 	go s.read()
 	go s.pump()
 	s.flush()
+	s.renewInBatches()
 	if sup, ok := s.upgrades(); ok && sup.Push {
 		s.upgrade(true, false)
 	}
@@ -660,6 +667,9 @@ func (s *session) serve() {
 	}
 	renew := time.NewTimer(interval())
 	defer renew.Stop()
+	if s.conn.KeepsAlive() {
+		renew.Stop() // see renewInBatches
+	}
 	for {
 		select {
 		case <-s.ctx.Done():
@@ -668,11 +678,22 @@ func (s *session) serve() {
 			s.request(m)
 		case <-s.nudge:
 			s.flush()
+		case <-s.checkUpgrade:
+			s.upgrade(false, false)
 		case <-idle.C:
+			// A link that keeps itself alive may be silent for ever between
+			// conversations.
+			if s.conn.KeepsAlive() && !s.inConversation() {
+				idle.Reset(s.r.limits.IdleTimeout)
+				continue
+			}
 			left := s.r.limits.IdleTimeout - s.conn.Idle()
 			if left <= 0 {
 				s.Close(core.ReasonIdle)
-				return
+				if !s.conn.KeepsAlive() {
+					return
+				}
+				left = s.r.limits.IdleTimeout // only the conversation has ended
 			}
 			idle.Reset(left)
 		case <-renew.C:

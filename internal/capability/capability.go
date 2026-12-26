@@ -182,6 +182,13 @@ type Session interface {
 	Log() *slog.Logger
 }
 
+// PersistentSession is an optional interface of a Session. Persistent reports
+// that the connection stays open between conversations: each one ends with a
+// core.MediaClose that has End set, and the connection may be idle for weeks.
+type PersistentSession interface {
+	Persistent() bool
+}
+
 // Env is what a capability is built from.
 type Env struct {
 	Infra   *infra.Infra

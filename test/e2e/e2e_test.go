@@ -108,9 +108,12 @@ func (o *output) String() string {
 }
 
 type server struct {
-	binary string
-	env    []string
-	logs   output
+	// transport of the simulated toys: empty for the WebSocket, else mqtt.
+	transport string
+	binary    string
+	pid       int // of serve
+	env       []string
+	logs      output
 	// secrets must not show up in the server's log.
 	mu      sync.Mutex
 	secrets []string
@@ -149,11 +152,29 @@ func freeAddr(t *testing.T) string {
 	return l.Addr().String()
 }
 
+// over makes the server serve the transport its toys are to use. It is called
+// before the server's first command.
+func (s *server) over(t *testing.T, transport string) {
+	s.transport = transport
+	if transport == sim.TransportMQTT {
+		s.env = append(s.env, "AIIOT_MQTT__LISTEN="+freeAddr(t), "AIIOT_MQTT__UDP__LISTEN=127.0.0.1:0")
+	}
+}
+
+// choose has the devices of a product use the transport of the server.
+func (s *server) choose(t *testing.T, product string) {
+	t.Helper()
+	if s.transport == sim.TransportMQTT {
+		s.must(t, "product", "set", product, "--protocol-config", `{"transport":"mqtt"}`)
+	}
+}
+
 // start runs `aiiotd serve` until the test ends.
 func (s *server) start(t *testing.T, addr string) {
 	cmd := exec.Command(s.binary, "serve")
 	cmd.Env, cmd.Stdout, cmd.Stderr = s.env, &s.logs, &s.logs
 	require.NoError(t, cmd.Start())
+	s.pid = cmd.Process.Pid
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	t.Cleanup(func() {
@@ -259,7 +280,7 @@ func (s *server) device(t *testing.T, r run) outcome {
 		r.wait = 20 * time.Second
 	}
 	d, err := sim.NewDevice(sim.Config{
-		Identity: r.identity, OTAURL: r.ota, Scenario: r.scenario,
+		Identity: r.identity, OTAURL: r.ota, Scenario: r.scenario, Transport: s.transport,
 		Timeouts: sim.Timeouts{Activation: r.wait, ActivationPending: 100 * time.Millisecond,
 			ActivationFailed: 100 * time.Millisecond, Reply: 15 * time.Second, ReplyTotal: 30 * time.Second},
 		OnEvent: func(e sim.Event) {
@@ -299,7 +320,9 @@ func inOrder(t *testing.T, events []sim.Event, turns int) {
 	t.Helper()
 	var got []string
 	for _, e := range events {
-		if e.Dir != sim.DirRecv {
+		// With MQTT, audio travels apart from the messages and a packet can miss
+		// its reply, which a device then drops.
+		if e.Dir != sim.DirRecv || e.Type == "audio" && e.State == "dropped" {
 			continue
 		}
 		name := e.Type
@@ -333,15 +356,25 @@ func inOrder(t *testing.T, events []sim.Event, turns int) {
 
 func TestSQLite(t *testing.T) {
 	parallel(t)
-	scenario(t, config.Store{Driver: config.StoreSQLite})
+	scenario(t, config.Store{Driver: config.StoreSQLite}, "")
+}
+
+func TestMQTTSQLite(t *testing.T) {
+	parallel(t)
+	scenario(t, config.Store{Driver: config.StoreSQLite}, sim.TransportMQTT)
 }
 
 func TestPostgres(t *testing.T) {
 	parallel(t)
-	scenario(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
+	scenario(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, "")
 }
 
-func scenario(t *testing.T, db config.Store) {
+func TestMQTTPostgres(t *testing.T) {
+	parallel(t)
+	scenario(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, sim.TransportMQTT)
+}
+
+func scenario(t *testing.T, db config.Store, transport string) {
 	if testing.Short() {
 		t.Skip("builds and runs the server")
 	}
@@ -370,6 +403,7 @@ func scenario(t *testing.T, db config.Store) {
 		db.DSN = config.DSN(filepath.Join(data, "aiiot.db"))
 	}
 	s.secret(apiKey)
+	s.over(t, transport)
 
 	// A command in the wrong place must not work on an empty database.
 	if db.Driver == config.StoreSQLite {
@@ -388,6 +422,7 @@ func scenario(t *testing.T, db config.Store) {
 	_, err = s.command("setup")
 	require.ErrorContains(t, err, "already")
 	require.Empty(t, s.must(t, "device", "list"))
+	s.choose(t, setup.ProductKey)
 
 	s.start(t, addr)
 
@@ -499,6 +534,7 @@ func proofOfPossession(t *testing.T, s *server, plain, agent, addr string) {
 	t.Helper()
 	key := s.must(t, "product", "create", "--name", "Keyed toy", "--agent", agent, "--require-proof")
 	require.NotEqual(t, plain, key)
+	s.choose(t, key)
 	ota := "http://" + addr + "/d/" + key + "/xiaozhi/ota/"
 	const serial = "SN-E2E-1"
 	encoded := s.must(t, "device", "serial-key", "--product", key, "--serial", serial)

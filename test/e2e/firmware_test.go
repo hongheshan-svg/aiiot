@@ -113,15 +113,25 @@ const attemptTimeout = 8 * time.Second
 
 func TestFirmwareToysSQLite(t *testing.T) {
 	parallel(t)
-	toyUpgrades(t, config.Store{Driver: config.StoreSQLite})
+	toyUpgrades(t, config.Store{Driver: config.StoreSQLite}, "")
+}
+
+func TestMQTTFirmwareToysSQLite(t *testing.T) {
+	parallel(t)
+	toyUpgrades(t, config.Store{Driver: config.StoreSQLite}, sim.TransportMQTT)
 }
 
 func TestFirmwareToysPostgres(t *testing.T) {
 	parallel(t)
-	toyUpgrades(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))})
+	toyUpgrades(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, "")
 }
 
-func toyUpgrades(t *testing.T, db config.Store) {
+func TestMQTTFirmwareToysPostgres(t *testing.T) {
+	parallel(t)
+	toyUpgrades(t, config.Store{Driver: config.StorePostgres, DSN: config.DSN(storetest.PostgresDSN(t))}, sim.TransportMQTT)
+}
+
+func toyUpgrades(t *testing.T, db config.Store, transport string) {
 	if testing.Short() {
 		t.Skip("builds and runs the server")
 	}
@@ -131,7 +141,7 @@ func toyUpgrades(t *testing.T, db config.Store) {
 	if db.DSN != "" {
 		settings = append(settings, "AIIOT_STORE__DSN="+db.DSN.Reveal())
 	}
-	s, base, first, session := connected(t, settings...)
+	s, base, first, session := connected(t, transport, settings...)
 	addr := strings.TrimPrefix(base, "http://")
 	c := signIn(t, s, addr, "")
 	ota := ""
@@ -152,7 +162,7 @@ func toyUpgrades(t *testing.T, db config.Store) {
 	}
 	newToy := func(identity sim.Identity, behavior sim.UpgradeBehavior) *sim.Device {
 		t.Helper()
-		d, err := sim.NewDevice(sim.Config{Identity: identity, OTAURL: ota, Upgrade: behavior,
+		d, err := sim.NewDevice(sim.Config{Identity: identity, OTAURL: ota, Upgrade: behavior, Transport: transport,
 			Scenario: sim.Scenario{Speech: tone()}})
 		require.NoError(t, err)
 		return d
@@ -161,6 +171,7 @@ func toyUpgrades(t *testing.T, db config.Store) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
+		d.Disconnect() // as switching off and on does
 		return d.Boot(ctx)
 	}
 	offered := func(r *sim.OTAResponse) bool { return r.Firmware != nil && r.Firmware.Upgrade }
@@ -210,7 +221,13 @@ func toyUpgrades(t *testing.T, db config.Store) {
 	require.NoError(t, talking.Wait(t.Context(), 500*time.Millisecond))
 	start(id)
 	require.NoError(t, talking.Wait(t.Context(), 2*time.Second), "not while it talks")
-	require.ErrorIs(t, talking.Wait(t.Context(), 20*time.Second), sim.ErrRebootRequested, "%s", &s.logs)
+	told := talking.Wait(t.Context(), 20*time.Second)
+	if transport == sim.TransportMQTT {
+		// The conversation ends first; the idle toy is then told.
+		require.ErrorIs(t, told, sim.ErrConnectionClosed, "%s", &s.logs)
+		told = d.Idle(t.Context(), 20*time.Second)
+	}
+	require.ErrorIs(t, told, sim.ErrRebootRequested, "%s", &s.logs)
 	_, err = boot(d)
 	require.NoError(t, err)
 	require.Equal(t, "3.0.0", d.Version())
@@ -241,6 +258,38 @@ func toyUpgrades(t *testing.T, db config.Store) {
 		require.Equal(t, sim.DefaultVersion, d.Version())
 	}
 
+	// With MQTT an idle toy, in no conversation, is reached at once: by an
+	// upgrade now and by a campaign that restarts.
+	if transport == sim.TransportMQTT {
+		productID := c.call(200, "GET", "/products", nil)["items"].([]any)[0].(map[string]any)["id"].(string)
+		var image string
+		for _, v := range c.call(200, "GET", "/firmware?product_id="+productID, nil)["items"].([]any) {
+			image = v.(map[string]any)["id"].(string)
+		}
+		for n, begin := range []func(device string){
+			start,
+			func(device string) {
+				campaign := c.call(201, "POST", "/firmware-campaigns", map[string]any{"firmware_id": image,
+					"target": "devices", "device_ids": []string{device}, "restart": true})["id"].(string)
+				c.call(200, "POST", "/firmware-campaigns/"+campaign+"/start", map[string]any{})
+			},
+		} {
+			who, id := enrolled(40 + n)
+			d := newToy(who, sim.UpgradeInstall)
+			_, err = d.CheckIn(t.Context())
+			require.NoError(t, err)
+			require.NoError(t, d.ConnectBroker(t.Context()))
+			// Connected before it has anything to install.
+			require.NoError(t, d.Idle(t.Context(), 1500*time.Millisecond))
+			begin(id)
+			require.ErrorIs(t, d.Idle(t.Context(), 20*time.Second), sim.ErrRebootRequested, "%d: %s", n, &s.logs)
+			_, err = boot(d)
+			require.NoError(t, err)
+			require.Equal(t, "3.0.0", d.Version())
+			c.ends(s, id, "succeeded", "", 1)
+		}
+	}
+
 	// It restarts with the new image and is not heard of again.
 	who, id = enrolled(20)
 	start(id)
@@ -257,6 +306,7 @@ func toyUpgrades(t *testing.T, db config.Store) {
 	t.Cleanup(func() { _ = gone.Close() })
 	start(lost)
 	require.ErrorIs(t, gone.Wait(t.Context(), 20*time.Second), sim.ErrRebootRequested, "%s", &s.logs)
+	d.Disconnect()
 
 	c.ends(s, id, "failed", "no_return", 1)
 	// Without TLS and without the product's consent nothing is offered.

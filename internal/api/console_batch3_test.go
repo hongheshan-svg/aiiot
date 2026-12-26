@@ -163,7 +163,7 @@ func categoryScenario(t *testing.T, s *store.Store) {
 	require.NotContains(t, find(r.JSON["categories"], "key", "ai_toy"), "custom")
 	for key, want := range map[string][]any{
 		"dtu":     {[]any{"tcp", "tls"}, true, "point_table"},
-		"xiaozhi": {[]any{"http", "websocket"}, false, "none"},
+		"xiaozhi": {[]any{"http", "websocket", "mqtt", "udp"}, false, "none"},
 	} {
 		p := find(r.JSON["protocols"], "key", key)
 		require.Equal(t, want, []any{p["transports"], p["behind_gateway"], p["config_kind"]}, key)
